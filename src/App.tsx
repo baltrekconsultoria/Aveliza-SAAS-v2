@@ -52,6 +52,7 @@ interface ProductLine {
   requested: number;
   jabas: number;
   density: number;
+  selectedWeight: number;
   unit: string;
   price: number;
 }
@@ -127,6 +128,8 @@ interface ProductMaster {
   id_producto: string;
   producto: string;
   descripcion: string;
+  pesoMin: number;
+  pesoMax: number;
   activo: boolean;
 }
 
@@ -150,6 +153,7 @@ interface RouteLoadLine {
   unit: string;
   density: number;
   priceKg: number;
+  selectedWeight?: number;
   observation?: string;
 }
 
@@ -265,14 +269,32 @@ export function normalizeRoutes(rawRoutes: any[]): Route[] {
 
 export function normalizeProductCatalog(raw: any[]): ProductMaster[] {
   const result: ProductMaster[] = [];
+  const initialWeights: { [key: string]: { min: number, max: number } } = {
+    "pollo hembra": { min: 2.60, max: 3.00 },
+    "pollo macho": { min: 2.70, max: 3.10 },
+    "doble": { min: 2.80, max: 3.20 },
+    "roja": { min: 2.40, max: 2.90 },
+    "brasa": { min: 1.80, max: 2.30 },
+    "brasa hembra": { min: 1.70, max: 2.20 },
+    "brasa macho": { min: 1.90, max: 2.40 },
+    "gallina": { min: 2.20, max: 2.80 },
+    "gallo": { min: 2.80, max: 3.50 }
+  };
+
   if (Array.isArray(raw)) {
     raw.forEach(p => {
       if (p && p.producto) {
         if (!result.some(existing => existing.producto.toLowerCase() === p.producto.toLowerCase())) {
+          const key = p.producto.toLowerCase().trim();
+          const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
+          const minVal = p.pesoMin !== undefined ? Number(p.pesoMin) : defaultRange.min;
+          const maxVal = p.pesoMax !== undefined ? Number(p.pesoMax) : defaultRange.max;
           result.push({
             id_producto: p.id_producto || `PROD-${String(result.length + 1).padStart(3, "0")}`,
             producto: p.producto,
             descripcion: p.descripcion || `Descripción de ${p.producto}`,
+            pesoMin: isNaN(minVal) ? defaultRange.min : minVal,
+            pesoMax: isNaN(maxVal) ? defaultRange.max : maxVal,
             activo: p.activo !== undefined ? p.activo : true
           });
         }
@@ -294,10 +316,14 @@ export function normalizeProductCatalog(raw: any[]): ProductMaster[] {
   standardMain.forEach(std => {
     const exists = result.some(p => p.producto.toLowerCase() === std.name.toLowerCase());
     if (!exists) {
+      const key = std.name.toLowerCase().trim();
+      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
       result.push({
         id_producto: `PROD-${String(result.length + 1).padStart(3, "0")}`,
         producto: std.name,
         descripcion: std.desc,
+        pesoMin: defaultRange.min,
+        pesoMax: defaultRange.max,
         activo: true
       });
     }
@@ -312,10 +338,14 @@ export function normalizeProductCatalog(raw: any[]): ProductMaster[] {
   legacyItems.forEach(item => {
     const exists = result.some(p => p.producto.toLowerCase() === item.name.toLowerCase());
     if (!exists) {
+      const key = item.name.toLowerCase().trim();
+      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
       result.push({
         id_producto: item.code,
         producto: item.name,
         descripcion: item.desc,
+        pesoMin: defaultRange.min,
+        pesoMax: defaultRange.max,
         activo: false
       });
     }
@@ -333,6 +363,7 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
       requested: 0,
       jabas: 0,
       density: 10.0,
+      selectedWeight: 1.00,
       unit: "Jabas",
       price: 1.0
     };
@@ -350,6 +381,10 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
     }
   }
 
+  const selectedWeight = typeof line.selectedWeight === "number"
+    ? line.selectedWeight
+    : (found ? found.pesoMin : 1.00);
+
   return {
     productId: productId,
     name: name,
@@ -357,9 +392,32 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
     requested: typeof line.requested === "number" ? line.requested : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
     jabas: typeof line.jabas === "number" ? line.jabas : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
     density: typeof line.density === "number" ? line.density : 10.0,
+    selectedWeight: selectedWeight,
     unit: line.unit || "Jabas",
     price: typeof line.price === "number" ? line.price : (typeof line.priceKg === "number" ? line.priceKg : 1.0)
   };
+}
+
+export function generateWeightOptions(min: number, max: number): number[] {
+  const values: number[] = [];
+  if (typeof min !== "number" || typeof max !== "number" || isNaN(min) || isNaN(max) || min <= 0) {
+    return [1.00];
+  }
+  let current = Math.round(min * 100);
+  const maxValue = Math.round(max * 100);
+
+  while (current <= maxValue) {
+    values.push(current / 100);
+    current += 10;
+  }
+
+  if (values.length === 0 || values[values.length - 1] !== maxValue / 100) {
+    values.push(maxValue / 100);
+  }
+
+  // Remove duplicates and sort just in case
+  const uniqueValues = Array.from(new Set(values)).sort((a, b) => a - b);
+  return uniqueValues;
 }
 
 export function normalizePurchaseOrders(rawOrders: any[], productCatalog: ProductMaster[]): PurchaseOrder[] {
@@ -2051,6 +2109,8 @@ export default function App() {
   const [productFormId, setProductFormId] = useState<string>("");
   const [productFormName, setProductFormName] = useState<string>("");
   const [productFormDescription, setProductFormDescription] = useState<string>("");
+  const [productFormPesoMin, setProductFormPesoMin] = useState<string>("");
+  const [productFormPesoMax, setProductFormPesoMax] = useState<string>("");
   const [productFormActive, setProductFormActive] = useState<boolean>(true);
   const [productFormError, setProductFormError] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState<string>("");
@@ -2069,6 +2129,8 @@ export default function App() {
     setProductFormId(generateProductId());
     setProductFormName("");
     setProductFormDescription("");
+    setProductFormPesoMin("");
+    setProductFormPesoMax("");
     setProductFormActive(true);
     setProductFormError(null);
     setShowProductModal(true);
@@ -2079,6 +2141,8 @@ export default function App() {
     setProductFormId(prod.id_producto);
     setProductFormName(prod.producto);
     setProductFormDescription(prod.descripcion);
+    setProductFormPesoMin(prod.pesoMin !== undefined ? String(prod.pesoMin) : "");
+    setProductFormPesoMax(prod.pesoMax !== undefined ? String(prod.pesoMax) : "");
     setProductFormActive(prod.activo);
     setProductFormError(null);
     setShowProductModal(true);
@@ -2116,12 +2180,33 @@ export default function App() {
 
     if (editingProduct) {
       // Edit mode
+      const minWeight = parseFloat(productFormPesoMin);
+      const maxWeight = parseFloat(productFormPesoMax);
+
+      if (isNaN(minWeight) || minWeight <= 0) {
+        setProductFormError("El peso mínimo debe ser mayor que 0.");
+        return;
+      }
+      if (isNaN(maxWeight)) {
+        setProductFormError("El peso máximo es obligatorio.");
+        return;
+      }
+      if (maxWeight < minWeight) {
+        setProductFormError("El peso máximo no puede ser menor que el peso mínimo.");
+        return;
+      }
+
+      const finalMinWeight = Math.round(minWeight * 100) / 100;
+      const finalMaxWeight = Math.round(maxWeight * 100) / 100;
+
       const updated = productCatalog.map((p) => {
         if (p.id_producto === editingProduct.id_producto) {
           return {
             ...p,
             producto: trimmedName,
             descripcion: trimmedDesc,
+            pesoMin: finalMinWeight,
+            pesoMax: finalMaxWeight,
             activo: productFormActive
           };
         }
@@ -2136,10 +2221,31 @@ export default function App() {
         return;
       }
 
+      const minWeight = parseFloat(productFormPesoMin);
+      const maxWeight = parseFloat(productFormPesoMax);
+
+      if (isNaN(minWeight) || minWeight <= 0) {
+        setProductFormError("El peso mínimo debe ser mayor que 0.");
+        return;
+      }
+      if (isNaN(maxWeight)) {
+        setProductFormError("El peso máximo es obligatorio.");
+        return;
+      }
+      if (maxWeight < minWeight) {
+        setProductFormError("El peso máximo no puede ser menor que el peso mínimo.");
+        return;
+      }
+
+      const finalMinWeight = Math.round(minWeight * 100) / 100;
+      const finalMaxWeight = Math.round(maxWeight * 100) / 100;
+
       const newProduct: ProductMaster = {
         id_producto: productFormId,
         producto: trimmedName,
         descripcion: trimmedDesc,
+        pesoMin: finalMinWeight,
+        pesoMax: finalMaxWeight,
         activo: productFormActive
       };
       setProductCatalog([...productCatalog, newProduct]);
@@ -2421,6 +2527,55 @@ export default function App() {
     if (newOrderLines.length === 0) {
       alert("Debe agregar al menos un producto al pedido.");
       return;
+    }
+
+    // Validate each line
+    for (let i = 0; i < newOrderLines.length; i++) {
+      const line = newOrderLines[i];
+      if (!line.productId) {
+        alert(`La línea ${i + 1} no tiene un producto seleccionado.`);
+        return;
+      }
+      if (line.jabas <= 0) {
+        alert(`La cantidad de jabas para el producto "${line.name}" debe ser mayor que 0.`);
+        return;
+      }
+      if (line.density <= 0) {
+        alert(`Ingresa una densidad válida para "${line.name}".`);
+        return;
+      }
+      if (line.price < 0) {
+        alert(`El precio unitario para el producto "${line.name}" no puede ser negativo.`);
+        return;
+      }
+
+      // Check product range
+      const prod = productCatalog.find(p => p.id_producto === line.productId);
+      if (!prod) {
+        alert(`El producto "${line.name}" no existe en el catálogo.`);
+        return;
+      }
+
+      const hasValidRange = prod.pesoMin !== undefined && prod.pesoMax !== undefined && prod.pesoMin > 0 && prod.pesoMax >= prod.pesoMin;
+      if (!hasValidRange) {
+        alert(`Este producto ("${line.name}") no tiene un rango de peso configurado.`);
+        return;
+      }
+
+      if (line.selectedWeight === undefined || isNaN(line.selectedWeight) || line.selectedWeight <= 0) {
+        alert(`Selecciona un peso dentro del rango configurado para "${line.name}".`);
+        return;
+      }
+
+      // Round to 2 decimals to avoid floating point issues
+      const roundedMin = Math.round(prod.pesoMin * 100) / 100;
+      const roundedMax = Math.round(prod.pesoMax * 100) / 100;
+      const roundedSel = Math.round(line.selectedWeight * 100) / 100;
+
+      if (roundedSel < roundedMin || roundedSel > roundedMax) {
+        alert(`El peso seleccionado no corresponde al rango del producto "${line.name}". Rango permitido: ${roundedMin.toFixed(2)} kg – ${roundedMax.toFixed(2)} kg.`);
+        return;
+      }
     }
 
     if (!newOrderSupplierId) {
@@ -2989,6 +3144,7 @@ export default function App() {
           unit: p.unit || "Jabas",
           density: p.density || 0.85,
           priceKg: p.price || 0,
+          selectedWeight: p.selectedWeight ?? masterProd?.pesoMin ?? 1.00,
         };
       });
       setRouteFormLoadLines(loadLines);
@@ -3583,8 +3739,8 @@ export default function App() {
                   onClick={() => {
                     setEditingOrder(null);
                     setNewOrderLines([
-                      { name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 },
-                      { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }
+                      normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+                      normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
                     ]);
                     setShowOrderModal(true);
                   }}
@@ -3857,8 +4013,8 @@ export default function App() {
                           onClick={() => {
                             setEditingOrder(null);
                             setNewOrderLines([
-                              { name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 },
-                              { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }
+                              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+                              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
                             ]);
                             setShowOrderModal(true);
                           }}
@@ -4007,8 +4163,8 @@ export default function App() {
                     onClick={() => {
                       setEditingOrder(null);
                       setNewOrderLines([
-                        { name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 },
-                        { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }
+                        normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+                        normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
                       ]);
                       setShowOrderModal(true);
                     }}
@@ -5879,6 +6035,8 @@ export default function App() {
                         <th className="px-6 py-4 w-32">ID Producto</th>
                         <th className="px-6 py-4 w-52">Producto</th>
                         <th className="px-6 py-4">Descripción</th>
+                        <th className="px-6 py-4 w-28 text-right">Peso Min</th>
+                        <th className="px-6 py-4 w-28 text-right">Peso Max</th>
                         <th className="px-6 py-4 w-32 text-center">Estado</th>
                         <th className="px-6 py-4 w-32 text-center">Uso</th>
                         <th className="px-6 py-4 w-40 text-right">Acciones</th>
@@ -5893,6 +6051,12 @@ export default function App() {
                             <td className="px-6 py-4 font-bold text-slate-200 text-sm">{p.producto}</td>
                             <td className="px-6 py-4 text-slate-400 font-medium max-w-xs truncate" title={p.descripcion}>
                               {p.descripcion || <span className="text-slate-600 italic">Sin descripción</span>}
+                            </td>
+                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
+                              {(p.pesoMin ?? 1.00).toFixed(2)} kg
+                            </td>
+                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
+                              {(p.pesoMax ?? 5.00).toFixed(2)} kg
                             </td>
                             <td className="px-6 py-4 text-center">
                               <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
@@ -7033,18 +7197,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Upload section mockup matching Screen 3 */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  Documentos Adjuntos
-                </label>
-                <div className="border-2 border-dashed border-slate-800 hover:border-blue-600/50 rounded-xl p-6 text-center cursor-pointer transition-all bg-slate-950">
-                  <UploadCloud className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-                  <p className="text-xs font-bold text-slate-700">Arrastre archivos o haga clic para subir</p>
-                  <p className="text-[10px] text-slate-400 mt-1">Soporta formatos (.pdf, .jpg)</p>
-                </div>
-              </div>
-
               {/* Item Lines */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
@@ -7069,6 +7221,7 @@ export default function App() {
                           requested: 0,
                           jabas: 0,
                           density: 10.0,
+                          selectedWeight: first.pesoMin ?? 1.00,
                           unit: "Jabas",
                           price: 1.0
                         }
@@ -7082,103 +7235,173 @@ export default function App() {
                 </div>
                 
                 <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-900/30">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-800">
-                      <tr>
-                        <th className="p-3">Producto</th>
-                        <th className="p-3 text-right w-28">Cantidad (Jabas)</th>
-                        <th className="p-3 text-right w-32">Precio unitario</th>
-                        <th className="p-3 text-center w-12">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      {newOrderLines.map((line, idx) => (
-                        <tr key={idx} className="hover:bg-slate-900/20">
-                          <td className="p-3">
-                            <select
-                              value={line.productId}
-                              onChange={(e) => {
-                                const prodId = e.target.value;
-                                const prod = productCatalog.find(p => p.id_producto === prodId);
-                                if (prod) {
-                                  const updated = [...newOrderLines];
-                                  updated[idx].productId = prod.id_producto;
-                                  updated[idx].name = prod.producto;
-                                  updated[idx].category = "Vivo";
-                                  setNewOrderLines(updated);
-                                }
-                              }}
-                              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600"
-                            >
-                              {!productCatalog.some(p => p.id_producto === line.productId) && (
-                                <option value={line.productId}>
-                                  {line.name} (Legacy/Eliminado)
-                                </option>
-                              )}
-                              {productCatalog.map((prod) => {
-                                const isSelectedInOther = newOrderLines.some((l, lIdx) => lIdx !== idx && l.productId === prod.id_producto);
-                                if (isSelectedInOther) return null;
-                                if (!prod.activo && prod.id_producto !== line.productId) return null;
-                                return (
-                                  <option key={prod.id_producto} value={prod.id_producto}>
-                                    {prod.producto} {!prod.activo ? "(Inactivo)" : ""}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </td>
-                          <td className="p-3 text-right">
-                            <input
-                              type="number"
-                              min={0}
-                              value={line.jabas}
-                              onChange={(e) => {
-                                const updated = [...newOrderLines];
-                                updated[idx].jabas = parseInt(e.target.value) || 0;
-                                updated[idx].requested = updated[idx].jabas;
-                                setNewOrderLines(updated);
-                              }}
-                              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600"
-                            />
-                          </td>
-                          <td className="p-3 text-right">
-                            <input
-                              type="number"
-                              step="0.05"
-                              min={0}
-                              value={line.price}
-                              onChange={(e) => {
-                                const updated = [...newOrderLines];
-                                updated[idx].price = parseFloat(e.target.value) || 0;
-                                setNewOrderLines(updated);
-                              }}
-                              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600"
-                            />
-                          </td>
-                          <td className="p-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = newOrderLines.filter((_, lIdx) => lIdx !== idx);
-                                setNewOrderLines(updated);
-                              }}
-                              className="text-red-500 hover:text-red-400 p-2 hover:bg-slate-800 rounded-xl transition-all cursor-pointer flex items-center justify-center mx-auto"
-                              title="Eliminar Línea"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                      {newOrderLines.length === 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[700px]">
+                      <thead className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-800">
                         <tr>
-                          <td colSpan={4} className="p-6 text-center text-slate-500 italic">
-                            No hay productos agregados. Haga clic en "Añadir Línea" para agregar uno.
-                          </td>
+                          <th className="p-3 w-40">Producto</th>
+                          <th className="p-3 text-right w-24">Cantidad (Jabas)</th>
+                          <th className="p-3 text-right w-28">Densidad</th>
+                          <th className="p-3 text-right w-44">Peso Seleccionado</th>
+                          <th className="p-3 text-right w-24">Precio Unitario</th>
+                          <th className="p-3 text-right w-24">Subtotal</th>
+                          <th className="p-3 text-center w-12">Acción</th>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {newOrderLines.map((line, idx) => {
+                          const lineProd = productCatalog.find(
+                            p => p.id_producto === line.productId || p.producto.toLowerCase() === line.name.toLowerCase()
+                          );
+                          const hasValidRange = !!(lineProd && lineProd.pesoMin !== undefined && lineProd.pesoMax !== undefined && lineProd.pesoMin > 0 && lineProd.pesoMax >= lineProd.pesoMin);
+                          const weightOptions = hasValidRange ? generateWeightOptions(lineProd.pesoMin, lineProd.pesoMax) : [];
+
+                          return (
+                            <tr key={idx} className="hover:bg-slate-900/20">
+                              <td className="p-3">
+                                <select
+                                  value={line.productId}
+                                  onChange={(e) => {
+                                    const prodId = e.target.value;
+                                    const prod = productCatalog.find(p => p.id_producto === prodId);
+                                    if (prod) {
+                                      const updated = [...newOrderLines];
+                                      updated[idx].productId = prod.id_producto;
+                                      updated[idx].name = prod.producto;
+                                      updated[idx].category = "Vivo";
+                                      updated[idx].selectedWeight = prod.pesoMin ?? 1.00;
+                                      setNewOrderLines(updated);
+                                    }
+                                  }}
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-semibold"
+                                >
+                                  {!productCatalog.some(p => p.id_producto === line.productId) && (
+                                    <option value={line.productId}>
+                                      {line.name} (Legacy/Eliminado)
+                                    </option>
+                                  )}
+                                  {productCatalog.map((prod) => {
+                                    const isSelectedInOther = newOrderLines.some((l, lIdx) => lIdx !== idx && l.productId === prod.id_producto);
+                                    if (isSelectedInOther) return null;
+                                    if (!prod.activo && prod.id_producto !== line.productId) return null;
+                                    return (
+                                      <option key={prod.id_producto} value={prod.id_producto}>
+                                        {prod.producto} {!prod.activo ? "(Inactivo)" : ""}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              </td>
+                              <td className="p-3 text-right">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={line.jabas}
+                                  onChange={(e) => {
+                                    const updated = [...newOrderLines];
+                                    updated[idx].jabas = parseInt(e.target.value) || 0;
+                                    updated[idx].requested = updated[idx].jabas;
+                                    setNewOrderLines(updated);
+                                  }}
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono font-bold"
+                                />
+                              </td>
+                              <td className="p-3 text-right">
+                                <div className="space-y-1">
+                                  <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={line.density}
+                                    onChange={(e) => {
+                                      const updated = [...newOrderLines];
+                                      updated[idx].density = parseFloat(e.target.value) || 0;
+                                      setNewOrderLines(updated);
+                                    }}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono"
+                                  />
+                                  <p className="text-[8px] text-slate-500 text-right leading-tight">
+                                    Cantidad de aves por jaba.
+                                  </p>
+                                </div>
+                              </td>
+                              <td className="p-3 text-right">
+                                <div className="space-y-1 text-left">
+                                  <select
+                                    disabled={!hasValidRange}
+                                    value={line.selectedWeight}
+                                    onChange={(e) => {
+                                      const updated = [...newOrderLines];
+                                      updated[idx].selectedWeight = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMin : 1.00);
+                                      setNewOrderLines(updated);
+                                    }}
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-mono font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                  >
+                                    {weightOptions.map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt.toFixed(2)} kg
+                                      </option>
+                                    ))}
+                                    {!weightOptions.includes(line.selectedWeight) && (
+                                      <option value={line.selectedWeight}>
+                                        {line.selectedWeight.toFixed(2)} kg
+                                      </option>
+                                    )}
+                                  </select>
+                                  {hasValidRange ? (
+                                    <p className="text-[8px] text-slate-500 leading-tight">
+                                      Rango permitido: {lineProd.pesoMin.toFixed(2)} kg – {lineProd.pesoMax.toFixed(2)} kg
+                                    </p>
+                                  ) : (
+                                    <p className="text-[8px] text-red-500 font-medium leading-tight">
+                                      Este producto no tiene un rango de peso configurado.
+                                    </p>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-3 text-right">
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  min={0}
+                                  value={line.price}
+                                  onChange={(e) => {
+                                    const updated = [...newOrderLines];
+                                    updated[idx].price = parseFloat(e.target.value) || 0;
+                                    setNewOrderLines(updated);
+                                  }}
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono"
+                                />
+                              </td>
+                              <td className="p-3 text-right font-bold text-slate-300 font-mono">
+                                ${(line.jabas * line.density * line.price).toFixed(2)}
+                              </td>
+                              <td className="p-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = newOrderLines.filter((_, lIdx) => lIdx !== idx);
+                                    setNewOrderLines(updated);
+                                  }}
+                                  className="text-red-500 hover:text-red-400 p-2 hover:bg-slate-800 rounded-xl transition-all cursor-pointer flex items-center justify-center mx-auto"
+                                  title="Eliminar Línea"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {newOrderLines.length === 0 && (
+                          <tr>
+                            <td colSpan={7} className="p-6 text-center text-slate-500 italic">
+                              No hay productos agregados. Haga clic en "Añadir Línea" para agregar uno.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>
@@ -7813,6 +8036,7 @@ export default function App() {
                     <thead className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-800">
                       <tr>
                         <th className="p-3">Producto</th>
+                        <th className="p-3 text-center">Peso</th>
                         <th className="p-3 text-right">Programado</th>
                         <th className="p-3 text-right">Real Recogido</th>
                         <th className="p-3 text-center">Diferencia</th>
@@ -7825,7 +8049,7 @@ export default function App() {
                     <tbody className="divide-y divide-slate-800">
                       {modalLoadLines.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="p-4 text-center text-slate-500">
+                          <td colSpan={9} className="p-4 text-center text-slate-500">
                             No hay productos programados para esta ruta.
                           </td>
                         </tr>
@@ -7848,6 +8072,9 @@ export default function App() {
                                     </span>
                                   )}
                                 </div>
+                              </td>
+                              <td className="p-3 text-center text-slate-300 font-semibold font-mono text-xs whitespace-nowrap">
+                                {line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
                               </td>
                               <td className="p-3 text-right text-slate-500 font-medium">{line.programmedJabas}</td>
                               <td className="p-3 text-right">
@@ -8193,6 +8420,7 @@ export default function App() {
                                 unit: p.unit || "Jabas",
                                 density: p.density || 0.85,
                                 priceKg: p.price || 0,
+                                selectedWeight: p.selectedWeight ?? masterProd?.pesoMin ?? 1.00,
                               };
                             });
                             setRouteFormLoadLines(loadLines);
@@ -8472,6 +8700,7 @@ export default function App() {
                                       unit: p.unit || "Jabas",
                                       density: p.density || 0.85,
                                       priceKg: p.price || 0,
+                                      selectedWeight: p.selectedWeight ?? masterProd?.pesoMin ?? 1.00,
                                     };
                                     setRouteFormLoadLines([...routeFormLoadLines, newLine]);
                                   }
@@ -8529,6 +8758,7 @@ export default function App() {
                         <thead className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-800">
                           <tr>
                             <th className="p-3">Producto / Ave</th>
+                            <th className="p-3 text-center">Peso</th>
                             <th className="p-3 text-center">Pedido original</th>
                             <th className="p-3 text-center">Ya programado</th>
                             <th className="p-3 text-center">Pendiente antes ruta</th>
@@ -8560,6 +8790,9 @@ export default function App() {
                                   <div className="text-[10px] text-slate-500 font-mono mt-0.5">
                                     {line.productId || getProductByName(line.productName)?.id_producto || "PROD-???"}
                                   </div>
+                                </td>
+                                <td className="p-3 text-center text-slate-300 font-semibold font-mono text-xs">
+                                  {line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
                                 </td>
                                 <td className="p-3 text-center text-slate-400 font-mono text-xs">
                                   {line.requestedJabas} {line.unit}
@@ -8937,6 +9170,40 @@ export default function App() {
                   rows={3}
                   className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 resize-none font-medium disabled:opacity-65"
                 />
+              </div>
+
+              {/* Rango de Peso */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                    Peso mínimo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    disabled={!isAdmin}
+                    min="0.01"
+                    step="0.01"
+                    value={productFormPesoMin}
+                    onChange={(e) => setProductFormPesoMin(e.target.value)}
+                    placeholder="Ej. 2.60"
+                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                    Peso máximo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    disabled={!isAdmin}
+                    min="0.01"
+                    step="0.01"
+                    value={productFormPesoMax}
+                    onChange={(e) => setProductFormPesoMax(e.target.value)}
+                    placeholder="Ej. 3.00"
+                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
+                  />
+                </div>
               </div>
 
               {/* Estado Activo */}

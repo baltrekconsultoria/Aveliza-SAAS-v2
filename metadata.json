@@ -1,0 +1,8 @@
+{
+  "name": "Remix: Aveliza ERP",
+  "description": "Enterprise-grade logistics, procurement and supply chain management platform styled with a sleek command-center interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

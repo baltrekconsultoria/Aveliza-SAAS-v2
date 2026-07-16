@@ -1,0 +1,56 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Custom palette from user's attached image */
+  --color-primary: #971d75;       /* Primary Deep Plum / Magenta */
+  --color-secondary: #f01d76;     /* Secondary Bright Pink */
+  --color-tertiary: #87cc59;      /* Tertiary Leaf Green */
+  --color-neutral-dark: #1a1c1e;  /* Neutral Charcoal / Almost Black */
+
+  /* Map existing Tailwind color tokens to our customized color palette to seamlessly transform the dark layout into a beautiful, crisp light-mode dashboard matching the exact mockup design! */
+  --color-slate-950: #f4f4f6;     /* Light grayish background */
+  --color-slate-900: #ffffff;     /* Solid white for cards/panels */
+  --color-slate-850: #edeef1;     /* Shaded gray for inner cards and lists */
+  --color-slate-800: #e2e2e5;     /* Soft border color */
+  --color-slate-700: #dadadc;     /* Darker border color */
+  --color-slate-600: #9ea0a5;     /* Muted metadata / secondary borders */
+  --color-slate-500: #7b7d82;     /* Medium-grey muted text / icons */
+  --color-slate-400: #54565b;     /* Slate text / description labels */
+  --color-slate-300: #3c3e42;     /* Standard dark body text */
+  --color-slate-200: #1a1c1e;     /* Primary bold text / headings */
+  --color-slate-100: #121315;     /* Extra dark bold text */
+  --color-slate-50: #0a0b0d;      /* Deepest dark text */
+
+  /* Override blue and emerald to utilize the new gorgeous magenta/pink and green color scheme from the image */
+  --color-blue-600: #971d75;      /* Magenta primary buttons */
+  --color-blue-500: #f01d76;      /* Bright pink secondary buttons & progress */
+  --color-blue-400: #971d75;      /* Plum accents */
+  --color-blue-300: #971d75;
+  --color-blue-500-10: rgba(151, 29, 117, 0.08);
+  --color-blue-500-20: rgba(151, 29, 117, 0.15);
+
+  --color-emerald-500: #87cc59;   /* Leaf Green positive status */
+  --color-emerald-400: #87cc59;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scaleUp {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-scaleUp {
+  animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

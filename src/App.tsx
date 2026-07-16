@@ -2289,6 +2289,53 @@ export default function App() {
     { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 },
     { name: "Gallina", category: "Vivo", requested: 10, jabas: 10, density: 0.80, unit: "Jabas", price: 0.95 }
   ]);
+  const [newOrderSupplierId, setNewOrderSupplierId] = useState<string>("");
+  const [newOrderSupplierName, setNewOrderSupplierName] = useState<string>("");
+  const [newOrderFarmName, setNewOrderFarmName] = useState<string>("");
+  const [newOrderSupplierZone, setNewOrderSupplierZone] = useState<string>("");
+
+  useEffect(() => {
+    if (showOrderModal) {
+      if (!editingOrder) {
+        // Find first active supplier
+        const activeSuppliers = suppliers.filter(s => s.estado === "Activo");
+        if (activeSuppliers.length > 0) {
+          const first = activeSuppliers[0];
+          setNewOrderSupplierId(first.id_proveedor);
+          setNewOrderSupplierName(first.nombre);
+          setNewOrderFarmName(first.granja);
+          setNewOrderSupplierZone(first.zona);
+          setNewOrderProvider(first.nombre);
+        } else {
+          setNewOrderSupplierId("");
+          setNewOrderSupplierName("");
+          setNewOrderFarmName("");
+          setNewOrderSupplierZone("");
+          setNewOrderProvider("");
+        }
+      } else {
+        // Editing an existing order
+        // Find supplier by supplierId or supplierName
+        let sObj = editingOrder.supplierId ? suppliers.find(s => s.id_proveedor === editingOrder.supplierId) : null;
+        if (!sObj && editingOrder.provider) {
+          sObj = suppliers.find(s => s.nombre.toLowerCase().trim() === editingOrder.provider.toLowerCase().trim());
+        }
+        if (sObj) {
+          setNewOrderSupplierId(sObj.id_proveedor);
+          setNewOrderSupplierName(sObj.nombre);
+          setNewOrderFarmName(editingOrder.farmName || sObj.granja);
+          setNewOrderSupplierZone(editingOrder.supplierZone || sObj.zona);
+          setNewOrderProvider(sObj.nombre);
+        } else {
+          setNewOrderSupplierId(editingOrder.supplierId || "PROV-LEGACY-001");
+          setNewOrderSupplierName(editingOrder.supplierName || editingOrder.provider || "Proveedor Desconocido");
+          setNewOrderFarmName(editingOrder.farmName || "Sin definir");
+          setNewOrderSupplierZone(editingOrder.supplierZone || "Sin definir");
+          setNewOrderProvider(editingOrder.provider || "Proveedor Desconocido");
+        }
+      }
+    }
+  }, [showOrderModal, editingOrder, suppliers]);
 
   // New Assignment Form values
   const [newAssignDriver, setNewAssignDriver] = useState<string>("");
@@ -2347,6 +2394,32 @@ export default function App() {
       return;
     }
 
+    if (!newOrderSupplierId) {
+      alert("Debe seleccionar un proveedor para el pedido.");
+      return;
+    }
+
+    const sObj = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
+    if (!editingOrder && sObj && sObj.estado === "Inactivo") {
+      alert("No se puede crear un pedido con un proveedor inactivo.");
+      return;
+    }
+
+    if (!newOrderFarmName) {
+      alert("Falta definir la granja.");
+      return;
+    }
+
+    if (!newOrderSupplierZone) {
+      alert("Falta definir la zona.");
+      return;
+    }
+
+    if (!newOrderDestination) {
+      alert("Falta definir el destino.");
+      return;
+    }
+
     if (editingOrder) {
       // Edit existing order
       const updated = orders.map((o) => {
@@ -2354,10 +2427,14 @@ export default function App() {
           return {
             ...o,
             date: newOrderDate,
-            provider: newOrderProvider,
+            provider: newOrderSupplierName,
             carrier: newOrderCarrier,
             destination: newOrderDestination,
-            products: [...newOrderLines]
+            products: [...newOrderLines],
+            supplierId: newOrderSupplierId,
+            supplierName: newOrderSupplierName,
+            farmName: newOrderFarmName,
+            supplierZone: newOrderSupplierZone
           };
         }
         return o;
@@ -2373,12 +2450,16 @@ export default function App() {
       const newOrder: PurchaseOrder = {
         id: newId,
         date: newOrderDate,
-        provider: newOrderProvider,
+        provider: newOrderSupplierName,
         carrier: newOrderCarrier,
         destination: newOrderDestination,
         status: "Sin ruta",
         routesAsigned: [],
-        products: [...newOrderLines]
+        products: [...newOrderLines],
+        supplierId: newOrderSupplierId,
+        supplierName: newOrderSupplierName,
+        farmName: newOrderFarmName,
+        supplierZone: newOrderSupplierZone
       };
       const updated = [newOrder, ...orders];
       setPurchaseOrders(updated);
@@ -3904,7 +3985,8 @@ export default function App() {
                     }}
                     className="px-6 py-2.5 bg-blue-600 hover:bg-blue-600/90 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" />+ Nuevo Pedido
+                    <Plus className="w-4 h-4" />
+                    <span>NUEVO PEDIDO</span>
                   </button>
                 </div>
 
@@ -5426,6 +5508,214 @@ export default function App() {
             </div>
           )}
 
+          {/* ================================== TAB: PROVEEDORES (CRUD) ================================== */}
+          {currentTab === "proveedores" && (
+            <div className="flex flex-col gap-8 animate-fadeIn">
+              {/* Header */}
+              <div className="flex justify-between items-end">
+                <div>
+                  <h1 className="text-3xl font-bold tracking-tight text-slate-200">Gestión de Proveedores</h1>
+                  <p className="text-slate-400 text-sm mt-1">
+                    Administra los proveedores, granjas y zonas disponibles para los pedidos de materia prima.
+                  </p>
+                </div>
+                {(isAdmin || isComprador) && (
+                  <button
+                    onClick={openCreateSupplierModal}
+                    className="px-6 py-2.5 bg-[#971d75] hover:bg-[#b60056] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>AGREGAR PROVEEDOR</span>
+                  </button>
+                )}
+              </div>
+
+              {/* KPI Cards Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total Proveedores</p>
+                  <p className="text-2xl font-bold text-slate-200 mt-1">{suppliers.length}</p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Proveedores Activos</p>
+                  <p className="text-2xl font-bold text-emerald-500 mt-1">
+                    {suppliers.filter(s => s.estado === "Activo").length}
+                  </p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Proveedores Inactivos</p>
+                  <p className="text-2xl font-bold text-rose-500 mt-1">
+                    {suppliers.filter(s => s.estado === "Inactivo").length}
+                  </p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Granjas Registradas</p>
+                  <p className="text-2xl font-bold text-purple-500 mt-1">
+                    {new Set(suppliers.map(s => s.granja.trim().toLowerCase())).size}
+                  </p>
+                </div>
+              </div>
+
+              {/* Search Bar & Status Filter */}
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row items-center gap-4 shadow-sm">
+                <div className="flex-1 relative w-full">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por ID, nombre, granja o zona..."
+                    value={supplierSearch}
+                    onChange={(e) => setSupplierSearch(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 pl-9 pr-4 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-500"
+                  />
+                </div>
+                <div className="flex gap-3 w-full sm:w-auto self-stretch sm:self-auto">
+                  <select
+                    value={supplierStatusFilter}
+                    onChange={(e) => setSupplierStatusFilter(e.target.value as any)}
+                    className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#971d75] cursor-pointer w-full sm:w-auto"
+                  >
+                    <option value="Todos">Estado: Todos</option>
+                    <option value="Activo">Activos</option>
+                    <option value="Inactivo">Inactivos</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Suppliers Table */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
+                      <th className="px-6 py-4">ID Proveedor</th>
+                      <th className="px-6 py-4">Nombre / Razón Social</th>
+                      <th className="px-6 py-4">Granja</th>
+                      <th className="px-6 py-4">Zona</th>
+                      <th className="px-6 py-4">Estado</th>
+                      <th className="px-6 py-4 text-center">Pedidos</th>
+                      <th className="px-6 py-4 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800 text-xs">
+                    {suppliers
+                      .filter(s => {
+                        const q = supplierSearch.toLowerCase().trim();
+                        const matchesSearch = 
+                          s.id_proveedor.toLowerCase().includes(q) ||
+                          s.nombre.toLowerCase().includes(q) ||
+                          s.granja.toLowerCase().includes(q) ||
+                          s.zona.toLowerCase().includes(q);
+                        const matchesStatus = supplierStatusFilter === "Todos" || s.estado === supplierStatusFilter;
+                        return matchesSearch && matchesStatus;
+                      })
+                      .map((s) => {
+                        const associatedOrdersCount = orders.filter(o => 
+                          o.supplierId === s.id_proveedor || 
+                          o.provider?.toLowerCase().trim() === s.nombre.toLowerCase().trim() ||
+                          o.supplierName?.toLowerCase().trim() === s.nombre.toLowerCase().trim()
+                        ).length;
+
+                        const canDelete = !isSupplierUsed(s.id_proveedor);
+
+                        return (
+                          <tr key={s.id_proveedor} className="hover:bg-slate-850 transition-colors">
+                            <td className="px-6 py-4 font-bold text-slate-200 font-mono tracking-wider">{s.id_proveedor}</td>
+                            <td className="px-6 py-4 text-slate-300 font-medium">{s.nombre}</td>
+                            <td className="px-6 py-4 text-slate-400">{s.granja}</td>
+                            <td className="px-6 py-4 text-slate-400">{s.zona}</td>
+                            <td className="px-6 py-4">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                                s.estado === "Activo"
+                                  ? "bg-green-50/10 border-green-500/20 text-green-500"
+                                  : "bg-rose-50/10 border-rose-500/20 text-rose-500"
+                              }`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${s.estado === "Activo" ? "bg-emerald-500" : "bg-rose-500"}`}></span>
+                                {s.estado}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                              <span className="px-2 py-0.5 bg-slate-950 text-slate-400 rounded-lg text-[10px] font-mono border border-slate-800">
+                                {associatedOrdersCount}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  disabled={!isAdmin && !isComprador}
+                                  onClick={() => handleToggleSupplierStatus(s.id_proveedor)}
+                                  className={`p-1.5 rounded-lg transition-all ${
+                                    (!isAdmin && !isComprador)
+                                      ? "text-slate-600 cursor-not-allowed opacity-40"
+                                      : s.estado === "Activo"
+                                      ? "text-amber-500 hover:text-amber-400 hover:bg-slate-800 cursor-pointer"
+                                      : "text-emerald-500 hover:text-emerald-400 hover:bg-slate-800 cursor-pointer"
+                                  }`}
+                                  title={
+                                    (!isAdmin && !isComprador)
+                                      ? "Sin permisos para activar/desactivar"
+                                      : s.estado === "Activo" ? "Desactivar" : "Activar"
+                                  }
+                                >
+                                  {s.estado === "Activo" ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                                <button
+                                  disabled={!isAdmin && !isComprador}
+                                  onClick={() => openEditSupplierModal(s)}
+                                  className={`p-1.5 rounded-lg transition-all ${
+                                    (!isAdmin && !isComprador)
+                                      ? "text-slate-600 cursor-not-allowed opacity-40"
+                                      : "text-blue-500 hover:text-blue-400 hover:bg-slate-800 cursor-pointer"
+                                  }`}
+                                  title={(!isAdmin && !isComprador) ? "Sin permisos para editar" : "Editar"}
+                                >
+                                  <Edit2 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  disabled={!isAdmin || !canDelete}
+                                  onClick={() => handleDeleteSupplier(s.id_proveedor)}
+                                  className={`p-1.5 rounded-lg transition-all ${
+                                    !isAdmin
+                                      ? "text-slate-600 cursor-not-allowed opacity-40"
+                                      : !canDelete
+                                      ? "text-slate-600 cursor-not-allowed opacity-40"
+                                      : "text-red-500 hover:text-red-400 hover:bg-slate-800 cursor-pointer"
+                                  }`}
+                                  title={
+                                    !isAdmin
+                                      ? "Solo el Administrador puede eliminar"
+                                      : !canDelete
+                                      ? "Proveedor en uso"
+                                      : "Eliminar"
+                                  }
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    {suppliers.filter(s => {
+                      const q = supplierSearch.toLowerCase().trim();
+                      const matchesSearch = 
+                        s.id_proveedor.toLowerCase().includes(q) ||
+                        s.nombre.toLowerCase().includes(q) ||
+                        s.granja.toLowerCase().includes(q) ||
+                        s.zona.toLowerCase().includes(q);
+                      const matchesStatus = supplierStatusFilter === "Todos" || s.estado === supplierStatusFilter;
+                      return matchesSearch && matchesStatus;
+                    }).length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-6 py-10 text-center text-slate-500">
+                          No se encontraron proveedores registrados.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* ================================== TAB: MAESTRO DE PRODUCTOS (CRUD) ================================== */}
           {currentTab === "productos" && (() => {
             const usedInOrdersCount = productCatalog.filter((p) => {
@@ -6324,6 +6614,162 @@ export default function App() {
         </div>
       )}
 
+      {/* ================================== MODAL: CRUD PROVEEDOR ================================== */}
+      {showSupplierModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp">
+            <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-slate-200">
+                  {editingSupplier ? "Editar Proveedor" : "Agregar Proveedor"}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {editingSupplier ? `Modifique los datos del proveedor ${editingSupplier.id_proveedor}` : "Registre un nuevo proveedor oficial."}
+                </p>
+              </div>
+              <button
+                onClick={() => setShowSupplierModal(false)}
+                className="p-1 hover:bg-slate-850 rounded-full text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {supplierError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-500 text-xs font-medium animate-fadeIn">
+                  {supplierError}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  ID Proveedor
+                </label>
+                <input
+                  type="text"
+                  value={supplierFormId}
+                  disabled
+                  className="w-full bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-60 cursor-not-allowed font-mono font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  Nombre / Razón Social *
+                </label>
+                <input
+                  type="text"
+                  value={supplierFormName}
+                  onChange={(e) => setSupplierFormName(e.target.value)}
+                  placeholder="Ej. Granjas del Valle"
+                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  Granja *
+                </label>
+                <input
+                  type="text"
+                  value={supplierFormFarm}
+                  onChange={(e) => setSupplierFormFarm(e.target.value)}
+                  placeholder="Ej. Granja Esperanza"
+                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  Zona *
+                </label>
+                <input
+                  type="text"
+                  value={supplierFormZone}
+                  onChange={(e) => setSupplierFormZone(e.target.value)}
+                  placeholder="Ej. Galpón 4 - Zona Norte"
+                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  Estado
+                </label>
+                <select
+                  value={supplierFormStatus}
+                  onChange={(e) => setSupplierFormStatus(e.target.value as any)}
+                  className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
+                >
+                  <option value="Activo">Activo</option>
+                  <option value="Inactivo">Inactivo</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex justify-end gap-3">
+              <button
+                onClick={() => setShowSupplierModal(false)}
+                className="px-4 py-2 border border-slate-800 hover:bg-slate-850 text-slate-500 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleSaveSupplier}
+                className="px-6 py-2 bg-[#971d75] hover:bg-[#b60056] text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
+              >
+                Guardar Proveedor
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================== MODAL: CONFIRMACIÓN PROVEEDOR ================================== */}
+      {showSupplierConfirmModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-scaleUp">
+            <div className="px-6 py-5 flex flex-col items-center text-center space-y-3">
+              <div className="w-12 h-12 rounded-full bg-[#971d75]/10 flex items-center justify-center text-[#971d75]">
+                <Warehouse className="w-6 h-6" />
+              </div>
+              <h3 className="text-md font-bold text-slate-200">
+                {supplierConfirmId ? "Confirmar Acción" : "Información de Proveedor"}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {supplierConfirmMessage}
+              </p>
+            </div>
+            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex justify-center gap-3">
+              {supplierConfirmId ? (
+                <>
+                  <button
+                    onClick={() => setShowSupplierConfirmModal(false)}
+                    className="px-4 py-2 border border-slate-800 hover:bg-slate-850 text-slate-500 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={confirmSupplierAction}
+                    className="px-6 py-2 bg-[#971d75] hover:bg-[#b60056] text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
+                  >
+                    Confirmar
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => setShowSupplierConfirmModal(false)}
+                  className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
+                >
+                  Entendido
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ================================== MODAL: CRUD TRANSPORTISTA ================================== */}
       {showCarrierModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
@@ -6443,17 +6889,106 @@ export default function App() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Proveedor</label>
-                  <select
-                    value={newOrderProvider}
-                    onChange={(e) => setNewOrderProvider(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-blue-600 cursor-pointer"
-                  >
-                    <option>Granjas del Valle</option>
-                    <option>Avícola San José</option>
-                    <option>Distribuidora Sur</option>
-                    <option>Suministros Avícolas S.A.</option>
-                  </select>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Proveedor *</label>
+                  {(() => {
+                    const activeSuppliers = suppliers.filter(s => s.estado === "Activo");
+                    const selectSuppliers = [...activeSuppliers];
+                    if (newOrderSupplierId && !activeSuppliers.some(s => s.id_proveedor === newOrderSupplierId)) {
+                      const currentSup = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
+                      if (currentSup) {
+                        selectSuppliers.push(currentSup);
+                      }
+                    }
+
+                    if (selectSuppliers.length === 0) {
+                      return (
+                        <div className="space-y-2">
+                          <select
+                            disabled
+                            className="w-full bg-slate-950 border border-slate-800 text-slate-500 text-xs rounded-xl py-2 px-3 opacity-65 cursor-not-allowed"
+                          >
+                            <option>No hay proveedores activos disponibles.</option>
+                          </select>
+                          {(isAdmin || isComprador) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowOrderModal(false);
+                                openCreateSupplierModal();
+                              }}
+                              className="text-[10px] text-[#971d75] hover:text-[#b60056] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> Crear Proveedor
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="space-y-1">
+                        <select
+                          value={newOrderSupplierId}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setNewOrderSupplierId(id);
+                            const supplier = suppliers.find(s => s.id_proveedor === id);
+                            if (supplier) {
+                              setNewOrderSupplierName(supplier.nombre);
+                              setNewOrderFarmName(supplier.granja);
+                              setNewOrderSupplierZone(supplier.zona);
+                              setNewOrderProvider(supplier.nombre);
+                            } else {
+                              setNewOrderSupplierName("");
+                              setNewOrderFarmName("");
+                              setNewOrderSupplierZone("");
+                              setNewOrderProvider("");
+                            }
+                          }}
+                          className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
+                        >
+                          {selectSuppliers.map((s) => (
+                            <option key={s.id_proveedor} value={s.id_proveedor}>
+                              {s.id_proveedor} — {s.nombre} {s.estado === "Inactivo" ? "(Inactivo)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                        {(() => {
+                          const sObj = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
+                          if (sObj && sObj.estado === "Inactivo") {
+                            return (
+                              <p className="text-[10px] text-rose-500 mt-0.5">
+                                Advertencia: Proveedor inactivo en este pedido.
+                              </p>
+                            );
+                          }
+                          return null;
+                        })()}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Granja Autocompletada
+                  </label>
+                  <input
+                    type="text"
+                    value={newOrderFarmName || "Seleccione un proveedor..."}
+                    disabled
+                    className="w-full bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                    Zona Autocompletada
+                  </label>
+                  <input
+                    type="text"
+                    value={newOrderSupplierZone || "Seleccione un proveedor..."}
+                    disabled
+                    className="w-full bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">

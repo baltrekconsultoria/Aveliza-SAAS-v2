@@ -12,7 +12,6 @@ import {
   ChevronDown,
   Plus,
   Download,
-  ExternalLink,
   Info,
   RefreshCw,
   CheckCircle,
@@ -957,6 +956,12 @@ export default function App() {
   const isProgramador = currentUser?.role === "Programador T1";
   const isChofer = currentUser?.role === "Chofer";
 
+  const canManageSuppliers = currentUser?.role === "Administrador";
+  const canViewSuppliers =
+    currentUser?.role === "Administrador" ||
+    currentUser?.role === "Usuario Comprador" ||
+    currentUser?.role === "Programador T1";
+
   const canAccessTab = (tabId: string): boolean => {
     if (!currentUser) return false;
     if (currentUser.role === "Administrador") return true;
@@ -1856,6 +1861,10 @@ export default function App() {
   };
 
   const openCreateSupplierModal = () => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     setEditingSupplier(null);
     setSupplierFormId(generateSupplierId());
     setSupplierFormName("");
@@ -1867,6 +1876,10 @@ export default function App() {
   };
 
   const openEditSupplierModal = (supplier: Supplier) => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     setEditingSupplier(supplier);
     setSupplierFormId(supplier.id_proveedor);
     setSupplierFormName(supplier.nombre);
@@ -1878,6 +1891,10 @@ export default function App() {
   };
 
   const handleSaveSupplier = () => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     setSupplierError("");
     if (!supplierFormName.trim()) {
       setSupplierError("El nombre del proveedor es obligatorio.");
@@ -1940,6 +1957,10 @@ export default function App() {
   };
 
   const handleDeleteSupplier = (idProveedor: string) => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     const sObj = getSupplierById(idProveedor);
     if (!sObj) return;
 
@@ -1958,6 +1979,10 @@ export default function App() {
   };
 
   const handleToggleSupplierStatus = (idProveedor: string) => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     const sObj = getSupplierById(idProveedor);
     if (!sObj) return;
 
@@ -1969,6 +1994,10 @@ export default function App() {
   };
 
   const confirmSupplierAction = () => {
+    if (!canManageSuppliers) {
+      alert("No tienes permisos para modificar proveedores.");
+      return;
+    }
     if (supplierConfirmAction === "delete" && supplierConfirmId) {
       setSuppliers(suppliers.filter(s => s.id_proveedor !== supplierConfirmId));
     } else if (supplierConfirmAction === "toggle" && supplierConfirmId) {
@@ -5519,7 +5548,7 @@ export default function App() {
                     Administra los proveedores, granjas y zonas disponibles para los pedidos de materia prima.
                   </p>
                 </div>
-                {(isAdmin || isComprador) && (
+                {canManageSuppliers && (
                   <button
                     onClick={openCreateSupplierModal}
                     className="px-6 py-2.5 bg-[#971d75] hover:bg-[#b60056] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -5592,7 +5621,7 @@ export default function App() {
                       <th className="px-6 py-4">Zona</th>
                       <th className="px-6 py-4">Estado</th>
                       <th className="px-6 py-4 text-center">Pedidos</th>
-                      <th className="px-6 py-4 text-right">Acciones</th>
+                      {canManageSuppliers && <th className="px-6 py-4 text-right">Acciones</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800 text-xs">
@@ -5637,60 +5666,62 @@ export default function App() {
                                 {associatedOrdersCount}
                               </span>
                             </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="flex justify-end gap-2">
-                                <button
-                                  disabled={!isAdmin && !isComprador}
-                                  onClick={() => handleToggleSupplierStatus(s.id_proveedor)}
-                                  className={`p-1.5 rounded-lg transition-all ${
-                                    (!isAdmin && !isComprador)
-                                      ? "text-slate-600 cursor-not-allowed opacity-40"
-                                      : s.estado === "Activo"
-                                      ? "text-amber-500 hover:text-amber-400 hover:bg-slate-800 cursor-pointer"
-                                      : "text-emerald-500 hover:text-emerald-400 hover:bg-slate-800 cursor-pointer"
-                                  }`}
-                                  title={
-                                    (!isAdmin && !isComprador)
-                                      ? "Sin permisos para activar/desactivar"
-                                      : s.estado === "Activo" ? "Desactivar" : "Activar"
-                                  }
-                                >
-                                  {s.estado === "Activo" ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                </button>
-                                <button
-                                  disabled={!isAdmin && !isComprador}
-                                  onClick={() => openEditSupplierModal(s)}
-                                  className={`p-1.5 rounded-lg transition-all ${
-                                    (!isAdmin && !isComprador)
-                                      ? "text-slate-600 cursor-not-allowed opacity-40"
-                                      : "text-blue-500 hover:text-blue-400 hover:bg-slate-800 cursor-pointer"
-                                  }`}
-                                  title={(!isAdmin && !isComprador) ? "Sin permisos para editar" : "Editar"}
-                                >
-                                  <Edit2 className="w-4 h-4" />
-                                </button>
-                                <button
-                                  disabled={!isAdmin || !canDelete}
-                                  onClick={() => handleDeleteSupplier(s.id_proveedor)}
-                                  className={`p-1.5 rounded-lg transition-all ${
-                                    !isAdmin
-                                      ? "text-slate-600 cursor-not-allowed opacity-40"
-                                      : !canDelete
-                                      ? "text-slate-600 cursor-not-allowed opacity-40"
-                                      : "text-red-500 hover:text-red-400 hover:bg-slate-800 cursor-pointer"
-                                  }`}
-                                  title={
-                                    !isAdmin
-                                      ? "Solo el Administrador puede eliminar"
-                                      : !canDelete
-                                      ? "Proveedor en uso"
-                                      : "Eliminar"
-                                  }
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
+                            {canManageSuppliers && (
+                              <td className="px-6 py-4 text-right">
+                                <div className="flex justify-end gap-2">
+                                  <button
+                                    disabled={!isAdmin && !isComprador}
+                                    onClick={() => handleToggleSupplierStatus(s.id_proveedor)}
+                                    className={`p-1.5 rounded-lg transition-all ${
+                                      (!isAdmin && !isComprador)
+                                        ? "text-slate-600 cursor-not-allowed opacity-40"
+                                        : s.estado === "Activo"
+                                        ? "text-amber-500 hover:text-amber-400 hover:bg-slate-800 cursor-pointer"
+                                        : "text-emerald-500 hover:text-emerald-400 hover:bg-slate-800 cursor-pointer"
+                                    }`}
+                                    title={
+                                      (!isAdmin && !isComprador)
+                                        ? "Sin permisos para activar/desactivar"
+                                        : s.estado === "Activo" ? "Desactivar" : "Activar"
+                                    }
+                                  >
+                                    {s.estado === "Activo" ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                  </button>
+                                  <button
+                                    disabled={!isAdmin && !isComprador}
+                                    onClick={() => openEditSupplierModal(s)}
+                                    className={`p-1.5 rounded-lg transition-all ${
+                                      (!isAdmin && !isComprador)
+                                        ? "text-slate-600 cursor-not-allowed opacity-40"
+                                        : "text-blue-500 hover:text-blue-400 hover:bg-slate-800 cursor-pointer"
+                                    }`}
+                                    title={(!isAdmin && !isComprador) ? "Sin permisos para editar" : "Editar"}
+                                  >
+                                    <Edit2 className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    disabled={!isAdmin || !canDelete}
+                                    onClick={() => handleDeleteSupplier(s.id_proveedor)}
+                                    className={`p-1.5 rounded-lg transition-all ${
+                                      !isAdmin
+                                        ? "text-slate-600 cursor-not-allowed opacity-40"
+                                        : !canDelete
+                                        ? "text-slate-600 cursor-not-allowed opacity-40"
+                                        : "text-red-500 hover:text-red-400 hover:bg-slate-800 cursor-pointer"
+                                    }`}
+                                    title={
+                                      !isAdmin
+                                        ? "Solo el Administrador puede eliminar"
+                                        : !canDelete
+                                        ? "Proveedor en uso"
+                                        : "Eliminar"
+                                    }
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -5705,7 +5736,7 @@ export default function App() {
                       return matchesSearch && matchesStatus;
                     }).length === 0 && (
                       <tr>
-                        <td colSpan={7} className="px-6 py-10 text-center text-slate-500">
+                        <td colSpan={canManageSuppliers ? 7 : 6} className="px-6 py-10 text-center text-slate-500">
                           No se encontraron proveedores registrados.
                         </td>
                       </tr>
@@ -6151,17 +6182,6 @@ export default function App() {
                     <RefreshCw className={`w-4 h-4 ${pbiLoading ? "animate-spin text-[#971d75]" : ""}`} />
                     {pbiLoading ? "Actualizando..." : "Actualizar"}
                   </button>
-
-                  {/* Open in new tab Button */}
-                  <a
-                    href={PUBLIC_POWER_BI_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-4 py-2 bg-[#971d75] hover:bg-[#b60056] text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-sm hover:shadow-md"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Abrir en nueva pestaña
-                  </a>
                 </div>
               </div>
 
@@ -6223,16 +6243,6 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 border-t border-slate-800/60 pt-4 mt-2">
-                    <a
-                      href={PUBLIC_POWER_BI_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-4 py-2.5 bg-[#971d75] hover:bg-[#b60056] text-white font-bold rounded-xl text-xs uppercase transition-all flex items-center gap-2 cursor-pointer shadow-sm"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Abrir Power BI
-                    </a>
-
                     <button
                       onClick={() => setShowPbiFallback(false)}
                       className="px-4 py-2.5 border border-slate-800 text-slate-400 hover:text-slate-300 hover:bg-slate-850 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
@@ -6907,9 +6917,9 @@ export default function App() {
                             disabled
                             className="w-full bg-slate-950 border border-slate-800 text-slate-500 text-xs rounded-xl py-2 px-3 opacity-65 cursor-not-allowed"
                           >
-                            <option>No hay proveedores activos disponibles.</option>
+                            <option>No hay proveedores activos disponibles. Contacte con un administrador.</option>
                           </select>
-                          {(isAdmin || isComprador) && (
+                          {canManageSuppliers && (
                             <button
                               type="button"
                               onClick={() => {

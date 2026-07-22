@@ -1,5 +1,6 @@
 import { useState, useEffect, Fragment } from "react";
-import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule } from "./config";
+import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
+import { readStorage, writeStorage, removeStorage } from "./utils/storage";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -919,11 +920,10 @@ export const mockUsers: AppUser[] = [
 export default function App() {
   // Authentication states
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
-    const saved = localStorage.getItem("aveliza_current_user");
-    return saved ? JSON.parse(saved) : null;
+    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null);
   });
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem("aveliza_current_user") !== null;
+    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null) !== null;
   });
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
@@ -1023,33 +1023,18 @@ export default function App() {
 
   // Product Catalog / Master States & Helpers
   const [unidades, setUnidades] = useState<Unidad[]>(() => {
-    const saved = localStorage.getItem("aveliza_unidades");
-    let result = DEFAULT_UNIDADES;
-    if (saved) {
-      try {
-        result = JSON.parse(saved);
-      } catch {
-        result = DEFAULT_UNIDADES;
-      }
-    }
-    localStorage.setItem("aveliza_unidades", JSON.stringify(result));
+    const result = readStorage<Unidad[]>(STORAGE_KEYS.VEHICLES, DEFAULT_UNIDADES);
+    writeStorage(STORAGE_KEYS.VEHICLES, result);
     return result;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_unidades", JSON.stringify(unidades));
+    writeStorage(STORAGE_KEYS.VEHICLES, unidades);
   }, [unidades]);
 
   const [productCatalog, setProductCatalog] = useState<ProductMaster[]>(() => {
-    const saved = localStorage.getItem("aveliza_products_master");
-    let raw = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
+    if (raw.length === 0) {
       raw = [
         { id_producto: "PROD-001", producto: "Pollo Hembra", descripcion: "Ave viva de sexo hembra destinada a traslado and procesamiento.", activo: true },
         { id_producto: "PROD-002", producto: "Pollo Macho", descripcion: "Ave viva de sexo macho destinada a traslado and procesamiento.", activo: true },
@@ -1061,12 +1046,12 @@ export default function App() {
       ];
     }
     const normalized = normalizeProductCatalog(raw);
-    localStorage.setItem("aveliza_products_master", JSON.stringify(normalized));
+    writeStorage(STORAGE_KEYS.PRODUCTS, normalized);
     return normalized;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_products_master", JSON.stringify(productCatalog));
+    writeStorage(STORAGE_KEYS.PRODUCTS, productCatalog);
   }, [productCatalog]);
 
   const getActiveProducts = (): ProductMaster[] => {
@@ -1122,15 +1107,8 @@ export default function App() {
   };
 
   const [orders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
-    const saved = localStorage.getItem("aveliza_orders");
-    let raw = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw = readStorage<any[]>(STORAGE_KEYS.ORDERS, []);
+    if (raw.length === 0) {
       raw = [
         {
           id: "PED-102933",
@@ -1175,35 +1153,21 @@ export default function App() {
         }
       ];
     }
-    const savedCatalog = localStorage.getItem("aveliza_products_master");
-    let cat = [];
-    if (savedCatalog) {
-      try {
-        cat = JSON.parse(savedCatalog);
-      } catch {
-        cat = [];
-      }
-    }
+    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
     const currentCatalog = normalizeProductCatalog(cat);
     const normalized = normalizePurchaseOrders(raw, currentCatalog);
-    localStorage.setItem("aveliza_orders", JSON.stringify(normalized));
+    writeStorage(STORAGE_KEYS.ORDERS, normalized);
     return normalized;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_orders", JSON.stringify(orders));
+    writeStorage(STORAGE_KEYS.ORDERS, orders);
   }, [orders]);
 
   const [driversMaster, setDriversMaster] = useState<Driver[]>(() => {
-    const saved = localStorage.getItem("aveliza_drivers_master_official");
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const savedOld = localStorage.getItem("aveliza_drivers");
-    let oldList = [];
-    if (savedOld) {
-      try { oldList = JSON.parse(savedOld); } catch {}
-    }
+    const saved = readStorage<Driver[] | null>(STORAGE_KEYS.DRIVERS_MASTER, null);
+    if (saved && saved.length > 0) return saved;
+    let oldList = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
     if (!oldList || oldList.length === 0) {
       oldList = DEFAULT_DRIVERS;
     }
@@ -1232,20 +1196,14 @@ export default function App() {
         unique.push(m);
       }
     });
-    localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(unique));
+    writeStorage(STORAGE_KEYS.DRIVERS_MASTER, unique);
     return unique;
   });
 
   const [vehicleAssignments, setVehicleAssignments] = useState<DriverVehicleAssignment[]>(() => {
-    const saved = localStorage.getItem("aveliza_driver_vehicle_assignments_official");
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const savedOld = localStorage.getItem("aveliza_drivers");
-    let oldList = [];
-    if (savedOld) {
-      try { oldList = JSON.parse(savedOld); } catch {}
-    }
+    const saved = readStorage<DriverVehicleAssignment[] | null>(STORAGE_KEYS.ASSIGNMENTS, null);
+    if (saved && saved.length > 0) return saved;
+    let oldList = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
     if (!oldList || oldList.length === 0) {
       oldList = DEFAULT_DRIVERS;
     }
@@ -1261,18 +1219,18 @@ export default function App() {
         validUntil: d.validTo === "-" ? "Indefinido" : d.validTo
       };
     });
-    localStorage.setItem("aveliza_driver_vehicle_assignments_official", JSON.stringify(migrated));
+    writeStorage(STORAGE_KEYS.ASSIGNMENTS, migrated);
     return migrated;
   });
 
   const [drivers, setDrivers] = useState<DriverAssignment[]>([]);
 
   useEffect(() => {
-    localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(driversMaster));
+    writeStorage(STORAGE_KEYS.DRIVERS_MASTER, driversMaster);
   }, [driversMaster]);
 
   useEffect(() => {
-    localStorage.setItem("aveliza_driver_vehicle_assignments_official", JSON.stringify(vehicleAssignments));
+    writeStorage(STORAGE_KEYS.ASSIGNMENTS, vehicleAssignments);
   }, [vehicleAssignments]);
 
   useEffect(() => {
@@ -1296,19 +1254,12 @@ export default function App() {
       };
     });
     setDrivers(computed);
-    localStorage.setItem("aveliza_drivers", JSON.stringify(computed));
+    writeStorage(STORAGE_KEYS.DRIVERS, computed);
   }, [driversMaster, vehicleAssignments]);
 
   const [routes, setRoutes] = useState<Route[]>(() => {
-    const saved = localStorage.getItem("aveliza_routes");
-    let raw: any[] = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw: any[] = readStorage<any[]>(STORAGE_KEYS.ROUTES, []);
+    if (raw.length === 0) {
       raw = [
         {
           id: "RT-1102",
@@ -1459,59 +1410,28 @@ export default function App() {
         }
       ];
     }
-    const savedCatalog = localStorage.getItem("aveliza_products_master");
-    let cat = [];
-    if (savedCatalog) {
-      try {
-        cat = JSON.parse(savedCatalog);
-      } catch {
-        cat = [];
-      }
-    }
+    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
     const currentCatalog = normalizeProductCatalog(cat);
 
-    const savedDrivers = localStorage.getItem("aveliza_drivers");
-    let drvs = [];
-    if (savedDrivers) {
-      try {
-        drvs = JSON.parse(savedDrivers);
-      } catch {
-        drvs = [];
-      }
-    }
-    const savedUnits = localStorage.getItem("aveliza_unidades");
-    let units = DEFAULT_UNIDADES;
-    if (savedUnits) {
-      try {
-        units = JSON.parse(savedUnits);
-      } catch {
-        units = DEFAULT_UNIDADES;
-      }
-    }
+    const drvs = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
+    const units = readStorage<Unidad[]>(STORAGE_KEYS.VEHICLES, DEFAULT_UNIDADES);
     const currentDrivers = normalizeDriverAssignments(drvs, units);
 
     const normalizedRoutesList = normalizeRoutes(raw);
     const step1 = normalizeRouteDriverReferences(normalizedRoutesList, currentDrivers);
     const step2 = normalizeRouteProductReferences(step1, currentCatalog);
-    localStorage.setItem("aveliza_routes", JSON.stringify(step2));
+    writeStorage(STORAGE_KEYS.ROUTES, step2);
     return step2;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_routes", JSON.stringify(routes));
+    writeStorage(STORAGE_KEYS.ROUTES, routes);
   }, [routes]);
 
   // ================================== ESTADOS Y HELPERS: TRANSPORTISTAS ==================================
   const [carriers, setCarriers] = useState<Carrier[]>(() => {
-    const saved = localStorage.getItem("aveliza_carriers_master");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      } catch {}
-    }
+    const saved = readStorage<Carrier[]>(STORAGE_KEYS.CARRIERS, []);
+    if (Array.isArray(saved) && saved.length > 0) return saved;
     return [
       { id_transportista: "TR-001", nombre: "TransAveliza", estado: "Activo" },
       { id_transportista: "TR-002", nombre: "LogiSwift", estado: "Activo" },
@@ -1520,7 +1440,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_carriers_master", JSON.stringify(carriers));
+    writeStorage(STORAGE_KEYS.CARRIERS, carriers);
   }, [carriers]);
 
   useEffect(() => {
@@ -1569,11 +1489,11 @@ export default function App() {
 
     if (carriersUpdated) {
       setCarriers(currentCarriers);
-      localStorage.setItem("aveliza_carriers_master", JSON.stringify(currentCarriers));
+      writeStorage(STORAGE_KEYS.CARRIERS, currentCarriers);
     }
     if (driversUpdated) {
       setDriversMaster(updatedDrivers);
-      localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(updatedDrivers));
+      writeStorage(STORAGE_KEYS.DRIVERS_MASTER, updatedDrivers);
     }
   }, []);
 
@@ -1752,19 +1672,8 @@ export default function App() {
 
   // ================================== ESTADOS Y HELPERS: PROVEEDORES ==================================
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
-    const saved = localStorage.getItem("aveliza_suppliers_master");
-
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      } catch {
-        return [];
-      }
-    }
-
+    const saved = readStorage<Supplier[]>(STORAGE_KEYS.SUPPLIERS, []);
+    if (Array.isArray(saved) && saved.length > 0) return saved;
     return [
       {
         id_proveedor: "PROV-001",
@@ -1784,7 +1693,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_suppliers_master", JSON.stringify(suppliers));
+    writeStorage(STORAGE_KEYS.SUPPLIERS, suppliers);
   }, [suppliers]);
 
   const [showSupplierModal, setShowSupplierModal] = useState<boolean>(false);
@@ -2545,7 +2454,7 @@ export default function App() {
         return o;
       });
       setPurchaseOrders(updated);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updated));
+      writeStorage(STORAGE_KEYS.ORDERS, updated);
       setShowOrderModal(false);
       setEditingOrder(null);
       setExpandedOrderId(editingOrder.id);
@@ -2568,7 +2477,7 @@ export default function App() {
       };
       const updated = [newOrder, ...orders];
       setPurchaseOrders(updated);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updated));
+      writeStorage(STORAGE_KEYS.ORDERS, updated);
       setShowOrderModal(false);
       setExpandedOrderId(newId);
     }
@@ -2599,7 +2508,7 @@ export default function App() {
     // Accept any non-empty password
     setCurrentUser(foundUser);
     setIsAuthenticated(true);
-    localStorage.setItem("aveliza_current_user", JSON.stringify(foundUser));
+    writeStorage(STORAGE_KEYS.CURRENT_USER, foundUser);
     
     // Redirect to default landing tab per role:
     if (foundUser.role === "Administrador") {
@@ -2621,7 +2530,7 @@ export default function App() {
   const handleLogout = () => {
     setCurrentUser(null);
     setIsAuthenticated(false);
-    localStorage.removeItem("aveliza_current_user");
+    removeStorage(STORAGE_KEYS.CURRENT_USER);
   };
 
   // Helper to check if a driver is used in routes or assignments
@@ -2967,7 +2876,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const handleMarkRouteCompleted = (routeId: string, orderId: string, customRoutes?: Route[]) => {
@@ -2985,7 +2894,7 @@ export default function App() {
       return r;
     });
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Update corresponding Order status based on all routes' real loads
     const order = orders.find((o) => o.id === orderId);
@@ -3021,7 +2930,7 @@ export default function App() {
         return o;
       });
       setPurchaseOrders(updatedOrders);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+      writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
     }
   };
 
@@ -3180,7 +3089,7 @@ export default function App() {
     }
 
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Actualizar routesAsigned del pedido asociado si corresponde
     const updatedOrders = orders.map((o) => {
@@ -3203,7 +3112,7 @@ export default function App() {
     });
 
     setPurchaseOrders(updatedOrders);
-    localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+    writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
 
     setShowRouteCrudModal(false);
     setEditingRoute(null);
@@ -3225,7 +3134,7 @@ export default function App() {
   const confirmDeleteRoute = (routeId: string) => {
     const updatedRoutes = routes.filter((r) => r.id !== routeId);
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Si se elimina una ruta, quitar su id del routesAsigned del pedido asociado
     const updatedOrders = orders.map((o) => {
@@ -3239,7 +3148,7 @@ export default function App() {
     });
 
     setPurchaseOrders(updatedOrders);
-    localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+    writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
 
     // Cerrar modals
     setShowDeleteRouteModal(false);
@@ -3265,7 +3174,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const handleCancelRoute = (routeId: string) => {
@@ -3288,7 +3197,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
@@ -8131,7 +8040,7 @@ export default function App() {
                         return r;
                       });
                       setRoutes(updatedRoutes);
-                      localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                      writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                       alert("Avance guardado exitosamente.");
                       setSelectedRouteForLoad({
                         ...selectedRouteForLoad,
@@ -8157,7 +8066,7 @@ export default function App() {
                         return r;
                       });
                       setRoutes(updatedRoutes);
-                      localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                      writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                       setSelectedRouteForLoad({
                         ...selectedRouteForLoad,
                         status: nextStatus,
@@ -8185,7 +8094,7 @@ export default function App() {
                           return r;
                         });
                         setRoutes(updatedRoutes);
-                        localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                        writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                         setSelectedRouteForLoad({
                           ...selectedRouteForLoad,
                           status: "En Granja",

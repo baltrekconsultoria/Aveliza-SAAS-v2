@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment } from "react";
+import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule } from "./config";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -915,84 +916,6 @@ export const mockUsers: AppUser[] = [
   }
 ];
 
-export const navItems = [
-  {
-    id: "dashboard",
-    label: "Panel de Control",
-    icon: LayoutDashboard,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "compras",
-    label: "Compras MP",
-    icon: ShoppingCart,
-    roles: ["Administrador", "Usuario Comprador"]
-  },
-  {
-    id: "traslado",
-    label: "Traslado T1",
-    icon: Layers,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "programacion",
-    label: "Programación T1",
-    icon: Truck,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "administracion",
-    label: "Gestión de Flota",
-    icon: Briefcase,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "choferes",
-    label: "Choferes",
-    icon: Users,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "unidades",
-    label: "Unidades",
-    icon: Truck,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "transportistas",
-    label: "Transportistas",
-    icon: Building2,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "proveedores",
-    label: "Proveedores",
-    icon: Warehouse,
-    roles: ["Administrador", "Usuario Comprador", "Programador T1"]
-  },
-  {
-    id: "productos",
-    label: "Productos",
-    icon: Package,
-    roles: ["Administrador", "Programador T1", "Usuario Comprador"]
-  },
-  {
-    id: "chofer-carga",
-    label: "Mi Carga",
-    icon: UploadCloud,
-    roles: ["Chofer"]
-  },
-  {
-    id: "powerbi",
-    label: "Power BI",
-    icon: TrendingUp,
-    roles: ["Administrador", "Programador T1"]
-  }
-];
-
-const PUBLIC_POWER_BI_URL = "https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0NGJjNWMyIiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9";
-
-
 export default function App() {
   // Authentication states
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
@@ -1009,23 +932,21 @@ export default function App() {
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>("dashboard");
 
-  const isAdmin = currentUser?.role === "Administrador";
-  const isComprador = currentUser?.role === "Usuario Comprador";
-  const isProgramador = currentUser?.role === "Programador T1";
-  const isChofer = currentUser?.role === "Chofer";
+  const isAdmin = checkIsAdmin(currentUser?.role);
+  const isComprador = checkIsBuyer(currentUser?.role);
+  const isProgramador = checkIsProgrammer(currentUser?.role);
+  const isChofer = checkIsDriver(currentUser?.role);
 
-  const canManageSuppliers = currentUser?.role === "Administrador";
+  const canManageSuppliers = checkCanManageSuppliers(currentUser?.role);
   const canViewSuppliers =
-    currentUser?.role === "Administrador" ||
-    currentUser?.role === "Usuario Comprador" ||
-    currentUser?.role === "Programador T1";
+    isAdmin ||
+    isComprador ||
+    isProgramador;
 
   const canAccessTab = (tabId: string): boolean => {
     if (!currentUser) return false;
-    if (currentUser.role === "Administrador") return true;
     const item = navItems.find((n) => n.id === tabId);
-    if (!item) return false;
-    return item.roles.includes(currentUser.role);
+    return canAccessModule(currentUser.role, item?.roles);
   };
 
   useEffect(() => {

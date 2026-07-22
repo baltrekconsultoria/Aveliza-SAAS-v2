@@ -5,19 +5,20 @@
 **Nombre:** Aveliza SaaS  
 **Dominio:** logística, abastecimiento, transporte T1, flota y seguimiento de carga avícola.
 
-El proyecto empezó como diseño en Stitch, fue evolucionado en Google AI Studio y ahora se desarrollará de forma productiva en Antigravity sobre un repositorio GitHub clonado localmente.
+El proyecto empezó como diseño en Stitch, fue evolucionado en Google AI Studio y ahora se desarrolla de forma productiva en Antigravity sobre un repositorio GitHub clonado localmente.
 
 ---
 
 ## 2. Estado actual
 
 - Existe un frontend funcional basado en React, TypeScript y Vite.
-- El diseño visual ya contiene múltiples módulos y flujos operativos.
-- Parte de la información aún usa datos mock y `localStorage`.
-- Todavía debe realizarse la migración gradual a Supabase/PostgreSQL.
+- El diseño visual contiene múltiples módulos y flujos operativos, todos funcionales.
+- Los datos todavía usan `localStorage` exclusivamente — Supabase aún no está conectado.
+- La **Fase 1 de modularización** fue completada: el monolito `App.tsx` fue descompuesto progresivamente sin alterar comportamiento.
+- `App.tsx` continúa siendo propietario de todo el estado durante esta fase.
 - Los archivos pesados se proyectan para Cloudflare R2.
-- Power BI ya se muestra mediante un enlace público embebido.
-- Se deben crear y mantener las ramas `main`, `development` y `design`.
+- Power BI se muestra mediante un enlace público embebido, sin autenticación Microsoft.
+- Se deben mantener las ramas `main`, `development` y `design`.
 
 ---
 
@@ -274,9 +275,10 @@ https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0N
 
 Reglas:
 - No debe pedir inicio de sesión.
-- No debe existir botón “Abrir en nueva pestaña”.
+- No debe existir botón "Abrir en nueva pestaña".
 - Se mantiene el botón Actualizar.
 - Debe mostrarse embebido mediante `iframe`.
+- La URL pública vive en `src/config/powerBi.ts` como constante `PUBLIC_POWER_BI_URL`.
 
 ---
 
@@ -328,39 +330,239 @@ Relaciones relevantes:
 
 ---
 
-## 12. Deuda técnica conocida
+## 12. Fase 1 de modularización — Resultado real
 
-- Posible concentración excesiva de lógica en `App.tsx`.
-- Uso temporal de `localStorage`.
-- Tipos de datos y servicios aún deben modularizarse.
-- Los mocks deben eliminarse progresivamente.
-- Debe centralizarse el control de permisos.
+**Estado:** Completada. Build sin errores. TypeScript sin errores.  
+**Principio:** `App.tsx` conserva todo el estado. Solo se extrae presentación y configuración pura.
+
+---
+
+### 12.1 Estructura de carpetas creada
+
+```
+src/
+  components/
+    layout/
+      AppHeader.tsx         ← barra superior con búsqueda, avatar y dropdown
+      AppSidebar.tsx        ← menú de navegación lateral
+      AppShell.tsx          ← contenedor global (header + sidebar + main + footer)
+      index.ts
+    common/                 ← vacío, pendiente
+    ui/                     ← vacío, pendiente
+  config/
+    constants.ts            ← re-exporta PUBLIC_POWER_BI_URL desde powerBi.ts
+    navigation.ts           ← configuración de navItems (id, label, icon, roles)
+    powerBi.ts              ← constante PUBLIC_POWER_BI_URL
+    roles.ts                ← helpers de rol: isAdmin, isBuyer, isProgrammer, isDriver,
+                               canAccessModule, canManageSuppliers, canManageProducts,
+                               canManageRoutes, canSyncLoad
+    storageKeys.ts          ← constantes STORAGE_KEYS con todas las claves de localStorage
+    index.ts
+  features/
+    auth/                   ← vacío, pendiente
+    carriers/               ← vacío, pendiente (próxima fase)
+    driver-load/            ← vacío, pendiente
+    drivers/                ← vacío, pendiente (próxima fase)
+    fleet/                  ← vacío, pendiente (próxima fase)
+    orders/                 ← vacío, pendiente
+    power-bi/
+      PowerBIDashboard.tsx  ← iframe, botón Actualizar, diagnóstico secundario
+      index.ts
+    products/
+      ProductList.tsx        ← tabla con KPIs, búsqueda, filtro, acciones por rol
+      ProductFormModal.tsx   ← modal crear/editar con validaciones de peso
+      productPermissions.ts  ← canViewProducts, canManageProducts, isProductAdmin
+      index.ts
+    routes/                 ← vacío, pendiente
+    suppliers/              ← vacío, pendiente (próxima fase)
+  hooks/                    ← vacío, pendiente
+  lib/                      ← vacío, pendiente
+  services/                 ← vacío, pendiente
+  types/
+    auth.ts
+    carriers.ts
+    drivers.ts
+    fleet.ts
+    index.ts
+    orders.ts
+    products.ts
+    routes.ts
+    suppliers.ts
+  utils/
+    calculations.ts         ← re-exporta funciones de dominio
+    fleet.ts                ← normalizeDriverAssignments
+    formatters.ts           ← extractTruckPlate, extractTrailerPlate
+    index.ts
+    orders.ts               ← getOrderTotalJabas, getOrderAssignedJabasGlobal,
+                               getOrderPendingJabasGlobal
+    products.ts             ← normalizeProductCatalog, normalizeProductLine,
+                               generateWeightOptions
+    routes.ts               ← getRouteTotalProgrammed, getRouteTotalReal,
+                               getRouteDifference, isRouteLocked, normalizeRoutes,
+                               normalizeRouteDriverReferences,
+                               normalizeRouteProductReferences
+    storage.ts              ← readStorage<T>, writeStorage<T>, removeStorage (safe JSON)
+```
+
+---
+
+### 12.2 Tipos extraídos (`src/types/`)
+
+| Archivo | Tipos |
+|---|---|
+| `auth.ts` | `AppUser`, `UserRole` |
+| `products.ts` | `ProductMaster` |
+| `suppliers.ts` | `Supplier` |
+| `carriers.ts` | `Carrier` |
+| `drivers.ts` | `Driver`, `DriverAssignment` |
+| `fleet.ts` | `Unidad` |
+| `orders.ts` | `PurchaseOrder`, `OrderProduct` |
+| `routes.ts` | `Route`, `RouteLoadLine`, `RouteStatus` |
+
+---
+
+### 12.3 Configuración de roles y navegación extraída
+
+- `src/config/roles.ts`: Contiene todos los helpers de autorización como funciones puras. No depende de React ni hooks.
+- `src/config/navigation.ts`: Contiene el array `navItems` con `id`, `label`, `icon` y `allowedRoles`. El filtrado sigue ocurriendo en `App.tsx` al pasar items ya filtrados a `AppSidebar`.
+
+---
+
+### 12.4 `localStorage` centralizado
+
+- **Claves:** Definidas en `src/config/storageKeys.ts` como `STORAGE_KEYS` (`as const`). No se inventaron claves nuevas.
+- **Helpers:** `readStorage<T>(key, fallback)`, `writeStorage<T>(key, value)`, `removeStorage(key)` en `src/utils/storage.ts`. Manejan JSON inválido sin lanzar excepciones.
+- Todas las llamadas directas a `localStorage` dentro de `App()` fueron reemplazadas por estos helpers.
+
+---
+
+### 12.5 Layout global extraído
+
+| Componente | Responsabilidad |
+|---|---|
+| `AppShell` | Contenedor: recibe `header`, `sidebar` y `children` como props |
+| `AppHeader` | Barra superior: búsqueda global, avatar, dropdown de perfil |
+| `AppSidebar` | Menú lateral: navItems filtrados (recibidos por props), botón nuevo pedido, estado online |
+
+El bloque `return` de `App.tsx` fue reducido a `<AppShell>` + modales externos al shell.
+
+---
+
+### 12.6 Módulo Power BI extraído
+
+- `src/config/powerBi.ts` → constante `PUBLIC_POWER_BI_URL`
+- `src/features/power-bi/PowerBIDashboard.tsx` → gestiona su propio estado local (`pbiRefreshKey`, `showPbiFallback`, `pbiLoading`)
+- `App.tsx` renderiza `<PowerBIDashboard />` cuando `currentTab === "powerbi"`, sin pasar props.
+
+---
+
+### 12.7 Módulo Productos — patrón piloto
+
+El módulo Productos es el patrón de referencia para extraer los demás módulos de catálogo.
+
+**Componentes creados:**
+- `ProductList.tsx`: recibe todos los datos y handlers por props; contiene KPIs, búsqueda, filtro de estado y tabla con acciones diferenciadas por rol.
+- `ProductFormModal.tsx`: recibe valores de formulario, errores y handlers por props; no accede a estado global.
+- `productPermissions.ts`: helpers `canViewProducts`, `canManageProducts`, `isProductAdmin`.
+
+**Estado que permanece en `App.tsx`:**
+- `productCatalog`, `editingProduct`, `showProductModal`
+- `productFormId`, `productFormName`, `productFormDescription`, `productFormPesoMin`, `productFormPesoMax`, `productFormActive`, `productFormError`
+- `productSearch`, `productStatusFilter`, `productFeedback`
+- Handlers: `openCreateProductModal`, `openEditProductModal`, `handleSaveProduct`, `handleToggleProductStatus`, `handleDeleteProduct`, `showProductFeedback`
+- Función `isProductUsed` (depende de `orders` y `routes`)
+
+---
+
+### 12.8 Elementos que todavía permanecen en `App.tsx`
+
+Los siguientes módulos todavía tienen su JSX completo en `App.tsx`:
+
+- **Proveedores** (`currentTab === "proveedores"`) — pendiente extracción
+- **Transportistas** (`currentTab === "transportistas"`) — pendiente extracción
+- **Choferes** (`currentTab === "choferes"`) — pendiente extracción
+- **Flota / Unidades** (`currentTab === "flota"`, `"unidades"`) — pendiente extracción
+- **Pedidos / Compras** (`currentTab === "compras"`, nuevo pedido) — pendiente extracción
+- **Rutas / Programación T1** (`currentTab === "programacion"`, `"traslado"`) — pendiente extracción
+- **Mi Carga (Chofer)** (`currentTab === "chofer-carga"`) — pendiente extracción
+- **Dashboard** (`currentTab === "dashboard"`) — pendiente extracción
+
+Todo el estado de la aplicación (usuarios, pedidos, rutas, flota, catálogos) sigue viviendo en `App.tsx` como `useState`.
+
+---
+
+### 12.9 `localStorage` — estado vigente
+
+Las siguientes claves están activas y centralizadas en `STORAGE_KEYS`:
+
+```typescript
+CURRENT_USER        // sesión de usuario activo
+PRODUCTS            // catálogo de productos
+SUPPLIERS           // catálogo de proveedores
+CARRIERS            // catálogo de transportistas
+DRIVERS             // catálogo de choferes
+VEHICLES            // unidades (camiones + carretas)
+ASSIGNMENTS         // asignaciones flota chofer–unidad
+ORDERS              // pedidos de compra
+ROUTES              // rutas de traslado
+```
+
+No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
+
+---
+
+### 12.10 Supabase — estado actual
+
+**No conectado.** No existe ningún archivo `.env`, cliente Supabase ni llamada a Supabase en el código fuente. La conexión se realizará en una fase posterior dedicada.
+
+---
+
+## 13. Deuda técnica conocida (actualizada)
+
+- ~~Posible concentración excesiva de lógica en `App.tsx`~~ → En progreso: modularización activa.
+- `App.tsx` todavía contiene ~8 000 líneas; los módulos restantes aún no fueron extraídos.
+- Uso temporal de `localStorage` — permanecerá hasta migración a Supabase.
+- Los mocks de usuarios de prueba deben eliminarse cuando se conecte Supabase Auth.
 - Debe diseñarse el esquema Supabase y sus políticas RLS.
-- Falta implementar R2.
+- Falta implementar R2 para archivos de evidencia.
 - Falta definir pruebas automatizadas.
 - Se debe revisar si proveedor puede tener varias granjas en el futuro.
+- Los módulos `src/features/auth`, `carriers`, `drivers`, `fleet`, `orders`, `routes`, `supplier`, `driver-load` están creados como carpetas vacías — se poblarán en fases siguientes.
 
 ---
 
-## 13. Próximos pasos
+## 14. Próximos módulos a extraer (Fase 2)
 
-1. Verificar que el repositorio compile.
-2. Crear ramas `development` y `design`.
-3. Agregar documentación base.
-4. Inventariar tipos, estados, componentes y uso de `localStorage`.
-5. Modularizar frontend antes de conectar backend.
-6. Diseñar esquema Supabase.
-7. Crear migraciones.
-8. Implementar Auth y roles.
-9. Migrar catálogos.
-10. Migrar pedidos y rutas.
-11. Implementar R2.
-12. Validar en staging.
-13. Integrar a `main` únicamente después de QA.
+Siguiendo exactamente el patrón de `src/features/products/`:
+
+1. `src/features/suppliers/` → `SupplierList.tsx`, `SupplierFormModal.tsx`, `supplierPermissions.ts`
+2. `src/features/carriers/` → `CarrierList.tsx`, `CarrierFormModal.tsx`, `carrierPermissions.ts`
+3. `src/features/drivers/` → `DriverList.tsx`, `DriverFormModal.tsx`, `driverPermissions.ts`
+4. `src/features/fleet/` → `FleetList.tsx`, `FleetFormModal.tsx`, `fleetPermissions.ts`
+
+Después de catálogos:
+5. `src/features/orders/` → módulo de pedidos y nuevo pedido
+6. `src/features/routes/` → módulo de programación T1 y traslado
+7. `src/features/driver-load/` → módulo Mi Carga para el rol Chofer
 
 ---
 
-## 14. Reglas para asistentes de IA
+## 15. Próximos pasos globales
+
+1. Completar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota).
+2. Extraer módulos de operación (Pedidos, Rutas, Mi Carga).
+3. Diseñar esquema Supabase y políticas RLS.
+4. Crear migraciones de base de datos.
+5. Implementar Supabase Auth y reemplazar mocks de usuario.
+6. Migrar catálogos de `localStorage` a Supabase.
+7. Migrar pedidos y rutas.
+8. Implementar R2 para evidencias fotográficas.
+9. Validar en staging.
+10. Integrar a `main` únicamente después de QA.
+
+---
+
+## 16. Reglas para asistentes de IA
 
 Antes de modificar código:
 1. Leer este archivo.
@@ -377,9 +579,26 @@ No hacer:
 - abrir RLS;
 - usar mocks nuevos como solución productiva;
 - reemplazar grandes módulos sin plan;
-- asumir que una pantalla visual ya tiene lógica productiva.
+- asumir que una pantalla visual ya tiene lógica productiva;
+- crear estados duplicados en componentes extraídos (el estado vive en `App.tsx` durante esta fase);
+- conectar Supabase sin instrucción explícita;
+- modificar claves de `localStorage` ni renombrarlas.
 
 Después de una decisión nueva:
 - actualizar este archivo;
 - registrar el cambio en `PROJECT_SPEC.md` si afecta alcance;
 - crear un commit documental cuando corresponda.
+
+### Patrón establecido para extracción de módulos de catálogo
+
+Cada módulo de catálogo debe seguir exactamente este patrón:
+
+```
+src/features/<nombre>/
+  <Nombre>List.tsx          ← recibe datos + handlers por props, no accede a estado global
+  <Nombre>FormModal.tsx     ← recibe valores de formulario + handlers por props
+  <nombre>Permissions.ts   ← helpers puros de autorización (sin React, sin hooks)
+  index.ts                  ← re-exporta los tres anteriores
+```
+
+`App.tsx` permanece propietario del estado y pasa todo por props.

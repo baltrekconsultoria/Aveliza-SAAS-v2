@@ -1,4 +1,32 @@
 import { useState, useEffect, Fragment } from "react";
+import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
+import {
+  readStorage,
+  writeStorage,
+  removeStorage,
+  getRouteTotalProgrammed,
+  getRouteTotalReal,
+  getRouteDifference,
+  isRouteLocked,
+  getOrderAssignedJabasGlobal,
+  getOrderPendingJabasGlobal,
+  normalizeRoutes,
+  normalizeProductCatalog,
+  normalizeProductLine,
+  generateWeightOptions,
+  normalizeDriverAssignments,
+  normalizeRouteDriverReferences,
+  normalizeRouteProductReferences,
+  extractTruckPlate,
+  extractTrailerPlate,
+  getOrderTotalJabas,
+} from "./utils";
+import { AppShell, AppHeader, AppSidebar } from "./components/layout";
+import { PowerBIDashboard } from "./features/power-bi";
+import { ProductList, ProductFormModal } from "./features/products";
+
+
+
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -180,245 +208,7 @@ interface Route {
   observations?: string;
 }
 
-export function getRouteTotalProgrammed(route: Route): number {
-  if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
-  return route.loadLines.reduce((sum, line) => sum + (line.programmedJabas || 0), 0);
-}
 
-export function getRouteTotalReal(route: Route): number {
-  if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
-  return route.loadLines.reduce((sum, line) => sum + (line.realJabas || 0), 0);
-}
-
-export function getRouteDifference(route: Route): number {
-  return getRouteTotalReal(route) - getRouteTotalProgrammed(route);
-}
-
-export function isRouteLocked(route: Route): boolean {
-  return !!route.locked || route.status === "Completada" || route.status === "Cancelada";
-}
-
-export function getOrderAssignedJabasGlobal(orderId: string, routesList: Route[]): number {
-  if (!Array.isArray(routesList)) return 0;
-  return routesList
-    .filter((r) => r.orderId === orderId)
-    .reduce((sum, r) => sum + getRouteTotalProgrammed(r), 0);
-}
-
-export function getOrderPendingJabasGlobal(orderId: string, routesList: Route[], ordersList: PurchaseOrder[]): number {
-  if (!Array.isArray(ordersList)) return 0;
-  const order = ordersList.find((o) => o.id === orderId);
-  if (!order) return 0;
-  const totalRequested = order.products.reduce((sum, p) => sum + (p.jabas || 0), 0);
-  const totalAssigned = getOrderAssignedJabasGlobal(orderId, routesList);
-  return Math.max(0, totalRequested - totalAssigned);
-}
-
-export function normalizeRoutes(rawRoutes: any[]): Route[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    const status = (r.status === "Programada" || r.status === "En Movimiento" || r.status === "En Granja" || r.status === "En Carga" || r.status === "Retraso" || r.status === "Completada" || r.status === "Cancelada")
-      ? r.status
-      : "Programada";
-      
-    const locked = r.locked !== undefined ? r.locked : (status === "Completada" || status === "Cancelada");
-    
-    const loadLines: RouteLoadLine[] = Array.isArray(r.loadLines) && r.loadLines.length > 0
-      ? r.loadLines
-      : [
-          {
-            productName: "Pollo Hembra",
-            category: "Pollo",
-            requestedJabas: 40,
-            alreadyAssignedBeforeRoute: 0,
-            pendingBeforeRoute: 40,
-            programmedJabas: 40,
-            realJabas: 40,
-            unit: "Jabas",
-            density: 0.85,
-            priceKg: 1.20
-          }
-        ];
-
-    const totalProgrammed = loadLines.reduce((sum, line) => sum + (line.programmedJabas || 0), 0);
-    const cargo = r.cargo || `${loadLines.length} productos / ${totalProgrammed} Jabas`;
-
-    return {
-      id: r.id || "RT-NEW",
-      orderId: r.orderId || "PED-UNKNOWN",
-      driverId: r.driverId,
-      driverName: r.driverName || "Sin asignar",
-      truckPlate: r.truckPlate || "Sin placa",
-      trailerPlate: r.trailerPlate || "Sin acoplado",
-      origin: r.origin || "Planta Lurín",
-      loadPoint: r.loadPoint || r.origin || "Granja Esperanza",
-      destination: r.destination || "Planta Norte",
-      status: status as Route["status"],
-      eta: r.eta || "12:00 PM",
-      departureDate: r.departureDate || "2026-07-15",
-      departureTime: r.departureTime || "08:00",
-      distanceKm: typeof r.distanceKm === "number" ? r.distanceKm : 100,
-      percentComplete: typeof r.percentComplete === "number" ? r.percentComplete : 0,
-      priceCategory: (r.priceCategory === 0 || r.priceCategory === 1 || r.priceCategory === 2 || r.priceCategory === 3 || r.priceCategory === 4) ? r.priceCategory : 0,
-      loadLines,
-      locked,
-      cargo
-    };
-  });
-}
-
-export function normalizeProductCatalog(raw: any[]): ProductMaster[] {
-  const result: ProductMaster[] = [];
-  const initialWeights: { [key: string]: { min: number, max: number } } = {
-    "pollo hembra": { min: 2.60, max: 3.00 },
-    "pollo macho": { min: 2.70, max: 3.10 },
-    "doble": { min: 2.80, max: 3.20 },
-    "roja": { min: 2.40, max: 2.90 },
-    "brasa": { min: 1.80, max: 2.30 },
-    "brasa hembra": { min: 1.70, max: 2.20 },
-    "brasa macho": { min: 1.90, max: 2.40 },
-    "gallina": { min: 2.20, max: 2.80 },
-    "gallo": { min: 2.80, max: 3.50 }
-  };
-
-  if (Array.isArray(raw)) {
-    raw.forEach(p => {
-      if (p && p.producto) {
-        if (!result.some(existing => existing.producto.toLowerCase() === p.producto.toLowerCase())) {
-          const key = p.producto.toLowerCase().trim();
-          const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-          const minVal = p.pesoMin !== undefined ? Number(p.pesoMin) : defaultRange.min;
-          const maxVal = p.pesoMax !== undefined ? Number(p.pesoMax) : defaultRange.max;
-          result.push({
-            id_producto: p.id_producto || `PROD-${String(result.length + 1).padStart(3, "0")}`,
-            producto: p.producto,
-            descripcion: p.descripcion || `Descripción de ${p.producto}`,
-            pesoMin: isNaN(minVal) ? defaultRange.min : minVal,
-            pesoMax: isNaN(maxVal) ? defaultRange.max : maxVal,
-            activo: p.activo !== undefined ? p.activo : true
-          });
-        }
-      }
-    });
-  }
-
-  // Ensure standard products are in catalog
-  const standardMain = [
-    { name: "Pollo Hembra", desc: "Ave viva de sexo hembra destinada a traslado and procesamiento." },
-    { name: "Pollo Macho", desc: "Ave viva de sexo macho destinada a traslado and procesamiento." },
-    { name: "Doble", desc: "Producto avícola clasificado comercialmente como doble." },
-    { name: "Roja", desc: "Producto avícola de categoría roja." },
-    { name: "Brasa", desc: "Ave destinada a la categoría comercial brasa." },
-    { name: "Brasa Hembra", desc: "Ave hembra destinada a la categoría comercial brasa." },
-    { name: "Brasa Macho", desc: "Ave macho destinada a la categoría comercial brasa." }
-  ];
-
-  standardMain.forEach(std => {
-    const exists = result.some(p => p.producto.toLowerCase() === std.name.toLowerCase());
-    if (!exists) {
-      const key = std.name.toLowerCase().trim();
-      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-      result.push({
-        id_producto: `PROD-${String(result.length + 1).padStart(3, "0")}`,
-        producto: std.name,
-        descripcion: std.desc,
-        pesoMin: defaultRange.min,
-        pesoMax: defaultRange.max,
-        activo: true
-      });
-    }
-  });
-
-  // Ensure legacy products are in catalog as inactive (LEGACY-001, LEGACY-002)
-  const legacyItems = [
-    { name: "Gallina", code: "LEGACY-001", desc: "Producto legacy inactivo de tipo Gallina" },
-    { name: "Gallo", code: "LEGACY-002", desc: "Producto legacy inactivo de tipo Gallo" }
-  ];
-
-  legacyItems.forEach(item => {
-    const exists = result.some(p => p.producto.toLowerCase() === item.name.toLowerCase());
-    if (!exists) {
-      const key = item.name.toLowerCase().trim();
-      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-      result.push({
-        id_producto: item.code,
-        producto: item.name,
-        descripcion: item.desc,
-        pesoMin: defaultRange.min,
-        pesoMax: defaultRange.max,
-        activo: false
-      });
-    }
-  });
-
-  return result;
-}
-
-export function normalizeProductLine(line: any, productCatalog: ProductMaster[]): ProductLine {
-  if (!line) {
-    return {
-      productId: "LEGACY-999",
-      name: "Desconocido",
-      category: "General",
-      requested: 0,
-      jabas: 0,
-      density: 10.0,
-      selectedWeight: 1.00,
-      unit: "Jabas",
-      price: 1.0
-    };
-  }
-
-  const name = line.name || line.productName || "Desconocido";
-  const found = productCatalog.find(p => p.producto.toLowerCase() === name.toLowerCase());
-  
-  let productId = line.productId || line.id_producto || "";
-  if (!productId) {
-    if (found) {
-      productId = found.id_producto;
-    } else {
-      productId = `LEGACY-${String(Math.random()).slice(2, 5)}`;
-    }
-  }
-
-  const selectedWeight = typeof line.selectedWeight === "number"
-    ? line.selectedWeight
-    : (found ? found.pesoMin : 1.00);
-
-  return {
-    productId: productId,
-    name: name,
-    category: line.category || (found ? "Vivo" : "Legacy"),
-    requested: typeof line.requested === "number" ? line.requested : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
-    jabas: typeof line.jabas === "number" ? line.jabas : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
-    density: typeof line.density === "number" ? line.density : 10.0,
-    selectedWeight: selectedWeight,
-    unit: line.unit || "Jabas",
-    price: typeof line.price === "number" ? line.price : (typeof line.priceKg === "number" ? line.priceKg : 1.0)
-  };
-}
-
-export function generateWeightOptions(min: number, max: number): number[] {
-  const values: number[] = [];
-  if (typeof min !== "number" || typeof max !== "number" || isNaN(min) || isNaN(max) || min <= 0) {
-    return [1.00];
-  }
-  let current = Math.round(min * 100);
-  const maxValue = Math.round(max * 100);
-
-  while (current <= maxValue) {
-    values.push(current / 100);
-    current += 10;
-  }
-
-  if (values.length === 0 || values[values.length - 1] !== maxValue / 100) {
-    values.push(maxValue / 100);
-  }
-
-  // Remove duplicates and sort just in case
-  const uniqueValues = Array.from(new Set(values)).sort((a, b) => a - b);
-  return uniqueValues;
-}
 
 export function normalizePurchaseOrders(rawOrders: any[], productCatalog: ProductMaster[]): PurchaseOrder[] {
   if (!Array.isArray(rawOrders)) return [];
@@ -518,111 +308,7 @@ export function normalizePurchaseOrders(rawOrders: any[], productCatalog: Produc
   return updatedOrders;
 }
 
-export function normalizeDriverAssignments(rawDrivers: any[], unidades: Unidad[]): DriverAssignment[] {
-  if (!Array.isArray(rawDrivers)) return [];
-  return rawDrivers.map((d) => {
-    let truck = d.truck || "Sin unidad";
-    let trailer = d.trailer || "Sin carreta";
 
-    if (truck && truck !== "Sin unidad") {
-      const truckPlate = extractTruckPlate(truck).toLowerCase().trim();
-      const matchedUnit = unidades.find(u => extractTruckPlate(u.id).toLowerCase().trim() === truckPlate);
-      if (matchedUnit) {
-        truck = matchedUnit.id;
-        if (matchedUnit.trailer) {
-          trailer = matchedUnit.trailer;
-        }
-      }
-    }
-
-    return {
-      id: d.id || `DRV-${String(Math.random()).slice(2, 5)}`,
-      driverId: d.driverId || d.id || "",
-      name: d.name || "Chofer Sin Nombre",
-      license: d.license || "A-I",
-      dni: d.dni || "00000000",
-      carrier: d.carrier || "TransAveliza",
-      truck: truck,
-      trailer: trailer,
-      status: d.status || "Activa",
-      validFrom: d.validFrom || "2026-01-01",
-      validTo: d.validTo || "Indefinido",
-      isDefault: d.isDefault !== undefined ? d.isDefault : false,
-      avatar: d.avatar || ""
-    };
-  });
-}
-
-export function normalizeRouteDriverReferences(rawRoutes: any[], drivers: DriverAssignment[]): any[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    let driverId = r.driverId;
-    let driverName = r.driverName || "Sin asignar";
-    let truckPlate = r.truckPlate || "Sin placa";
-    let trailerPlate = r.trailerPlate || "Sin acoplado";
-
-    if (!driverId && r.driverName) {
-      const foundDrv = drivers.find(d => d.name.toLowerCase().trim() === r.driverName.toLowerCase().trim());
-      if (foundDrv) {
-        driverId = foundDrv.id;
-      }
-    }
-
-    if (r.status === "Programada" && driverId) {
-      const foundDrv = drivers.find(d => d.id === driverId);
-      if (foundDrv) {
-        driverName = foundDrv.name;
-        if (!truckPlate || truckPlate === "Sin placa" || truckPlate === "Sin unidad") {
-          truckPlate = foundDrv.truck;
-        }
-        if (!trailerPlate || trailerPlate === "Sin acoplado" || trailerPlate === "Sin carreta") {
-          trailerPlate = foundDrv.trailer;
-        }
-      }
-    }
-
-    return {
-      ...r,
-      driverId,
-      driverName,
-      truckPlate,
-      trailerPlate
-    };
-  });
-}
-
-export function normalizeRouteProductReferences(rawRoutes: any[], productCatalog: ProductMaster[]): any[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    const loadLines = Array.isArray(r.loadLines)
-      ? r.loadLines.map((line: any) => {
-          const name = line.productName || "Desconocido";
-          const found = productCatalog.find(p => p.producto.toLowerCase() === name.toLowerCase());
-          
-          let productId = line.productId || line.id_producto || "";
-          if (!productId) {
-            if (found) {
-              productId = found.id_producto;
-            } else {
-              productId = `LEGACY-${String(Math.random()).slice(2, 5)}`;
-            }
-          }
-
-          return {
-            ...line,
-            productId: productId,
-            productName: name,
-            category: line.category || (found ? "Vivo" : "Legacy")
-          };
-        })
-      : [];
-
-    return {
-      ...r,
-      loadLines
-    };
-  });
-}
 
 interface Unidad {
   id: string; // Placa Camión / ID
@@ -738,21 +424,7 @@ function getStoredUnidades(): Unidad[] {
 }
 
 // Centralized helper functions
-export function extractTruckPlate(value: string): string {
-  if (!value) return "";
-  const trimmed = value.trim();
-  if (trimmed.toLowerCase().startsWith("sin")) return "";
-  const match = trimmed.match(/^([A-Z0-9-]+)/i);
-  return match ? match[1] : trimmed;
-}
 
-export function extractTrailerPlate(value: string): string {
-  if (!value) return "";
-  const trimmed = value.trim();
-  if (trimmed.toLowerCase().startsWith("sin")) return "";
-  const match = trimmed.match(/^([A-Z0-9-]+)/i);
-  return match ? match[1] : trimmed;
-}
 
 export function getActiveDrivers(driversList?: DriverAssignment[]): DriverAssignment[] {
   const list = driversList || getStoredDrivers();
@@ -915,92 +587,13 @@ export const mockUsers: AppUser[] = [
   }
 ];
 
-export const navItems = [
-  {
-    id: "dashboard",
-    label: "Panel de Control",
-    icon: LayoutDashboard,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "compras",
-    label: "Compras MP",
-    icon: ShoppingCart,
-    roles: ["Administrador", "Usuario Comprador"]
-  },
-  {
-    id: "traslado",
-    label: "Traslado T1",
-    icon: Layers,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "programacion",
-    label: "Programación T1",
-    icon: Truck,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "administracion",
-    label: "Gestión de Flota",
-    icon: Briefcase,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "choferes",
-    label: "Choferes",
-    icon: Users,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "unidades",
-    label: "Unidades",
-    icon: Truck,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "transportistas",
-    label: "Transportistas",
-    icon: Building2,
-    roles: ["Administrador", "Programador T1"]
-  },
-  {
-    id: "proveedores",
-    label: "Proveedores",
-    icon: Warehouse,
-    roles: ["Administrador", "Usuario Comprador", "Programador T1"]
-  },
-  {
-    id: "productos",
-    label: "Productos",
-    icon: Package,
-    roles: ["Administrador", "Programador T1", "Usuario Comprador"]
-  },
-  {
-    id: "chofer-carga",
-    label: "Mi Carga",
-    icon: UploadCloud,
-    roles: ["Chofer"]
-  },
-  {
-    id: "powerbi",
-    label: "Power BI",
-    icon: TrendingUp,
-    roles: ["Administrador", "Programador T1"]
-  }
-];
-
-const PUBLIC_POWER_BI_URL = "https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0NGJjNWMyIiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9";
-
-
 export default function App() {
   // Authentication states
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
-    const saved = localStorage.getItem("aveliza_current_user");
-    return saved ? JSON.parse(saved) : null;
+    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null);
   });
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem("aveliza_current_user") !== null;
+    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null) !== null;
   });
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
@@ -1009,23 +602,21 @@ export default function App() {
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>("dashboard");
 
-  const isAdmin = currentUser?.role === "Administrador";
-  const isComprador = currentUser?.role === "Usuario Comprador";
-  const isProgramador = currentUser?.role === "Programador T1";
-  const isChofer = currentUser?.role === "Chofer";
+  const isAdmin = checkIsAdmin(currentUser?.role);
+  const isComprador = checkIsBuyer(currentUser?.role);
+  const isProgramador = checkIsProgrammer(currentUser?.role);
+  const isChofer = checkIsDriver(currentUser?.role);
 
-  const canManageSuppliers = currentUser?.role === "Administrador";
+  const canManageSuppliers = checkCanManageSuppliers(currentUser?.role);
   const canViewSuppliers =
-    currentUser?.role === "Administrador" ||
-    currentUser?.role === "Usuario Comprador" ||
-    currentUser?.role === "Programador T1";
+    isAdmin ||
+    isComprador ||
+    isProgramador;
 
   const canAccessTab = (tabId: string): boolean => {
     if (!currentUser) return false;
-    if (currentUser.role === "Administrador") return true;
     const item = navItems.find((n) => n.id === tabId);
-    if (!item) return false;
-    return item.roles.includes(currentUser.role);
+    return canAccessModule(currentUser.role, item?.roles);
   };
 
   useEffect(() => {
@@ -1044,10 +635,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Helpers para la lógica de estado de pedidos y rutas
-  const getOrderTotalJabas = (order: PurchaseOrder): number => {
-    if (!order || !order.products) return 0;
-    return order.products.reduce((acc, p) => acc + (p.jabas || p.requested || 0), 0);
-  };
+
 
   const getOrderProgrammedJabas = (orderId: string): number => {
     return routes
@@ -1102,33 +690,18 @@ export default function App() {
 
   // Product Catalog / Master States & Helpers
   const [unidades, setUnidades] = useState<Unidad[]>(() => {
-    const saved = localStorage.getItem("aveliza_unidades");
-    let result = DEFAULT_UNIDADES;
-    if (saved) {
-      try {
-        result = JSON.parse(saved);
-      } catch {
-        result = DEFAULT_UNIDADES;
-      }
-    }
-    localStorage.setItem("aveliza_unidades", JSON.stringify(result));
+    const result = readStorage<Unidad[]>(STORAGE_KEYS.VEHICLES, DEFAULT_UNIDADES);
+    writeStorage(STORAGE_KEYS.VEHICLES, result);
     return result;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_unidades", JSON.stringify(unidades));
+    writeStorage(STORAGE_KEYS.VEHICLES, unidades);
   }, [unidades]);
 
   const [productCatalog, setProductCatalog] = useState<ProductMaster[]>(() => {
-    const saved = localStorage.getItem("aveliza_products_master");
-    let raw = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
+    if (raw.length === 0) {
       raw = [
         { id_producto: "PROD-001", producto: "Pollo Hembra", descripcion: "Ave viva de sexo hembra destinada a traslado and procesamiento.", activo: true },
         { id_producto: "PROD-002", producto: "Pollo Macho", descripcion: "Ave viva de sexo macho destinada a traslado and procesamiento.", activo: true },
@@ -1140,12 +713,12 @@ export default function App() {
       ];
     }
     const normalized = normalizeProductCatalog(raw);
-    localStorage.setItem("aveliza_products_master", JSON.stringify(normalized));
+    writeStorage(STORAGE_KEYS.PRODUCTS, normalized);
     return normalized;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_products_master", JSON.stringify(productCatalog));
+    writeStorage(STORAGE_KEYS.PRODUCTS, productCatalog);
   }, [productCatalog]);
 
   const getActiveProducts = (): ProductMaster[] => {
@@ -1201,15 +774,8 @@ export default function App() {
   };
 
   const [orders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
-    const saved = localStorage.getItem("aveliza_orders");
-    let raw = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw = readStorage<any[]>(STORAGE_KEYS.ORDERS, []);
+    if (raw.length === 0) {
       raw = [
         {
           id: "PED-102933",
@@ -1254,35 +820,21 @@ export default function App() {
         }
       ];
     }
-    const savedCatalog = localStorage.getItem("aveliza_products_master");
-    let cat = [];
-    if (savedCatalog) {
-      try {
-        cat = JSON.parse(savedCatalog);
-      } catch {
-        cat = [];
-      }
-    }
+    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
     const currentCatalog = normalizeProductCatalog(cat);
     const normalized = normalizePurchaseOrders(raw, currentCatalog);
-    localStorage.setItem("aveliza_orders", JSON.stringify(normalized));
+    writeStorage(STORAGE_KEYS.ORDERS, normalized);
     return normalized;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_orders", JSON.stringify(orders));
+    writeStorage(STORAGE_KEYS.ORDERS, orders);
   }, [orders]);
 
   const [driversMaster, setDriversMaster] = useState<Driver[]>(() => {
-    const saved = localStorage.getItem("aveliza_drivers_master_official");
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const savedOld = localStorage.getItem("aveliza_drivers");
-    let oldList = [];
-    if (savedOld) {
-      try { oldList = JSON.parse(savedOld); } catch {}
-    }
+    const saved = readStorage<Driver[] | null>(STORAGE_KEYS.DRIVERS_MASTER, null);
+    if (saved && saved.length > 0) return saved;
+    let oldList = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
     if (!oldList || oldList.length === 0) {
       oldList = DEFAULT_DRIVERS;
     }
@@ -1311,20 +863,14 @@ export default function App() {
         unique.push(m);
       }
     });
-    localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(unique));
+    writeStorage(STORAGE_KEYS.DRIVERS_MASTER, unique);
     return unique;
   });
 
   const [vehicleAssignments, setVehicleAssignments] = useState<DriverVehicleAssignment[]>(() => {
-    const saved = localStorage.getItem("aveliza_driver_vehicle_assignments_official");
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const savedOld = localStorage.getItem("aveliza_drivers");
-    let oldList = [];
-    if (savedOld) {
-      try { oldList = JSON.parse(savedOld); } catch {}
-    }
+    const saved = readStorage<DriverVehicleAssignment[] | null>(STORAGE_KEYS.ASSIGNMENTS, null);
+    if (saved && saved.length > 0) return saved;
+    let oldList = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
     if (!oldList || oldList.length === 0) {
       oldList = DEFAULT_DRIVERS;
     }
@@ -1340,18 +886,18 @@ export default function App() {
         validUntil: d.validTo === "-" ? "Indefinido" : d.validTo
       };
     });
-    localStorage.setItem("aveliza_driver_vehicle_assignments_official", JSON.stringify(migrated));
+    writeStorage(STORAGE_KEYS.ASSIGNMENTS, migrated);
     return migrated;
   });
 
   const [drivers, setDrivers] = useState<DriverAssignment[]>([]);
 
   useEffect(() => {
-    localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(driversMaster));
+    writeStorage(STORAGE_KEYS.DRIVERS_MASTER, driversMaster);
   }, [driversMaster]);
 
   useEffect(() => {
-    localStorage.setItem("aveliza_driver_vehicle_assignments_official", JSON.stringify(vehicleAssignments));
+    writeStorage(STORAGE_KEYS.ASSIGNMENTS, vehicleAssignments);
   }, [vehicleAssignments]);
 
   useEffect(() => {
@@ -1375,19 +921,12 @@ export default function App() {
       };
     });
     setDrivers(computed);
-    localStorage.setItem("aveliza_drivers", JSON.stringify(computed));
+    writeStorage(STORAGE_KEYS.DRIVERS, computed);
   }, [driversMaster, vehicleAssignments]);
 
   const [routes, setRoutes] = useState<Route[]>(() => {
-    const saved = localStorage.getItem("aveliza_routes");
-    let raw: any[] = [];
-    if (saved) {
-      try {
-        raw = JSON.parse(saved);
-      } catch {
-        raw = [];
-      }
-    } else {
+    let raw: any[] = readStorage<any[]>(STORAGE_KEYS.ROUTES, []);
+    if (raw.length === 0) {
       raw = [
         {
           id: "RT-1102",
@@ -1538,59 +1077,28 @@ export default function App() {
         }
       ];
     }
-    const savedCatalog = localStorage.getItem("aveliza_products_master");
-    let cat = [];
-    if (savedCatalog) {
-      try {
-        cat = JSON.parse(savedCatalog);
-      } catch {
-        cat = [];
-      }
-    }
+    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
     const currentCatalog = normalizeProductCatalog(cat);
 
-    const savedDrivers = localStorage.getItem("aveliza_drivers");
-    let drvs = [];
-    if (savedDrivers) {
-      try {
-        drvs = JSON.parse(savedDrivers);
-      } catch {
-        drvs = [];
-      }
-    }
-    const savedUnits = localStorage.getItem("aveliza_unidades");
-    let units = DEFAULT_UNIDADES;
-    if (savedUnits) {
-      try {
-        units = JSON.parse(savedUnits);
-      } catch {
-        units = DEFAULT_UNIDADES;
-      }
-    }
+    const drvs = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
+    const units = readStorage<Unidad[]>(STORAGE_KEYS.VEHICLES, DEFAULT_UNIDADES);
     const currentDrivers = normalizeDriverAssignments(drvs, units);
 
     const normalizedRoutesList = normalizeRoutes(raw);
     const step1 = normalizeRouteDriverReferences(normalizedRoutesList, currentDrivers);
     const step2 = normalizeRouteProductReferences(step1, currentCatalog);
-    localStorage.setItem("aveliza_routes", JSON.stringify(step2));
+    writeStorage(STORAGE_KEYS.ROUTES, step2);
     return step2;
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_routes", JSON.stringify(routes));
+    writeStorage(STORAGE_KEYS.ROUTES, routes);
   }, [routes]);
 
   // ================================== ESTADOS Y HELPERS: TRANSPORTISTAS ==================================
   const [carriers, setCarriers] = useState<Carrier[]>(() => {
-    const saved = localStorage.getItem("aveliza_carriers_master");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      } catch {}
-    }
+    const saved = readStorage<Carrier[]>(STORAGE_KEYS.CARRIERS, []);
+    if (Array.isArray(saved) && saved.length > 0) return saved;
     return [
       { id_transportista: "TR-001", nombre: "TransAveliza", estado: "Activo" },
       { id_transportista: "TR-002", nombre: "LogiSwift", estado: "Activo" },
@@ -1599,7 +1107,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_carriers_master", JSON.stringify(carriers));
+    writeStorage(STORAGE_KEYS.CARRIERS, carriers);
   }, [carriers]);
 
   useEffect(() => {
@@ -1648,11 +1156,11 @@ export default function App() {
 
     if (carriersUpdated) {
       setCarriers(currentCarriers);
-      localStorage.setItem("aveliza_carriers_master", JSON.stringify(currentCarriers));
+      writeStorage(STORAGE_KEYS.CARRIERS, currentCarriers);
     }
     if (driversUpdated) {
       setDriversMaster(updatedDrivers);
-      localStorage.setItem("aveliza_drivers_master_official", JSON.stringify(updatedDrivers));
+      writeStorage(STORAGE_KEYS.DRIVERS_MASTER, updatedDrivers);
     }
   }, []);
 
@@ -1831,19 +1339,8 @@ export default function App() {
 
   // ================================== ESTADOS Y HELPERS: PROVEEDORES ==================================
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
-    const saved = localStorage.getItem("aveliza_suppliers_master");
-
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      } catch {
-        return [];
-      }
-    }
-
+    const saved = readStorage<Supplier[]>(STORAGE_KEYS.SUPPLIERS, []);
+    if (Array.isArray(saved) && saved.length > 0) return saved;
     return [
       {
         id_proveedor: "PROV-001",
@@ -1863,7 +1360,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    localStorage.setItem("aveliza_suppliers_master", JSON.stringify(suppliers));
+    writeStorage(STORAGE_KEYS.SUPPLIERS, suppliers);
   }, [suppliers]);
 
   const [showSupplierModal, setShowSupplierModal] = useState<boolean>(false);
@@ -2492,10 +1989,6 @@ export default function App() {
   const [realObservations, setRealObservations] = useState<{ [key: string]: string }>({});
   const [evidencePhotos, setEvidencePhotos] = useState<{ [key: string]: string }>({});
 
-  // Power BI module states
-  const [pbiRefreshKey, setPbiRefreshKey] = useState<number>(0);
-  const [showPbiFallback, setShowPbiFallback] = useState<boolean>(false);
-  const [pbiLoading, setPbiLoading] = useState<boolean>(false);
 
   // User dropdown menu state
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
@@ -2624,7 +2117,7 @@ export default function App() {
         return o;
       });
       setPurchaseOrders(updated);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updated));
+      writeStorage(STORAGE_KEYS.ORDERS, updated);
       setShowOrderModal(false);
       setEditingOrder(null);
       setExpandedOrderId(editingOrder.id);
@@ -2647,7 +2140,7 @@ export default function App() {
       };
       const updated = [newOrder, ...orders];
       setPurchaseOrders(updated);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updated));
+      writeStorage(STORAGE_KEYS.ORDERS, updated);
       setShowOrderModal(false);
       setExpandedOrderId(newId);
     }
@@ -2678,7 +2171,7 @@ export default function App() {
     // Accept any non-empty password
     setCurrentUser(foundUser);
     setIsAuthenticated(true);
-    localStorage.setItem("aveliza_current_user", JSON.stringify(foundUser));
+    writeStorage(STORAGE_KEYS.CURRENT_USER, foundUser);
     
     // Redirect to default landing tab per role:
     if (foundUser.role === "Administrador") {
@@ -2700,7 +2193,7 @@ export default function App() {
   const handleLogout = () => {
     setCurrentUser(null);
     setIsAuthenticated(false);
-    localStorage.removeItem("aveliza_current_user");
+    removeStorage(STORAGE_KEYS.CURRENT_USER);
   };
 
   // Helper to check if a driver is used in routes or assignments
@@ -3046,7 +2539,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const handleMarkRouteCompleted = (routeId: string, orderId: string, customRoutes?: Route[]) => {
@@ -3064,7 +2557,7 @@ export default function App() {
       return r;
     });
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Update corresponding Order status based on all routes' real loads
     const order = orders.find((o) => o.id === orderId);
@@ -3100,7 +2593,7 @@ export default function App() {
         return o;
       });
       setPurchaseOrders(updatedOrders);
-      localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+      writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
     }
   };
 
@@ -3259,7 +2752,7 @@ export default function App() {
     }
 
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Actualizar routesAsigned del pedido asociado si corresponde
     const updatedOrders = orders.map((o) => {
@@ -3282,7 +2775,7 @@ export default function App() {
     });
 
     setPurchaseOrders(updatedOrders);
-    localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+    writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
 
     setShowRouteCrudModal(false);
     setEditingRoute(null);
@@ -3304,7 +2797,7 @@ export default function App() {
   const confirmDeleteRoute = (routeId: string) => {
     const updatedRoutes = routes.filter((r) => r.id !== routeId);
     setRoutes(updatedRoutes);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+    writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
 
     // Si se elimina una ruta, quitar su id del routesAsigned del pedido asociado
     const updatedOrders = orders.map((o) => {
@@ -3318,7 +2811,7 @@ export default function App() {
     });
 
     setPurchaseOrders(updatedOrders);
-    localStorage.setItem("aveliza_orders", JSON.stringify(updatedOrders));
+    writeStorage(STORAGE_KEYS.ORDERS, updatedOrders);
 
     // Cerrar modals
     setShowDeleteRouteModal(false);
@@ -3344,7 +2837,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const handleCancelRoute = (routeId: string) => {
@@ -3367,7 +2860,7 @@ export default function App() {
       return r;
     });
     setRoutes(updated);
-    localStorage.setItem("aveliza_routes", JSON.stringify(updated));
+    writeStorage(STORAGE_KEYS.ROUTES, updated);
   };
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
@@ -3567,231 +3060,51 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-slate-950 text-slate-200 overflow-hidden font-sans">
-      {/* Top Navigation Bar */}
-      <nav className="h-16 border-b border-slate-800 bg-slate-900 flex items-center justify-between px-8 flex-shrink-0 z-40 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
-            <Layers className="w-5 h-5 text-white" />
-          </div>
-          <span className="text-xl font-bold tracking-tight text-slate-200">
-            AVELIZA<span className="text-blue-600">CORE</span>
-          </span>
-          <span className="hidden sm:inline px-2 py-0.5 text-[10px] bg-slate-850 text-slate-400 rounded-full font-semibold border border-slate-800">
-            Logística & Abastecimiento
-          </span>
-        </div>
-
-        <div className="flex items-center gap-6">
-          <div className="relative w-72 hidden md:block">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder={
-                currentUser?.role === "Administrador"
-                  ? "Buscar pedido, chofer, ruta o unidad…"
-                  : currentUser?.role === "Usuario Comprador"
-                  ? "Buscar pedido o proveedor…"
-                  : currentUser?.role === "Programador T1"
-                  ? "Buscar ruta, chofer o unidad…"
-                  : currentUser?.role === "Chofer"
-                  ? "Buscar en mi carga…"
-                  : "Buscar..."
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-850 border border-slate-800 rounded-full py-1.5 pl-9 pr-4 text-xs text-slate-200 focus:outline-none focus:border-blue-600/50 focus:ring-1 focus:ring-blue-600/20 transition-all placeholder:text-slate-500"
-            />
-          </div>
-
+    <>
+      <AppShell
+      header={
+        <AppHeader
+          currentUser={currentUser}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          showUserDropdown={showUserDropdown}
+          onToggleUserDropdown={() => setShowUserDropdown(!showUserDropdown)}
+          onCloseUserDropdown={() => setShowUserDropdown(false)}
+          onLogout={handleLogout}
+        />
+      }
+      sidebar={
+        <AppSidebar
+          currentUser={currentUser}
+          currentTab={currentTab}
+          navItems={navItems}
+          canAccessTab={canAccessTab}
+          onSelectTab={setCurrentTab}
+          onOpenNewOrderModal={() => {
+            setEditingOrder(null);
+            setNewOrderLines([
+              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
+            ]);
+            setShowOrderModal(true);
+          }}
+        />
+      }
+      footer={
+        <footer className="h-10 bg-slate-900 border-t border-slate-800 px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium">
           <div className="flex items-center gap-4">
-            <button className="relative p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
-            </button>
-
-            <div className="h-8 w-[1px] bg-slate-800"></div>
-
-            <div className="relative">
-              <button
-                onClick={() => setShowUserDropdown(!showUserDropdown)}
-                className="flex items-center gap-3 p-1 px-2 hover:bg-slate-850 rounded-xl transition-all cursor-pointer text-left border border-transparent hover:border-slate-800"
-              >
-                <div className="w-8 h-8 rounded-full overflow-hidden border border-slate-800 shadow-inner flex-shrink-0 bg-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-300">
-                  {currentUser.avatar ? (
-                    <img
-                      src={currentUser.avatar}
-                      alt={currentUser.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    currentUser.name.substring(0, 2).toUpperCase()
-                  )}
-                </div>
-                <div className="hidden lg:flex flex-col items-start gap-0.5 leading-none pr-1">
-                  <p className="text-xs font-bold text-slate-200">{currentUser.name}</p>
-                  {currentUser.role === "Administrador" && (
-                    <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-pink-950/80 text-pink-300 border border-pink-700/50">
-                      Administrador
-                    </span>
-                  )}
-                  {currentUser.role === "Usuario Comprador" && (
-                    <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                      Comprador
-                    </span>
-                  )}
-                  {currentUser.role === "Programador T1" && (
-                    <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30">
-                      Programador T1
-                    </span>
-                  )}
-                  {currentUser.role === "Chofer" && (
-                    <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-orange-950/40 text-orange-300 border border-orange-900/30">
-                      Chofer
-                    </span>
-                  )}
-                </div>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${showUserDropdown ? "rotate-180" : ""}`} />
-              </button>
-
-              {showUserDropdown && (
-                <>
-                  {/* Backdrop to close dropdown */}
-                  <div
-                    className="fixed inset-0 z-50 cursor-default"
-                    onClick={() => setShowUserDropdown(false)}
-                  ></div>
-
-                  {/* Dropdown Container */}
-                  <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl p-4 flex flex-col gap-3.5 z-55 animate-fadeIn">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full overflow-hidden border border-slate-800 bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 flex-shrink-0">
-                        {currentUser.avatar ? (
-                          <img
-                            src={currentUser.avatar}
-                            alt={currentUser.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          currentUser.name.substring(0, 2).toUpperCase()
-                        )}
-                      </div>
-                      <div className="overflow-hidden">
-                        <h4 className="text-xs font-bold text-slate-200 truncate">{currentUser.name}</h4>
-                        <p className="text-[10px] text-slate-500 truncate">{currentUser.email || "usuario@aveliza.com"}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <div className="flex justify-between items-center text-[10px] text-slate-500 font-bold uppercase tracking-wider">
-                        <span>Rol de Acceso</span>
-                        {currentUser.role === "Administrador" && (
-                          <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-pink-950/80 text-pink-300 border border-pink-700/50">
-                            Administrador
-                          </span>
-                        )}
-                        {currentUser.role === "Usuario Comprador" && (
-                          <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                            Comprador
-                          </span>
-                        )}
-                        {currentUser.role === "Programador T1" && (
-                          <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30">
-                            Programador T1
-                          </span>
-                        )}
-                        {currentUser.role === "Chofer" && (
-                          <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-orange-950/40 text-orange-300 border border-orange-900/30">
-                            Chofer
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-t border-slate-800/60"></div>
-
-                    <button
-                      onClick={() => {
-                        setShowUserDropdown(false);
-                        handleLogout();
-                      }}
-                      className="w-full px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/20 hover:border-red-500/30 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      Cerrar sesión
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            <span className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ALL SYSTEMS OPERATIONAL
+            </span>
+            <span className="h-3 w-[1px] bg-slate-800"></span>
+            <span>EMEA CLUSTERS OK</span>
           </div>
-        </div>
-      </nav>
-
-      {/* Main Workspace Split Layout */}
-      <div className="flex flex-1 min-h-0">
-        {/* Sidebar Nav */}
-        <aside className="w-64 border-r border-slate-800 bg-slate-900 flex flex-col justify-between py-6 flex-shrink-0 z-30 shadow-sm">
-          <div className="space-y-6">
-            {currentUser && (currentUser.role === "Administrador" || currentUser.role === "Usuario Comprador") && (
-              <div className="px-6">
-                <button
-                  onClick={() => {
-                    setEditingOrder(null);
-                    setNewOrderLines([
-                      normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
-                      normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
-                    ]);
-                    setShowOrderModal(true);
-                  }}
-                  className="w-full bg-blue-600 hover:bg-blue-600/90 text-white py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition-all shadow-md active:scale-[0.98]"
-                >
-                  <Plus className="w-4 h-4" />
-                  Nueva Solicitud
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-1">
-              {navItems
-                .filter((item) => canAccessTab(item.id))
-                .map((item) => {
-                  const Icon = item.icon;
-                  const active = currentTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setCurrentTab(item.id)}
-                      className={`w-full flex items-center gap-3 px-6 py-3 text-xs font-semibold transition-all relative ${
-                        active
-                          ? "text-blue-600 bg-blue-600/5 border-l-4 border-blue-600 font-bold"
-                          : "text-slate-400 hover:text-blue-600 hover:bg-slate-850"
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 ${active ? "text-blue-600" : "text-slate-500"}`} />
-                      {item.label}
-                    </button>
-                  );
-                })}
-            </div>
+          <div className="flex gap-4 uppercase tracking-widest">
+            <span>Aveliza ERP Logistics Command Center</span>
           </div>
-
-          <div className="px-6 space-y-4">
-            <div className="bg-slate-850 border border-slate-800 p-4 rounded-xl text-center shadow-inner">
-              <HelpCircle className="w-5 h-5 text-slate-500 mx-auto mb-2" />
-              <p className="text-[11px] font-bold text-slate-200">Sistemas Online</p>
-              <p className="text-[9px] text-slate-500 mt-1">Monitoreo activo de GPS & Cargas en vivo.</p>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium justify-center">
-              <span>V2.4.1-STABLE</span>
-              <span>•</span>
-              <span>AVELIZA S.A.</span>
-            </div>
-          </div>
-        </aside>
-
-        {/* Main Stage Panel Container */}
-        <main className="flex-1 p-8 overflow-y-auto flex flex-col gap-8 min-w-0">
+        </footer>
+      }
+    >
           {/* ================================== TAB 1: DASHBOARD ================================== */}
           {currentTab === "dashboard" && (
             <div className="flex flex-col gap-8 animate-fadeIn">
@@ -5903,240 +5216,24 @@ export default function App() {
             </div>
           )}
 
-          {/* ================================== TAB: MAESTRO DE PRODUCTOS (CRUD) ================================== */}
-          {currentTab === "productos" && (() => {
-            const usedInOrdersCount = productCatalog.filter((p) => {
-              return orders && orders.some((o) =>
-                o.products?.some((op) => op.name.toLowerCase() === p.producto.toLowerCase())
-              );
-            }).length;
-
-            const filteredProducts = productCatalog.filter((p) => {
-              // Search filter
-              const searchLower = productSearch.toLowerCase();
-              const matchesSearch = 
-                p.id_producto.toLowerCase().includes(searchLower) ||
-                p.producto.toLowerCase().includes(searchLower) ||
-                p.descripcion.toLowerCase().includes(searchLower);
-
-              // Status filter
-              let matchesStatus = true;
-              if (productStatusFilter === "Activos") {
-                matchesStatus = p.activo;
-              } else if (productStatusFilter === "Inactivos") {
-                matchesStatus = !p.activo;
-              }
-
-              return matchesSearch && matchesStatus;
-            });
-
-            return (
-              <div className="flex flex-col gap-8 animate-fadeIn">
-                {/* Header */}
-                <div className="flex justify-between items-end">
-                  <div>
-                    <h1 className="text-3xl font-bold tracking-tight text-slate-200">Maestro de Productos</h1>
-                    <p className="text-slate-400 text-sm mt-1">
-                      Administra los productos disponibles para pedidos y traslados.
-                    </p>
-                  </div>
-                  {isAdmin && (
-                    <button
-                      onClick={openCreateProductModal}
-                      className="px-6 py-2.5 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer animate-fadeIn"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Nuevo producto
-                    </button>
-                  )}
-                </div>
-
-                {/* KPI Cards Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total productos</p>
-                    <p className="text-2xl font-bold text-slate-200 mt-1">{productCatalog.length}</p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos activos</p>
-                    <p className="text-2xl font-bold text-emerald-500 mt-1">
-                      {productCatalog.filter((p) => p.activo).length}
-                    </p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos inactivos</p>
-                    <p className="text-2xl font-bold text-slate-500 mt-1">
-                      {productCatalog.filter((p) => !p.activo).length}
-                    </p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos utilizados en pedidos</p>
-                    <p className="text-2xl font-bold text-blue-500 mt-1">
-                      {usedInOrdersCount}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Feedback Alerts */}
-                {productFeedback && (
-                  <div className={`p-4 rounded-xl border flex gap-3 items-center text-xs font-semibold animate-fadeIn ${
-                    productFeedback.type === "success" 
-                      ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" 
-                      : "bg-red-500/10 border-red-500/20 text-red-400"
-                  }`}>
-                    {productFeedback.type === "success" ? (
-                      <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 animate-bounce" />
-                    )}
-                    <span>{productFeedback.message}</span>
-                  </div>
-                )}
-
-                {/* Search Bar & Filters */}
-                <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row md:items-center gap-4 justify-between shadow-sm">
-                  <div className="flex-1 relative">
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Buscar por ID, producto o descripción…"
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 pl-9 pr-4 text-xs focus:outline-none focus:border-blue-600 placeholder-slate-500 font-medium"
-                    />
-                  </div>
-
-                  {/* Estado Filter Selector */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Estado:</span>
-                    <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-850">
-                      {(["Todos", "Activos", "Inactivos"] as const).map((filter) => (
-                        <button
-                          key={filter}
-                          onClick={() => setProductStatusFilter(filter)}
-                          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            productStatusFilter === filter
-                              ? "bg-[#971d75] text-white shadow-sm"
-                              : "text-slate-400 hover:text-slate-200"
-                          }`}
-                        >
-                          {filter}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Products Table */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
-                        <th className="px-6 py-4 w-32">ID Producto</th>
-                        <th className="px-6 py-4 w-52">Producto</th>
-                        <th className="px-6 py-4">Descripción</th>
-                        <th className="px-6 py-4 w-28 text-right">Peso Min</th>
-                        <th className="px-6 py-4 w-28 text-right">Peso Max</th>
-                        <th className="px-6 py-4 w-32 text-center">Estado</th>
-                        <th className="px-6 py-4 w-32 text-center">Uso</th>
-                        <th className="px-6 py-4 w-40 text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800 text-xs">
-                      {filteredProducts.map((p) => {
-                        const isUsed = isProductUsed(p.id_producto);
-                        return (
-                          <tr key={p.id_producto} className="hover:bg-slate-850 transition-colors">
-                            <td className="px-6 py-4 font-bold text-slate-400 font-mono tracking-wider">{p.id_producto}</td>
-                            <td className="px-6 py-4 font-bold text-slate-200 text-sm">{p.producto}</td>
-                            <td className="px-6 py-4 text-slate-400 font-medium max-w-xs truncate" title={p.descripcion}>
-                              {p.descripcion || <span className="text-slate-600 italic">Sin descripción</span>}
-                            </td>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                              {(p.pesoMin ?? 1.00).toFixed(2)} kg
-                            </td>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                              {(p.pesoMax ?? 5.00).toFixed(2)} kg
-                            </td>
-                            <td className="px-6 py-4 text-center">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
-                                p.activo
-                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                                  : "bg-slate-800 text-slate-500 border-slate-700"
-                              }`}>
-                                {p.activo ? "Activo" : "Inactivo"}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-center">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                isUsed
-                                  ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                                  : "bg-slate-800/50 text-slate-500 border-slate-800"
-                              }`}>
-                                {isUsed ? "En uso" : "No usado"}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="flex justify-end gap-2">
-                                {isAdmin ? (
-                                  <>
-                                    <button
-                                      onClick={() => openEditProductModal(p)}
-                                      className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
-                                      title="Editar"
-                                    >
-                                      <Edit2 className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleToggleProductStatus(p.id_producto)}
-                                      className={`p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer ${
-                                        p.activo ? "text-slate-400 hover:text-amber-500" : "text-slate-400 hover:text-emerald-500"
-                                      }`}
-                                      title={p.activo ? "Desactivar" : "Activar"}
-                                    >
-                                      <RefreshCw className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleDeleteProduct(p.id_producto)}
-                                      disabled={isUsed}
-                                      className={`p-1.5 rounded-lg transition-all ${
-                                        isUsed 
-                                          ? "text-slate-600 cursor-not-allowed opacity-40" 
-                                          : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
-                                      }`}
-                                      title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    onClick={() => openEditProductModal(p)}
-                                    className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                    title="Ver detalle"
-                                  >
-                                    <Info className="w-3.5 h-3.5" />
-                                    Ver detalle
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filteredProducts.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="px-6 py-10 text-center text-slate-500 font-medium">
-                            No se encontraron productos con el filtro ingresado.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })()}
+          {/* ================================== TAB: MAESTRO DE PRODUCTOS ================================== */}
+          {currentTab === "productos" && (
+            <ProductList
+              productCatalog={productCatalog}
+              currentUser={currentUser}
+              productSearch={productSearch}
+              productStatusFilter={productStatusFilter}
+              productFeedback={productFeedback}
+              isProductUsed={isProductUsed}
+              orders={orders}
+              onSearchChange={setProductSearch}
+              onFilterChange={setProductStatusFilter}
+              onCreateProduct={openCreateProductModal}
+              onEditProduct={openEditProductModal}
+              onToggleProductStatus={handleToggleProductStatus}
+              onDeleteProduct={handleDeleteProduct}
+            />
+          )}
 
           {/* ================================== TAB: MI CARGA (CHOFER) ================================== */}
           {currentTab === "chofer-carga" && (
@@ -6319,121 +5416,9 @@ export default function App() {
           )}
 
           {/* ================================== TAB: POWER BI ================================== */}
-          {currentTab === "powerbi" && (
-            <div className="flex flex-col gap-6 animate-fadeIn">
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-                <div>
-                  <h1 className="text-3xl font-bold tracking-tight text-slate-200">Dashboard Power BI</h1>
-                  <p className="text-slate-400 text-sm mt-1">
-                    Indicadores operativos de Aveliza integrados desde Power BI.
-                  </p>
-                </div>
-                
-                <div className="flex items-center gap-2">
-                  {/* Refresh Button */}
-                  <button
-                    disabled={pbiLoading}
-                    onClick={() => {
-                      setPbiLoading(true);
-                      setTimeout(() => {
-                        setPbiRefreshKey((prev) => prev + 1);
-                        setPbiLoading(false);
-                      }, 800);
-                    }}
-                    className="px-4 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs font-bold uppercase tracking-wider text-slate-300 hover:text-slate-100 hover:bg-slate-850 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${pbiLoading ? "animate-spin text-[#971d75]" : ""}`} />
-                    {pbiLoading ? "Actualizando..." : "Actualizar"}
-                  </button>
-                </div>
-              </div>
+          {currentTab === "powerbi" && <PowerBIDashboard />}
+    </AppShell>
 
-              {/* Main Embed Card - Blanca con borde suave según requerimiento */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-lg w-full flex flex-col gap-4">
-                <div className="relative w-full overflow-hidden rounded-xl bg-slate-100 border border-slate-200">
-                  {pbiLoading && (
-                    <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center z-20 transition-all">
-                      <div className="flex flex-col items-center gap-3">
-                        <RefreshCw className="w-10 h-10 text-[#971d75] animate-spin" />
-                        <span className="text-sm font-semibold text-slate-600">Actualizando visor de reporte...</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <iframe
-                    key={pbiRefreshKey}
-                    title="PROYECTADO - V1"
-                    width="100%"
-                    height="720"
-                    src={PUBLIC_POWER_BI_URL}
-                    frameBorder="0"
-                    allowFullScreen
-                    className="w-full min-h-[720px] border-0 rounded-xl"
-                  />
-                </div>
-
-                {/* Estado informativo debajo */}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50 border border-slate-100 p-4 rounded-xl text-xs text-slate-600">
-                  <div className="flex items-center gap-2.5">
-                    <Info className="w-4.5 h-4.5 text-[#971d75] flex-shrink-0" />
-                    <p className="font-medium">
-                      Este reporte utiliza publicación pública de Power BI y no requiere inicio de sesión.
-                    </p>
-                  </div>
-                  
-                  <button
-                    onClick={() => setShowPbiFallback(!showPbiFallback)}
-                    className="text-xs font-bold text-[#971d75] hover:text-[#b60056] flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    {showPbiFallback ? "Ocultar diagnóstico" : "¿No carga el reporte visualmente?"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Fallback Visual Card (Secondary Card) */}
-              {(showPbiFallback || pbiLoading) && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-sm flex flex-col gap-4 animate-slideIn">
-                  <div className="flex items-start gap-3.5">
-                    <div className="p-2 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-500">
-                      <AlertTriangle className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-slate-200 text-sm">No se pudo cargar el reporte embebido</h4>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Es posible que las políticas de seguridad de su navegador o bloqueadores de anuncios impidan el despliegue del elemento integrado en el marco seguro (iframe).
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 border-t border-slate-800/60 pt-4 mt-2">
-                    <button
-                      onClick={() => setShowPbiFallback(false)}
-                      className="px-4 py-2.5 border border-slate-800 text-slate-400 hover:text-slate-300 hover:bg-slate-850 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
-                    >
-                      Entendido
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </main>
-      </div>
-
-      {/* Footer bar */}
-      <footer className="h-10 bg-slate-900 border-t border-slate-800 px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ALL SYSTEMS OPERATIONAL
-          </span>
-          <span className="h-3 w-[1px] bg-slate-800"></span>
-          <span>EMEA CLUSTERS OK</span>
-        </div>
-        <div className="flex gap-4 uppercase tracking-widest">
-          <span>Aveliza ERP Logistics Command Center</span>
-        </div>
-      </footer>
 
       {/* ================================== MODAL: CRUD CHOFER ================================== */}
       {showDriverCrudModal && (() => {
@@ -8210,7 +7195,7 @@ export default function App() {
                         return r;
                       });
                       setRoutes(updatedRoutes);
-                      localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                      writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                       alert("Avance guardado exitosamente.");
                       setSelectedRouteForLoad({
                         ...selectedRouteForLoad,
@@ -8236,7 +7221,7 @@ export default function App() {
                         return r;
                       });
                       setRoutes(updatedRoutes);
-                      localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                      writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                       setSelectedRouteForLoad({
                         ...selectedRouteForLoad,
                         status: nextStatus,
@@ -8264,7 +7249,7 @@ export default function App() {
                           return r;
                         });
                         setRoutes(updatedRoutes);
-                        localStorage.setItem("aveliza_routes", JSON.stringify(updatedRoutes));
+                        writeStorage(STORAGE_KEYS.ROUTES, updatedRoutes);
                         setSelectedRouteForLoad({
                           ...selectedRouteForLoad,
                           status: "En Granja",
@@ -9095,166 +8080,29 @@ export default function App() {
         </div>
       )}
       {/* ================================== MODAL: AGREGAR / EDITAR PRODUCTO ================================== */}
-      {showProductModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-scaleUp">
-            
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-200">
-                  {!isAdmin ? "Detalle del Producto" : editingProduct ? "Editar Producto" : "Agregar Producto"}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {!isAdmin ? "Visualice los detalles del producto avícola." : "Configure los detalles del producto avícola."}
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowProductModal(false);
-                  setEditingProduct(null);
-                }}
-                className="p-1 hover:bg-slate-850 rounded-full text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
-              {isAdmin && productFormError && (
-                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex gap-2 items-center text-xs text-red-400 font-semibold animate-pulse">
-                  <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0" />
-                  <span>{productFormError}</span>
-                </div>
-              )}
-
-              {/* ID Producto (Read-only) */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  ID Producto {!editingProduct && "(Generado automáticamente)"}
-                </label>
-                <input
-                  type="text"
-                  disabled
-                  value={productFormId}
-                  className="w-full bg-slate-950/55 border border-slate-850 text-slate-500 rounded-xl py-2 px-3 text-xs focus:outline-none font-mono font-bold"
-                />
-              </div>
-
-              {/* Nombre (Producto) */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Nombre del Producto / Ave {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                </label>
-                <input
-                  type="text"
-                  disabled={!isAdmin}
-                  value={productFormName}
-                  onChange={(e) => setProductFormName(e.target.value)}
-                  placeholder="Ej. Pollo Macho, Brasa..."
-                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                />
-              </div>
-
-              {/* Descripción */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Descripción {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                </label>
-                <textarea
-                  disabled={!isAdmin}
-                  value={productFormDescription}
-                  onChange={(e) => setProductFormDescription(e.target.value)}
-                  placeholder="Escriba una descripción de la categoría comercial o destino del producto..."
-                  rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 resize-none font-medium disabled:opacity-65"
-                />
-              </div>
-
-              {/* Rango de Peso */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                    Peso mínimo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                  </label>
-                  <input
-                    type="number"
-                    disabled={!isAdmin}
-                    min="0.01"
-                    step="0.01"
-                    value={productFormPesoMin}
-                    onChange={(e) => setProductFormPesoMin(e.target.value)}
-                    placeholder="Ej. 2.60"
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                    Peso máximo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                  </label>
-                  <input
-                    type="number"
-                    disabled={!isAdmin}
-                    min="0.01"
-                    step="0.01"
-                    value={productFormPesoMax}
-                    onChange={(e) => setProductFormPesoMax(e.target.value)}
-                    placeholder="Ej. 3.00"
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                  />
-                </div>
-              </div>
-
-              {/* Estado Activo */}
-              <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label className="text-xs font-bold text-slate-300 block">Producto Activo</label>
-                    <p className="text-[10px] text-slate-500">
-                      Los productos inactivos no aparecerán en las nuevas solicitudes o pedidos.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    disabled={!isAdmin}
-                    checked={productFormActive}
-                    onChange={(e) => setProductFormActive(e.target.checked)}
-                    className="w-4.5 h-4.5 rounded text-[#971d75] focus:ring-[#971d75] bg-slate-950 border-slate-800 cursor-pointer disabled:opacity-50"
-                  />
-                </div>
-                {editingProduct && isProductUsed(editingProduct.id_producto) && (
-                  <div className="pt-2 border-t border-slate-850/80 text-[10px] text-slate-500 font-medium">
-                    * Nota: Este producto está en uso en pedidos o rutas históricas. {isAdmin && "Si decide desactivarlo, se mantendrá en dichos registros pero no estará seleccionable para futuros pedidos."}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex justify-end gap-3">
-              <button
-                onClick={() => {
-                  setShowProductModal(false);
-                  setEditingProduct(null);
-                }}
-                className="px-4 py-2 border border-slate-800 hover:bg-slate-850 text-slate-400 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
-              >
-                {isAdmin ? "Cancelar" : "Cerrar"}
-              </button>
-              {isAdmin && (
-                <button
-                  onClick={handleSaveProduct}
-                  className="px-6 py-2 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
-                >
-                  {editingProduct ? "Guardar Cambios" : "Guardar Producto"}
-                </button>
-              )}
-            </div>
-
-          </div>
-        </div>
-      )}
-    </div>
+      <ProductFormModal
+        isOpen={showProductModal}
+        editingProduct={editingProduct}
+        productFormId={productFormId}
+        productFormName={productFormName}
+        productFormDescription={productFormDescription}
+        productFormPesoMin={productFormPesoMin}
+        productFormPesoMax={productFormPesoMax}
+        productFormActive={productFormActive}
+        productFormError={productFormError}
+        currentUser={currentUser}
+        isProductUsed={isProductUsed}
+        onNameChange={setProductFormName}
+        onDescriptionChange={setProductFormDescription}
+        onPesoMinChange={setProductFormPesoMin}
+        onPesoMaxChange={setProductFormPesoMax}
+        onActiveChange={setProductFormActive}
+        onSave={handleSaveProduct}
+        onClose={() => {
+          setShowProductModal(false);
+          setEditingProduct(null);
+        }}
+      />
+    </>
   );
 }

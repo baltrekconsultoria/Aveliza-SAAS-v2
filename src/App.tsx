@@ -23,6 +23,8 @@ import {
 } from "./utils";
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
+import { ProductList, ProductFormModal } from "./features/products";
+
 
 
 import {
@@ -5214,240 +5216,24 @@ export default function App() {
             </div>
           )}
 
-          {/* ================================== TAB: MAESTRO DE PRODUCTOS (CRUD) ================================== */}
-          {currentTab === "productos" && (() => {
-            const usedInOrdersCount = productCatalog.filter((p) => {
-              return orders && orders.some((o) =>
-                o.products?.some((op) => op.name.toLowerCase() === p.producto.toLowerCase())
-              );
-            }).length;
-
-            const filteredProducts = productCatalog.filter((p) => {
-              // Search filter
-              const searchLower = productSearch.toLowerCase();
-              const matchesSearch = 
-                p.id_producto.toLowerCase().includes(searchLower) ||
-                p.producto.toLowerCase().includes(searchLower) ||
-                p.descripcion.toLowerCase().includes(searchLower);
-
-              // Status filter
-              let matchesStatus = true;
-              if (productStatusFilter === "Activos") {
-                matchesStatus = p.activo;
-              } else if (productStatusFilter === "Inactivos") {
-                matchesStatus = !p.activo;
-              }
-
-              return matchesSearch && matchesStatus;
-            });
-
-            return (
-              <div className="flex flex-col gap-8 animate-fadeIn">
-                {/* Header */}
-                <div className="flex justify-between items-end">
-                  <div>
-                    <h1 className="text-3xl font-bold tracking-tight text-slate-200">Maestro de Productos</h1>
-                    <p className="text-slate-400 text-sm mt-1">
-                      Administra los productos disponibles para pedidos y traslados.
-                    </p>
-                  </div>
-                  {isAdmin && (
-                    <button
-                      onClick={openCreateProductModal}
-                      className="px-6 py-2.5 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer animate-fadeIn"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Nuevo producto
-                    </button>
-                  )}
-                </div>
-
-                {/* KPI Cards Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total productos</p>
-                    <p className="text-2xl font-bold text-slate-200 mt-1">{productCatalog.length}</p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos activos</p>
-                    <p className="text-2xl font-bold text-emerald-500 mt-1">
-                      {productCatalog.filter((p) => p.activo).length}
-                    </p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos inactivos</p>
-                    <p className="text-2xl font-bold text-slate-500 mt-1">
-                      {productCatalog.filter((p) => !p.activo).length}
-                    </p>
-                  </div>
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos utilizados en pedidos</p>
-                    <p className="text-2xl font-bold text-blue-500 mt-1">
-                      {usedInOrdersCount}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Feedback Alerts */}
-                {productFeedback && (
-                  <div className={`p-4 rounded-xl border flex gap-3 items-center text-xs font-semibold animate-fadeIn ${
-                    productFeedback.type === "success" 
-                      ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" 
-                      : "bg-red-500/10 border-red-500/20 text-red-400"
-                  }`}>
-                    {productFeedback.type === "success" ? (
-                      <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 animate-bounce" />
-                    )}
-                    <span>{productFeedback.message}</span>
-                  </div>
-                )}
-
-                {/* Search Bar & Filters */}
-                <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row md:items-center gap-4 justify-between shadow-sm">
-                  <div className="flex-1 relative">
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Buscar por ID, producto o descripción…"
-                      value={productSearch}
-                      onChange={(e) => setProductSearch(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 pl-9 pr-4 text-xs focus:outline-none focus:border-blue-600 placeholder-slate-500 font-medium"
-                    />
-                  </div>
-
-                  {/* Estado Filter Selector */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Estado:</span>
-                    <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-850">
-                      {(["Todos", "Activos", "Inactivos"] as const).map((filter) => (
-                        <button
-                          key={filter}
-                          onClick={() => setProductStatusFilter(filter)}
-                          className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            productStatusFilter === filter
-                              ? "bg-[#971d75] text-white shadow-sm"
-                              : "text-slate-400 hover:text-slate-200"
-                          }`}
-                        >
-                          {filter}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Products Table */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
-                        <th className="px-6 py-4 w-32">ID Producto</th>
-                        <th className="px-6 py-4 w-52">Producto</th>
-                        <th className="px-6 py-4">Descripción</th>
-                        <th className="px-6 py-4 w-28 text-right">Peso Min</th>
-                        <th className="px-6 py-4 w-28 text-right">Peso Max</th>
-                        <th className="px-6 py-4 w-32 text-center">Estado</th>
-                        <th className="px-6 py-4 w-32 text-center">Uso</th>
-                        <th className="px-6 py-4 w-40 text-right">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800 text-xs">
-                      {filteredProducts.map((p) => {
-                        const isUsed = isProductUsed(p.id_producto);
-                        return (
-                          <tr key={p.id_producto} className="hover:bg-slate-850 transition-colors">
-                            <td className="px-6 py-4 font-bold text-slate-400 font-mono tracking-wider">{p.id_producto}</td>
-                            <td className="px-6 py-4 font-bold text-slate-200 text-sm">{p.producto}</td>
-                            <td className="px-6 py-4 text-slate-400 font-medium max-w-xs truncate" title={p.descripcion}>
-                              {p.descripcion || <span className="text-slate-600 italic">Sin descripción</span>}
-                            </td>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                              {(p.pesoMin ?? 1.00).toFixed(2)} kg
-                            </td>
-                            <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                              {(p.pesoMax ?? 5.00).toFixed(2)} kg
-                            </td>
-                            <td className="px-6 py-4 text-center">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
-                                p.activo
-                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                                  : "bg-slate-800 text-slate-500 border-slate-700"
-                              }`}>
-                                {p.activo ? "Activo" : "Inactivo"}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-center">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                isUsed
-                                  ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                                  : "bg-slate-800/50 text-slate-500 border-slate-800"
-                              }`}>
-                                {isUsed ? "En uso" : "No usado"}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 text-right">
-                              <div className="flex justify-end gap-2">
-                                {isAdmin ? (
-                                  <>
-                                    <button
-                                      onClick={() => openEditProductModal(p)}
-                                      className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
-                                      title="Editar"
-                                    >
-                                      <Edit2 className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleToggleProductStatus(p.id_producto)}
-                                      className={`p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer ${
-                                        p.activo ? "text-slate-400 hover:text-amber-500" : "text-slate-400 hover:text-emerald-500"
-                                      }`}
-                                      title={p.activo ? "Desactivar" : "Activar"}
-                                    >
-                                      <RefreshCw className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleDeleteProduct(p.id_producto)}
-                                      disabled={isUsed}
-                                      className={`p-1.5 rounded-lg transition-all ${
-                                        isUsed 
-                                          ? "text-slate-600 cursor-not-allowed opacity-40" 
-                                          : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
-                                      }`}
-                                      title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    onClick={() => openEditProductModal(p)}
-                                    className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                                    title="Ver detalle"
-                                  >
-                                    <Info className="w-3.5 h-3.5" />
-                                    Ver detalle
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {filteredProducts.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="px-6 py-10 text-center text-slate-500 font-medium">
-                            No se encontraron productos con el filtro ingresado.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })()}
+          {/* ================================== TAB: MAESTRO DE PRODUCTOS ================================== */}
+          {currentTab === "productos" && (
+            <ProductList
+              productCatalog={productCatalog}
+              currentUser={currentUser}
+              productSearch={productSearch}
+              productStatusFilter={productStatusFilter}
+              productFeedback={productFeedback}
+              isProductUsed={isProductUsed}
+              orders={orders}
+              onSearchChange={setProductSearch}
+              onFilterChange={setProductStatusFilter}
+              onCreateProduct={openCreateProductModal}
+              onEditProduct={openEditProductModal}
+              onToggleProductStatus={handleToggleProductStatus}
+              onDeleteProduct={handleDeleteProduct}
+            />
+          )}
 
           {/* ================================== TAB: MI CARGA (CHOFER) ================================== */}
           {currentTab === "chofer-carga" && (
@@ -8294,166 +8080,29 @@ export default function App() {
         </div>
       )}
       {/* ================================== MODAL: AGREGAR / EDITAR PRODUCTO ================================== */}
-      {showProductModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-scaleUp">
-            
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-200">
-                  {!isAdmin ? "Detalle del Producto" : editingProduct ? "Editar Producto" : "Agregar Producto"}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {!isAdmin ? "Visualice los detalles del producto avícola." : "Configure los detalles del producto avícola."}
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowProductModal(false);
-                  setEditingProduct(null);
-                }}
-                className="p-1 hover:bg-slate-850 rounded-full text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
-              {isAdmin && productFormError && (
-                <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl flex gap-2 items-center text-xs text-red-400 font-semibold animate-pulse">
-                  <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0" />
-                  <span>{productFormError}</span>
-                </div>
-              )}
-
-              {/* ID Producto (Read-only) */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  ID Producto {!editingProduct && "(Generado automáticamente)"}
-                </label>
-                <input
-                  type="text"
-                  disabled
-                  value={productFormId}
-                  className="w-full bg-slate-950/55 border border-slate-850 text-slate-500 rounded-xl py-2 px-3 text-xs focus:outline-none font-mono font-bold"
-                />
-              </div>
-
-              {/* Nombre (Producto) */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Nombre del Producto / Ave {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                </label>
-                <input
-                  type="text"
-                  disabled={!isAdmin}
-                  value={productFormName}
-                  onChange={(e) => setProductFormName(e.target.value)}
-                  placeholder="Ej. Pollo Macho, Brasa..."
-                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                />
-              </div>
-
-              {/* Descripción */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Descripción {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                </label>
-                <textarea
-                  disabled={!isAdmin}
-                  value={productFormDescription}
-                  onChange={(e) => setProductFormDescription(e.target.value)}
-                  placeholder="Escriba una descripción de la categoría comercial o destino del producto..."
-                  rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 resize-none font-medium disabled:opacity-65"
-                />
-              </div>
-
-              {/* Rango de Peso */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                    Peso mínimo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                  </label>
-                  <input
-                    type="number"
-                    disabled={!isAdmin}
-                    min="0.01"
-                    step="0.01"
-                    value={productFormPesoMin}
-                    onChange={(e) => setProductFormPesoMin(e.target.value)}
-                    placeholder="Ej. 2.60"
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                    Peso máximo (kg) {isAdmin && <span className="text-red-500 font-bold">*</span>}
-                  </label>
-                  <input
-                    type="number"
-                    disabled={!isAdmin}
-                    min="0.01"
-                    step="0.01"
-                    value={productFormPesoMax}
-                    onChange={(e) => setProductFormPesoMax(e.target.value)}
-                    placeholder="Ej. 3.00"
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-[#971d75] placeholder-slate-600 font-semibold disabled:opacity-65"
-                  />
-                </div>
-              </div>
-
-              {/* Estado Activo */}
-              <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-800/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <label className="text-xs font-bold text-slate-300 block">Producto Activo</label>
-                    <p className="text-[10px] text-slate-500">
-                      Los productos inactivos no aparecerán en las nuevas solicitudes o pedidos.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    disabled={!isAdmin}
-                    checked={productFormActive}
-                    onChange={(e) => setProductFormActive(e.target.checked)}
-                    className="w-4.5 h-4.5 rounded text-[#971d75] focus:ring-[#971d75] bg-slate-950 border-slate-800 cursor-pointer disabled:opacity-50"
-                  />
-                </div>
-                {editingProduct && isProductUsed(editingProduct.id_producto) && (
-                  <div className="pt-2 border-t border-slate-850/80 text-[10px] text-slate-500 font-medium">
-                    * Nota: Este producto está en uso en pedidos o rutas históricas. {isAdmin && "Si decide desactivarlo, se mantendrá en dichos registros pero no estará seleccionable para futuros pedidos."}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex justify-end gap-3">
-              <button
-                onClick={() => {
-                  setShowProductModal(false);
-                  setEditingProduct(null);
-                }}
-                className="px-4 py-2 border border-slate-800 hover:bg-slate-850 text-slate-400 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
-              >
-                {isAdmin ? "Cancelar" : "Cerrar"}
-              </button>
-              {isAdmin && (
-                <button
-                  onClick={handleSaveProduct}
-                  className="px-6 py-2 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
-                >
-                  {editingProduct ? "Guardar Cambios" : "Guardar Producto"}
-                </button>
-              )}
-            </div>
-
-          </div>
-        </div>
-      )}
+      <ProductFormModal
+        isOpen={showProductModal}
+        editingProduct={editingProduct}
+        productFormId={productFormId}
+        productFormName={productFormName}
+        productFormDescription={productFormDescription}
+        productFormPesoMin={productFormPesoMin}
+        productFormPesoMax={productFormPesoMax}
+        productFormActive={productFormActive}
+        productFormError={productFormError}
+        currentUser={currentUser}
+        isProductUsed={isProductUsed}
+        onNameChange={setProductFormName}
+        onDescriptionChange={setProductFormDescription}
+        onPesoMinChange={setProductFormPesoMin}
+        onPesoMaxChange={setProductFormPesoMax}
+        onActiveChange={setProductFormActive}
+        onSave={handleSaveProduct}
+        onClose={() => {
+          setShowProductModal(false);
+          setEditingProduct(null);
+        }}
+      />
     </>
   );
 }

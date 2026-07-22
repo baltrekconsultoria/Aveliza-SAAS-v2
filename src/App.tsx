@@ -1,6 +1,26 @@
 import { useState, useEffect, Fragment } from "react";
 import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
-import { readStorage, writeStorage, removeStorage } from "./utils/storage";
+import {
+  readStorage,
+  writeStorage,
+  removeStorage,
+  getRouteTotalProgrammed,
+  getRouteTotalReal,
+  getRouteDifference,
+  isRouteLocked,
+  getOrderAssignedJabasGlobal,
+  getOrderPendingJabasGlobal,
+  normalizeRoutes,
+  normalizeProductCatalog,
+  normalizeProductLine,
+  generateWeightOptions,
+  normalizeDriverAssignments,
+  normalizeRouteDriverReferences,
+  normalizeRouteProductReferences,
+  extractTruckPlate,
+  extractTrailerPlate,
+  getOrderTotalJabas,
+} from "./utils";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -182,245 +202,7 @@ interface Route {
   observations?: string;
 }
 
-export function getRouteTotalProgrammed(route: Route): number {
-  if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
-  return route.loadLines.reduce((sum, line) => sum + (line.programmedJabas || 0), 0);
-}
 
-export function getRouteTotalReal(route: Route): number {
-  if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
-  return route.loadLines.reduce((sum, line) => sum + (line.realJabas || 0), 0);
-}
-
-export function getRouteDifference(route: Route): number {
-  return getRouteTotalReal(route) - getRouteTotalProgrammed(route);
-}
-
-export function isRouteLocked(route: Route): boolean {
-  return !!route.locked || route.status === "Completada" || route.status === "Cancelada";
-}
-
-export function getOrderAssignedJabasGlobal(orderId: string, routesList: Route[]): number {
-  if (!Array.isArray(routesList)) return 0;
-  return routesList
-    .filter((r) => r.orderId === orderId)
-    .reduce((sum, r) => sum + getRouteTotalProgrammed(r), 0);
-}
-
-export function getOrderPendingJabasGlobal(orderId: string, routesList: Route[], ordersList: PurchaseOrder[]): number {
-  if (!Array.isArray(ordersList)) return 0;
-  const order = ordersList.find((o) => o.id === orderId);
-  if (!order) return 0;
-  const totalRequested = order.products.reduce((sum, p) => sum + (p.jabas || 0), 0);
-  const totalAssigned = getOrderAssignedJabasGlobal(orderId, routesList);
-  return Math.max(0, totalRequested - totalAssigned);
-}
-
-export function normalizeRoutes(rawRoutes: any[]): Route[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    const status = (r.status === "Programada" || r.status === "En Movimiento" || r.status === "En Granja" || r.status === "En Carga" || r.status === "Retraso" || r.status === "Completada" || r.status === "Cancelada")
-      ? r.status
-      : "Programada";
-      
-    const locked = r.locked !== undefined ? r.locked : (status === "Completada" || status === "Cancelada");
-    
-    const loadLines: RouteLoadLine[] = Array.isArray(r.loadLines) && r.loadLines.length > 0
-      ? r.loadLines
-      : [
-          {
-            productName: "Pollo Hembra",
-            category: "Pollo",
-            requestedJabas: 40,
-            alreadyAssignedBeforeRoute: 0,
-            pendingBeforeRoute: 40,
-            programmedJabas: 40,
-            realJabas: 40,
-            unit: "Jabas",
-            density: 0.85,
-            priceKg: 1.20
-          }
-        ];
-
-    const totalProgrammed = loadLines.reduce((sum, line) => sum + (line.programmedJabas || 0), 0);
-    const cargo = r.cargo || `${loadLines.length} productos / ${totalProgrammed} Jabas`;
-
-    return {
-      id: r.id || "RT-NEW",
-      orderId: r.orderId || "PED-UNKNOWN",
-      driverId: r.driverId,
-      driverName: r.driverName || "Sin asignar",
-      truckPlate: r.truckPlate || "Sin placa",
-      trailerPlate: r.trailerPlate || "Sin acoplado",
-      origin: r.origin || "Planta Lurín",
-      loadPoint: r.loadPoint || r.origin || "Granja Esperanza",
-      destination: r.destination || "Planta Norte",
-      status: status as Route["status"],
-      eta: r.eta || "12:00 PM",
-      departureDate: r.departureDate || "2026-07-15",
-      departureTime: r.departureTime || "08:00",
-      distanceKm: typeof r.distanceKm === "number" ? r.distanceKm : 100,
-      percentComplete: typeof r.percentComplete === "number" ? r.percentComplete : 0,
-      priceCategory: (r.priceCategory === 0 || r.priceCategory === 1 || r.priceCategory === 2 || r.priceCategory === 3 || r.priceCategory === 4) ? r.priceCategory : 0,
-      loadLines,
-      locked,
-      cargo
-    };
-  });
-}
-
-export function normalizeProductCatalog(raw: any[]): ProductMaster[] {
-  const result: ProductMaster[] = [];
-  const initialWeights: { [key: string]: { min: number, max: number } } = {
-    "pollo hembra": { min: 2.60, max: 3.00 },
-    "pollo macho": { min: 2.70, max: 3.10 },
-    "doble": { min: 2.80, max: 3.20 },
-    "roja": { min: 2.40, max: 2.90 },
-    "brasa": { min: 1.80, max: 2.30 },
-    "brasa hembra": { min: 1.70, max: 2.20 },
-    "brasa macho": { min: 1.90, max: 2.40 },
-    "gallina": { min: 2.20, max: 2.80 },
-    "gallo": { min: 2.80, max: 3.50 }
-  };
-
-  if (Array.isArray(raw)) {
-    raw.forEach(p => {
-      if (p && p.producto) {
-        if (!result.some(existing => existing.producto.toLowerCase() === p.producto.toLowerCase())) {
-          const key = p.producto.toLowerCase().trim();
-          const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-          const minVal = p.pesoMin !== undefined ? Number(p.pesoMin) : defaultRange.min;
-          const maxVal = p.pesoMax !== undefined ? Number(p.pesoMax) : defaultRange.max;
-          result.push({
-            id_producto: p.id_producto || `PROD-${String(result.length + 1).padStart(3, "0")}`,
-            producto: p.producto,
-            descripcion: p.descripcion || `Descripción de ${p.producto}`,
-            pesoMin: isNaN(minVal) ? defaultRange.min : minVal,
-            pesoMax: isNaN(maxVal) ? defaultRange.max : maxVal,
-            activo: p.activo !== undefined ? p.activo : true
-          });
-        }
-      }
-    });
-  }
-
-  // Ensure standard products are in catalog
-  const standardMain = [
-    { name: "Pollo Hembra", desc: "Ave viva de sexo hembra destinada a traslado and procesamiento." },
-    { name: "Pollo Macho", desc: "Ave viva de sexo macho destinada a traslado and procesamiento." },
-    { name: "Doble", desc: "Producto avícola clasificado comercialmente como doble." },
-    { name: "Roja", desc: "Producto avícola de categoría roja." },
-    { name: "Brasa", desc: "Ave destinada a la categoría comercial brasa." },
-    { name: "Brasa Hembra", desc: "Ave hembra destinada a la categoría comercial brasa." },
-    { name: "Brasa Macho", desc: "Ave macho destinada a la categoría comercial brasa." }
-  ];
-
-  standardMain.forEach(std => {
-    const exists = result.some(p => p.producto.toLowerCase() === std.name.toLowerCase());
-    if (!exists) {
-      const key = std.name.toLowerCase().trim();
-      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-      result.push({
-        id_producto: `PROD-${String(result.length + 1).padStart(3, "0")}`,
-        producto: std.name,
-        descripcion: std.desc,
-        pesoMin: defaultRange.min,
-        pesoMax: defaultRange.max,
-        activo: true
-      });
-    }
-  });
-
-  // Ensure legacy products are in catalog as inactive (LEGACY-001, LEGACY-002)
-  const legacyItems = [
-    { name: "Gallina", code: "LEGACY-001", desc: "Producto legacy inactivo de tipo Gallina" },
-    { name: "Gallo", code: "LEGACY-002", desc: "Producto legacy inactivo de tipo Gallo" }
-  ];
-
-  legacyItems.forEach(item => {
-    const exists = result.some(p => p.producto.toLowerCase() === item.name.toLowerCase());
-    if (!exists) {
-      const key = item.name.toLowerCase().trim();
-      const defaultRange = initialWeights[key] || { min: 1.00, max: 5.00 };
-      result.push({
-        id_producto: item.code,
-        producto: item.name,
-        descripcion: item.desc,
-        pesoMin: defaultRange.min,
-        pesoMax: defaultRange.max,
-        activo: false
-      });
-    }
-  });
-
-  return result;
-}
-
-export function normalizeProductLine(line: any, productCatalog: ProductMaster[]): ProductLine {
-  if (!line) {
-    return {
-      productId: "LEGACY-999",
-      name: "Desconocido",
-      category: "General",
-      requested: 0,
-      jabas: 0,
-      density: 10.0,
-      selectedWeight: 1.00,
-      unit: "Jabas",
-      price: 1.0
-    };
-  }
-
-  const name = line.name || line.productName || "Desconocido";
-  const found = productCatalog.find(p => p.producto.toLowerCase() === name.toLowerCase());
-  
-  let productId = line.productId || line.id_producto || "";
-  if (!productId) {
-    if (found) {
-      productId = found.id_producto;
-    } else {
-      productId = `LEGACY-${String(Math.random()).slice(2, 5)}`;
-    }
-  }
-
-  const selectedWeight = typeof line.selectedWeight === "number"
-    ? line.selectedWeight
-    : (found ? found.pesoMin : 1.00);
-
-  return {
-    productId: productId,
-    name: name,
-    category: line.category || (found ? "Vivo" : "Legacy"),
-    requested: typeof line.requested === "number" ? line.requested : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
-    jabas: typeof line.jabas === "number" ? line.jabas : (typeof line.requestedJabas === "number" ? line.requestedJabas : 0),
-    density: typeof line.density === "number" ? line.density : 10.0,
-    selectedWeight: selectedWeight,
-    unit: line.unit || "Jabas",
-    price: typeof line.price === "number" ? line.price : (typeof line.priceKg === "number" ? line.priceKg : 1.0)
-  };
-}
-
-export function generateWeightOptions(min: number, max: number): number[] {
-  const values: number[] = [];
-  if (typeof min !== "number" || typeof max !== "number" || isNaN(min) || isNaN(max) || min <= 0) {
-    return [1.00];
-  }
-  let current = Math.round(min * 100);
-  const maxValue = Math.round(max * 100);
-
-  while (current <= maxValue) {
-    values.push(current / 100);
-    current += 10;
-  }
-
-  if (values.length === 0 || values[values.length - 1] !== maxValue / 100) {
-    values.push(maxValue / 100);
-  }
-
-  // Remove duplicates and sort just in case
-  const uniqueValues = Array.from(new Set(values)).sort((a, b) => a - b);
-  return uniqueValues;
-}
 
 export function normalizePurchaseOrders(rawOrders: any[], productCatalog: ProductMaster[]): PurchaseOrder[] {
   if (!Array.isArray(rawOrders)) return [];
@@ -520,111 +302,7 @@ export function normalizePurchaseOrders(rawOrders: any[], productCatalog: Produc
   return updatedOrders;
 }
 
-export function normalizeDriverAssignments(rawDrivers: any[], unidades: Unidad[]): DriverAssignment[] {
-  if (!Array.isArray(rawDrivers)) return [];
-  return rawDrivers.map((d) => {
-    let truck = d.truck || "Sin unidad";
-    let trailer = d.trailer || "Sin carreta";
 
-    if (truck && truck !== "Sin unidad") {
-      const truckPlate = extractTruckPlate(truck).toLowerCase().trim();
-      const matchedUnit = unidades.find(u => extractTruckPlate(u.id).toLowerCase().trim() === truckPlate);
-      if (matchedUnit) {
-        truck = matchedUnit.id;
-        if (matchedUnit.trailer) {
-          trailer = matchedUnit.trailer;
-        }
-      }
-    }
-
-    return {
-      id: d.id || `DRV-${String(Math.random()).slice(2, 5)}`,
-      driverId: d.driverId || d.id || "",
-      name: d.name || "Chofer Sin Nombre",
-      license: d.license || "A-I",
-      dni: d.dni || "00000000",
-      carrier: d.carrier || "TransAveliza",
-      truck: truck,
-      trailer: trailer,
-      status: d.status || "Activa",
-      validFrom: d.validFrom || "2026-01-01",
-      validTo: d.validTo || "Indefinido",
-      isDefault: d.isDefault !== undefined ? d.isDefault : false,
-      avatar: d.avatar || ""
-    };
-  });
-}
-
-export function normalizeRouteDriverReferences(rawRoutes: any[], drivers: DriverAssignment[]): any[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    let driverId = r.driverId;
-    let driverName = r.driverName || "Sin asignar";
-    let truckPlate = r.truckPlate || "Sin placa";
-    let trailerPlate = r.trailerPlate || "Sin acoplado";
-
-    if (!driverId && r.driverName) {
-      const foundDrv = drivers.find(d => d.name.toLowerCase().trim() === r.driverName.toLowerCase().trim());
-      if (foundDrv) {
-        driverId = foundDrv.id;
-      }
-    }
-
-    if (r.status === "Programada" && driverId) {
-      const foundDrv = drivers.find(d => d.id === driverId);
-      if (foundDrv) {
-        driverName = foundDrv.name;
-        if (!truckPlate || truckPlate === "Sin placa" || truckPlate === "Sin unidad") {
-          truckPlate = foundDrv.truck;
-        }
-        if (!trailerPlate || trailerPlate === "Sin acoplado" || trailerPlate === "Sin carreta") {
-          trailerPlate = foundDrv.trailer;
-        }
-      }
-    }
-
-    return {
-      ...r,
-      driverId,
-      driverName,
-      truckPlate,
-      trailerPlate
-    };
-  });
-}
-
-export function normalizeRouteProductReferences(rawRoutes: any[], productCatalog: ProductMaster[]): any[] {
-  if (!Array.isArray(rawRoutes)) return [];
-  return rawRoutes.map((r) => {
-    const loadLines = Array.isArray(r.loadLines)
-      ? r.loadLines.map((line: any) => {
-          const name = line.productName || "Desconocido";
-          const found = productCatalog.find(p => p.producto.toLowerCase() === name.toLowerCase());
-          
-          let productId = line.productId || line.id_producto || "";
-          if (!productId) {
-            if (found) {
-              productId = found.id_producto;
-            } else {
-              productId = `LEGACY-${String(Math.random()).slice(2, 5)}`;
-            }
-          }
-
-          return {
-            ...line,
-            productId: productId,
-            productName: name,
-            category: line.category || (found ? "Vivo" : "Legacy")
-          };
-        })
-      : [];
-
-    return {
-      ...r,
-      loadLines
-    };
-  });
-}
 
 interface Unidad {
   id: string; // Placa Camión / ID
@@ -740,21 +418,7 @@ function getStoredUnidades(): Unidad[] {
 }
 
 // Centralized helper functions
-export function extractTruckPlate(value: string): string {
-  if (!value) return "";
-  const trimmed = value.trim();
-  if (trimmed.toLowerCase().startsWith("sin")) return "";
-  const match = trimmed.match(/^([A-Z0-9-]+)/i);
-  return match ? match[1] : trimmed;
-}
 
-export function extractTrailerPlate(value: string): string {
-  if (!value) return "";
-  const trimmed = value.trim();
-  if (trimmed.toLowerCase().startsWith("sin")) return "";
-  const match = trimmed.match(/^([A-Z0-9-]+)/i);
-  return match ? match[1] : trimmed;
-}
 
 export function getActiveDrivers(driversList?: DriverAssignment[]): DriverAssignment[] {
   const list = driversList || getStoredDrivers();
@@ -965,10 +629,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Helpers para la lógica de estado de pedidos y rutas
-  const getOrderTotalJabas = (order: PurchaseOrder): number => {
-    if (!order || !order.products) return 0;
-    return order.products.reduce((acc, p) => acc + (p.jabas || p.requested || 0), 0);
-  };
+
 
   const getOrderProgrammedJabas = (orderId: string): number => {
     return routes

@@ -18,7 +18,7 @@ export function isDriver(role?: UserRole | string | null): boolean {
 
 export function canAccessModule(
   role?: UserRole | string | null,
-  allowedRoles?: UserRole[] | string[]
+  allowedRoles?: readonly string[]
 ): boolean {
   if (!role) return false;
   if (isAdmin(role)) return true;

@@ -1,6 +1,52 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
+/* ─── Layout tokens ─────────────────────────────────────────────────────── */
+:root {
+  --header-h:    56px;   /* h-14 — mobile header */
+  --header-h-lg: 64px;   /* h-16 — desktop header */
+  --sidebar-w:   256px;  /* w-64 */
+  --content-gap: 24px;   /* gap-6 */
+  --content-gap-lg: 32px;/* gap-8 desktop */
+  --z-overlay:   30;
+  --z-drawer:    40;
+  --z-header:    40;
+  --z-modal:     50;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ─── Overflow protection ────────────────────────────────────────────────── */
+html {
+  overflow-x: clip;         /* prevents accidental horizontal scroll on the page */
+}
+
+/* ─── Touch ──────────────────────────────────────────────────────────────── */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ─── Scrollbar (thin, consistent across browsers) ──────────────────────── */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-slate-800);
+  border-radius: 2px;
+}
+
+/* ─── Reduced motion ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

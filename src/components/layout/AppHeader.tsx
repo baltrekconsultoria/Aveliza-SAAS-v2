@@ -6,6 +6,8 @@ import {
   Bell,
   ChevronDown,
   LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 
 export interface AppHeaderProps {
@@ -16,6 +18,11 @@ export interface AppHeaderProps {
   onToggleUserDropdown: () => void;
   onCloseUserDropdown: () => void;
   onLogout: () => void;
+  /** Injected by AppShell — controls the mobile sidebar drawer */
+  sidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
+  /** Label of the currently active module, shown on mobile in place of the search bar */
+  activeModuleLabel?: string;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -26,22 +33,51 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleUserDropdown,
   onCloseUserDropdown,
   onLogout,
+  sidebarOpen = false,
+  onToggleSidebar,
+  activeModuleLabel,
 }) => {
   return (
-    <nav className="h-16 border-b border-slate-800 bg-slate-900 flex items-center justify-between px-8 flex-shrink-0 z-40 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
-          <Layers className="w-5 h-5 text-white" />
+    <nav className="h-14 lg:h-16 border-b border-slate-800 bg-slate-900 flex items-center justify-between px-4 sm:px-6 lg:px-8 flex-shrink-0 z-40 shadow-sm">
+
+      {/* ── Left: hamburger (mobile) · logo · module label (mobile) ── */}
+      <div className="flex items-center gap-3 min-w-0">
+        {/* Hamburger — only on mobile/tablet */}
+        {onToggleSidebar && (
+          <button
+            onClick={onToggleSidebar}
+            className="lg:hidden p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-slate-850 rounded-lg transition-all -ml-1 flex-shrink-0"
+            aria-label={sidebarOpen ? "Cerrar menú" : "Abrir menú"}
+            aria-expanded={sidebarOpen}
+          >
+            {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        )}
+
+        {/* Logo */}
+        <div className="flex items-center gap-3 flex-shrink-0">
+          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
+            <Layers className="w-5 h-5 text-white" />
+          </div>
+          <span className="text-xl font-bold tracking-tight text-slate-200">
+            AVELIZA<span className="text-blue-600">CORE</span>
+          </span>
+          <span className="hidden sm:inline px-2 py-0.5 text-[10px] bg-slate-850 text-slate-400 rounded-full font-semibold border border-slate-800">
+            Logística & Abastecimiento
+          </span>
         </div>
-        <span className="text-xl font-bold tracking-tight text-slate-200">
-          AVELIZA<span className="text-blue-600">CORE</span>
-        </span>
-        <span className="hidden sm:inline px-2 py-0.5 text-[10px] bg-slate-850 text-slate-400 rounded-full font-semibold border border-slate-800">
-          Logística & Abastecimiento
-        </span>
+
+        {/* Active module label — mobile only, replaces search context */}
+        {activeModuleLabel && (
+          <span className="text-sm font-semibold text-slate-300 truncate lg:hidden max-w-[140px]">
+            {activeModuleLabel}
+          </span>
+        )}
       </div>
 
-      <div className="flex items-center gap-6">
+      {/* ── Right: search · notifications · user ── */}
+      <div className="flex items-center gap-4 flex-shrink-0">
+        {/* Search — hidden on mobile */}
         <div className="relative w-72 hidden md:block">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -63,14 +99,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-4">
-          <button className="relative p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all">
+        <div className="flex items-center gap-2 sm:gap-4">
+          {/* Notification — 44×44 touch target */}
+          <button className="relative p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all">
             <Bell className="w-5 h-5" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
+            <span className="absolute top-2 right-2 w-2 h-2 bg-blue-500 rounded-full pointer-events-none"></span>
           </button>
 
-          <div className="h-8 w-[1px] bg-slate-800"></div>
+          <div className="h-8 w-[1px] bg-slate-800 hidden sm:block"></div>
 
+          {/* User dropdown */}
           <div className="relative">
             <button
               onClick={onToggleUserDropdown}
@@ -115,14 +153,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
             {showUserDropdown && (
               <>
-                {/* Backdrop to close dropdown */}
+                {/* Backdrop */}
                 <div
                   className="fixed inset-0 z-50 cursor-default"
                   onClick={onCloseUserDropdown}
-                ></div>
+                />
 
-                {/* Dropdown Container */}
-                <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl p-4 flex flex-col gap-3.5 z-55 animate-fadeIn">
+                {/* Dropdown */}
+                <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl p-4 flex flex-col gap-3.5 z-[55] animate-fadeIn">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full overflow-hidden border border-slate-800 bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 flex-shrink-0">
                       {currentUser.avatar ? (

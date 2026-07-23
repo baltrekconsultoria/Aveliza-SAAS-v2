@@ -10,6 +10,10 @@ export interface AppSidebarProps {
   canAccessTab: (tabId: string) => boolean;
   onSelectTab: (tabId: string) => void;
   onOpenNewOrderModal?: () => void;
+  /** Controlled by AppShell — whether the drawer is open on mobile */
+  isOpen?: boolean;
+  /** Called by AppShell to close the drawer */
+  onClose?: () => void;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -19,9 +23,28 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   canAccessTab,
   onSelectTab,
   onOpenNewOrderModal,
+  isOpen = false,
+  onClose,
 }) => {
+  const handleSelectTab = (tabId: string) => {
+    onSelectTab(tabId);
+    onClose?.();
+  };
+
   return (
-    <aside className="w-64 border-r border-slate-800 bg-slate-900 flex flex-col justify-between py-6 flex-shrink-0 z-30 shadow-sm">
+    <aside
+      className={[
+        // Mobile: fixed drawer sliding in from the left, starts below the header
+        "fixed top-14 bottom-0 left-0 z-40 w-64",
+        // Desktop: static flex item back in normal document flow
+        "lg:relative lg:top-auto lg:bottom-auto lg:left-auto lg:translate-x-0 lg:flex-shrink-0",
+        // Slide transform — hidden off-screen when closed, visible when open
+        isOpen ? "translate-x-0" : "-translate-x-full",
+        // Appearance
+        "border-r border-slate-800 bg-slate-900 flex flex-col justify-between py-6 shadow-sm",
+        "transition-transform duration-300 ease-in-out",
+      ].join(" ")}
+    >
       <div className="space-y-6">
         {currentUser &&
           (currentUser.role === "Administrador" || currentUser.role === "Usuario Comprador") &&
@@ -46,7 +69,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               return (
                 <button
                   key={item.id}
-                  onClick={() => onSelectTab(item.id)}
+                  onClick={() => handleSelectTab(item.id)}
                   className={`w-full flex items-center gap-3 px-6 py-3 text-xs font-semibold transition-all relative ${
                     active
                       ? "text-blue-600 bg-blue-600/5 border-l-4 border-blue-600 font-bold"

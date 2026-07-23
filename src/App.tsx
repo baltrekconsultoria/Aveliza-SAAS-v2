@@ -3062,7 +3062,7 @@ export default function App() {
   return (
     <>
       <AppShell
-      header={
+      header={({ isOpen, onToggle }) => (
         <AppHeader
           currentUser={currentUser}
           searchQuery={searchQuery}
@@ -3071,9 +3071,12 @@ export default function App() {
           onToggleUserDropdown={() => setShowUserDropdown(!showUserDropdown)}
           onCloseUserDropdown={() => setShowUserDropdown(false)}
           onLogout={handleLogout}
+          sidebarOpen={isOpen}
+          onToggleSidebar={onToggle}
+          activeModuleLabel={navItems.find((n) => n.id === currentTab)?.label}
         />
-      }
-      sidebar={
+      )}
+      sidebar={({ isOpen, onClose }) => (
         <AppSidebar
           currentUser={currentUser}
           currentTab={currentTab}
@@ -3087,19 +3090,22 @@ export default function App() {
               normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
             ]);
             setShowOrderModal(true);
+            onClose();
           }}
+          isOpen={isOpen}
+          onClose={onClose}
         />
-      }
+      )}
       footer={
-        <footer className="h-10 bg-slate-900 border-t border-slate-800 px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+        <footer className="h-10 bg-slate-900 border-t border-slate-800 px-4 sm:px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium flex-shrink-0">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ALL SYSTEMS OPERATIONAL
             </span>
-            <span className="h-3 w-[1px] bg-slate-800"></span>
-            <span>EMEA CLUSTERS OK</span>
+            <span className="hidden sm:block h-3 w-[1px] bg-slate-800"></span>
+            <span className="hidden sm:block">EMEA CLUSTERS OK</span>
           </div>
-          <div className="flex gap-4 uppercase tracking-widest">
+          <div className="hidden sm:flex gap-4 uppercase tracking-widest">
             <span>Aveliza ERP Logistics Command Center</span>
           </div>
         </footer>

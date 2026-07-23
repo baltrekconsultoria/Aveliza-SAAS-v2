@@ -3094,6 +3094,7 @@ export default function App() {
           }}
           isOpen={isOpen}
           onClose={onClose}
+          onLogout={handleLogout}
         />
       )}
       footer={

@@ -513,7 +513,23 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 
 ### 12.10 Supabase — estado actual
 
-**No conectado.** No existe ningún archivo `.env`, cliente Supabase ni llamada a Supabase en el código fuente. La conexión se realizará en una fase posterior dedicada.
+**Proyecto vinculado:** `tvwjtuotawpamkgtiote` (Supabase Cloud).  
+**Paquetes instalados:** `@supabase/supabase-js@^2.110.8` (dep), `supabase@^2.109.1` (devDep).  
+**`supabase/config.toml`** existe (generado por `npx supabase init`).  
+**`.env.local`** existe (git-ignorado): `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+**Arquitectura de BD:** aprobada. Documento completo en [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md).
+
+**Tablas:** ninguna creada todavía. No se ha ejecutado `db push` ni ninguna migración SQL.
+
+**Frontend:** no conectado. Ningún módulo llama a Supabase. `localStorage` sigue siendo el único almacén activo.
+
+**Siguiente fase técnica:**
+1. Resolver Decisiones A–E (ver §3 de `docs/SUPABASE_ARCHITECTURE.md`) — bloquean la escritura del SQL.
+2. Autorar migraciones local-first (Docker), en el orden definido en §14 del documento.
+3. Crear `src/lib/supabase.ts` (cliente singleton) y `src/lib/index.ts`.
+4. Ejecutar `supabase gen types typescript --linked` → `src/types/database.types.ts`.
+5. Conectar módulos en `src/services/` (no antes de la Fase 3 de RLS).
 
 ---
 

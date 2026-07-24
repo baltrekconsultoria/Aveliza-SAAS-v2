@@ -513,23 +513,17 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 
 ### 12.10 Supabase — estado actual
 
-**Proyecto vinculado:** `tvwjtuotawpamkgtiote` (Supabase Cloud).  
-**Paquetes instalados:** `@supabase/supabase-js@^2.110.8` (dep), `supabase@^2.109.1` (devDep).  
-**`supabase/config.toml`** existe (generado por `npx supabase init`).  
-**`.env.local`** existe (git-ignorado): `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+**Fundación Supabase Cloud:** cerrada en su alcance de configuración. El repositorio está vinculado al proyecto Supabase Cloud y el esquema remoto `public` fue revisado manualmente: está vacío, sin tablas ni vistas de negocio y sin migraciones remotas o locales.
 
-**Arquitectura de BD:** aprobada. Documento completo en [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md).
+**Configuración:** `supabase/config.toml` existe; el cliente único está centralizado en `src/lib/supabase.ts` y se configura mediante variables de entorno. `.env.local` permanece ignorado por Git.
 
-**Tablas:** ninguna creada todavía. No se ha ejecutado `db push` ni ninguna migración SQL.
+**Base de datos:** no fue necesario ejecutar `supabase db pull` y no se ha ejecutado `supabase db push`. Las futuras migraciones se crearán como archivos locales antes de aplicarse a Cloud.
 
-**Frontend:** no conectado. Ningún módulo llama a Supabase. `localStorage` sigue siendo el único almacén activo.
+**Frontend:** ningún módulo está conectado todavía a Supabase. `localStorage` continúa como almacenamiento temporal. Auth y RLS todavía no están implementados.
 
-**Siguiente fase técnica:**
-1. Resolver Decisiones A–E (ver §3 de `docs/SUPABASE_ARCHITECTURE.md`) — bloquean la escritura del SQL.
-2. Autorar migraciones local-first (Docker), en el orden definido en §14 del documento.
-3. Crear `src/lib/supabase.ts` (cliente singleton) y `src/lib/index.ts`.
-4. Ejecutar `supabase gen types typescript --linked` → `src/types/database.types.ts`.
-5. Conectar módulos en `src/services/` (no antes de la Fase 3 de RLS).
+**Pendiente técnico:** la CLI presenta un error de transporte al inicializar la conexión PostgreSQL remota. Debe resolverse antes de aplicar la primera migración remota.
+
+**Siguiente fase técnica:** diseño e implementación de Auth y roles, respetando las Decisiones A–E y el orden técnico definido en `docs/SUPABASE_ARCHITECTURE.md`. No se conectarán módulos en `src/services/` antes de la fase de RLS.
 
 ---
 

@@ -14,6 +14,15 @@ El frontend usa `localStorage` como único almacén de datos hasta esta fase.
 Supabase Cloud está vinculado (`supabase link`), pero **ninguna tabla existe aún** y ningún módulo del frontend está conectado.  
 El proceso de autoría de migraciones ocurrirá **local-first** (Docker → Supabase Studio local → `supabase db push` a Cloud).
 
+### Estado inicial de Cloud y regla de aplicación
+
+- El esquema remoto `public` fue revisado manualmente y está vacío: no existen tablas ni vistas de negocio, ni historial de migraciones remoto o local.
+- No corresponde ejecutar `supabase db pull`; no se ha ejecutado `supabase db push`.
+- Las migraciones se crearán como archivos locales versionados. No se usarán Table Editor ni SQL Editor de Cloud para crear tablas o modificar el esquema.
+- Una única persona autorizada aplicará `supabase db push` después de validar localmente las migraciones y antes de hacerlo confirmará que no existen cambios manuales remotos.
+- La CLI presenta un error de transporte al inicializar PostgreSQL remoto. Resolver esa conectividad es requisito previo para aplicar la primera migración remota.
+- Auth y roles es la siguiente fase productiva; su primera migración se autorizará solo después de resolver la conectividad y los bloqueos de diseño vigentes.
+
 ### Invariantes de compatibilidad
 
 - `uuid` PKs en todas las tablas de negocio.
@@ -680,6 +689,7 @@ Decisión E pendiente. La migración de datos **no puede comenzar** hasta resolv
 | M7 | `Unidad` en localStorage acopla camión + carreta — debe dividirse en `vehicles` + `trailers` | 🟡 Medio | La migración debe crear ambas filas; verificar placas únicas antes de insertar |
 | M8 | Realtime sin RLS expone todas las filas | 🟡 Medio | No activar publicaciones hasta Fase 3 (RLS activo) |
 | M9 | `supabase gen types typescript` genera tipos del esquema actual — si se corre antes de crear tablas, el archivo queda vacío o parcial | ⚪ Bajo | Correr `gen types` solo después de validar todas las migraciones |
+| M10 | La CLI no puede inicializar la conexión PostgreSQL remota por un error de transporte | 🟠 Alto | Resolver conectividad antes de la primera migración remota; no usar contraseñas ni cadenas directas en el frontend |
 
 ---
 

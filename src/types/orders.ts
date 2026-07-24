@@ -5,7 +5,9 @@ export interface ProductLine {
   requested: number;
   jabas: number;
   density: number;
-  selectedWeight: number;
+  selectedWeight?: number;
+  selectedWeightMin: number;
+  selectedWeightMax: number;
   unit: string;
   price: number;
 }

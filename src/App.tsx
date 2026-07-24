@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
 import {
   readStorage,
@@ -10,6 +10,8 @@ import {
   isRouteLocked,
   getOrderAssignedJabasGlobal,
   getOrderPendingJabasGlobal,
+  calculateReferenceAmount,
+  getOrderReferenceTotal,
   normalizeRoutes,
   normalizeProductCatalog,
   normalizeProductLine,
@@ -69,7 +71,8 @@ import {
   Building2,
   Warehouse,
   Eye,
-  EyeOff
+  EyeOff,
+  MessageSquare
 } from "lucide-react";
 
 // Types
@@ -80,7 +83,9 @@ interface ProductLine {
   requested: number;
   jabas: number;
   density: number;
-  selectedWeight: number;
+  selectedWeight?: number;
+  selectedWeightMin: number;
+  selectedWeightMax: number;
   unit: string;
   price: number;
 }
@@ -182,6 +187,8 @@ interface RouteLoadLine {
   density: number;
   priceKg: number;
   selectedWeight?: number;
+  selectedWeightMin?: number;
+  selectedWeightMax?: number;
   observation?: string;
 }
 
@@ -1820,6 +1827,13 @@ export default function App() {
   const [showDeleteRouteModal, setShowDeleteRouteModal] = useState<boolean>(false);
   const [deleteRouteError, setDeleteRouteError] = useState<string | null>(null);
 
+  // Mensaje para la granja
+  const [farmMessageText, setFarmMessageText] = useState<string>("");
+  const [farmMessageCopied, setFarmMessageCopied] = useState<boolean>(false);
+  const [farmMessageUserEdited, setFarmMessageUserEdited] = useState<boolean>(false);
+  const [farmMessageDataChanged, setFarmMessageDataChanged] = useState<boolean>(false);
+  const farmMessageUserEditedRef = useRef<boolean>(false);
+
   const isRouteLocked = (r: Route | null) => {
     if (!r) return false;
     return r.status === "Completada" || r.status === "Cancelada" || r.locked;
@@ -1910,6 +1924,7 @@ export default function App() {
   const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
   const [showAssignmentModal, setShowAssignmentModal] = useState<boolean>(false);
   const [showCargaRealModal, setShowCargaRealModal] = useState<boolean>(false);
+  const [showRefAmountInfo, setShowRefAmountInfo] = useState<boolean>(false);
 
   // New Order Form values
   const [newOrderDate, setNewOrderDate] = useState<string>("2026-07-24");
@@ -1917,17 +1932,19 @@ export default function App() {
   const [newOrderCarrier, setNewOrderCarrier] = useState<string>("TransAveliza");
   const [newOrderDestination, setNewOrderDestination] = useState<string>("Planta Norte");
   const [newOrderLines, setNewOrderLines] = useState<ProductLine[]>([
-    { name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 },
-    { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 },
-    { name: "Gallina", category: "Vivo", requested: 10, jabas: 10, density: 0.80, unit: "Jabas", price: 0.95 }
+    { name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 10, unit: "Jabas", price: 1.2, selectedWeightMin: 2.60, selectedWeightMax: 3.00, productId: "PROD-001" },
+    { name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 10, unit: "Jabas", price: 1.25, selectedWeightMin: 2.70, selectedWeightMax: 3.10, productId: "PROD-002" },
+    { name: "Gallina", category: "Vivo", requested: 10, jabas: 10, density: 10, unit: "Jabas", price: 0.95, selectedWeightMin: 2.20, selectedWeightMax: 2.80, productId: "LEGACY-001" }
   ]);
   const [newOrderSupplierId, setNewOrderSupplierId] = useState<string>("");
   const [newOrderSupplierName, setNewOrderSupplierName] = useState<string>("");
   const [newOrderFarmName, setNewOrderFarmName] = useState<string>("");
   const [newOrderSupplierZone, setNewOrderSupplierZone] = useState<string>("");
+  const [orderFormError, setOrderFormError] = useState<string>("");
 
   useEffect(() => {
     if (showOrderModal) {
+      setOrderFormError("");
       if (!editingOrder) {
         // Find first active supplier
         const activeSuppliers = suppliers.filter(s => s.estado === "Activo");
@@ -1969,6 +1986,81 @@ export default function App() {
     }
   }, [showOrderModal, editingOrder, suppliers]);
 
+  const buildFarmMessage = (params: {
+    routeId: string;
+    orderId: string;
+    loadPoint: string;
+    departureDate: string;
+    departureTime: string;
+    driverName: string;
+    truckPlate: string;
+    trailerPlate: string;
+    loadLines: RouteLoadLine[];
+    observations: string;
+    driverPhone?: string;
+  }): string => {
+    const totalJabas = params.loadLines.reduce((sum, l) => sum + (l.programmedJabas || 0), 0);
+    const lineas = params.loadLines.map(l => `- ${l.productName}: ${l.programmedJabas} jabas`).join("\n");
+    const obs = params.observations?.trim() || "Sin observaciones";
+    let msg = `Buen día. Se ha programado el recojo correspondiente a la ruta ${params.routeId} y pedido ${params.orderId}.\n\n`;
+    msg += `Granja: ${params.loadPoint}\n`;
+    msg += `Fecha: ${params.departureDate}\n`;
+    msg += `Hora estimada: ${params.departureTime}\n`;
+    msg += `Chofer: ${params.driverName}\n`;
+    if (params.driverPhone) msg += `Teléfono: ${params.driverPhone}\n`;
+    msg += `Camión: ${params.truckPlate}\n`;
+    msg += `Carreta: ${params.trailerPlate}\n\n`;
+    msg += `Carga programada:\n`;
+    msg += lineas + "\n\n";
+    msg += `Total programado: ${totalJabas} jabas.\n\n`;
+    msg += `Observaciones: ${obs}\n\n`;
+    msg += `Por favor confirmar la disponibilidad de la carga.`;
+    return msg;
+  };
+
+  useEffect(() => {
+    if (!showRouteCrudModal) return;
+    if (!isAdmin && !isProgramador) return;
+    const canGenerate =
+      routeFormLoadPoint.trim() !== "" &&
+      routeFormDriverName.trim() !== "" &&
+      routeFormDriverName !== "Sin asignar" &&
+      routeFormTruckPlate.trim() !== "" &&
+      routeFormTrailerPlate.trim() !== "" &&
+      routeFormLoadLines.length > 0;
+    if (!canGenerate) return;
+    if (farmMessageUserEditedRef.current) {
+      setFarmMessageDataChanged(true);
+      return;
+    }
+    const driverMaster = driversMaster.find(d => d.fullName === routeFormDriverName);
+    setFarmMessageText(buildFarmMessage({
+      routeId: editingRoute?.id || "Nueva Ruta",
+      orderId: routeFormOrderId || "-",
+      loadPoint: routeFormLoadPoint,
+      departureDate: routeFormDepartureDate,
+      departureTime: routeFormDepartureTime,
+      driverName: routeFormDriverName,
+      truckPlate: routeFormTruckPlate,
+      trailerPlate: routeFormTrailerPlate,
+      loadLines: routeFormLoadLines,
+      observations: routeFormObservations,
+      driverPhone: driverMaster?.phone,
+    }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    showRouteCrudModal,
+    routeFormDriverName,
+    routeFormTruckPlate,
+    routeFormTrailerPlate,
+    routeFormDepartureDate,
+    routeFormDepartureTime,
+    routeFormLoadLines,
+    routeFormLoadPoint,
+    routeFormOrderId,
+    routeFormObservations,
+  ]);
+
   // New Assignment Form values
   const [newAssignDriver, setNewAssignDriver] = useState<string>("");
   const [newAssignCarrier, setNewAssignCarrier] = useState<string>("TransAveliza");
@@ -1997,7 +2089,7 @@ export default function App() {
   const totalOrdersCount = orders.length;
   const totalProductsCount = orders.reduce((sum, o) => sum + o.products.length, 0);
   const totalEstimatedAmount = orders.reduce((sum, o) => {
-    return sum + o.products.reduce((sub, p) => sub + ((p.jabas || p.requested || 0) * (p.density || 1) * (p.price || 0)), 0);
+    return sum + getOrderReferenceTotal(o);
   }, 0);
   const incompleteOrdersCount = orders.filter((o) => getComputedOrderStatus(o) !== "Completado").length;
   const readyForRouteCount = orders.filter((o) => {
@@ -2017,8 +2109,10 @@ export default function App() {
 
   // Create or Edit order handler
   const handleCreateOrder = () => {
+    setOrderFormError("");
+
     if (newOrderLines.length === 0) {
-      alert("Debe agregar al menos un producto al pedido.");
+      setOrderFormError("Debe agregar al menos un producto al pedido.");
       return;
     }
 
@@ -2026,74 +2120,86 @@ export default function App() {
     for (let i = 0; i < newOrderLines.length; i++) {
       const line = newOrderLines[i];
       if (!line.productId) {
-        alert(`La línea ${i + 1} no tiene un producto seleccionado.`);
+        setOrderFormError(`La línea ${i + 1} no tiene un producto seleccionado.`);
         return;
       }
       if (line.jabas <= 0) {
-        alert(`La cantidad de jabas para el producto "${line.name}" debe ser mayor que 0.`);
+        setOrderFormError(`La cantidad de jabas para el producto "${line.name}" debe ser mayor que 0.`);
         return;
       }
-      if (line.density <= 0) {
-        alert(`Ingresa una densidad válida para "${line.name}".`);
+      const dVal = line.density;
+      const numD = Number(dVal);
+      if (dVal === undefined || dVal === null || (dVal as any) === "" || isNaN(numD) || !Number.isInteger(numD)) {
+        setOrderFormError(`Línea ${i + 1} — "${line.name}": la densidad debe ser un número entero.`);
+        return;
+      }
+      if (numD < 1 || numD > 15) {
+        setOrderFormError(`Línea ${i + 1} — "${line.name}": la densidad debe estar entre 1 y 15 aves por jaba.`);
         return;
       }
       if (line.price < 0) {
-        alert(`El precio unitario para el producto "${line.name}" no puede ser negativo.`);
+        setOrderFormError(`El precio unitario para el producto "${line.name}" no puede ser negativo.`);
         return;
       }
 
       // Check product range
       const prod = productCatalog.find(p => p.id_producto === line.productId);
       if (!prod) {
-        alert(`El producto "${line.name}" no existe en el catálogo.`);
+        setOrderFormError(`El producto "${line.name}" no existe en el catálogo.`);
         return;
       }
 
       const hasValidRange = prod.pesoMin !== undefined && prod.pesoMax !== undefined && prod.pesoMin > 0 && prod.pesoMax >= prod.pesoMin;
       if (!hasValidRange) {
-        alert(`Este producto ("${line.name}") no tiene un rango de peso configurado.`);
+        setOrderFormError(`El producto "${line.name}" no tiene un rango de peso configurado.`);
         return;
       }
 
-      if (line.selectedWeight === undefined || isNaN(line.selectedWeight) || line.selectedWeight <= 0) {
-        alert(`Selecciona un peso dentro del rango configurado para "${line.name}".`);
+      const roundedCatalogMin = Math.round(prod.pesoMin * 100) / 100;
+      const roundedCatalogMax = Math.round(prod.pesoMax * 100) / 100;
+
+      const selMin = line.selectedWeightMin;
+      const selMax = line.selectedWeightMax;
+
+      if (selMin === undefined || isNaN(selMin) || (Math.round(selMin * 100) / 100) < roundedCatalogMin || (Math.round(selMin * 100) / 100) > roundedCatalogMax) {
+        setOrderFormError(`Línea ${i + 1} — "${line.name}": el peso mínimo está fuera del rango del producto.`);
         return;
       }
 
-      // Round to 2 decimals to avoid floating point issues
-      const roundedMin = Math.round(prod.pesoMin * 100) / 100;
-      const roundedMax = Math.round(prod.pesoMax * 100) / 100;
-      const roundedSel = Math.round(line.selectedWeight * 100) / 100;
+      if (selMax === undefined || isNaN(selMax) || (Math.round(selMax * 100) / 100) < roundedCatalogMin || (Math.round(selMax * 100) / 100) > roundedCatalogMax) {
+        setOrderFormError(`Línea ${i + 1} — "${line.name}": el peso máximo está fuera del rango del producto.`);
+        return;
+      }
 
-      if (roundedSel < roundedMin || roundedSel > roundedMax) {
-        alert(`El peso seleccionado no corresponde al rango del producto "${line.name}". Rango permitido: ${roundedMin.toFixed(2)} kg – ${roundedMax.toFixed(2)} kg.`);
+      if ((Math.round(selMin * 100) / 100) > (Math.round(selMax * 100) / 100)) {
+        setOrderFormError(`Línea ${i + 1} — "${line.name}": el peso mínimo no puede superar el peso máximo.`);
         return;
       }
     }
 
     if (!newOrderSupplierId) {
-      alert("Debe seleccionar un proveedor para el pedido.");
+      setOrderFormError("Debe seleccionar un proveedor para el pedido.");
       return;
     }
 
     const sObj = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
     if (!editingOrder && sObj && sObj.estado === "Inactivo") {
-      alert("No se puede crear un pedido con un proveedor inactivo.");
+      setOrderFormError("No se puede crear un pedido con un proveedor inactivo.");
       return;
     }
 
     if (!newOrderFarmName) {
-      alert("Falta definir la granja.");
+      setOrderFormError("Falta definir la granja.");
       return;
     }
 
     if (!newOrderSupplierZone) {
-      alert("Falta definir la zona.");
+      setOrderFormError("Falta definir la zona.");
       return;
     }
 
     if (!newOrderDestination) {
-      alert("Falta definir el destino.");
+      setOrderFormError("Falta definir el destino.");
       return;
     }
 
@@ -2658,6 +2764,11 @@ export default function App() {
       setRouteFormObservations("");
       setRouteFormLoadLines([]);
     }
+    setFarmMessageText("");
+    setFarmMessageCopied(false);
+    setFarmMessageUserEdited(false);
+    setFarmMessageDataChanged(false);
+    farmMessageUserEditedRef.current = false;
     setShowRouteCrudModal(true);
     setShowValidationTriggered(false);
   };
@@ -2678,6 +2789,11 @@ export default function App() {
     setRouteFormDistanceKm(route.distanceKm || 100);
     setRouteFormObservations(route.observations || "");
     setRouteFormLoadLines(route.loadLines || []);
+    setFarmMessageText("");
+    setFarmMessageCopied(false);
+    setFarmMessageUserEdited(false);
+    setFarmMessageDataChanged(false);
+    farmMessageUserEditedRef.current = false;
     setShowRouteCrudModal(true);
     setShowValidationTriggered(false);
   };
@@ -3333,8 +3449,8 @@ export default function App() {
                           onClick={() => {
                             setEditingOrder(null);
                             setNewOrderLines([
-                              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
-                              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
+                              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 10, unit: "Jabas", price: 1.2 }, productCatalog),
+                              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 10, unit: "Jabas", price: 1.25 }, productCatalog)
                             ]);
                             setShowOrderModal(true);
                           }}
@@ -3479,20 +3595,22 @@ export default function App() {
                       Gestión de pedidos de abastecimiento y preparación para rutas.
                     </p>
                   </div>
-                  <button
-                    onClick={() => {
-                      setEditingOrder(null);
-                      setNewOrderLines([
-                        normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
-                        normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
-                      ]);
-                      setShowOrderModal(true);
-                    }}
-                    className="px-6 py-2.5 bg-blue-600 hover:bg-blue-600/90 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>NUEVO PEDIDO</span>
-                  </button>
+                  {(isAdmin || isComprador) && (
+                    <button
+                      onClick={() => {
+                        setEditingOrder(null);
+                        setNewOrderLines([
+                          normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 10, unit: "Jabas", price: 1.2 }, productCatalog),
+                          normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 10, unit: "Jabas", price: 1.25 }, productCatalog)
+                        ]);
+                        setShowOrderModal(true);
+                      }}
+                      className="px-6 py-2.5 bg-blue-600 hover:bg-blue-600/90 text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>NUEVO PEDIDO</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* KPIs Row */}
@@ -3693,8 +3811,47 @@ export default function App() {
                                           <th className="py-2 text-right">Cantidad (Jabas)</th>
                                           <th className="py-2">Unidad</th>
                                           <th className="py-2 text-center">Densidad</th>
-                                          <th className="py-2 text-right">Precio unitario</th>
-                                          <th className="py-2 text-right">Subtotal</th>
+                                          <th className="py-2 text-center">Rango Peso</th>
+                                          <th className="py-2 text-right">Precio por kg</th>
+                                          <th className="py-2 text-right">
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                              <span>Monto referencial</span>
+                                              <div className="relative inline-flex items-center ml-0.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setShowRefAmountInfo(!showRefAmountInfo)}
+                                                  className="p-0.5 text-slate-400 hover:text-blue-400 focus:outline-none cursor-pointer rounded-full transition-colors"
+                                                  aria-label="Información sobre Monto Referencial"
+                                                >
+                                                  <Info className="w-3.5 h-3.5" />
+                                                </button>
+
+                                                {showRefAmountInfo && (
+                                                  <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 p-3.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 text-left text-xs font-normal normal-case animate-fadeIn">
+                                                    <div className="flex justify-between items-center mb-2 pb-1.5 border-b border-slate-800">
+                                                      <span className="font-bold text-slate-200 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                                                        <Info className="w-3.5 h-3.5 text-blue-400" />
+                                                        Monto Referencial
+                                                      </span>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => setShowRefAmountInfo(false)}
+                                                        className="text-slate-400 hover:text-slate-200 p-0.5 rounded-lg hover:bg-slate-800 transition-colors"
+                                                      >
+                                                        <X className="w-3.5 h-3.5" />
+                                                      </button>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
+                                                      Este monto es únicamente referencial. Se calcula multiplicando las jabas por la densidad, el peso mínimo seleccionado y el precio por kilogramo. El monto definitivo será informado por la granja según el tráiler y la carga real.
+                                                    </p>
+                                                    <div className="p-2 bg-slate-950/80 border border-slate-800 rounded-lg text-[10px] font-mono text-blue-400 font-semibold text-center">
+                                                      Jabas × Densidad × Peso mínimo × Precio/kg
+                                                    </div>
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </th>
                                         </tr>
                                       </thead>
                                       <tbody className="divide-y divide-slate-800 text-slate-600">
@@ -3707,13 +3864,33 @@ export default function App() {
                                             <td className="py-3 text-center text-slate-500">
                                               {p.density} aves/jaba
                                             </td>
-                                            <td className="py-3 text-right text-slate-500">${p.price.toFixed(2)}</td>
-                                            <td className="py-3 text-right font-bold text-slate-200">
-                                              ${(p.jabas * p.density * p.price).toFixed(2)}
+                                            <td className="py-3 text-center text-slate-300 font-mono text-xs">
+                                              {p.selectedWeightMin !== undefined && p.selectedWeightMax !== undefined
+                                                ? `${p.selectedWeightMin.toFixed(2)} kg – ${p.selectedWeightMax.toFixed(2)} kg`
+                                                : p.selectedWeight ? `${p.selectedWeight.toFixed(2)} kg` : "—"}
+                                            </td>
+                                            <td className="py-3 text-right text-slate-500">S/ {p.price.toFixed(2)}</td>
+                                            <td className="py-3 text-right font-bold text-slate-200 font-mono">
+                                              S/ {calculateReferenceAmount({
+                                                jabas: p.jabas,
+                                                density: p.density,
+                                                selectedWeightMin: p.selectedWeightMin ?? p.selectedWeight,
+                                                pricePerKg: p.price
+                                              }).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </td>
                                           </tr>
                                         ))}
                                       </tbody>
+                                      <tfoot className="border-t border-slate-800 font-bold">
+                                        <tr>
+                                          <td colSpan={7} className="py-3 text-right text-slate-400 uppercase text-[10px] tracking-wider">
+                                            Total referencial del pedido:
+                                          </td>
+                                          <td className="py-3 text-right text-slate-100 font-mono text-sm">
+                                            S/ {getOrderReferenceTotal(ord).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                          </td>
+                                        </tr>
+                                      </tfoot>
                                     </table>
                                   </div>
                                 </td>
@@ -6026,36 +6203,53 @@ export default function App() {
 
       {/* ================================== MODAL: NUEVA SOLICITUD / PEDIDO ================================== */}
       {showOrderModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp">
-            <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-0 sm:p-4 overflow-hidden">
+          <div className="bg-slate-900 border-0 sm:border border-slate-800 w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-3xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden animate-scaleUp">
+            
+            {/* Header Fijo */}
+            <div className="sticky top-0 z-20 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
               <div>
-                <h3 className="text-lg font-bold text-slate-200">Nuevo Pedido de Compra</h3>
-                <p className="text-xs text-slate-500">Configure los detalles del abastecimiento.</p>
+                <h3 className="text-base sm:text-lg font-bold text-slate-200">Nuevo Pedido de Compra</h3>
+                <p className="text-[11px] sm:text-xs text-slate-500">Configure los detalles del abastecimiento.</p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowOrderModal(false)}
-                className="p-1 hover:bg-slate-850 rounded-full text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center -mr-2 p-2 hover:bg-slate-850 rounded-xl text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
+                aria-label="Cerrar modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Contenido con Scroll Vertical */}
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-5 sm:space-y-6 pb-28 sm:pb-6 scroll-mb-24">
+
+              {orderFormError && (
+                <div className="flex items-start gap-2.5 p-3.5 bg-red-500/10 border border-red-500/30 rounded-xl animate-fadeIn">
+                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <p className="text-xs text-red-400 font-medium">{orderFormError}</p>
+                </div>
+              )}
+
+              {/* Campos generales: 1 col en mobile, 2 col en tablet/desktop */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                     Fecha Despacho
                   </label>
                   <input
                     type="date"
                     value={newOrderDate}
                     onChange={(e) => setNewOrderDate(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-blue-600"
+                    className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-blue-600 font-mono"
                   />
                 </div>
+
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Proveedor *</label>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                    Proveedor *
+                  </label>
                   {(() => {
                     const activeSuppliers = suppliers.filter(s => s.estado === "Activo");
                     const selectSuppliers = [...activeSuppliers];
@@ -6071,7 +6265,7 @@ export default function App() {
                         <div className="space-y-2">
                           <select
                             disabled
-                            className="w-full bg-slate-950 border border-slate-800 text-slate-500 text-xs rounded-xl py-2 px-3 opacity-65 cursor-not-allowed"
+                            className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-500 text-xs rounded-xl py-2 px-3 opacity-65 cursor-not-allowed"
                           >
                             <option>No hay proveedores activos disponibles. Contacte con un administrador.</option>
                           </select>
@@ -6082,7 +6276,7 @@ export default function App() {
                                 setShowOrderModal(false);
                                 openCreateSupplierModal();
                               }}
-                              className="text-[10px] text-[#971d75] hover:text-[#b60056] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                              className="text-[10px] text-[#971d75] hover:text-[#b60056] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer min-h-[44px]"
                             >
                               <Plus className="w-3.5 h-3.5" /> Crear Proveedor
                             </button>
@@ -6111,7 +6305,7 @@ export default function App() {
                               setNewOrderProvider("");
                             }
                           }}
-                          className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
+                          className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
                         >
                           {selectSuppliers.map((s) => (
                             <option key={s.id_proveedor} value={s.id_proveedor}>
@@ -6119,12 +6313,12 @@ export default function App() {
                             </option>
                           ))}
                         </select>
-                        {(() => {
-                          const sObj = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
-                          if (sObj && sObj.estado === "Inactivo") {
+                        {newOrderSupplierId && (() => {
+                          const selectedSupObj = suppliers.find(s => s.id_proveedor === newOrderSupplierId);
+                          if (selectedSupObj && selectedSupObj.granja && selectedSupObj.zona) {
                             return (
-                              <p className="text-[10px] text-rose-500 mt-0.5">
-                                Advertencia: Proveedor inactivo en este pedido.
+                              <p className="text-[9px] text-slate-500 font-mono">
+                                Granja: <span className="text-slate-400 font-medium">{selectedSupObj.granja}</span> | Zona: <span className="text-slate-400 font-medium">{selectedSupObj.zona}</span>
                               </p>
                             );
                           }
@@ -6134,65 +6328,70 @@ export default function App() {
                     );
                   })()}
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    Granja Autocompletada
-                  </label>
-                  <input
-                    type="text"
-                    value={newOrderFarmName || "Seleccione un proveedor..."}
-                    disabled
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    Zona Autocompletada
-                  </label>
-                  <input
-                    type="text"
-                    value={newOrderSupplierZone || "Seleccione un proveedor..."}
-                    disabled
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    Transportista
-                  </label>
-                  <select
-                    value={newOrderCarrier}
-                    onChange={(e) => setNewOrderCarrier(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
-                  >
-                    {getActiveCarriers().map(c => (
-                      <option key={c.id_transportista} value={c.nombre}>
-                        {c.nombre}
-                      </option>
-                    ))}
-                    {newOrderCarrier && !getActiveCarriers().some(c => c.nombre === newOrderCarrier) && (
-                      <option value={newOrderCarrier}>{newOrderCarrier}</option>
-                    )}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Destino</label>
-                  <select
-                    value={newOrderDestination}
-                    onChange={(e) => setNewOrderDestination(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-blue-600 cursor-pointer"
-                  >
-                    <option>Planta Norte</option>
-                    <option>Planta Sur</option>
-                    <option>Centro Faenado</option>
-                  </select>
-                </div>
+
+                {!isComprador && (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                        Granja Autocompletada
+                      </label>
+                      <input
+                        type="text"
+                        value={newOrderFarmName || "Seleccione un proveedor..."}
+                        disabled
+                        className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                        Zona Autocompletada
+                      </label>
+                      <input
+                        type="text"
+                        value={newOrderSupplierZone || "Seleccione un proveedor..."}
+                        disabled
+                        className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-400 rounded-xl py-2 px-3 text-xs opacity-75 cursor-not-allowed font-medium"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                        Transportista
+                      </label>
+                      <select
+                        value={newOrderCarrier}
+                        onChange={(e) => setNewOrderCarrier(e.target.value)}
+                        className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-[#971d75] cursor-pointer"
+                      >
+                        {getActiveCarriers().map(c => (
+                          <option key={c.id_transportista} value={c.nombre}>
+                            {c.nombre}
+                          </option>
+                        ))}
+                        {newOrderCarrier && !getActiveCarriers().some(c => c.nombre === newOrderCarrier) && (
+                          <option value={newOrderCarrier}>{newOrderCarrier}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Destino</label>
+                      <select
+                        value={newOrderDestination}
+                        onChange={(e) => setNewOrderDestination(e.target.value)}
+                        className="w-full min-h-[40px] bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl py-2 px-3 focus:outline-none focus:border-blue-600 cursor-pointer"
+                      >
+                        <option>Planta Norte</option>
+                        <option>Planta Sur</option>
+                        <option>Centro Faenado</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {/* Item Lines */}
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="font-bold text-xs uppercase text-slate-500 tracking-wider">Productos del Pedido</h4>
+              {/* Sección de Productos */}
+              <div className="space-y-4 pt-2">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-t border-slate-800 pt-4">
+                  <h4 className="font-bold text-xs uppercase text-slate-400 tracking-wider">Productos del Pedido</h4>
                   <button
                     type="button"
                     onClick={() => {
@@ -6213,30 +6412,71 @@ export default function App() {
                           requested: 0,
                           jabas: 0,
                           density: 10.0,
-                          selectedWeight: first.pesoMin ?? 1.00,
+                          selectedWeightMin: first.pesoMin ?? 1.00,
+                          selectedWeightMax: first.pesoMax ?? 1.00,
                           unit: "Jabas",
                           price: 1.0
                         }
                       ]);
                     }}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold uppercase tracking-wider rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-sm"
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-sm"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" />
                     Añadir Línea
                   </button>
                 </div>
                 
-                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-900/30">
+                {/* ================= DESKTOP VIEW (hidden md:block) ================= */}
+                <div className="hidden md:block border border-slate-800 rounded-xl overflow-hidden bg-slate-900/30">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs min-w-[700px]">
+                    <table className="w-full text-left text-xs min-w-[760px]">
                       <thead className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-800">
                         <tr>
                           <th className="p-3 w-40">Producto</th>
                           <th className="p-3 text-right w-24">Cantidad (Jabas)</th>
-                          <th className="p-3 text-right w-28">Densidad</th>
-                          <th className="p-3 text-right w-44">Peso Seleccionado</th>
-                          <th className="p-3 text-right w-24">Precio Unitario</th>
-                          <th className="p-3 text-right w-24">Subtotal</th>
+                          <th className="p-3 text-right w-24">Densidad</th>
+                          <th className="p-3 text-right w-28">Peso Min</th>
+                          <th className="p-3 text-right w-28">Peso Max</th>
+                          <th className="p-3 text-right w-24">Precio por kg</th>
+                          <th className="p-3 text-right w-36">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <span>Monto referencial</span>
+                              <div className="relative inline-flex items-center ml-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowRefAmountInfo(!showRefAmountInfo)}
+                                  className="p-0.5 text-slate-400 hover:text-blue-400 focus:outline-none cursor-pointer rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+                                  aria-label="Información sobre Monto Referencial"
+                                >
+                                  <Info className="w-3.5 h-3.5" />
+                                </button>
+
+                                {showRefAmountInfo && (
+                                  <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 p-3.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 text-left text-xs font-normal normal-case animate-fadeIn">
+                                    <div className="flex justify-between items-center mb-2 pb-1.5 border-b border-slate-800">
+                                      <span className="font-bold text-slate-200 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                                        <Info className="w-3.5 h-3.5 text-blue-400" />
+                                        Monto Referencial
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowRefAmountInfo(false)}
+                                        className="text-slate-400 hover:text-slate-200 p-0.5 rounded-lg hover:bg-slate-800 transition-colors"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                    <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
+                                      Este monto es únicamente referencial. Se calcula multiplicando las jabas por la densidad, el peso mínimo seleccionado y el precio por kilogramo. El monto definitivo será informado por la granja según el tráiler y la carga real.
+                                    </p>
+                                    <div className="p-2 bg-slate-950/80 border border-slate-800 rounded-lg text-[10px] font-mono text-blue-400 font-semibold text-center">
+                                      Jabas × Densidad × Peso mínimo × Precio/kg
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </th>
                           <th className="p-3 text-center w-12">Acción</th>
                         </tr>
                       </thead>
@@ -6246,7 +6486,12 @@ export default function App() {
                             p => p.id_producto === line.productId || p.producto.toLowerCase() === line.name.toLowerCase()
                           );
                           const hasValidRange = !!(lineProd && lineProd.pesoMin !== undefined && lineProd.pesoMax !== undefined && lineProd.pesoMin > 0 && lineProd.pesoMax >= lineProd.pesoMin);
-                          const weightOptions = hasValidRange ? generateWeightOptions(lineProd.pesoMin, lineProd.pesoMax) : [];
+
+                          const selMin = line.selectedWeightMin ?? line.selectedWeight ?? (lineProd ? lineProd.pesoMin : 1.00);
+                          const selMax = line.selectedWeightMax ?? line.selectedWeight ?? (lineProd ? lineProd.pesoMax : 1.00);
+
+                          const minWeightOptions = hasValidRange ? generateWeightOptions(lineProd.pesoMin, lineProd.pesoMax) : [];
+                          const maxWeightOptions = hasValidRange ? generateWeightOptions(selMin, lineProd.pesoMax) : [];
 
                           return (
                             <tr key={idx} className="hover:bg-slate-900/20">
@@ -6261,11 +6506,12 @@ export default function App() {
                                       updated[idx].productId = prod.id_producto;
                                       updated[idx].name = prod.producto;
                                       updated[idx].category = "Vivo";
-                                      updated[idx].selectedWeight = prod.pesoMin ?? 1.00;
+                                      updated[idx].selectedWeightMin = prod.pesoMin ?? 1.00;
+                                      updated[idx].selectedWeightMax = prod.pesoMax ?? 1.00;
                                       setNewOrderLines(updated);
                                     }
                                   }}
-                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-semibold"
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-semibold break-words whitespace-normal"
                                 >
                                   {!productCatalog.some(p => p.id_producto === line.productId) && (
                                     <option value={line.productId}>
@@ -6283,11 +6529,19 @@ export default function App() {
                                     );
                                   })}
                                 </select>
+                                {hasValidRange && (
+                                  <p className="text-[8px] text-slate-500 mt-1 leading-tight">
+                                    Rango permitido del producto: {lineProd.pesoMin.toFixed(2)} kg – {lineProd.pesoMax.toFixed(2)} kg
+                                  </p>
+                                )}
                               </td>
+
                               <td className="p-3 text-right">
                                 <input
                                   type="number"
                                   min={1}
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
                                   value={line.jabas}
                                   onChange={(e) => {
                                     const updated = [...newOrderLines];
@@ -6298,64 +6552,111 @@ export default function App() {
                                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono font-bold"
                                 />
                               </td>
+
                               <td className="p-3 text-right">
                                 <div className="space-y-1">
                                   <input
                                     type="number"
-                                    min="0.01"
-                                    step="0.01"
-                                    value={line.density}
+                                    min={1}
+                                    max={15}
+                                    step={1}
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    value={line.density === undefined || line.density === null ? "" : line.density}
                                     onChange={(e) => {
+                                      const valStr = e.target.value;
                                       const updated = [...newOrderLines];
-                                      updated[idx].density = parseFloat(e.target.value) || 0;
+                                      if (valStr === "") {
+                                        (updated[idx] as any).density = "";
+                                      } else {
+                                        const val = Number(valStr);
+                                        updated[idx].density = val;
+                                      }
                                       setNewOrderLines(updated);
                                     }}
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono"
+                                    className={`w-full bg-slate-950 border rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none font-mono ${
+                                      (line.density === "" || line.density === undefined || line.density === null || isNaN(Number(line.density)) || !Number.isInteger(Number(line.density)) || Number(line.density) < 1 || Number(line.density) > 15)
+                                        ? "border-red-500 text-red-400 focus:border-red-500"
+                                        : "border-slate-800 focus:border-blue-600"
+                                    }`}
                                   />
                                   <p className="text-[8px] text-slate-500 text-right leading-tight">
                                     Cantidad de aves por jaba.
                                   </p>
-                                </div>
-                              </td>
-                              <td className="p-3 text-right">
-                                <div className="space-y-1 text-left">
-                                  <select
-                                    disabled={!hasValidRange}
-                                    value={line.selectedWeight}
-                                    onChange={(e) => {
-                                      const updated = [...newOrderLines];
-                                      updated[idx].selectedWeight = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMin : 1.00);
-                                      setNewOrderLines(updated);
-                                    }}
-                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-mono font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                                  >
-                                    {weightOptions.map((opt) => (
-                                      <option key={opt} value={opt}>
-                                        {opt.toFixed(2)} kg
-                                      </option>
-                                    ))}
-                                    {!weightOptions.includes(line.selectedWeight) && (
-                                      <option value={line.selectedWeight}>
-                                        {line.selectedWeight.toFixed(2)} kg
-                                      </option>
-                                    )}
-                                  </select>
-                                  {hasValidRange ? (
-                                    <p className="text-[8px] text-slate-500 leading-tight">
-                                      Rango permitido: {lineProd.pesoMin.toFixed(2)} kg – {lineProd.pesoMax.toFixed(2)} kg
-                                    </p>
-                                  ) : (
-                                    <p className="text-[8px] text-red-500 font-medium leading-tight">
-                                      Este producto no tiene un rango de peso configurado.
-                                    </p>
+                                  {line.density !== undefined && line.density !== null && line.density !== "" && (
+                                    <>
+                                      {!Number.isInteger(Number(line.density)) ? (
+                                        <p className="text-[8px] text-red-500 text-right font-medium leading-tight mt-0.5">
+                                          La densidad debe ser un número entero.
+                                        </p>
+                                      ) : (Number(line.density) < 1 || Number(line.density) > 15) ? (
+                                        <p className="text-[8px] text-red-500 text-right font-medium leading-tight mt-0.5">
+                                          La densidad debe estar entre 1 y 15 aves por jaba.
+                                        </p>
+                                      ) : null}
+                                    </>
                                   )}
                                 </div>
                               </td>
+
+                              {/* Peso Min */}
+                              <td className="p-3 text-right">
+                                <select
+                                  disabled={!hasValidRange}
+                                  value={selMin}
+                                  onChange={(e) => {
+                                    const newMin = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMin : 1.00);
+                                    const updated = [...newOrderLines];
+                                    updated[idx].selectedWeightMin = newMin;
+                                    if (updated[idx].selectedWeightMax < newMin) {
+                                      updated[idx].selectedWeightMax = newMin;
+                                    }
+                                    setNewOrderLines(updated);
+                                  }}
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-mono font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  {minWeightOptions.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt.toFixed(2)} kg
+                                    </option>
+                                  ))}
+                                  {!minWeightOptions.includes(selMin) && (
+                                    <option value={selMin}>{selMin.toFixed(2)} kg</option>
+                                  )}
+                                </select>
+                              </td>
+
+                              {/* Peso Max */}
+                              <td className="p-3 text-right">
+                                <select
+                                  disabled={!hasValidRange}
+                                  value={selMax}
+                                  onChange={(e) => {
+                                    const newMax = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMax : 1.00);
+                                    const updated = [...newOrderLines];
+                                    updated[idx].selectedWeightMax = newMax;
+                                    setNewOrderLines(updated);
+                                  }}
+                                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-blue-600 font-mono font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  {maxWeightOptions.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt.toFixed(2)} kg
+                                    </option>
+                                  ))}
+                                  {!maxWeightOptions.includes(selMax) && (
+                                    <option value={selMax}>{selMax.toFixed(2)} kg</option>
+                                  )}
+                                </select>
+                              </td>
+
                               <td className="p-3 text-right">
                                 <input
                                   type="number"
                                   step="0.05"
                                   min={0}
+                                  inputMode="decimal"
+                                  pattern="[0-9]*"
                                   value={line.price}
                                   onChange={(e) => {
                                     const updated = [...newOrderLines];
@@ -6365,9 +6666,16 @@ export default function App() {
                                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 focus:outline-none focus:border-blue-600 font-mono"
                                 />
                               </td>
+
                               <td className="p-3 text-right font-bold text-slate-300 font-mono">
-                                ${(line.jabas * line.density * line.price).toFixed(2)}
+                                S/ {calculateReferenceAmount({
+                                  jabas: line.jabas,
+                                  density: line.density,
+                                  selectedWeightMin: line.selectedWeightMin ?? line.selectedWeight,
+                                  pricePerKg: line.price
+                                }).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </td>
+
                               <td className="p-3 text-center">
                                 <button
                                   type="button"
@@ -6375,7 +6683,7 @@ export default function App() {
                                     const updated = newOrderLines.filter((_, lIdx) => lIdx !== idx);
                                     setNewOrderLines(updated);
                                   }}
-                                  className="text-red-500 hover:text-red-400 p-2 hover:bg-slate-800 rounded-xl transition-all cursor-pointer flex items-center justify-center mx-auto"
+                                  className="min-w-[36px] min-h-[36px] flex items-center justify-center text-red-500 hover:text-red-400 p-2 hover:bg-slate-800 rounded-xl transition-all cursor-pointer mx-auto"
                                   title="Eliminar Línea"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -6386,7 +6694,7 @@ export default function App() {
                         })}
                         {newOrderLines.length === 0 && (
                           <tr>
-                            <td colSpan={7} className="p-6 text-center text-slate-500 italic">
+                            <td colSpan={8} className="p-6 text-center text-slate-500 italic">
                               No hay productos agregados. Haga clic en "Añadir Línea" para agregar uno.
                             </td>
                           </tr>
@@ -6395,19 +6703,290 @@ export default function App() {
                     </table>
                   </div>
                 </div>
+
+                {/* ================= MOBILE VIEW (block md:hidden) ================= */}
+                <div className="block md:hidden space-y-3.5">
+                  {newOrderLines.map((line, idx) => {
+                    const lineProd = productCatalog.find(
+                      p => p.id_producto === line.productId || p.producto.toLowerCase() === line.name.toLowerCase()
+                    );
+                    const hasValidRange = !!(lineProd && lineProd.pesoMin !== undefined && lineProd.pesoMax !== undefined && lineProd.pesoMin > 0 && lineProd.pesoMax >= lineProd.pesoMin);
+
+                    const selMin = line.selectedWeightMin ?? line.selectedWeight ?? (lineProd ? lineProd.pesoMin : 1.00);
+                    const selMax = line.selectedWeightMax ?? line.selectedWeight ?? (lineProd ? lineProd.pesoMax : 1.00);
+
+                    const minWeightOptions = hasValidRange ? generateWeightOptions(lineProd.pesoMin, lineProd.pesoMax) : [];
+                    const maxWeightOptions = hasValidRange ? generateWeightOptions(selMin, lineProd.pesoMax) : [];
+
+                    return (
+                      <div key={idx} className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-3.5 shadow-sm">
+                        
+                        {/* Producto & Eliminar Header */}
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex-1 min-w-0">
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Producto</label>
+                            <select
+                              value={line.productId}
+                              onChange={(e) => {
+                                const prodId = e.target.value;
+                                const prod = productCatalog.find(p => p.id_producto === prodId);
+                                if (prod) {
+                                  const updated = [...newOrderLines];
+                                  updated[idx].productId = prod.id_producto;
+                                  updated[idx].name = prod.producto;
+                                  updated[idx].category = "Vivo";
+                                  updated[idx].selectedWeightMin = prod.pesoMin ?? 1.00;
+                                  updated[idx].selectedWeightMax = prod.pesoMax ?? 1.00;
+                                  setNewOrderLines(updated);
+                                }
+                              }}
+                              className="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 text-xs font-semibold focus:outline-none focus:border-blue-600 break-words whitespace-normal"
+                            >
+                              {!productCatalog.some(p => p.id_producto === line.productId) && (
+                                <option value={line.productId}>
+                                  {line.name} (Legacy/Eliminado)
+                                </option>
+                              )}
+                              {productCatalog.map((prod) => {
+                                const isSelectedInOther = newOrderLines.some((l, lIdx) => lIdx !== idx && l.productId === prod.id_producto);
+                                if (isSelectedInOther) return null;
+                                if (!prod.activo && prod.id_producto !== line.productId) return null;
+                                return (
+                                  <option key={prod.id_producto} value={prod.id_producto}>
+                                    {prod.producto} {!prod.activo ? "(Inactivo)" : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                          
+                          {/* Botón Eliminar con touch target min 44px */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = newOrderLines.filter((_, lIdx) => lIdx !== idx);
+                              setNewOrderLines(updated);
+                            }}
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2.5 text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 rounded-xl transition-all self-end shrink-0"
+                            title="Eliminar Línea"
+                            aria-label="Eliminar línea de producto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {hasValidRange && (
+                          <p className="text-[9px] text-slate-400">
+                            Rango permitido del producto: <span className="font-semibold text-slate-300">{lineProd.pesoMin.toFixed(2)} kg – {lineProd.pesoMax.toFixed(2)} kg</span>
+                          </p>
+                        )}
+
+                        {/* Jabas y Densidad Grid */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Cantidad (Jabas)</label>
+                            <input
+                              type="number"
+                              min={1}
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              value={line.jabas}
+                              onChange={(e) => {
+                                const updated = [...newOrderLines];
+                                updated[idx].jabas = parseInt(e.target.value) || 0;
+                                updated[idx].requested = updated[idx].jabas;
+                                setNewOrderLines(updated);
+                              }}
+                              className="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 text-xs font-mono font-bold"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Densidad</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={15}
+                              step={1}
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              value={line.density === undefined || line.density === null ? "" : line.density}
+                              onChange={(e) => {
+                                const valStr = e.target.value;
+                                const updated = [...newOrderLines];
+                                if (valStr === "") {
+                                  (updated[idx] as any).density = "";
+                                } else {
+                                  const val = Number(valStr);
+                                  updated[idx].density = val;
+                                }
+                                setNewOrderLines(updated);
+                              }}
+                              className={`w-full min-h-[40px] bg-slate-950 border rounded-xl px-3 py-1.5 text-right text-slate-200 text-xs font-mono no-spinners ${
+                                (line.density === "" || line.density === undefined || line.density === null || isNaN(Number(line.density)) || !Number.isInteger(Number(line.density)) || Number(line.density) < 1 || Number(line.density) > 15)
+                                  ? "border-red-500 text-red-400 focus:border-red-500"
+                                  : "border-slate-800 focus:border-blue-600"
+                              }`}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Peso Min and Peso Max Grid */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Peso Min</label>
+                            <select
+                              disabled={!hasValidRange}
+                              value={selMin}
+                              onChange={(e) => {
+                                const newMin = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMin : 1.00);
+                                const updated = [...newOrderLines];
+                                updated[idx].selectedWeightMin = newMin;
+                                if (updated[idx].selectedWeightMax < newMin) {
+                                  updated[idx].selectedWeightMax = newMin;
+                                }
+                                setNewOrderLines(updated);
+                              }}
+                              className="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-200 text-xs font-mono font-semibold"
+                            >
+                              {minWeightOptions.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt.toFixed(2)} kg
+                                </option>
+                              ))}
+                              {!minWeightOptions.includes(selMin) && (
+                                <option value={selMin}>{selMin.toFixed(2)} kg</option>
+                              )}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Peso Max</label>
+                            <select
+                              disabled={!hasValidRange}
+                              value={selMax}
+                              onChange={(e) => {
+                                const newMax = parseFloat(e.target.value) || (lineProd ? lineProd.pesoMax : 1.00);
+                                const updated = [...newOrderLines];
+                                updated[idx].selectedWeightMax = newMax;
+                                setNewOrderLines(updated);
+                              }}
+                              className="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-200 text-xs font-mono font-semibold"
+                            >
+                              {maxWeightOptions.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt.toFixed(2)} kg
+                                </option>
+                              ))}
+                              {!maxWeightOptions.includes(selMax) && (
+                                <option value={selMax}>{selMax.toFixed(2)} kg</option>
+                              )}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Precio por kg y Monto Referencial */}
+                        <div className="grid grid-cols-2 gap-3 items-center pt-2 border-t border-slate-800/60">
+                          <div>
+                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Precio por kg</label>
+                            <input
+                              type="number"
+                              step="0.05"
+                              min={0}
+                              inputMode="decimal"
+                              pattern="[0-9]*"
+                              value={line.price}
+                              onChange={(e) => {
+                                const updated = [...newOrderLines];
+                                updated[idx].price = parseFloat(e.target.value) || 0;
+                                setNewOrderLines(updated);
+                              }}
+                              className="w-full min-h-[40px] bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-right text-slate-200 text-xs font-mono"
+                            />
+                          </div>
+                          <div className="text-right">
+                            <div className="flex items-center justify-end gap-1 mb-1">
+                              <span className="text-[9px] font-bold text-slate-500 uppercase">Monto referencial</span>
+                              <div className="relative inline-flex items-center ml-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowRefAmountInfo(!showRefAmountInfo)}
+                                  className="p-0.5 text-slate-400 hover:text-blue-400 focus:outline-none cursor-pointer rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+                                  aria-label="Información sobre Monto Referencial"
+                                >
+                                  <Info className="w-3.5 h-3.5" />
+                                </button>
+
+                                {showRefAmountInfo && (
+                                  <div className="absolute right-0 top-full mt-1.5 w-72 p-3.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 text-left text-xs font-normal normal-case animate-fadeIn">
+                                    <div className="flex justify-between items-center mb-2 pb-1.5 border-b border-slate-800">
+                                      <span className="font-bold text-slate-200 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+                                        <Info className="w-3.5 h-3.5 text-blue-400" />
+                                        Monto Referencial
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowRefAmountInfo(false)}
+                                        className="text-slate-400 hover:text-slate-200 p-0.5 rounded-lg hover:bg-slate-800 transition-colors"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                    <p className="text-[11px] text-slate-300 leading-relaxed mb-3">
+                                      Este monto es únicamente referencial. Se calcula multiplicando las jabas por la densidad, el peso mínimo seleccionado y el precio por kilogramo. El monto definitivo será informado por la granja según el tráiler y la carga real.
+                                    </p>
+                                    <div className="p-2 bg-slate-950/80 border border-slate-800 rounded-lg text-[10px] font-mono text-blue-400 font-semibold text-center">
+                                      Jabas × Densidad × Peso mínimo × Precio/kg
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <span className="font-bold text-slate-200 font-mono text-xs block">
+                              S/ {calculateReferenceAmount({
+                                jabas: line.jabas,
+                                density: line.density,
+                                selectedWeightMin: line.selectedWeightMin ?? line.selectedWeight,
+                                pricePerKg: line.price
+                              }).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {newOrderLines.length === 0 && (
+                    <div className="p-6 text-center text-slate-500 italic bg-slate-900/40 rounded-xl border border-slate-800">
+                      No hay productos agregados. Haga clic en "Añadir Línea" para agregar uno.
+                    </div>
+                  )}
+                </div>
+
+                {/* Total referencial del pedido summary bar */}
+                <div className="flex justify-between items-center px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl mt-4">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Total referencial del pedido:
+                  </span>
+                  <span className="text-sm font-mono font-bold text-slate-100">
+                    S/ {getOrderReferenceTotal({ products: newOrderLines } as any).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex justify-end gap-3">
+            {/* Footer Fijo con botones min 44px */}
+            <div className="sticky bottom-0 z-20 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md flex items-center justify-end gap-3 shrink-0">
               <button
+                type="button"
                 onClick={() => setShowOrderModal(false)}
-                className="px-4 py-2 border border-slate-800 hover:bg-slate-850 text-slate-500 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 border border-slate-800 hover:bg-slate-850 text-slate-400 hover:text-slate-200 rounded-xl text-xs font-bold uppercase transition-all cursor-pointer flex items-center justify-center flex-1 sm:flex-initial"
               >
                 Cancelar
               </button>
               <button
+                type="button"
                 onClick={handleCreateOrder}
-                className="px-6 py-2 bg-blue-600 hover:bg-blue-600/90 text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold uppercase transition-all shadow-sm cursor-pointer flex items-center justify-center flex-1 sm:flex-initial"
               >
                 Guardar Pedido
               </button>
@@ -7066,7 +7645,9 @@ export default function App() {
                                 </div>
                               </td>
                               <td className="p-3 text-center text-slate-300 font-semibold font-mono text-xs whitespace-nowrap">
-                                {line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
+                                {line.selectedWeightMin !== undefined && line.selectedWeightMax !== undefined
+                                  ? `${line.selectedWeightMin.toFixed(2)} kg – ${line.selectedWeightMax.toFixed(2)} kg`
+                                  : line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
                               </td>
                               <td className="p-3 text-right text-slate-500 font-medium">{line.programmedJabas}</td>
                               <td className="p-3 text-right">
@@ -7784,7 +8365,9 @@ export default function App() {
                                   </div>
                                 </td>
                                 <td className="p-3 text-center text-slate-300 font-semibold font-mono text-xs">
-                                  {line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
+                                   {line.selectedWeightMin !== undefined && line.selectedWeightMax !== undefined
+                                     ? `${line.selectedWeightMin.toFixed(2)} kg – ${line.selectedWeightMax.toFixed(2)} kg`
+                                     : line.selectedWeight ? `${line.selectedWeight.toFixed(2)} kg` : "—"}
                                 </td>
                                 <td className="p-3 text-center text-slate-400 font-mono text-xs">
                                   {line.requestedJabas} {line.unit}
@@ -7868,6 +8451,121 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {/* Sección 4: Mensaje para la granja */}
+                {(isAdmin || isProgramador) && (() => {
+                  const canGenerate =
+                    routeFormLoadPoint.trim() !== "" &&
+                    routeFormDriverName.trim() !== "" &&
+                    routeFormDriverName !== "Sin asignar" &&
+                    routeFormTruckPlate.trim() !== "" &&
+                    routeFormTrailerPlate.trim() !== "" &&
+                    routeFormLoadLines.length > 0;
+
+                  const handleRegenerate = () => {
+                    const driverMaster = driversMaster.find(d => d.fullName === routeFormDriverName);
+                    const newMsg = buildFarmMessage({
+                      routeId: editingRoute?.id || "Nueva Ruta",
+                      orderId: routeFormOrderId || "-",
+                      loadPoint: routeFormLoadPoint,
+                      departureDate: routeFormDepartureDate,
+                      departureTime: routeFormDepartureTime,
+                      driverName: routeFormDriverName,
+                      truckPlate: routeFormTruckPlate,
+                      trailerPlate: routeFormTrailerPlate,
+                      loadLines: routeFormLoadLines,
+                      observations: routeFormObservations,
+                      driverPhone: driverMaster?.phone,
+                    });
+                    setFarmMessageText(newMsg);
+                    farmMessageUserEditedRef.current = false;
+                    setFarmMessageUserEdited(false);
+                    setFarmMessageDataChanged(false);
+                  };
+
+                  const handleCopyMessage = () => {
+                    if (!farmMessageText.trim()) return;
+                    navigator.clipboard.writeText(farmMessageText).then(() => {
+                      setFarmMessageCopied(true);
+                      setTimeout(() => setFarmMessageCopied(false), 3000);
+                    }).catch(() => {
+                      // clipboard no disponible — sin alerta
+                    });
+                  };
+
+                  return (
+                    <div className="space-y-3 pt-4 border-t border-slate-800">
+                      <h4 className="text-xs font-extrabold uppercase text-[#971d75] tracking-wider flex items-center gap-2">
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        Mensaje para la granja
+                      </h4>
+
+                      {!canGenerate ? (
+                        <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-start gap-2.5 text-xs text-amber-400 font-medium">
+                          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                          <span>Complete la asignación de ruta antes de preparar el mensaje.</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {farmMessageDataChanged && (
+                            <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-blue-400 font-medium animate-fadeIn">
+                              <span className="flex-1">Los datos de la ruta cambiaron. ¿Deseas regenerar el mensaje?</span>
+                              <button
+                                type="button"
+                                onClick={handleRegenerate}
+                                className="self-start sm:self-auto px-3 py-1.5 min-h-[32px] bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[10px] font-bold uppercase transition-all cursor-pointer whitespace-nowrap"
+                              >
+                                Regenerar
+                              </button>
+                            </div>
+                          )}
+
+                          <textarea
+                            value={farmMessageText}
+                            onChange={(e) => {
+                              setFarmMessageText(e.target.value);
+                              if (!farmMessageUserEditedRef.current) {
+                                farmMessageUserEditedRef.current = true;
+                                setFarmMessageUserEdited(true);
+                              }
+                            }}
+                            rows={12}
+                            className="w-full min-h-[200px] bg-slate-950 border border-slate-800 text-slate-200 rounded-xl py-3 px-3.5 text-xs font-mono leading-relaxed focus:outline-none focus:border-[#971d75] resize-y"
+                            placeholder="El mensaje se generará automáticamente cuando complete la asignación."
+                          />
+
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <p className="text-[10px] text-slate-500 leading-relaxed">
+                              Puede editar el texto antes de copiarlo. El sistema no registra el mensaje como enviado ni notificado.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={handleCopyMessage}
+                              disabled={!farmMessageText.trim()}
+                              className={`flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-bold uppercase transition-all cursor-pointer whitespace-nowrap border flex-shrink-0 w-full sm:w-auto ${
+                                farmMessageCopied
+                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                                  : "bg-[#971d75]/10 hover:bg-[#971d75]/20 text-[#971d75] border-[#971d75]/20 disabled:opacity-40 disabled:cursor-not-allowed"
+                              }`}
+                            >
+                              {farmMessageCopied ? (
+                                <>
+                                  <Check className="w-4 h-4" />
+                                  Mensaje copiado al portapapeles
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-4 h-4" />
+                                  Copiar mensaje
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Mostrar errores de validación si corresponde */}
                 {showValidationTriggered && validationErrors.length > 0 && (

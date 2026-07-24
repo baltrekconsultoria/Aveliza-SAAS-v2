@@ -95,6 +95,8 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
       jabas: 0,
       density: 10.0,
       selectedWeight: 1.0,
+      selectedWeightMin: 1.0,
+      selectedWeightMax: 1.0,
       unit: "Jabas",
       price: 1.0,
     };
@@ -112,8 +114,25 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
     }
   }
 
+  let selectedWeightMin: number;
+  let selectedWeightMax: number;
+
+  if (typeof line.selectedWeightMin === "number" && typeof line.selectedWeightMax === "number") {
+    selectedWeightMin = line.selectedWeightMin;
+    selectedWeightMax = line.selectedWeightMax;
+  } else if (typeof line.selectedWeight === "number") {
+    selectedWeightMin = line.selectedWeight;
+    selectedWeightMax = line.selectedWeight;
+  } else if (found) {
+    selectedWeightMin = found.pesoMin;
+    selectedWeightMax = found.pesoMax;
+  } else {
+    selectedWeightMin = 1.0;
+    selectedWeightMax = 1.0;
+  }
+
   const selectedWeight =
-    typeof line.selectedWeight === "number" ? line.selectedWeight : found ? found.pesoMin : 1.0;
+    typeof line.selectedWeight === "number" ? line.selectedWeight : selectedWeightMin;
 
   return {
     productId: productId,
@@ -133,6 +152,8 @@ export function normalizeProductLine(line: any, productCatalog: ProductMaster[])
         : 0,
     density: typeof line.density === "number" ? line.density : 10.0,
     selectedWeight: selectedWeight,
+    selectedWeightMin: selectedWeightMin,
+    selectedWeightMax: selectedWeightMax,
     unit: line.unit || "Jabas",
     price: typeof line.price === "number" ? line.price : typeof line.priceKg === "number" ? line.priceKg : 1.0,
   };

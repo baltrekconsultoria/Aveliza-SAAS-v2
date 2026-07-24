@@ -13,6 +13,8 @@ export interface RouteLoadLine {
   density: number;
   priceKg: number;
   selectedWeight?: number;
+  selectedWeightMin?: number;
+  selectedWeightMax?: number;
   observation?: string;
 }
 

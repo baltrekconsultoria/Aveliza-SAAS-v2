@@ -2,7 +2,7 @@
 
 **Estado:** Aprobada — pendiente de migraciones SQL
 **Fase actual:** 3 (Auth y roles) — en diseño
-**Versión del documento:** v3 (decisiones Auth incorporadas)
+**Versión del documento:** v4 (orden de fases corregido; scope Fase 3 acotado)
 **Última revisión:** 2026-07-24
 
 ---
@@ -43,7 +43,7 @@ No se han ejecutado migraciones locales ni remotas.
 | 2 | Pedido sanitario: una ruta, un pedido | `routes.order_id` + FKs compuestas en `route_load_lines` impiden mezcla de pedidos |
 | 3 | Densidad: entero 1–15, aves por jaba | `CHECK (density BETWEEN 1 AND 15)` en `purchase_order_lines` y `route_load_lines` |
 | 4 | Solo Comprador edita precio por kg | Enforced por trigger `trg_price_guard` (RLS es row-level, no column-level) |
-| 5 | Solo Admin ajusta precio tras el cierre | Mismo trigger: `auth_has_role('comprador','administrador')` |
+| 5 | Solo Admin ajusta precio tras el cierre | Mismo trigger: verifica `current_user_role() IN ('comprador','administrador')` |
 | 6 | Chofer no edita precio ni programación | Mismo trigger |
 | 7 | Rutas completadas/canceladas son inmutables | Trigger `trg_route_lock` + restricción de borrado |
 | 8 | `reference_amount` y `difference` son columnas generadas | `GENERATED ALWAYS AS ... STORED` |
@@ -77,7 +77,7 @@ No se han ejecutado migraciones locales ni remotas.
 | 31 | Un usuario inactivo (`is_active = false`) ve pantalla suspendida y se cierra su sesión | El frontend verifica `is_active` al cargar la sesión; el backend rechaza operaciones |
 | 32 | Recuperación de contraseña incluida en esta fase | Supabase Auth `resetPasswordForEmail`; flujo estándar |
 | 33 | MFA fuera de alcance | No se implementa en Fase 3 |
-| 34 | Email visible solo para el propio usuario y Administradores | RLS en la consulta de `profiles`: `id = auth.uid() OR auth_has_role('administrador')` |
+| 34 | Email visible solo para el propio usuario y Administradores | El email vive en `auth.users`, no en `profiles`; el frontend lo expone solo al propio usuario y al Admin según `current_user_role()` |
 | 35 | El frontend nunca es la única barrera de autorización | Toda restricción de rol se duplica en trigger o política RLS |
 | 36 | `localStorage` no es fuente de verdad para rol ni permisos | El rol se lee de `profiles.role` en cada sesión activa |
 
@@ -113,11 +113,25 @@ Esta tabla extiende `auth.users` de Supabase. Se crea automáticamente al regist
 | `updated_at` | `timestamptz` | trigger `set_updated_at` |
 
 **Notas:**
-- El email no se almacena en `profiles`; se lee de `auth.users.email`. Solo es visible para el propio usuario y Admin (Decisión 34).
+- El email no se almacena en `profiles`; se lee de `auth.users.email` (JOIN o helper de Supabase). Solo es visible para el propio usuario y Admin (Decisión 34).
 - `role NULL` + `is_active false` es el estado inicial de todo perfil nuevo (Decisión 21).
-- Solo Admin puede cambiar `role` e `is_active` (enforced por RLS y trigger).
+- Solo Admin puede cambiar `role` e `is_active` vía RPC `admin_set_user_role` / `admin_set_user_active`.
 - `display_name` puede actualizarse mediante RPC `set_display_name` (Decisión 29).
 - El email se cambia vía Supabase Auth directamente; no hay columna `email` en `profiles` (Decisión 30).
+
+#### `profile_access_audit`
+
+Registro inmutable de cambios administrativos sobre `profiles`. Solo el sistema puede insertar; nadie puede modificar ni borrar.
+
+| Columna | Tipo | Restricción |
+|---|---|---|
+| `id` | `uuid` | PK, `gen_random_uuid()` |
+| `profile_id` | `uuid` | NOT NULL, FK → `profiles(id)` |
+| `actor_id` | `uuid` | NOT NULL — `auth.uid()` del Admin que actuó |
+| `action` | `text` | NOT NULL, CHECK ('set_role', 'set_active', 'set_display_name') |
+| `old_value` | `text` | NULL |
+| `new_value` | `text` | NULL |
+| `created_at` | `timestamptz` | DEFAULT now() |
 
 ### 5.1 Maestros
 
@@ -398,7 +412,7 @@ profiles ──< route_events.created_by     (Fase 3)
 |---|---|---|
 | `trg_route_lock` | `routes` | Si `locked=true`: rechaza edición de campos operativos, prohíbe `locked→false`, permite borrado solo en `status='programada'` |
 | `trg_load_line_confirmed` | `route_load_lines` | Si `confirmed=true`: rechaza cambios en `real_jabas`, prohíbe `confirmed→false` salvo RPC admin |
-| `trg_price_guard` | `purchase_order_lines`, `route_load_lines` | Cambio de precio solo si `auth_has_role('comprador','administrador')` |
+| `trg_price_guard` | `purchase_order_lines`, `route_load_lines` | Cambio de precio solo si `current_user_role() IN ('comprador','administrador')` |
 | `trg_no_overassign` | `route_load_lines` | Constraint deferrable: `Σprogrammed_jabas ≤ requested_jabas` por `order_line_id` (excluye canceladas) |
 
 ---
@@ -471,82 +485,175 @@ drivers WHERE status = 'activo'
 
 ## 13. Funciones / RPC previstas
 
-| RPC | Qué hace |
-|---|---|
-| `create_order(header, lines[])` | Crea pedido + líneas atómicamente |
-| `assign_route(route_id, lines[])` | Valida saldo (`SELECT FOR UPDATE`), inserta `route_load_lines`, actualiza estado del pedido |
-| `confirm_load(route_id, lines[])` | Registra `real_jabas`, marca `confirmed=true`, dispara evento |
-| `complete_route(route_id)` | Marca ruta como `completada`/`cerrada_con_diferencia`, activa `locked=true`, actualiza pedido |
-| `cancel_route(route_id, reason)` | Cancela ruta, devuelve jabas al saldo, registra evento |
-| `set_line_price(line_id, price, table)` | Cambia precio validando rol del llamante |
-| `auth_has_role(role app_role)` | Helper `SECURITY DEFINER` que lee `profiles.role WHERE id = auth.uid()` y verifica `is_active = true` (Fase 3) |
-| `set_display_name(name text)` | Permite al usuario actualizar su propio `profiles.display_name`; no toca rol ni `is_active` (Fase 3) |
+### Fase 3 — Auth (se crean en esta fase)
+
+| Función | Tipo | Qué hace |
+|---|---|---|
+| `current_user_role()` | Helper `SECURITY DEFINER` | Devuelve `profiles.role` del usuario autenticado actual; NULL si no tiene rol |
+| `is_active_user()` | Helper `SECURITY DEFINER` | Devuelve `profiles.is_active` del usuario actual |
+| `is_admin()` | Helper `SECURITY DEFINER` | Shortcut: `current_user_role() = 'administrador' AND is_active_user()` |
+| `admin_set_user_role(target_id, new_role)` | RPC (solo Admin) | Cambia `profiles.role`; inserta fila en `profile_access_audit` |
+| `admin_set_user_active(target_id, active)` | RPC (solo Admin) | Cambia `profiles.is_active`; inserta fila en `profile_access_audit` |
+| `set_display_name(name text)` | RPC (usuario propio) | Actualiza `profiles.display_name WHERE id = auth.uid()`; no toca rol ni `is_active` |
+
+### Fases 5–6 — Operativas (se crean cuando existan las tablas)
+
+| RPC | Fase | Qué hace |
+|---|---|---|
+| `create_order(header, lines[])` | 5 | Crea pedido + líneas atómicamente |
+| `assign_route(route_id, lines[])` | 6 | Valida saldo (`SELECT FOR UPDATE`), inserta `route_load_lines`, actualiza estado del pedido |
+| `confirm_load(route_id, lines[])` | 6 | Registra `real_jabas`, marca `confirmed=true`, dispara evento |
+| `complete_route(route_id)` | 6 | Marca ruta como `completada`/`cerrada_con_diferencia`, activa `locked=true`, actualiza pedido |
+| `cancel_route(route_id, reason)` | 6 | Cancela ruta, devuelve jabas al saldo, registra evento |
+| `set_line_price(line_id, price, table)` | 6 | Cambia precio validando `current_user_role()` del llamante |
 
 ---
 
 ## 14. Orden de migraciones
 
+> El Cloud está vacío. La Fase 3 es la primera migración que se ejecutará.
+> Las fases 4–6 crean las tablas de dominio y operativas, que no existen aún.
+> No se deben escribir policies ni ALTER TABLE sobre tablas inexistentes.
+
 ```
-00  extensiones
-      pgcrypto (gen_random_uuid)
-      btree_gist (EXCLUDE para solapamiento de vigencias en asignaciones)
+──── Fase 3 — Auth y roles (primera migración — Cloud vacío) ────────────────────
 
-01  enums y helpers
-      entity_status, app_role, driver_status, assignment_status  (enums nativos — ver §7)
-      set_updated_at()  (función trigger reutilizable)
+F3-01  CREATE TYPE public.app_role AS ENUM
+           ('administrador', 'comprador', 'programador_t1', 'chofer')
 
+F3-02  CREATE TABLE public.profiles
+           id          uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
+           display_name text NULL
+           role        public.app_role NULL      — NULL = sin acceso operativo (Decisión 21)
+           is_active   boolean NOT NULL DEFAULT false
+           created_at  timestamptz DEFAULT now()
+           updated_at  timestamptz
+           ENABLE ROW LEVEL SECURITY
+
+F3-03  CREATE TABLE public.profile_access_audit
+           id          uuid PRIMARY KEY DEFAULT gen_random_uuid()
+           profile_id  uuid NOT NULL REFERENCES profiles(id)
+           actor_id    uuid NOT NULL             — auth.uid() del Admin que actuó
+           action      text NOT NULL             — 'set_role' | 'set_active' | 'set_display_name'
+           old_value   text NULL
+           new_value   text NULL
+           created_at  timestamptz DEFAULT now()
+           ENABLE ROW LEVEL SECURITY
+
+F3-04  TRIGGER after_auth_user_created
+           AFTER INSERT ON auth.users FOR EACH ROW
+           → INSERT INTO profiles(id) VALUES (NEW.id)
+           (display_name, role, is_active usan sus DEFAULT)
+
+F3-05  TRIGGER set_updated_at ON profiles
+
+F3-06  HELPERS — SECURITY DEFINER, sin argumentos, leen auth.uid():
+           current_user_role() RETURNS public.app_role
+               SELECT role FROM profiles WHERE id = auth.uid()
+           is_active_user() RETURNS boolean
+               SELECT is_active FROM profiles WHERE id = auth.uid()
+           is_admin() RETURNS boolean
+               current_user_role() = 'administrador' AND is_active_user()
+
+F3-07  RPC admin_set_user_role(target_id uuid, new_role app_role)
+           — requiere is_admin(); actualiza profiles.role; inserta en profile_access_audit
+
+       RPC admin_set_user_active(target_id uuid, active boolean)
+           — requiere is_admin(); actualiza profiles.is_active; inserta en profile_access_audit
+
+F3-08  RPC set_display_name(name text)
+           — UPDATE profiles SET display_name = name WHERE id = auth.uid()
+           — inserta en profile_access_audit con action = 'set_display_name'
+
+F3-09  RLS policies — profiles:
+           SELECT:  id = auth.uid() OR is_admin()
+           UPDATE:  solo columna display_name; condición id = auth.uid() AND is_active_user()
+                    role e is_active: sin política UPDATE directa (solo via RPC admin)
+           INSERT:  bloqueado para authenticated (solo el trigger F3-04 inserta)
+           DELETE:  bloqueado
+
+F3-10  RLS policies — profile_access_audit:
+           SELECT:  profile_id = auth.uid() OR is_admin()
+           INSERT/UPDATE/DELETE: bloqueado para authenticated (solo service_role o RPC)
+
+F3-11  Revokes y grants mínimos:
+           REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated
+           GRANT USAGE ON SCHEMA public TO authenticated
+           GRANT SELECT ON public.profiles TO authenticated          — filtrado por RLS
+           GRANT SELECT ON public.profile_access_audit TO authenticated  — filtrado por RLS
+
+──── Nota de configuración de Auth (no es SQL) ─────────────────────────────────
+
+       Registro público (signup):
+       - supabase/config.toml (clave auth.enable_signup) controla SOLO la instancia Docker local.
+       - Para Cloud: deshabilitar en Supabase Dashboard > Authentication > Providers > Email
+         > "Enable email signup" = off.
+       - No modificar Cloud todavía: error de transporte pendiente (ver §2, regla 6).
+       - No crear tablas desde el Table Editor del Dashboard (ver §2, regla 2).
+
+──── Fase 3 — Frontend Auth (sin SQL; trabajo en src/) ─────────────────────────
+
+       - Login, logout y recuperación de contraseña (Supabase Auth `signInWithPassword`,
+         `signOut`, `resetPasswordForEmail`).
+       - Guard de sesión: verificar `auth.getSession()` al montar la app.
+       - Guard de estado: `is_active = false` → pantalla de cuenta suspendida + `signOut()`.
+       - Guard de rol: `role = null` → pantalla de rol no asignado (no redirigir a módulos).
+       - Lectura de `profiles` desde Supabase al iniciar sesión; cachear en estado de sesión.
+       - Navegación responsive por rol (navItems filtrados según `current_user_role()`).
+       - `localStorage` deja de ser fuente de verdad para rol/permisos (Decisión 36).
+
+──── Fase 4 — Catálogos maestros ───────────────────────────────────────────────
+
+00  extensiones: pgcrypto, btree_gist
+01  enums adicionales: entity_status, driver_status, assignment_status
+    set_updated_at() (si no creado en Fase 3)
 02  products
 03  carriers
 04  suppliers
 05  farms                        (FK suppliers RESTRICT)
-06  drivers                      (FK carriers; profile_id NULL → Fase 3)
+06  drivers                      (FK carriers; profile_id NULL, FK → profiles — Decisión 27)
 07  vehicles
 08  trailers
 09  driver_vehicle_assignments   (FKs + UNIQUE PARTIAL flota)
 10  price_categories             [CONDICIONAL — Decisión B]
-11  purchase_orders              (FK suppliers; created_by NULL → Fase 3; status text+CHECK)
+    índices de maestros
+    RLS de maestros              (usando is_admin(), current_user_role(), is_active_user())
+
+──── Fase 5 — Pedidos ──────────────────────────────────────────────────────────
+
+11  purchase_orders              (FK suppliers; created_by FK → profiles NOT NULL aquí)
 12  purchase_order_lines         (FK CASCADE + RESTRICT; UNIQUE compuestos; GENERATED; CHECK densidad)
-13  routes                       (FK RESTRICT; farm_id posición depende de Decisión A; UNIQUE (id,order_id); snapshots)
+    índices de pedidos
+    trigger trg_price_guard      (en purchase_order_lines)
+    trigger trg_no_overassign    (en purchase_order_lines)
+    RPC create_order
+    RLS de pedidos               (comprador ve todos; ver §15)
+
+──── Fase 6 — Rutas y carga ────────────────────────────────────────────────────
+
+13  routes                       (FK RESTRICT; farm_id depende de Decisión A; UNIQUE (id,order_id); snapshots)
 14  route_load_lines             (FKs simples + FKs compuestas; GENERATED; CHECK densidad)
 15  route_events                 (FK routes CASCADE; event_type text+CHECK)
-16  índices                      (todos los de FK + compuestos + parciales — ver §11)
+16  índices de rutas y carga     (ver §11)
 17  vistas                       (v_order_totals, v_route_totals, v_order_balance)
-18  triggers                     (trg_route_lock, trg_load_line_confirmed, trg_price_guard, trg_no_overassign, set_updated_at en todas las tablas)
-19  RPC                          (create_order, assign_route, confirm_load, complete_route, cancel_route, set_line_price)
-
-──── Fase 3 — Auth y roles (primera migración productiva) ──────────────────────
-20  profiles
-        id REFERENCES auth.users(id) ON DELETE CASCADE
-        display_name text NULL
-        role app_role NULL                    — NULL hasta que Admin asigne
-        is_active boolean NOT NULL DEFAULT false
-        trigger: crear perfil al insertar en auth.users (AFTER INSERT ON auth.users)
-        trigger: set_updated_at
-
-21  auth_has_role(role app_role) RETURNS boolean
-        SECURITY DEFINER
-        lee profiles.role WHERE id = auth.uid() AND is_active = true
-        (no existe tabla user_roles — Decisión 17/19)
-
-22  set_display_name(name text)
-        RPC para que el usuario actualice su display_name
-        solo modifica profiles.display_name WHERE id = auth.uid()
-
-23  purchase_orders.created_by   SET NOT NULL (con backfill antes)
-        drivers.profile_id permanece NULL — no se fuerza NOT NULL (Decisión 27)
-
-24  RLS policies
-        default-deny ya activo desde la migración de cada tabla
-        aquí se añaden políticas permisivas usando auth_has_role()
-        condición base en todas las políticas: is_active = true (leer de profiles)
+18  triggers de rutas            (trg_route_lock, trg_load_line_confirmed,
+                                   trg_price_guard en route_load_lines, set_updated_at)
+19  RPC operativos               (assign_route, confirm_load, complete_route,
+                                   cancel_route, set_line_price)
+    RLS de rutas y carga         (chofer solo sus rutas; solo Chofer escribe real_jabas)
+    vinculación drivers.profile_id (puede ser NOT NULL aquí si todos tienen Auth)
+    bloqueo productivo de carga confirmada
+    políticas de Mi Carga
 
 ──── Fase 9 ────────────────────────────────────────────────────────────────────
-26  file_evidence                (FK routes RESTRICT; metadata de R2)
+
+    file_evidence                (FK routes RESTRICT; metadata de R2)
 
 ──── Fase 10 ───────────────────────────────────────────────────────────────────
-27  audit_logs                   (diff JSONB; append-only; sin FK operativas)
-28  notifications                (FK profiles)
-29  Realtime publications        (solo routes y route_load_lines; requiere RLS activo)
+
+    audit_logs                   (diff JSONB; append-only; sin FK operativas)
+    notifications                (FK profiles)
+    Realtime publications        (solo routes y route_load_lines; requiere RLS activo)
 ```
 
 ---
@@ -557,25 +664,34 @@ drivers WHERE status = 'activo'
 
 Cada tabla se crea con `ENABLE ROW LEVEL SECURITY`. Sin ninguna `POLICY` permisiva, el resultado es denegación total para `authenticated`. Solo `service_role` puede leer/escribir (usado exclusivamente en migraciones y Edge Functions, nunca en el bundle del cliente).
 
-### Fase 3: políticas por rol de negocio
+### Fase 3: profiles y profile_access_audit únicamente
 
-`auth_has_role(role app_role)` es el helper central (`SECURITY DEFINER`, lee `profiles.role` y verifica `is_active = true`).
+Los tres helpers SECURITY DEFINER (`current_user_role()`, `is_active_user()`, `is_admin()`) son la base de todas las políticas futuras. En la Fase 3, solo existen dos tablas con RLS activo:
 
-**Condición base** de toda política para `authenticated`: el perfil debe tener `is_active = true`. Un usuario con `is_active = false` recibe denegación total idéntica a la del estado default-deny.
+**Condición base** de toda política para `authenticated`: el perfil debe tener `is_active = true`. Un usuario con `is_active = false` recibe denegación total idéntica al estado default-deny.
 
-| Tabla | Lectura (SELECT) | Escritura (INSERT/UPDATE) | Nota |
-|---|---|---|---|
-| Maestros | `authenticated` con `is_active` | Admin / Comprador (según tabla) | `status='activo'` para no-Admin |
-| `purchase_orders` | Admin, Comprador (todos del área), Programador | Comprador, Admin | Comprador ve **todos** los pedidos, sin filtro por `created_by` (Decisión 22) |
-| `purchase_order_lines` | igual que pedidos | igual | `unit_price` protegido por trigger `trg_price_guard` |
-| `routes` | Admin, Programador, Chofer (solo las suyas) | Programador, Admin | `locked=true` → trigger rechaza; Comprador puede leer rutas de sus pedidos (Decisión 23) |
-| `route_load_lines` | igual que routes | **Solo Chofer** (`real_jabas`, `confirmed`, antes de `confirmed=true`) | Programador T1 **no tiene escritura** sobre carga real (Decisión 24/25); `price_kg` protegido por trigger |
-| `route_events` | todos los que ven la ruta | sistema vía RPC | Solo INSERT |
-| `farms` | todos los `authenticated` con `is_active` | Admin | |
-| `profiles` | Solo propio (`id = auth.uid()`) + Admin | Solo propio para `display_name`; Admin para `role` e `is_active` | Email no almacenado aquí; `role`/`is_active` solo por Admin |
+| Tabla | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| `profiles` | `id = auth.uid()` OR `is_admin()` | Bloqueado (solo trigger `after_auth_user_created`) | Solo `display_name` para `id = auth.uid() AND is_active_user()` | Bloqueado |
+| `profile_access_audit` | `profile_id = auth.uid()` OR `is_admin()` | Bloqueado para `authenticated` (solo via RPC admin) | Bloqueado | Bloqueado |
 
-Política de Chofer en `routes`:
-```sql
+Nota: `role` e `is_active` en `profiles` no tienen política UPDATE directa para `authenticated`. Solo se modifican mediante las RPC admin (`admin_set_user_role`, `admin_set_user_active`) que se ejecutan con `SECURITY DEFINER`.
+
+### Fases 4–6: tablas operativas (se implementan cuando las tablas existan)
+
+> Estas tablas no existen en la Fase 3. Las políticas se crean junto con cada tabla en su fase correspondiente. No se deben definir aquí.
+
+| Tabla | Fase | SELECT | INSERT/UPDATE | Nota |
+|---|---|---|---|---|
+| Maestros (products, suppliers, farms, carriers, vehicles, trailers, drivers, assignments) | 4 | `authenticated` con `is_active_user()` | Admin / según tabla | `status='activo'` para no-Admin |
+| `purchase_orders` | 5 | Admin, Comprador, Programador | Comprador, Admin | Comprador ve **todos** los pedidos sin filtro por `created_by` (Decisión 22) |
+| `purchase_order_lines` | 5 | igual que pedidos | igual | `unit_price` protegido por `trg_price_guard` |
+| `routes` | 6 | Admin, Programador, Chofer (solo las suyas) | Programador, Admin | `locked=true` → trigger rechaza; Comprador puede leer rutas de sus pedidos (Decisión 23) |
+| `route_load_lines` | 6 | igual que routes | **Solo Chofer** (`real_jabas`, `confirmed`) | Programador T1 sin escritura sobre carga real (Decisiones 24/25) |
+| `route_events` | 6 | todos los que ven la ruta | solo vía RPC | Solo INSERT |
+
+Política de Chofer en `routes` (Fase 6):
+```
 driver_id IN (SELECT id FROM drivers WHERE profile_id = auth.uid())
 ```
 `drivers.profile_id` es nullable (Decisión 27). Un chofer sin `profile_id` no puede autenticarse y no activa esta política.

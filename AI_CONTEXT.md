@@ -511,9 +511,28 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 
 ---
 
-### 12.10 Supabase — estado actual
+### 12.10 Supabase — Fase 2 cerrada
 
-**No conectado.** No existe ningún archivo `.env`, cliente Supabase ni llamada a Supabase en el código fuente. La conexión se realizará en una fase posterior dedicada.
+**Proyecto vinculado:** configurado localmente (no registrar project-ref, URL ni keys en este archivo).
+**Paquetes:** `@supabase/supabase-js` (dep) y CLI `supabase` (devDep) instalados.
+**`supabase/config.toml`**: existe.
+**`.env.local`**: existe, git-ignorado. Contiene `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. No exponer en ningún archivo versionado.
+**`.env.example`**: existe, sin valores reales.
+**`supabase/.temp`**: git-ignorado.
+**`src/lib/supabase.ts`**: instancia centralizada del cliente Supabase creada.
+
+**Esquema remoto `public`:** vacío. No existen tablas ni vistas de negocio.
+**Migraciones locales:** ninguna. No se han ejecutado `db push` ni `db pull`.
+
+**Error de transporte pendiente:** `supabase migration list --linked` falla al iniciar la conexión PostgreSQL remota. Debe resolverse antes de la primera migración y antes de cualquier `db push` a Cloud.
+
+**Arquitectura de BD:** aprobada (post-auditoría crítica). Documento completo en [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md). Cubre 12 tablas, enums, índices, triggers, RPCs, RLS y orden de 29 migraciones.
+
+**`localStorage`:** continúa activo temporalmente para datos mock. No se eliminará hasta que Supabase Auth y las tablas estén validadas.
+
+**Siguiente fase: Auth y roles.**
+La Fase 3 arranca con las migraciones 20–25 del orden definido en la arquitectura: `profiles`, `user_roles`, `auth_has_role()`, RLS policies. Es la primera migración productiva.
+Prerrequisito: resolver el error de transporte remoto y las Decisiones A–E del documento de arquitectura.
 
 ---
 
@@ -523,7 +542,8 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 - `App.tsx` todavía contiene ~8 000 líneas; los módulos restantes aún no fueron extraídos.
 - Uso temporal de `localStorage` — permanecerá hasta migración a Supabase.
 - Los mocks de usuarios de prueba deben eliminarse cuando se conecte Supabase Auth.
-- Debe diseñarse el esquema Supabase y sus políticas RLS.
+- ~~Debe diseñarse el esquema Supabase y sus políticas RLS.~~ → Arquitectura aprobada en `docs/SUPABASE_ARCHITECTURE.md`.
+- Error de transporte al conectar PostgreSQL remoto (`migration list --linked`) — pendiente de diagnóstico antes de `db push`.
 - Falta implementar R2 para archivos de evidencia.
 - Falta definir pruebas automatizadas.
 - Se debe revisar si proveedor puede tener varias granjas en el futuro.
@@ -549,16 +569,16 @@ Después de catálogos:
 
 ## 15. Próximos pasos globales
 
-1. Completar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota).
-2. Extraer módulos de operación (Pedidos, Rutas, Mi Carga).
-3. Diseñar esquema Supabase y políticas RLS.
-4. Crear migraciones de base de datos.
-5. Implementar Supabase Auth y reemplazar mocks de usuario.
-6. Migrar catálogos de `localStorage` a Supabase.
-7. Migrar pedidos y rutas.
-8. Implementar R2 para evidencias fotográficas.
-9. Validar en staging.
-10. Integrar a `main` únicamente después de QA.
+1. ~~Diseñar esquema Supabase y políticas RLS.~~ → **Completado.** Ver `docs/SUPABASE_ARCHITECTURE.md`.
+2. **Resolver error de transporte remoto** (`migration list --linked`) antes de cualquier `db push`.
+3. **Resolver Decisiones A–E** del documento de arquitectura — bloquean la escritura del primer SQL.
+4. **Fase 3 — Auth y roles:** crear `profiles`, `user_roles`, `auth_has_role()` y RLS policies (migraciones 20–25 del orden arquitectural). Esta es la primera migración productiva.
+5. Continuar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota) en paralelo a Fase 3.
+6. Escribir migraciones 00–19 (esquema base) una vez validadas localmente con Docker.
+7. Extraer módulos de operación (Pedidos, Rutas, Mi Carga) y conectar a Supabase.
+8. Migrar datos de `localStorage` a Supabase (requiere Decisión E resuelta).
+9. Implementar R2 para evidencias fotográficas (Fase 9).
+10. Validar en staging → integrar a `main` únicamente después de QA.
 
 ---
 

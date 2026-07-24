@@ -129,6 +129,45 @@ El proyecto empezó como diseño en Stitch, fue evolucionado en Google AI Studio
 - Cada línea guarda un peso seleccionado dentro del rango del producto.
 - No se solicitan documentos adjuntos en el formulario actual de nuevo pedido.
 
+#### Campos que el Comprador NO captura en Nuevo Pedido
+Los siguientes datos no aparecen en el formulario de creación de pedido:
+- granja
+- zona
+- transportista
+- destino
+
+Esos cuatro campos se completan en **Programación T1** al crear o editar la ruta asociada.
+
+#### Campos por línea de pedido
+Cada línea del pedido contiene:
+- producto
+- jabas (cantidad)
+- densidad (aves por jaba; entero entre 1 y 15)
+- peso mínimo (kg)
+- peso máximo (kg)
+- precio por kg
+
+El comprador selecciona un rango de peso; el sistema guarda `selectedWeightMin` y `selectedWeightMax` como snapshot.
+
+#### Densidad
+- Representa la cantidad de aves por jaba.
+- Debe ser un número entero.
+- Rango válido: 1 a 15.
+- Se valida en el formulario antes de guardar.
+
+#### Monto referencial
+El monto de cada línea es estimado, no contractual. Fórmula confirmada:
+
+```
+Monto referencial = Jabas × Densidad × Peso mínimo × Precio por kg
+```
+
+Implementado en `src/utils/orders.ts → calculateReferenceAmount()`.
+
+#### Precio por kg
+- Lo define el Usuario Comprador al crear o editar el pedido.
+- No se calcula automáticamente; se ingresa manualmente por línea.
+
 ### Productos
 Campos principales:
 - `id_producto`
@@ -238,6 +277,19 @@ Cuando la ruta llega al destino y se completa:
 - pasa al historial;
 - si tiene diferencia, queda como cerrada con diferencia.
 
+### Mensaje para la granja
+- Se genera desde una **Ruta Programada** cuando la ruta cumple la condición `canGenerate`:
+  - loadPoint asignado
+  - driverName distinto de "Sin asignar"
+  - truckPlate asignado
+  - trailerPlate asignado
+  - al menos una línea de carga
+- Solo pueden verlo y gestionarlo **Programador T1** y **Administrador**.
+- El texto se genera automáticamente desde `buildFarmMessage()` y puede editarse manualmente antes de copiarlo.
+- Por ahora **solo se copia**; no existe envío automático al sistema ni notificación externa.
+- `farmMessageUserEditedRef` (useRef) protege la edición manual: si el usuario editó el texto y los datos de la ruta cambian, aparece un banner azul con botón "Regenerar" — el texto manual no se sobreescribe sin acción explícita.
+- Permisos: Comprador y Chofer no tienen acceso a rutas ni al mensaje.
+
 ---
 
 ## 8. Estados orientativos
@@ -334,6 +386,23 @@ Relaciones relevantes:
 
 **Estado:** Completada. Build sin errores. TypeScript sin errores.  
 **Principio:** `App.tsx` conserva todo el estado. Solo se extrae presentación y configuración pura.
+
+---
+
+### 12.0 Correcciones implementadas en App.tsx (mobile-first, QA)
+
+Las siguientes correcciones fueron aplicadas sobre `App.tsx` durante la rama `feature/mobile-first-foundation`:
+
+| Área | Corrección | Estado |
+|---|---|---|
+| Nuevo Pedido — densidad inicial | Líneas plantilla inicializadas con `density: 10` (era `0.85`, inválido) | Aplicado |
+| Nuevo Pedido — validación | Reemplazados todos los `window.alert()` por `orderFormError` (banner inline) | Aplicado |
+| Nuevo Pedido — botón info | `min-h-[44px]` en botón de tooltip "Monto Referencial" (desktop y mobile) | Aplicado |
+| Formulario — estado error | `orderFormError: useState<string>("")` + reset al abrir modal | Aplicado |
+| Mensaje para la granja | `buildFarmMessage()`: función pura con parámetros explícitos | Existente y verificado |
+| Mensaje para la granja | `farmMessageUserEditedRef` (useRef): protege edición manual | Existente y verificado |
+| Mensaje para la granja | `canGenerate` guard: requiere loadPoint, driver, truck, trailer, carga | Existente y verificado |
+| Mensaje para la granja | `navigator.clipboard.writeText` con feedback visual 3s | Existente y verificado |
 
 ---
 
@@ -520,7 +589,7 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 ## 13. Deuda técnica conocida (actualizada)
 
 - ~~Posible concentración excesiva de lógica en `App.tsx`~~ → En progreso: modularización activa.
-- `App.tsx` todavía contiene ~8 000 líneas; los módulos restantes aún no fueron extraídos.
+- `App.tsx` todavía contiene ~8 600 líneas; los módulos restantes aún no fueron extraídos.
 - Uso temporal de `localStorage` — permanecerá hasta migración a Supabase.
 - Los mocks de usuarios de prueba deben eliminarse cuando se conecte Supabase Auth.
 - Debe diseñarse el esquema Supabase y sus políticas RLS.
@@ -528,6 +597,10 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 - Falta definir pruebas automatizadas.
 - Se debe revisar si proveedor puede tener varias granjas en el futuro.
 - Los módulos `src/features/auth`, `carriers`, `drivers`, `fleet`, `orders`, `routes`, `supplier`, `driver-load` están creados como carpetas vacías — se poblarán en fases siguientes.
+- **Mensaje para la granja — envío automático**: por ahora solo se copia manualmente; el envío automático (WhatsApp, email u otro canal) no está implementado.
+- **Mensaje para la granja — registro**: el sistema no registra si el mensaje fue enviado ni a quién; queda como deuda para la fase de trazabilidad.
+- **Supabase**: no conectado. No existe ningún archivo `.env`, cliente ni llamada a Supabase en el código. La conexión se realizará en fase posterior.
+- **PurchaseOrderLine — modelo de datos**: el campo `selectedWeightMin`/`selectedWeightMax` aún no está separado explícitamente en el modelo conceptual de Supabase — debe alinearse al migrar.
 
 ---
 

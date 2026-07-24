@@ -186,6 +186,7 @@ Relaciona:
 - Historial.
 - CRUD de rutas programadas.
 - Programación de saldo pendiente.
+- **Mensaje para la granja**: generado automáticamente al cumplir `canGenerate`; editable manualmente; se copia al portapapeles. Solo accesible para Programador T1 y Administrador. Sin envío automático por ahora.
 
 ### 5.11 Programación T1
 - Seguimiento operativo.
@@ -214,18 +215,35 @@ Relaciona:
 
 ## 6. Flujo de pedido
 
+### 6.1 Creación por el Comprador (Nuevo Pedido)
 1. El comprador crea un pedido.
-2. Selecciona proveedor.
-3. Se autocompletan granja y zona.
-4. Añade uno o más productos.
-5. Por línea registra:
+2. Selecciona proveedor (solo activos).
+3. Añade uno o más productos con:
    - cantidad en jabas;
-   - densidad manual;
-   - peso seleccionado;
-   - precio unitario.
-6. El pedido queda disponible para planificación.
-7. Puede asignarse parcialmente a varias rutas.
-8. Se calcula pendiente por programar y pendiente por recoger.
+   - densidad (aves por jaba; entero 1–15);
+   - peso mínimo y peso máximo (rango del producto);
+   - precio por kg (definido por Compras).
+4. El monto referencial se calcula automáticamente por línea:
+   ```
+   Monto referencial = Jabas × Densidad × Peso mínimo × Precio por kg
+   ```
+5. El pedido queda disponible para planificación.
+
+**Campos que el Comprador NO captura en este formulario:**
+- granja
+- zona
+- transportista
+- destino
+
+### 6.2 Completado por Programación T1
+6. El Programador T1 (o Administrador) crea una ruta asociada al pedido.
+7. En la ruta se especifican:
+   - granja / punto de carga;
+   - zona / origen;
+   - transportista (autocompleta al seleccionar chofer);
+   - destino.
+8. Puede asignarse parcialmente a varias rutas.
+9. Se calcula pendiente por programar y pendiente por recoger.
 
 ---
 
@@ -321,9 +339,11 @@ Relaciona:
 - order_id
 - product_id
 - requested_jabas
-- density
-- selected_weight
-- unit_price
+- density (entero 1–15; aves por jaba)
+- selected_weight_min
+- selected_weight_max
+- selected_weight (snapshot del peso usado en cálculo)
+- unit_price (precio por kg; lo define Compras)
 
 ### Route
 - id
@@ -374,6 +394,17 @@ Pendiente de recoger =
 Cantidad solicitada - suma real confirmada
 ```
 
+### Monto referencial por línea
+El monto es estimado (referencial), no contractual. Fórmula confirmada:
+
+```text
+Monto referencial = Jabas × Densidad × Peso mínimo × Precio por kg
+```
+
+- El precio por kg lo ingresa el Usuario Comprador.
+- El peso mínimo es el límite inferior del rango seleccionado para esa línea.
+- La densidad debe ser un entero entre 1 y 15.
+
 ### Ruta
 ```text
 Diferencia =
@@ -386,7 +417,7 @@ Una diferencia negativa devuelve saldo al pedido.
 - El peso se selecciona dentro del rango del producto.
 - El mínimo es el valor por defecto.
 - El incremento inicial del selector es 0.10 kg.
-- El peso se guarda como snapshot en la línea del pedido.
+- El peso se guarda como snapshot (`selectedWeightMin`, `selectedWeightMax`) en la línea del pedido.
 
 ---
 
@@ -499,13 +530,24 @@ https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0N
 
 ---
 
-## 16. Decisiones pendientes
+## 16. Decisiones confirmadas
+
+| Decisión | Resolución |
+|---|---|
+| Fórmula del monto referencial | `Jabas × Densidad × Peso mínimo × Precio por kg` |
+| Responsabilidad del precio por kg | Lo define el Usuario Comprador al crear/editar el pedido |
+| Densidad | Aves por jaba; entero entre 1 y 15 |
+| Campos excluidos del formulario Comprador | Granja, zona, transportista y destino los completa Programación T1 |
+| Mensaje para la granja — envío | Solo copia manual por ahora; sin envío automático |
+| Mensaje para la granja — acceso | Programador T1 y Administrador; Comprador y Chofer sin acceso |
+| Supabase | No conectado; localStorage continúa temporalmente |
+
+## 17. Decisiones pendientes
 
 - Si un proveedor podrá tener varias granjas.
 - Si una ruta podrá mezclar pedidos distintos.
-- Fórmula definitiva del monto estimado.
-- Responsabilidad final sobre precio por kg.
 - Política exacta para diferencias positivas.
 - Frecuencia y fuente de GPS.
 - Reglas de aprobación de pedidos.
 - Matriz productiva definitiva de permisos.
+- Canal de envío del mensaje para la granja (WhatsApp, email u otro).

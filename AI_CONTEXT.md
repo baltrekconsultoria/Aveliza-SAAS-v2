@@ -87,6 +87,7 @@ El proyecto empezó como diseño en Stitch, fue evolucionado en Google AI Studio
 - Gestiona relación chofer–camión–carreta.
 - Administra módulos operativos autorizados.
 - Consulta Power BI.
+- No registra ni confirma carga real (decisión confirmada — esa acción es exclusiva del Chofer).
 
 ### Chofer
 - Consulta sus rutas.
@@ -531,7 +532,7 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 **`localStorage`:** continúa activo temporalmente para datos mock. No se eliminará hasta que Supabase Auth y las tablas estén validadas.
 
 **Siguiente fase: Auth y roles.**
-La Fase 3 arranca con las migraciones 20–25 del orden definido en la arquitectura: `profiles`, `user_roles`, `auth_has_role()`, RLS policies. Es la primera migración productiva.
+La Fase 3 arranca con las migraciones 20–24 del orden definido en la arquitectura: `profiles` (con `role app_role NULL`, `is_active false`), `auth_has_role()`, `set_display_name()`, RLS policies. No existe tabla `user_roles`. Es la primera migración productiva.
 Prerrequisito: resolver el error de transporte remoto y las Decisiones A–E del documento de arquitectura.
 
 ---
@@ -572,7 +573,7 @@ Después de catálogos:
 1. ~~Diseñar esquema Supabase y políticas RLS.~~ → **Completado.** Ver `docs/SUPABASE_ARCHITECTURE.md`.
 2. **Resolver error de transporte remoto** (`migration list --linked`) antes de cualquier `db push`.
 3. **Resolver Decisiones A–E** del documento de arquitectura — bloquean la escritura del primer SQL.
-4. **Fase 3 — Auth y roles:** crear `profiles`, `user_roles`, `auth_has_role()` y RLS policies (migraciones 20–25 del orden arquitectural). Esta es la primera migración productiva.
+4. **Fase 3 — Auth y roles:** crear `profiles` (`role app_role NULL`, `is_active false`), `auth_has_role()`, `set_display_name()` y RLS policies (migraciones 20–24 del orden arquitectural). No existe tabla `user_roles`. Esta es la primera migración productiva.
 5. Continuar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota) en paralelo a Fase 3.
 6. Escribir migraciones 00–19 (esquema base) una vez validadas localmente con Docker.
 7. Extraer módulos de operación (Pedidos, Rutas, Mi Carga) y conectar a Supabase.

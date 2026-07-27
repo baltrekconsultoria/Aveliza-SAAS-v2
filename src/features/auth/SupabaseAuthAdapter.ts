@@ -106,7 +106,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
 
   async requestPasswordRecovery(email: string): Promise<void> {
     const supabase = await this.getClient();
-    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const redirectTo = `${window.location.origin}/reset-password`;
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) throw error;
   }

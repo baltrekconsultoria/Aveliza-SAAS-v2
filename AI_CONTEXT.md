@@ -520,8 +520,17 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 **`supabase/.temp`**: git-ignorado.
 **`src/lib/supabase.ts`**: instancia centralizada del cliente Supabase creada.
 
-**Esquema remoto `public`:** vacío. No existen tablas ni vistas de negocio.
-**Migraciones locales:** ninguna. No se han ejecutado `db push` ni `db pull`.
+**Validación local Auth (2026-07-27):** la migración
+`20260724222116_auth_roles_foundation.sql` fue aprobada mediante
+`npx supabase db reset`; las 25/25 pruebas críticas de seguridad y
+comportamiento pasaron. Docker/Supabase local está operativo. Para
+compatibilidad con Docker Desktop en Windows, `[analytics] enabled = false` en
+`supabase/config.toml`; esto solo afecta el entorno local, no Cloud ni el
+esquema PostgreSQL.
+
+**Esquema remoto `public`:** continúa vacío. La migración Auth aún no fue
+aplicada remotamente; `db push` sigue prohibido hasta resolver el transporte y
+autorizar explícitamente el despliegue.
 
 **Error de transporte pendiente:** `supabase migration list --linked` falla al iniciar la conexión PostgreSQL remota. Debe resolverse antes de la primera migración y antes de cualquier `db push` a Cloud.
 
@@ -529,9 +538,13 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 
 **`localStorage`:** continúa activo temporalmente para datos mock. No se eliminará hasta que Supabase Auth y las tablas estén validadas.
 
-**Siguiente fase: Auth y roles (Fase 3 — primera migración productiva).**
-El Cloud está vacío. La Fase 3 crea exclusivamente: `public.app_role`, `public.profiles` (`role app_role NULL`, `is_active false`), `public.profile_access_audit`, triggers (auth.users→profiles, updated_at), helpers SECURITY DEFINER (`current_user_role()`, `is_active_user()`, `is_admin()`), RPCs admin (rol y estado) y de usuario (display_name), RLS de profiles y profile_access_audit, revokes/grants mínimos. No existe tabla `user_roles`. Las tablas operativas (products, suppliers, purchase_orders, routes, etc.) se crean en Fases 4–6.
-Prerrequisito: resolver el error de transporte remoto y las Decisiones A–E del documento de arquitectura.
+**Fase 3 — Auth y roles:** validada localmente y pendiente de aplicación Cloud.
+Su alcance exclusivo es `public.app_role`, `public.profiles` (`role app_role NULL`,
+`is_active false`), `public.profile_access_audit`, triggers, helpers
+`SECURITY DEFINER`, RPCs, RLS y grants mínimos. No existe tabla `user_roles`.
+Las tablas operativas se crean en Fases 4–6. Prerrequisito: resolver el error
+de transporte remoto, las Decisiones A–E y autorizar expresamente cualquier
+`db push`.
 
 ---
 
@@ -571,7 +584,7 @@ Después de catálogos:
 1. ~~Diseñar esquema Supabase y políticas RLS.~~ → **Completado.** Ver `docs/SUPABASE_ARCHITECTURE.md`.
 2. **Resolver error de transporte remoto** (`migration list --linked`) antes de cualquier `db push`.
 3. **Resolver Decisiones A–E** del documento de arquitectura — bloquean la escritura del primer SQL.
-4. **Fase 3 — Auth y roles:** crear `app_role`, `profiles`, `profile_access_audit`, triggers, helpers SECURITY DEFINER, RPCs admin/usuario, RLS de auth tables, revokes/grants. No existe tabla `user_roles`. Primera migración productiva; el Cloud está vacío.
+4. **Fase 3 — Auth y roles:** validada en Supabase local (25/25 pruebas críticas); pendiente de aplicar a Cloud. No ejecutar `db push` sin autorización explícita.
 5. Continuar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota) en paralelo a Fase 3.
 6. **Fases 4–6:** escribir migraciones de tablas operativas (maestros → pedidos → rutas) una vez validadas localmente con Docker.
 7. Extraer módulos de operación (Pedidos, Rutas, Mi Carga) y conectar a Supabase.

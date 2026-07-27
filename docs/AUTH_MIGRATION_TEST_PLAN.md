@@ -8,6 +8,20 @@ Plan de pruebas para `supabase/migrations/20260724222116_auth_roles_foundation.s
 
 ---
 
+## Estado de ejecución local — 2026-07-27
+
+- Supabase local en Docker fue operativo y `npx supabase db reset` aplicó la
+  migración correctamente.
+- **25/25 pruebas críticas** de seguridad y comportamiento aprobaron.
+- Los intentos de escritura directa con roles de aplicación fallaron por grants
+  y RLS (`42501`); las escrituras permitidas ocurrieron únicamente mediante las
+  RPCs controladas.
+- En Docker Desktop para Windows se mantiene `[analytics] enabled = false`; es
+  una compatibilidad local y no cambia Cloud ni el esquema PostgreSQL.
+- La migración no fue aplicada a Cloud y `db push` permanece prohibido.
+
+---
+
 ## 1. Prerrequisitos
 
 ### Entorno obligatorio
@@ -187,7 +201,7 @@ SELECT grantee, table_name, privilege_type
 FROM information_schema.role_table_grants
 WHERE table_schema = 'public'
   AND table_name IN ('profiles', 'profile_access_audit')
-  AND grantee IN ('anon', 'authenticated')
+  AND grantee IN ('anon', 'authenticated', 'service_role')
 ORDER BY table_name, grantee, privilege_type;
 ```
 
@@ -196,7 +210,9 @@ ORDER BY table_name, grantee, privilege_type;
 | `authenticated` / `profiles` / `SELECT` |
 | `authenticated` / `profile_access_audit` / `SELECT` |
 
-No debe aparecer `INSERT`, `UPDATE`, `DELETE` ni ningún grant para `anon`.
+No debe aparecer `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` ni `TRIGGER`. No debe
+aparecer ningún grant para `anon` ni `service_role`: todos los writes pasan por
+las RPCs `SECURITY DEFINER` propiedad de `postgres`.
 
 ### 2.9 Grants de EXECUTE
 
@@ -657,6 +673,20 @@ SELECT has_table_privilege('authenticated', 'public.profiles', 'SELECT');
 
 Esperado: `true`.
 
+### 10.2b `service_role` sin privilegios directos sobre Auth/RLS
+
+Aunque `service_role` bypassea RLS, no debe conservar privilegios ACL sobre
+estas tablas. Esto evita que un contexto servidor pueda borrar o alterar la
+auditoría sin pasar por las RPCs controladas.
+
+```sql
+SELECT has_table_privilege('service_role', 'public.profiles', 'TRUNCATE');
+SELECT has_table_privilege('service_role', 'public.profile_access_audit', 'TRUNCATE');
+SELECT has_table_privilege('service_role', 'public.profile_access_audit', 'TRIGGER');
+```
+
+Esperado: `false` en las tres consultas.
+
 ### 10.3 `PUBLIC` sin `EXECUTE` no autorizado
 
 ```sql
@@ -837,6 +867,7 @@ DROP TYPE IF EXISTS public.app_role;
 | T09 | `authenticated` tiene SELECT sobre profiles | `postgres` | `has_table_privilege(...)` | `true` |
 | T10 | `authenticated` no tiene INSERT/UPDATE/DELETE | `postgres` | `has_table_privilege(...)` | `false` × 3 |
 | T11 | `anon` sin grants de tabla | `postgres` | `has_table_privilege('anon',...)` | `false` en todo |
+| T11b | `service_role` sin grants directos de tabla | `postgres` | `has_table_privilege('service_role',...)` | `false`, incluido `TRUNCATE` / `TRIGGER` |
 | T12 | `PUBLIC` sin EXECUTE en funciones | `postgres` | `has_function_privilege('public',...)` | `false` en 8 funciones |
 | T13 | Alta crea profile automáticamente | `postgres` | INSERT en `auth.users` | 1 fila en profiles |
 | T14 | Profile recién creado: role NULL | `postgres` | SELECT sobre profiles | `role IS NULL` |

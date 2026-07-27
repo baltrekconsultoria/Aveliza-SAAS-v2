@@ -28,14 +28,42 @@ export function createAuthError(code: AuthErrorCode): AuthError {
   return { code, message: AUTH_ERROR_MESSAGES[code] };
 }
 
+function isAuthErrorCode(code: unknown): code is AuthErrorCode {
+  return code === "invalid_credentials" ||
+    code === "network" ||
+    code === "session_expired" ||
+    code === "provisioning_error" ||
+    code === "provisioning_pending" ||
+    code === "inactive" ||
+    code === "password_reset_unavailable" ||
+    code === "unexpected";
+}
+
+function getErrorCode(error: unknown): AuthErrorCode | null {
+  if (!error || typeof error !== "object") return null;
+  const code = (error as { code?: unknown }).code;
+  return isAuthErrorCode(code) ? code : null;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message.toLowerCase();
+  if (error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string") {
+    return (error as { message: string }).message.toLowerCase();
+  }
+  return "";
+}
+
 export function normalizeAuthError(error: unknown): AuthError {
-  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  const code = getErrorCode(error);
+  if (code) return createAuthError(code);
+
+  const message = getErrorMessage(error);
 
   if (message.includes("invalid login") || message.includes("invalid credentials")) {
     return createAuthError("invalid_credentials");
   }
 
-  if (message.includes("network") || message.includes("fetch")) {
+  if (message.includes("network") || message.includes("fetch") || message.includes("timeout")) {
     return createAuthError("network");
   }
 

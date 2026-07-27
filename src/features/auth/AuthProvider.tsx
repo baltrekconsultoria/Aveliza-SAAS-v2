@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
         if (!disposed && !signingOutRef.current) {
-          void apply(() => adapter.refreshProfile()).catch(() => undefined);
+          void apply(() => adapter.refresh()).catch(() => undefined);
         }
       }, 0);
     };
@@ -148,9 +148,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [adapter]);
 
-  const sendPasswordReset = useCallback(async (email: string) => {
+  const requestPasswordRecovery = useCallback(async (email: string) => {
     try {
-      await adapter.sendPasswordReset(email);
+      await adapter.requestPasswordRecovery(email);
       setState((current) => ({ ...current, error: null }));
     } catch (error) {
       setState((current) => ({ ...current, error: normalizeAuthError(error) }));
@@ -161,7 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updatePassword = useCallback(async (password: string) => {
     try {
       await adapter.updatePassword(password);
-      await apply(() => adapter.refreshProfile());
+      await apply(() => adapter.refresh());
     } catch (error) {
       setState((current) => ({ ...current, error: normalizeAuthError(error) }));
       throw error;
@@ -170,7 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (signingOutRef.current) return;
-    await apply(() => adapter.refreshProfile());
+    await apply(() => adapter.refresh());
   }, [adapter, apply]);
 
   const value: AuthContextValue = {
@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     demoUsers: adapter.demoUsers ?? [],
     signIn,
     signOut,
-    sendPasswordReset,
+    requestPasswordRecovery,
     updatePassword,
     refreshProfile,
   };

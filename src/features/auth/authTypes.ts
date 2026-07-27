@@ -28,8 +28,8 @@ export interface AuthAdapter {
   restore(): Promise<AuthSnapshot>;
   signIn(email: string, password: string): Promise<AuthSnapshot>;
   signOut(): Promise<void>;
-  sendPasswordReset(email: string): Promise<void>;
+  requestPasswordRecovery(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
-  refreshProfile(): Promise<AuthSnapshot>;
+  refresh(): Promise<AuthSnapshot>;
   subscribe(listener: (event: AuthAdapterEvent) => void): Promise<() => void>;
 }

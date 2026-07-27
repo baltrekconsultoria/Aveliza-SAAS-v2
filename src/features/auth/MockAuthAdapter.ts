@@ -19,15 +19,18 @@ function normalizeMockUser(user: LegacyMockUser): AuthUser {
   return { ...user, role };
 }
 
+const mockUsers = legacyMockUsers.map(normalizeMockUser);
+
 function readCurrentUser(): AuthUser | null {
   const storedUser = readStorage<unknown>(STORAGE_KEYS.CURRENT_USER, null);
   if (!storedUser || typeof storedUser !== "object") return null;
 
   const user = storedUser as Record<string, unknown>;
-  const role = normalizeLegacyRole(typeof user.role === "string" ? user.role : null);
-  if (!role || typeof user.id !== "string" || typeof user.name !== "string" || typeof user.email !== "string") return null;
+  if (typeof user.id !== "string" || typeof user.email !== "string") return null;
 
-  return { id: user.id, name: user.name, email: user.email, role, avatar: typeof user.avatar === "string" ? user.avatar : undefined };
+  // CURRENT_USER is persistence for the demo, never an authority source. Restore
+  // the canonical user so a stored role, name, or avatar cannot grant access.
+  return mockUsers.find((candidate) => candidate.id === user.id && candidate.email === user.email) ?? null;
 }
 
 function toSnapshot(user: AuthUser | null): AuthSnapshot {
@@ -39,7 +42,7 @@ function toSnapshot(user: AuthUser | null): AuthSnapshot {
 
 export class MockAuthAdapter implements AuthAdapter {
   readonly mode = "mock" as const;
-  readonly demoUsers = legacyMockUsers.map(normalizeMockUser);
+  readonly demoUsers = mockUsers;
 
   async restore(): Promise<AuthSnapshot> { return toSnapshot(readCurrentUser()); }
 
@@ -52,8 +55,8 @@ export class MockAuthAdapter implements AuthAdapter {
   }
 
   async signOut(): Promise<void> { removeStorage(STORAGE_KEYS.CURRENT_USER); }
-  async sendPasswordReset(_email: string): Promise<void> { throw createAuthError("password_reset_unavailable"); }
+  async requestPasswordRecovery(_email: string): Promise<void> { throw createAuthError("password_reset_unavailable"); }
   async updatePassword(_password: string): Promise<void> { throw createAuthError("password_reset_unavailable"); }
-  async refreshProfile(): Promise<AuthSnapshot> { return this.restore(); }
+  async refresh(): Promise<AuthSnapshot> { return this.restore(); }
   async subscribe(_listener: (event: AuthAdapterEvent) => void): Promise<() => void> { return () => undefined; }
 }

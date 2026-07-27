@@ -15,7 +15,7 @@ export interface AuthContextValue {
   demoUsers: readonly AuthUser[];
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
-  sendPasswordReset(email: string): Promise<void>;
+  requestPasswordRecovery(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
   refreshProfile(): Promise<void>;
 }

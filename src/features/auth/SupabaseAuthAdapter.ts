@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
 import type { AppRole, AuthProfile, AuthUser } from "../../types";
 import type { AuthAdapter, AuthAdapterEvent, AuthSnapshot } from "./authTypes";
 
@@ -28,7 +28,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
     };
   }
 
-  private async resolveUser(user: User, session: AuthSnapshot["session"]): Promise<AuthSnapshot> {
+  private async resolveUser(user: User, session: Session): Promise<AuthSnapshot> {
     const supabase = await this.getClient();
     const { data, error } = await supabase
       .from("profiles")
@@ -104,7 +104,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
     if (error) throw error;
   }
 
-  async sendPasswordReset(email: string): Promise<void> {
+  async requestPasswordRecovery(email: string): Promise<void> {
     const supabase = await this.getClient();
     const redirectTo = `${window.location.origin}${window.location.pathname}`;
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
@@ -117,7 +117,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
     if (error) throw error;
   }
 
-  async refreshProfile(): Promise<AuthSnapshot> { return this.restore(); }
+  async refresh(): Promise<AuthSnapshot> { return this.restore(); }
 
   async subscribe(listener: (event: AuthAdapterEvent) => void): Promise<() => void> {
     const supabase = await this.getClient();

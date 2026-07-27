@@ -72,12 +72,12 @@ No se han ejecutado migraciones locales ni remotas.
 | 26 | Administrador no edita cargas confirmadas en flujo normal | Una corrección excepcional queda para un flujo futuro auditado (fuera de alcance actual) |
 | 27 | Un chofer del catálogo puede existir sin usuario Auth | `drivers.profile_id` permanece nullable indefinidamente; no hay `SET NOT NULL` en Fase 3 |
 | 28 | Solo chofer vinculado a `profiles` puede acceder a Mi Carga | RLS en `routes`: `driver_id IN (SELECT id FROM drivers WHERE profile_id = auth.uid())` |
-| 29 | El usuario puede cambiar `display_name` mediante operación limitada | RPC `set_display_name` o política UPDATE restringida a `display_name` en `profiles` |
-| 30 | El email se modifica mediante Supabase Auth y validación | No hay UPDATE directo de email en `profiles`; se lee de `auth.users` |
+| 29 | El usuario puede cambiar `display_name` mediante operación limitada | **Exclusivamente** RPC `set_display_name` (exige usuario activo; no hay política UPDATE directa sobre `profiles`; no genera auditoría) |
+| 30 | El email se modifica mediante Supabase Auth y validación | No hay columna `email` en `profiles`; `auth.users` es la única fuente de verdad |
 | 31 | Un usuario inactivo (`is_active = false`) ve pantalla suspendida y se cierra su sesión | El frontend verifica `is_active` al cargar la sesión; el backend rechaza operaciones |
 | 32 | Recuperación de contraseña incluida en esta fase | Supabase Auth `resetPasswordForEmail`; flujo estándar |
 | 33 | MFA fuera de alcance | No se implementa en Fase 3 |
-| 34 | Email visible solo para el propio usuario y Administradores | El email vive en `auth.users`, no en `profiles`; el frontend lo expone solo al propio usuario y al Admin según `current_user_role()` |
+| 34 | Email visible solo para el propio usuario y Administradores | El email vive en `auth.users`, no en `profiles`. El usuario lee el suyo desde la sesión Auth; los Administradores consultarán emails ajenos mediante una futura Edge Function administrativa (no vía JOIN en Fase 3) |
 | 35 | El frontend nunca es la única barrera de autorización | Toda restricción de rol se duplica en trigger o política RLS |
 | 36 | `localStorage` no es fuente de verdad para rol ni permisos | El rol se lee de `profiles.role` en cada sesión activa |
 
@@ -113,24 +113,26 @@ Esta tabla extiende `auth.users` de Supabase. Se crea automáticamente al regist
 | `updated_at` | `timestamptz` | trigger `set_updated_at` |
 
 **Notas:**
-- El email no se almacena en `profiles`; se lee de `auth.users.email` (JOIN o helper de Supabase). Solo es visible para el propio usuario y Admin (Decisión 34).
+- El email **no se almacena** en `profiles`; `auth.users` es la única fuente de verdad. El usuario lee su propio email desde la sesión Auth; los Administradores consultarán emails de otros usuarios mediante una **futura Edge Function administrativa** (no vía JOIN en esta fase) (Decisiones 30 y 34).
 - `role NULL` + `is_active false` es el estado inicial de todo perfil nuevo (Decisión 21).
-- Solo Admin puede cambiar `role` e `is_active` vía RPC `admin_set_user_role` / `admin_set_user_active`.
-- `display_name` puede actualizarse mediante RPC `set_display_name` (Decisión 29).
-- El email se cambia vía Supabase Auth directamente; no hay columna `email` en `profiles` (Decisión 30).
+- Solo Admin puede cambiar `role` e `is_active`, exclusivamente vía RPC `admin_set_user_role` / `admin_set_user_active`. No existe política UPDATE directa sobre `profiles`.
+- `display_name` se actualiza **exclusivamente** mediante RPC `set_display_name` (Decisión 29); la RPC exige que el usuario esté activo, solo toca `display_name` y **no** registra auditoría.
 
 #### `profile_access_audit`
 
-Registro inmutable de cambios administrativos sobre `profiles`. Solo el sistema puede insertar; nadie puede modificar ni borrar.
+Registro inmutable de cambios administrativos de rol y estado. Solo el sistema (RPC `SECURITY DEFINER`) puede insertar; nadie puede modificar ni borrar. `profile_id` y `actor_user_id` son **snapshots técnicos de identidad sin FK**: se preservan aunque se elimine el `auth.users` o `profiles` referenciado.
 
 | Columna | Tipo | Restricción |
 |---|---|---|
 | `id` | `uuid` | PK, `gen_random_uuid()` |
-| `profile_id` | `uuid` | NOT NULL, FK → `profiles(id)` |
-| `actor_id` | `uuid` | NOT NULL — `auth.uid()` del Admin que actuó |
-| `action` | `text` | NOT NULL, CHECK ('set_role', 'set_active', 'set_display_name') |
-| `old_value` | `text` | NULL |
-| `new_value` | `text` | NULL |
+| `profile_id` | `uuid` | NOT NULL, **sin FK** (snapshot de identidad del sujeto) |
+| `actor_user_id` | `uuid` | NOT NULL, **sin FK** (snapshot de identidad del Admin que actuó) |
+| `action` | `text` | NOT NULL, CHECK ('set_role', 'set_active') |
+| `old_role` | `app_role` | NULL |
+| `new_role` | `app_role` | NULL |
+| `old_is_active` | `boolean` | NULL |
+| `new_is_active` | `boolean` | NULL |
+| `correlation_id` | `uuid` | NULL (trace opcional no autoritativo) |
 | `created_at` | `timestamptz` | DEFAULT now() |
 
 ### 5.1 Maestros
@@ -494,7 +496,7 @@ drivers WHERE status = 'activo'
 | `is_admin()` | Helper `SECURITY DEFINER` | Shortcut: `current_user_role() = 'administrator' AND is_active_user()` |
 | `admin_set_user_role(target_id, new_role)` | RPC (solo Admin) | Cambia `profiles.role`; inserta fila en `profile_access_audit` |
 | `admin_set_user_active(target_id, active)` | RPC (solo Admin) | Cambia `profiles.is_active`; inserta fila en `profile_access_audit` |
-| `set_display_name(name text)` | RPC (usuario propio) | Actualiza `profiles.display_name WHERE id = auth.uid()`; no toca rol ni `is_active` |
+| `set_display_name(name text)` | RPC (usuario propio) | Actualiza `profiles.display_name WHERE id = auth.uid()`; exige `is_active_user()`; no toca rol/`is_active`/email; **no** inserta en `profile_access_audit` |
 
 ### Fases 5–6 — Operativas (se crean cuando existan las tablas)
 
@@ -524,22 +526,31 @@ F3-01  CREATE TYPE public.app_role AS ENUM
            --            t1_programmer→Programador T1, driver→Chofer
 
 F3-02  CREATE TABLE public.profiles
-           id          uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
-           display_name text NULL
-           role        public.app_role NULL      — NULL = sin acceso operativo (Decisión 21)
-           is_active   boolean NOT NULL DEFAULT false
-           created_at  timestamptz DEFAULT now()
-           updated_at  timestamptz
+           id                uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
+           display_name      text NULL
+           role              public.app_role NULL   — NULL = sin acceso operativo (Decisión 21)
+           is_active         boolean NOT NULL DEFAULT false
+           created_at        timestamptz NOT NULL DEFAULT now()
+           updated_at        timestamptz NOT NULL DEFAULT now()
+           role_changed_at   timestamptz NULL
+           status_changed_at timestamptz NULL
+           updated_by        uuid NULL REFERENCES auth.users(id) ON DELETE SET NULL
+           CONSTRAINT profiles_active_requires_role CHECK (is_active = false OR role IS NOT NULL)
+           -- SIN columna email: auth.users es la única fuente de verdad (Decisiones 30, 34)
            ENABLE ROW LEVEL SECURITY
 
 F3-03  CREATE TABLE public.profile_access_audit
-           id          uuid PRIMARY KEY DEFAULT gen_random_uuid()
-           profile_id  uuid NOT NULL REFERENCES profiles(id)
-           actor_id    uuid NOT NULL             — auth.uid() del Admin que actuó
-           action      text NOT NULL             — 'set_role' | 'set_active' | 'set_display_name'
-           old_value   text NULL
-           new_value   text NULL
-           created_at  timestamptz DEFAULT now()
+           id             uuid PRIMARY KEY DEFAULT gen_random_uuid()
+           profile_id     uuid NOT NULL     — snapshot de identidad del sujeto (SIN FK)
+           actor_user_id  uuid NOT NULL     — snapshot de identidad del Admin (SIN FK)
+           action         text NOT NULL     — CHECK ('set_role' | 'set_active')
+           old_role       public.app_role NULL
+           new_role       public.app_role NULL
+           old_is_active  boolean NULL
+           new_is_active  boolean NULL
+           correlation_id uuid NULL         — trace opcional no autoritativo
+           created_at     timestamptz NOT NULL DEFAULT now()
+           -- profile_id/actor_user_id SIN FK: se preservan aunque se borre auth.users/profiles
            ENABLE ROW LEVEL SECURITY
 
 F3-04  TRIGGER after_auth_user_created
@@ -557,26 +568,30 @@ F3-06  HELPERS — SECURITY DEFINER, sin argumentos, leen auth.uid():
            is_admin() RETURNS boolean
                current_user_role() = 'administrator' AND is_active_user()
 
-F3-07  RPC admin_set_user_role(target_id uuid, new_role app_role)
-           — requiere is_admin(); actualiza profiles.role; inserta en profile_access_audit
+F3-07  RPC admin_set_user_role(target_id uuid, new_role app_role, correlation_id uuid)
+           — requiere is_admin(); rechaza new_role NULL; guards de auto-degradación
+             y de último administrador; actualiza profiles.role; inserta 'set_role'
+             en profile_access_audit
 
-       RPC admin_set_user_active(target_id uuid, active boolean)
-           — requiere is_admin(); actualiza profiles.is_active; inserta en profile_access_audit
+       RPC admin_set_user_active(target_id uuid, active boolean, correlation_id uuid)
+           — requiere is_admin(); guards de auto-desactivación y de último admin;
+             actualiza profiles.is_active; inserta 'set_active' en profile_access_audit
 
 F3-08  RPC set_display_name(name text)
+           — requiere is_active_user() (falla si el perfil no existe o está inactivo)
            — UPDATE profiles SET display_name = name WHERE id = auth.uid()
-           — inserta en profile_access_audit con action = 'set_display_name'
+           — NO inserta en profile_access_audit (display_name no se audita)
 
 F3-09  RLS policies — profiles:
            SELECT:  id = auth.uid() OR is_admin()
-           UPDATE:  solo columna display_name; condición id = auth.uid() AND is_active_user()
-                    role e is_active: sin política UPDATE directa (solo via RPC admin)
-           INSERT:  bloqueado para authenticated (solo el trigger F3-04 inserta)
-           DELETE:  bloqueado
+           INSERT:  sin política → bloqueado para authenticated (solo el trigger F3-04 inserta)
+           UPDATE:  sin política → bloqueado para authenticated
+                    (display_name via RPC set_display_name; role/is_active via RPC admin)
+           DELETE:  sin política → bloqueado (solo cascade desde auth.users)
 
 F3-10  RLS policies — profile_access_audit:
-           SELECT:  profile_id = auth.uid() OR is_admin()
-           INSERT/UPDATE/DELETE: bloqueado para authenticated (solo service_role o RPC)
+           SELECT:  is_admin()  — solo Administradores activos; el propio usuario NO lee su historial
+           INSERT/UPDATE/DELETE: sin política → bloqueado para authenticated (solo RPC DEFINER)
 
 F3-11  Revokes y grants mínimos:
            REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated
@@ -674,10 +689,12 @@ Los tres helpers SECURITY DEFINER (`current_user_role()`, `is_active_user()`, `i
 
 | Tabla | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `profiles` | `id = auth.uid()` OR `is_admin()` | Bloqueado (solo trigger `after_auth_user_created`) | Solo `display_name` para `id = auth.uid() AND is_active_user()` | Bloqueado |
-| `profile_access_audit` | `profile_id = auth.uid()` OR `is_admin()` | Bloqueado para `authenticated` (solo via RPC admin) | Bloqueado | Bloqueado |
+| `profiles` | `id = auth.uid()` OR `is_admin()` | Sin política → bloqueado (solo trigger `after_auth_user_created`) | Sin política → bloqueado | Sin política → bloqueado |
+| `profile_access_audit` | `is_admin()` | Sin política → bloqueado (solo RPC DEFINER) | Sin política → bloqueado | Sin política → bloqueado |
 
-Nota: `role` e `is_active` en `profiles` no tienen política UPDATE directa para `authenticated`. Solo se modifican mediante las RPC admin (`admin_set_user_role`, `admin_set_user_active`) que se ejecutan con `SECURITY DEFINER`.
+Notas:
+- **`profiles` no tiene ninguna política UPDATE** para `authenticated`. `display_name` se cambia mediante la RPC `set_display_name`; `role` e `is_active` mediante las RPC admin (`admin_set_user_role`, `admin_set_user_active`). Todas se ejecutan con `SECURITY DEFINER` y como owner omiten RLS.
+- **`profile_access_audit` solo lo leen Administradores activos** (`is_admin()`). El propio usuario **no** puede leer su historial en esta fase (se habilitará, si procede, en una fase posterior).
 
 ### Fases 4–6: tablas operativas (se implementan cuando las tablas existan)
 

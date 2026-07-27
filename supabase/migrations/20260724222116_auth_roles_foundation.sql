@@ -40,7 +40,6 @@ create type public.app_role as enum (
 create table public.profiles (
   id                uuid primary key
                         references auth.users (id) on delete cascade,
-  email             text,
   display_name      text,
   role              public.app_role,
   is_active         boolean     not null default false,
@@ -54,7 +53,7 @@ create table public.profiles (
 );
 
 comment on table public.profiles is
-  'Application profile mirrored 1:1 from auth.users. Role/status are assigned by administrators only, never self-service, never from JWT metadata.';
+  'Application profile mirrored 1:1 from auth.users. Email is NOT stored here: auth.users is the single source of truth (self reads it from the session; admins read others via a future admin Edge Function). Role/status are assigned by administrators only, never self-service, never from JWT metadata.';
 comment on column public.profiles.role is
   'NULL means no operational access. Assigned exclusively via admin_set_user_role().';
 comment on column public.profiles.is_active is
@@ -62,14 +61,15 @@ comment on column public.profiles.is_active is
 
 -- -----------------------------------------------------------------------------
 -- 3. profile_access_audit
---    Append-only trail of privileged changes (role / status). FKs use
---    ON DELETE SET NULL so audit rows survive deletion of the subject or the
---    actor — the audit is never cascaded away.
+--    Append-only trail of privileged changes (role / status only). profile_id
+--    and actor_user_id are deliberately NOT foreign keys: they are technical
+--    identity snapshots that must survive even if the referenced auth.users or
+--    profiles rows are later deleted. No ON DELETE behaviour can erase them.
 -- -----------------------------------------------------------------------------
 create table public.profile_access_audit (
   id             uuid        primary key default gen_random_uuid(),
-  profile_id     uuid        references public.profiles (id) on delete set null,
-  actor_user_id  uuid        references auth.users (id)      on delete set null,
+  profile_id     uuid        not null,   -- identity snapshot of the subject (no FK)
+  actor_user_id  uuid        not null,   -- identity snapshot of the acting admin (no FK)
   action         text        not null
                    check (action in ('set_role', 'set_active')),
   old_role       public.app_role,
@@ -114,7 +114,8 @@ create trigger set_updated_at
 --    rolled back, so no authenticated identity can exist without a profile.
 --    display_name is copied from metadata as a *display-only* hint; role and
 --    is_active are hard-coded (never derived from metadata) to prevent any
---    privilege injection through the sign-up payload.
+--    privilege injection through the sign-up payload. Email is intentionally
+--    NOT copied: auth.users remains the single source of truth for it.
 -- -----------------------------------------------------------------------------
 create function public.tg_handle_new_user()
 returns trigger
@@ -123,10 +124,9 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, email, display_name, role, is_active)
+  insert into public.profiles (id, display_name, role, is_active)
   values (
     new.id,
-    new.email,
     nullif(trim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), ''),
     null,   -- role: never assigned automatically
     false   -- is_active: never activated automatically
@@ -210,6 +210,12 @@ declare
 begin
   if not public.is_admin() then
     raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  -- Reject a null role explicitly (do not rely on the CHECK constraint).
+  -- Deprovisioning a role is done by deactivating first, then reassigning.
+  if new_role is null then
+    raise exception 'new_role cannot be null' using errcode = '22004';
   end if;
 
   -- Lock the target row for the duration of the transaction.
@@ -380,6 +386,12 @@ begin
     raise exception 'not authenticated' using errcode = '42501';
   end if;
 
+  -- Fail-closed: only an existing, active profile may change its display name.
+  -- is_active_user() returns false both for a missing profile and an inactive one.
+  if not public.is_active_user() then
+    raise exception 'inactive or missing profile' using errcode = '42501';
+  end if;
+
   v_clean := trim(new_display_name);
 
   if v_clean is null or length(v_clean) < 2 or length(v_clean) > 60 then
@@ -387,8 +399,8 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Reject ASCII control characters (0x00-0x1F).
-  if v_clean ~ '[\x00-\x1f]' then
+  -- Reject control characters (unambiguous POSIX class).
+  if v_clean ~ '[[:cntrl:]]' then
     raise exception 'display name contains invalid characters'
       using errcode = '22023';
   end if;

@@ -106,7 +106,6 @@ ORDER BY ordinal_position;
 | Columna | Tipo | Nullable | Default |
 |---|---|---|---|
 | `id` | `uuid` | NO | — |
-| `email` | `text` | YES | — |
 | `display_name` | `text` | YES | — |
 | `role` | `USER-DEFINED` (app_role) | YES | — |
 | `is_active` | `boolean` | NO | `false` |
@@ -248,7 +247,7 @@ la instancia local lo permite).
 INSERT INTO auth.users (id, email) VALUES ('<uuid-test-1>', 'test1@local.test');
 
 -- Verificar
-SELECT id, email, role, is_active FROM public.profiles WHERE id = '<uuid-test-1>';
+SELECT id, role, is_active FROM public.profiles WHERE id = '<uuid-test-1>';
 ```
 
 Esperado: 1 fila creada.
@@ -261,9 +260,17 @@ Esperado: columna `role` = NULL en la fila anterior.
 
 Esperado: columna `is_active` = `false`.
 
-### 3.4 `email` copiado desde `auth.users`
+### 3.4 `email` NO se almacena en `profiles`
 
-Esperado: `profiles.email` = `'test1@local.test'`.
+`auth.users` es la única fuente de verdad del email; `profiles` no tiene columna `email`.
+
+```sql
+SELECT column_name
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'email';
+```
+
+Esperado: 0 filas (la columna no existe).
 
 ### 3.5 `display_name` desde metadata (visual, no autoritativo)
 
@@ -504,14 +511,20 @@ Esperado: excepción `42501` "not authorized" (falla en `is_admin()` check).
 
 ## 8. `set_display_name`
 
+> **Precondición:** la RPC exige `is_active_user()`. Todos los casos válidos
+> (8.1–8.4) se ejecutan como un usuario **activo** (con rol asignado e
+> `is_active = true`). El rechazo del usuario inactivo/sin perfil se prueba en 8.5.
+
 ### 8.1 Valor válido actualiza solo `display_name`
 
 ```sql
+-- Como usuario activo
 SELECT public.set_display_name('Nombre Válido');
-SELECT display_name, role, is_active, email FROM public.profiles WHERE id = auth.uid();
+SELECT display_name, role, is_active FROM public.profiles WHERE id = auth.uid();
 ```
 
-Esperado: `display_name = 'Nombre Válido'`; `role`, `is_active`, `email` sin cambio.
+Esperado: `display_name = 'Nombre Válido'`; `role` e `is_active` sin cambio. El
+email no aplica (no existe columna en `profiles`).
 
 ### 8.2 Rechaza cadena vacía
 
@@ -531,24 +544,45 @@ SELECT public.set_display_name(repeat('x', 61));                 -- 61 chars: la
 
 Esperado: excepción `22023` en ambos.
 
-### 8.4 No modifica `role`, `is_active`, ni `email`
+### 8.4 No modifica `role` ni `is_active`
 
 Verificado implícitamente en 8.1. Confirmar también que el UPDATE no incluye
 esos campos:
 
 ```sql
--- Fijar valores conocidos
-SELECT public.admin_set_user_role(auth.uid(), 'buyer');         -- como admin
-SELECT public.admin_set_user_active(auth.uid(), true);
+-- Fijar valores conocidos (como admin)
+SELECT public.admin_set_user_role('<uuid-objetivo>', 'buyer');
+SELECT public.admin_set_user_active('<uuid-objetivo>', true);
 
--- Ejecutar como el mismo usuario
+-- Ejecutar como el usuario objetivo (activo)
 SELECT public.set_display_name('Test Name');
 
 -- Verificar
-SELECT role, is_active, email FROM public.profiles WHERE id = auth.uid();
+SELECT role, is_active FROM public.profiles WHERE id = auth.uid();
 ```
 
-Esperado: `role = 'buyer'`, `is_active = true`, `email` sin cambio.
+Esperado: `role = 'buyer'`, `is_active = true`. No hay columna `email` que tocar.
+
+### 8.5 Rechaza usuario inactivo o sin perfil (fail-closed)
+
+```sql
+-- Como usuario con is_active = false (o sin fila en profiles):
+SELECT public.set_display_name('Cualquier Nombre');
+```
+
+Esperado: excepción `42501` "inactive or missing profile". El `display_name`
+no cambia.
+
+### 8.6 Rechaza caracteres de control
+
+```sql
+-- Como usuario activo:
+SELECT public.set_display_name(E'Nombre\tcon tab');
+SELECT public.set_display_name(E'Nombre\ncon salto');
+```
+
+Esperado: excepción `22023` "display name contains invalid characters"
+(clase POSIX `[[:cntrl:]]`).
 
 ---
 
@@ -663,16 +697,19 @@ UPDATE public.profiles
        status_changed_at = now()
  WHERE id = '<uuid-del-futuro-admin>';
 
--- Paso 3: registrar en auditoría (actor_user_id = NULL para bootstrap manual)
+-- Paso 3: registrar en auditoría.
+-- profile_id y actor_user_id son NOT NULL sin FK (snapshots de identidad).
+-- Sin actor interactivo, se usa el centinela de bootstrap documentado:
+--   00000000-0000-0000-0000-000000000000
 INSERT INTO public.profile_access_audit
   (profile_id, actor_user_id, action, old_role, new_role)
 VALUES
-  ('<uuid-del-futuro-admin>', NULL, 'set_role', NULL, 'administrator');
+  ('<uuid-del-futuro-admin>', '00000000-0000-0000-0000-000000000000', 'set_role', NULL, 'administrator');
 
 INSERT INTO public.profile_access_audit
   (profile_id, actor_user_id, action, old_is_active, new_is_active)
 VALUES
-  ('<uuid-del-futuro-admin>', NULL, 'set_active', false, true);
+  ('<uuid-del-futuro-admin>', '00000000-0000-0000-0000-000000000000', 'set_active', false, true);
 ```
 
 ### 11.2 Verificación post-bootstrap
@@ -804,7 +841,7 @@ DROP TYPE IF EXISTS public.app_role;
 | T13 | Alta crea profile automáticamente | `postgres` | INSERT en `auth.users` | 1 fila en profiles |
 | T14 | Profile recién creado: role NULL | `postgres` | SELECT sobre profiles | `role IS NULL` |
 | T15 | Profile recién creado: is_active false | `postgres` | SELECT sobre profiles | `is_active = false` |
-| T16 | Email copiado desde auth.users | `postgres` | SELECT sobre profiles | `email` igual al de auth.users |
+| T16 | Email NO almacenado en profiles | `postgres` | `SELECT column_name … = 'email'` | 0 filas (columna inexistente) |
 | T17 | Metadata con display_name → solo visual | `postgres` | INSERT con meta + SELECT | `role IS NULL`, `is_active = false` |
 | T18 | Metadata maliciosa no concede rol | `postgres` | INSERT con `"role":"administrator"` | `role IS NULL` |
 | T19 | Fallo en trigger bloquea alta | `postgres` | PK clash forzado | Transacción revertida |
@@ -818,7 +855,9 @@ DROP TYPE IF EXISTS public.app_role;
 | T27 | Admin asigna rol | `authenticated` (admin) | `admin_set_user_role(...)` | role actualizado + auditoría |
 | T28 | Admin activa usuario | `authenticated` (admin) | `admin_set_user_active(..., true)` | is_active = true + auditoría |
 | T29 | Admin desactiva otro usuario | `authenticated` (admin) | `admin_set_user_active(..., false)` | is_active = false + auditoría |
+| T27b | `admin_set_user_role` rechaza rol NULL | `authenticated` (admin) | `admin_set_user_role(target, NULL)` | Error 22004 (no violación de CHECK) |
 | T30 | Auditoría registra cada cambio | `authenticated` (admin) | SELECT FROM profile_access_audit | 1 fila por operación |
+| T30b | Auditoría sobrevive al borrado del sujeto | `postgres` | DELETE de auth.users + SELECT audit | fila persiste; `profile_id`/`actor_user_id` intactos |
 | T31 | Admin no puede auto-desactivarse | `authenticated` (admin) | `admin_set_user_active(self, false)` | Error P0001 |
 | T32 | Admin no puede auto-degradarse | `authenticated` (admin) | `admin_set_user_role(self, 'buyer')` | Error P0001 |
 | T33 | No se puede eliminar último admin (deactivate) | `authenticated` (admin único) | `admin_set_user_active(self, false)` | Error P0001 |
@@ -827,11 +866,13 @@ DROP TYPE IF EXISTS public.app_role;
 | T36 | `is_active_user()` para inactivo → false | `authenticated` (inactivo) | `SELECT public.is_active_user()` | `false` |
 | T37 | `is_admin()` para inactivo → false | `authenticated` (inactivo, role=admin) | `SELECT public.is_admin()` | `false` |
 | T38 | Inactivo no puede llamar RPCs admin | `authenticated` (inactivo) | `admin_set_user_role(...)` | Error 42501 |
-| T39 | `set_display_name` con valor válido | `authenticated` | `set_display_name('Nombre')` | display_name actualizado |
-| T40 | `set_display_name` rechaza vacío | `authenticated` | `set_display_name('')` | Error 22023 |
-| T41 | `set_display_name` rechaza 1 char | `authenticated` | `set_display_name('A')` | Error 22023 |
-| T42 | `set_display_name` rechaza >60 chars | `authenticated` | `set_display_name(repeat('x',61))` | Error 22023 |
-| T43 | `set_display_name` no toca role/is_active/email | `authenticated` | `set_display_name(...)` + SELECT | otros campos sin cambio |
+| T39 | `set_display_name` con valor válido | `authenticated` (activo) | `set_display_name('Nombre')` | display_name actualizado |
+| T40 | `set_display_name` rechaza vacío | `authenticated` (activo) | `set_display_name('')` | Error 22023 |
+| T41 | `set_display_name` rechaza 1 char | `authenticated` (activo) | `set_display_name('A')` | Error 22023 |
+| T42 | `set_display_name` rechaza >60 chars | `authenticated` (activo) | `set_display_name(repeat('x',61))` | Error 22023 |
+| T43 | `set_display_name` no toca role/is_active | `authenticated` (activo) | `set_display_name(...)` + SELECT | otros campos sin cambio |
+| T43b | `set_display_name` rechaza usuario inactivo/sin perfil | `authenticated` (inactivo) | `set_display_name('X')` | Error 42501 |
+| T43c | `set_display_name` rechaza caracteres de control | `authenticated` (activo) | `set_display_name(E'a\tb')` | Error 22023 |
 | T44 | Auditoría: no INSERT directo | `authenticated` | INSERT INTO profile_access_audit | Error 42501 |
 | T45 | Auditoría: no UPDATE | `authenticated` | UPDATE profile_access_audit | Error 42501 |
 | T46 | Auditoría: no DELETE | `authenticated` | DELETE FROM profile_access_audit | Error 42501 |

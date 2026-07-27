@@ -66,12 +66,17 @@ Unacceptable:
    The operator therefore performs a **direct, privileged update** of that one
    profile row: set `role` to the administrator value and `is_active` to true,
    and stamp `role_changed_at` / `status_changed_at`. This is the single
-   manual write that seeds the system.
+   manual write that seeds the system. (There is no `email` column to set —
+   `auth.users` remains the source of truth for it.)
 
 4. **Record the bootstrap in the audit trail.**
-   Insert one `profile_access_audit` row documenting the manual promotion
-   (action `set_role` and, separately, `set_active`), with `actor_user_id`
-   left NULL or set to the same bootstrap identity, to keep the history honest.
+   Insert two `profile_access_audit` rows documenting the manual promotion
+   (one `set_role`, one `set_active`). Both `profile_id` and `actor_user_id`
+   are `NOT NULL`; since there is no interactive actor, use the documented
+   bootstrap sentinel `00000000-0000-0000-0000-000000000000` as
+   `actor_user_id` (the columns carry no foreign key, so the sentinel is
+   accepted and preserved as a technical identity snapshot). `profile_id` is
+   the new administrator's own id.
 
 5. **Verify.**
    Confirm exactly one active administrator exists and that

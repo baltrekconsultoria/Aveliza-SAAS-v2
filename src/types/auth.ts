@@ -4,7 +4,13 @@ export type AppRole =
   | "t1_programmer"
   | "driver";
 
-export type AuthStatus = "anonymous" | "authenticated" | "inactive";
+export type AuthStatus =
+  | "anonymous"
+  | "authenticated"
+  | "inactive"
+  | "provisioning_error"
+  | "provisioning_pending"
+  | "password_recovery";
 
 export interface AuthProfile {
   id: string;

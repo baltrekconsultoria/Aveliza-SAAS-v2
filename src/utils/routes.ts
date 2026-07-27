@@ -1,4 +1,4 @@
-import { Route, RouteLoadLine, ProductMaster, DriverAssignment } from "../types";
+import { Route, RouteLoadLine, ProductMaster, DriverAssignment, AppRole } from "../types";
 
 export function getRouteTotalProgrammed(route: Route): number {
   if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
@@ -165,9 +165,9 @@ export function normalizeRouteProductReferences(rawRoutes: any[], productCatalog
 export function getVisibleRoutesForMockDriver(
   routes: Route[],
   driverName: string | null | undefined,
-  role: string | null | undefined,
+  role: AppRole | null | undefined,
 ): Route[] {
-  if (role !== "Chofer") return [];
+  if (role !== "driver") return [];
   if (!Array.isArray(routes)) return [];
 
   const normalizedName = (driverName ?? "").trim().toLowerCase();

@@ -1,9 +1,33 @@
-export type UserRole = "Administrador" | "Usuario Comprador" | "Programador T1" | "Chofer";
+export type AppRole =
+  | "administrator"
+  | "buyer"
+  | "t1_programmer"
+  | "driver";
 
-export interface AppUser {
+export type AuthStatus = "anonymous" | "authenticated" | "inactive";
+
+export interface AuthProfile {
+  id: string;
+  displayName?: string | null;
+  role: AppRole | null;
+  isActive: boolean;
+}
+
+export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: UserRole;
+  role: AppRole;
   avatar?: string;
+}
+
+export const ROLE_LABELS: Record<AppRole, string> = {
+  administrator: "Administrador",
+  buyer: "Usuario Comprador",
+  t1_programmer: "Programador T1",
+  driver: "Chofer",
+};
+
+export function getRoleLabel(role?: AppRole | null): string {
+  return role ? ROLE_LABELS[role] : "Sin rol";
 }

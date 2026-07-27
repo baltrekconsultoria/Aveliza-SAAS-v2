@@ -1,5 +1,6 @@
 import { useState, useEffect, Fragment } from "react";
-import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
+import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, normalizeLegacyRole, STORAGE_KEYS } from "./config";
+import type { AppRole, AuthUser } from "./types";
 import {
   readStorage,
   writeStorage,
@@ -547,17 +548,9 @@ export function resolveDriverVehicle(
   };
 }
 
-export type UserRole = "Administrador" | "Usuario Comprador" | "Programador T1" | "Chofer";
+type LegacyMockUser = Omit<AuthUser, "role"> & { role: string };
 
-export interface AppUser {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  avatar?: string;
-}
-
-export const mockUsers: AppUser[] = [
+const legacyMockUsers: LegacyMockUser[] = [
   {
     id: "USR-001",
     name: "Admin User",
@@ -588,13 +581,46 @@ export const mockUsers: AppUser[] = [
   }
 ];
 
+function normalizeMockUser(user: LegacyMockUser): AuthUser {
+  const role = normalizeLegacyRole(user.role);
+  if (!role) {
+    throw new Error(`Rol mock no reconocido: ${user.role}`);
+  }
+
+  return { ...user, role };
+}
+
+function readCurrentUser(): AuthUser | null {
+  const storedUser = readStorage<unknown>(STORAGE_KEYS.CURRENT_USER, null);
+  if (!storedUser || typeof storedUser !== "object") return null;
+
+  const user = storedUser as Record<string, unknown>;
+  const role = normalizeLegacyRole(typeof user.role === "string" ? user.role : null);
+  if (
+    !role ||
+    typeof user.id !== "string" ||
+    typeof user.name !== "string" ||
+    typeof user.email !== "string"
+  ) {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role,
+    avatar: typeof user.avatar === "string" ? user.avatar : undefined,
+  };
+}
+
+export const mockUsers: AuthUser[] = legacyMockUsers.map(normalizeMockUser);
+
 export default function App() {
   // Authentication states
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
-    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null);
-  });
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(readCurrentUser);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null) !== null;
+    return readCurrentUser() !== null;
   });
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
@@ -623,10 +649,9 @@ export default function App() {
   useEffect(() => {
     if (isAuthenticated && currentUser) {
       if (!canAccessTab(currentTab)) {
-        const allowedTab = navItems.find((item) => {
-          if (currentUser.role === "Administrador") return true;
-          return item.roles.includes(currentUser.role);
-        });
+        const allowedTab = navItems.find((item) =>
+          canAccessModule(currentUser.role, item.roles)
+        );
         if (allowedTab) {
           setCurrentTab(allowedTab.id);
         }
@@ -2175,15 +2200,13 @@ export default function App() {
     writeStorage(STORAGE_KEYS.CURRENT_USER, foundUser);
     
     // Redirect to default landing tab per role:
-    if (foundUser.role === "Administrador") {
-      setCurrentTab("dashboard");
-    } else if (foundUser.role === "Usuario Comprador") {
-      setCurrentTab("compras");
-    } else if (foundUser.role === "Programador T1") {
-      setCurrentTab("traslado");
-    } else if (foundUser.role === "Chofer") {
-      setCurrentTab("chofer-carga");
-    }
+    const defaultTabByRole: Record<AppRole, string> = {
+      administrator: "dashboard",
+      buyer: "compras",
+      t1_programmer: "traslado",
+      driver: "chofer-carga",
+    };
+    setCurrentTab(defaultTabByRole[foundUser.role]);
 
     // Clear inputs and error
     setLoginEmail("");

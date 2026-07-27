@@ -18,7 +18,7 @@
 --     for the helpers used by RLS and for the explicitly invocable RPCs.
 --   * Table privileges are reduced to SELECT for `authenticated`; all writes
 --     flow exclusively through the SECURITY DEFINER RPCs.
---   * `anon` receives nothing.
+--   * `anon` and `service_role` receive no direct table or function privileges.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -440,9 +440,11 @@ create policy audit_select_admin
 
 -- Table privileges: authenticated may only SELECT (further filtered by RLS).
 -- All writes go through SECURITY DEFINER RPCs, which run as the table owner
--- and therefore bypass these table grants and RLS. anon gets nothing.
-revoke all on table public.profiles             from anon, authenticated;
-revoke all on table public.profile_access_audit from anon, authenticated;
+-- and therefore bypass these table grants and RLS. `anon` and `service_role`
+-- receive no direct access: in particular, `service_role` must not retain its
+-- default TRUNCATE / TRIGGER privileges over the append-only audit trail.
+revoke all on table public.profiles             from anon, authenticated, service_role;
+revoke all on table public.profile_access_audit from anon, authenticated, service_role;
 grant select on table public.profiles             to authenticated;
 grant select on table public.profile_access_audit to authenticated;
 

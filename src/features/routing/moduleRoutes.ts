@@ -1,0 +1,36 @@
+import { canAccessModule } from "../../config/roles";
+import { navItems } from "../../config/navigation";
+import type { AppRole } from "../../types";
+
+export const moduleRoutes = [
+  { path: "/dashboard", moduleId: "dashboard" },
+  { path: "/compras", moduleId: "compras" },
+  { path: "/traslado", moduleId: "traslado" },
+  { path: "/programacion", moduleId: "programacion" },
+  { path: "/flota", moduleId: "administracion" },
+  { path: "/choferes", moduleId: "choferes" },
+  { path: "/unidades", moduleId: "unidades" },
+  { path: "/transportistas", moduleId: "transportistas" },
+  { path: "/proveedores", moduleId: "proveedores" },
+  { path: "/productos", moduleId: "productos" },
+  { path: "/mi-carga", moduleId: "chofer-carga" },
+  { path: "/power-bi", moduleId: "powerbi" },
+] as const;
+
+export type ModuleId = (typeof moduleRoutes)[number]["moduleId"];
+
+const routeByPath = new Map<string, ModuleId>(moduleRoutes.map((route) => [route.path, route.moduleId]));
+const pathByModuleId = new Map<ModuleId, string>(moduleRoutes.map((route) => [route.moduleId, route.path]));
+
+export function moduleIdFromPath(pathname: string): ModuleId | null {
+  return routeByPath.get(pathname) ?? null;
+}
+
+export function pathForModule(moduleId: string): string | null {
+  return pathByModuleId.get(moduleId as ModuleId) ?? null;
+}
+
+export function defaultRouteForRole(role: AppRole | null): string {
+  const firstAllowed = navItems.find((item) => canAccessModule(role, item.roles));
+  return firstAllowed ? pathForModule(firstAllowed.id) ?? "/unauthorized" : "/unauthorized";
+}

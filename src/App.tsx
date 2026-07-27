@@ -1,4 +1,5 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect, useCallback, Fragment } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
 import type { AuthUser } from "./types";
 import {
@@ -27,6 +28,7 @@ import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal } from "./features/products";
 import { useAuth } from "./features/auth";
+import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
 
 
@@ -551,13 +553,20 @@ export function resolveDriverVehicle(
 
 export default function App() {
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const isAuthenticated = status === "authenticated" && currentUser !== null;
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
 
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
-  const [currentTab, setCurrentTab] = useState<string>("dashboard");
+  const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
+
+  const selectTab = useCallback((tabId: string) => {
+    const path = pathForModule(tabId);
+    if (path) navigate(path);
+  }, [navigate]);
 
   const isAdmin = checkIsAdmin(currentUser?.role);
   const isComprador = checkIsBuyer(currentUser?.role);
@@ -577,17 +586,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (isAuthenticated && currentUser) {
-      if (!canAccessTab(currentTab)) {
-        const allowedTab = navItems.find((item) =>
-          canAccessModule(currentUser.role, item.roles)
-        );
-        if (allowedTab) {
-          setCurrentTab(allowedTab.id);
-        }
-      }
-    }
-  }, [currentUser, isAuthenticated, currentTab]);
+    const requestedTab = moduleIdFromPath(location.pathname);
+    if (requestedTab && requestedTab !== currentTab) setCurrentTab(requestedTab);
+  }, [currentTab, location.pathname]);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Helpers para la lógica de estado de pedidos y rutas
@@ -2100,7 +2101,7 @@ export default function App() {
       setShowOrderModal(false);
       setExpandedOrderId(newId);
     }
-    setCurrentTab("compras");
+    selectTab("compras");
   };
 
   // Authentication is resolved by AuthProvider; App only owns the form inputs.
@@ -2753,7 +2754,7 @@ export default function App() {
     setEditingRoute(null);
 
     // Mantener al usuario en la pestaña Rutas Programadas
-    setCurrentTab("traslado");
+    selectTab("traslado");
     setTrasladoTab("programadas");
   };
 
@@ -3013,7 +3014,7 @@ export default function App() {
           currentTab={currentTab}
           navItems={navItems}
           canAccessTab={canAccessTab}
-          onSelectTab={setCurrentTab}
+          onSelectTab={selectTab}
           onOpenNewOrderModal={() => {
             setEditingOrder(null);
             setNewOrderLines([
@@ -3143,7 +3144,7 @@ export default function App() {
                   <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex justify-between items-center">
                     <h3 className="font-bold text-sm text-slate-200">Despachos y Rutas Próximas</h3>
                     <button
-                      onClick={() => setCurrentTab("programacion")}
+                      onClick={() => selectTab("programacion")}
                       className="text-xs text-blue-600 hover:text-blue-500 font-semibold"
                     >
                       Ver historial completo &rarr;
@@ -3176,7 +3177,7 @@ export default function App() {
                             <button
                               onClick={() => {
                                 setSelectedRouteId("RT-1102");
-                                setCurrentTab("programacion");
+                                selectTab("programacion");
                               }}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
@@ -3196,7 +3197,7 @@ export default function App() {
                           <td className="px-6 py-4 font-medium text-slate-300">15:15 PM</td>
                           <td className="px-6 py-4 text-right">
                             <button
-                              onClick={() => setCurrentTab("compras")}
+                              onClick={() => selectTab("compras")}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
                               Ver detalle
@@ -3217,7 +3218,7 @@ export default function App() {
                             <button
                               onClick={() => {
                                 setSelectedRouteId("RT-1104");
-                                setCurrentTab("programacion");
+                                selectTab("programacion");
                               }}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
@@ -3237,7 +3238,7 @@ export default function App() {
                           <td className="px-6 py-4 font-medium text-slate-300">--:--</td>
                           <td className="px-6 py-4 text-right">
                             <button
-                              onClick={() => setCurrentTab("compras")}
+                              onClick={() => selectTab("compras")}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
                               Ver detalle
@@ -3280,7 +3281,7 @@ export default function App() {
                       {/* Crear ruta: ONLY Admin and Programador */}
                       {(isAdmin || isProgramador) ? (
                         <button
-                          onClick={() => setCurrentTab("traslado")}
+                          onClick={() => selectTab("traslado")}
                           className="w-full py-2.5 border border-slate-800 text-slate-300 font-bold rounded-xl text-xs hover:bg-slate-850 hover:text-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Truck className="w-4 h-4" />
@@ -3296,7 +3297,7 @@ export default function App() {
                       {/* Ver asignaciones de chofer: ONLY Admin and Programador */}
                       {(isAdmin || isProgramador) ? (
                         <button
-                          onClick={() => setCurrentTab("administracion")}
+                          onClick={() => selectTab("administracion")}
                           className="w-full py-2.5 border border-slate-800 text-slate-300 font-bold rounded-xl text-xs hover:bg-slate-850 hover:text-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Users className="w-4 h-4" />
@@ -4619,7 +4620,7 @@ export default function App() {
                                       setNewAssignTruck("");
                                       setNewAssignTrailer("Sin carreta");
                                     }
-                                    setCurrentTab("administracion");
+                                    selectTab("administracion");
                                     setShowAssignmentModal(true);
                                   }}
                                   className="p-1.5 hover:bg-slate-800 rounded-lg text-emerald-500 hover:text-emerald-400 transition-all cursor-pointer text-[10px] font-bold uppercase flex items-center gap-1 border border-emerald-500/20"
@@ -5527,7 +5528,7 @@ export default function App() {
                               type="button"
                               onClick={() => {
                                 setShowDriverCrudModal(false);
-                                setCurrentTab("transportistas");
+                                selectTab("transportistas");
                                 setTimeout(() => openCreateCarrierModal(), 150);
                               }}
                               className="px-3 py-1.5 bg-[#971d75] hover:bg-[#971d75]/90 text-white text-[10px] font-bold uppercase rounded-lg cursor-pointer transition-all block"

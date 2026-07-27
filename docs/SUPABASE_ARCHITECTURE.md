@@ -1,9 +1,9 @@
 # Arquitectura de Base de Datos — Aveliza SaaS (Supabase / PostgreSQL)
 
-**Estado:** Aprobada — pendiente de migraciones SQL
-**Fase actual:** 3 (Auth y roles) — en diseño
-**Versión del documento:** v4 (orden de fases corregido; scope Fase 3 acotado)
-**Última revisión:** 2026-07-24
+**Estado:** Aprobada — primera migración aplicada en Cloud; segunda migración validada en local
+**Fase actual:** 3 (Auth y roles) — migraciones Auth completadas; pendiente frontend Fase 3
+**Versión del documento:** v5 (segunda migración `auth_function_privilege_hardening` documentada)
+**Última revisión:** 2026-07-27
 
 ---
 
@@ -599,6 +599,75 @@ F3-11  Revokes y grants mínimos:
            GRANT SELECT ON public.profiles TO authenticated          — filtrado por RLS
            GRANT SELECT ON public.profile_access_audit TO authenticated  — filtrado por RLS
 
+──── Fase 3b — Hardening de privilegios de funciones (segunda migración) ───────
+
+F3-12  MIGRACIÓN: 20260727212509_auth_function_privilege_hardening.sql
+       Motivo: al aplicar la primera migración en Cloud se detectó que
+       supabase_admin tiene un default-privilege que re-concede EXECUTE a
+       anon, authenticated y service_role en toda función nueva del schema
+       public. El REVOKE FROM PUBLIC de la primera migración no elimina
+       esos grants específicos por rol.
+
+F3-13  REVOKE EXECUTE en las 8 funciones Auth:
+           FROM PUBLIC, anon, authenticated, service_role
+           (incluye firmas completas para evitar ambigüedad de overloads)
+
+F3-14  Re-GRANT EXECUTE a authenticated solo en 6 helpers/RPC:
+           current_user_role(), is_active_user(), is_admin()
+           admin_set_user_role(uuid, public.app_role, uuid)
+           admin_set_user_active(uuid, boolean, uuid)
+           set_display_name(text)
+           — Las funciones de trigger (tg_*) NO reciben ningún grant directo
+
+F3-15  Default privileges (BEST-EFFORT — no es barrera de seguridad):
+           ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+             REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated,
+             service_role
+           ⚠️ LIMITACIÓN VERIFICADA: NO impide que una función nueva sea
+              ejecutable por los roles Data API vía PUBLIC (acldefault incluye
+              PUBLIC=EXECUTE y postgres es miembro de anon/authenticated/
+              service_role). El control autoritativo es el REVOKE explícito por
+              función (F3-13). CADA migración de Fase 4+ DEBE revocar EXECUTE
+              explícitamente en cada función nueva. Ver AUTH_MIGRATION_TEST_PLAN
+              §14.3 (ACL-09b).
+
+F3-16  Índice parcial de rendimiento:
+           CREATE INDEX IF NOT EXISTS profiles_updated_by_idx
+             ON public.profiles(updated_by)
+             WHERE updated_by IS NOT NULL
+           — Parcial porque la mayoría de perfiles tienen updated_by = NULL
+             tras el bootstrap (primer admin)
+
+F3-17  Optimización de políticas RLS con (SELECT ...):
+           Sustituye auth.uid() e is_admin() por (SELECT auth.uid()) y
+           (SELECT public.is_admin()) — evaluación una vez por sentencia,
+           no una vez por fila
+
+       Grant matrix efectiva tras ambas migraciones:
+
+       ┌──────────────────────┬───────────────┬───────────────────┬──────────────┐
+       │ Función              │ anon          │ authenticated     │ service_role │
+       ├──────────────────────┼───────────────┼───────────────────┼──────────────┤
+       │ tg_set_updated_at    │ ✗             │ ✗                 │ ✗            │
+       │ tg_handle_new_user   │ ✗             │ ✗                 │ ✗            │
+       │ current_user_role    │ ✗             │ ✓                 │ ✗            │
+       │ is_active_user       │ ✗             │ ✓                 │ ✗            │
+       │ is_admin             │ ✗             │ ✓                 │ ✗            │
+       │ admin_set_user_role  │ ✗             │ ✓ (guard is_admin)│ ✗            │
+       │ admin_set_user_active│ ✗             │ ✓ (guard is_admin)│ ✗            │
+       │ set_display_name     │ ✗             │ ✓ (guard activo)  │ ✗            │
+       └──────────────────────┴───────────────┴───────────────────┴──────────────┘
+
+       ⚠️  SECURITY DEFINER — advertencias:
+       Las 7 funciones no-trigger tienen security_type = DEFINER. Esto significa
+       que se ejecutan con los privilegios del owner (postgres), no del llamante.
+       Guards internos (`is_admin()`, `is_active_user()`) aplican la autorización;
+       el EXECUTE grant solo controla quién puede llamarlas. Un bug en un guard
+       podría escalar privilegios independientemente del EXECUTE grant.
+       Las funciones de trigger (tg_*) son INVOKER (tg_set_updated_at) y DEFINER
+       (tg_handle_new_user). Las funciones de trigger nunca deben ser ejecutables
+       directamente — sin grant de EXECUTE es la protección correcta.
+
 ──── Nota de configuración de Auth (no es SQL) ─────────────────────────────────
 
        Registro público (signup):
@@ -789,7 +858,8 @@ Decisión E pendiente. **La migración de datos no puede comenzar sin resolverla
 | # | Riesgo | Severidad | Mitigación |
 |---|---|---|---|
 | M1 | Migrar datos sin resolver Decisión E (density 0.85) | 🔴 Crítico | No ejecutar migración de datos hasta confirmar coerción o cuarentena |
-| M2 | Error de transporte al conectar PostgreSQL remoto (`migration list --linked` falla) | 🔴 Crítico | Resolver antes de cualquier `db push`; trabajar exclusivamente en local hasta entonces |
+| M2 | Error de transporte al conectar PostgreSQL remoto (`migration list --linked` falla) | 🔴 Crítico | Resolver antes de aplicar la segunda migración a Cloud; trabajar exclusivamente en local hasta entonces |
+| M11 | Funciones nuevas de `public` quedan ejecutables por roles Data API (PUBLIC=EXECUTE + `supabase_admin` default-privilege). `ALTER DEFAULT PRIVILEGES` NO lo previene de forma fiable | 🔴 Crítico | Control autoritativo: REVOKE EXECUTE explícito por función (de PUBLIC y de cada rol Data API, firma completa) en CADA migración. `ALTER DEFAULT PRIVILEGES` es solo best-effort. Verificado por ACL-01/04/09b; ver AUTH_MIGRATION_TEST_PLAN §14.3 |
 | M3 | Autorar migraciones directamente contra Cloud | 🔴 Crítico | Local-first siempre; sin `db push --force`; sin editar en Studio Cloud |
 | M4 | FK compuestas en `route_load_lines` — Studio Cloud puede no mostrarlas visualmente | 🟠 Alto | Verificar post-migración via `\d route_load_lines` en psql |
 | M5 | Decisión A sin resolver — `farm_id` en pedido o ruta | 🟠 Alto | Migraciones 11 y 13 bloquean hasta resolverla |
@@ -803,4 +873,4 @@ Decisión E pendiente. **La migración de datos no puede comenzar sin resolverla
 
 *Documento fuente de verdad para la arquitectura. Ninguna tabla de negocio existe en la BD aún.*
 *Próxima actualización: al resolver las Decisiones A–E pendientes y antes de escribir el primer archivo SQL.*
-*Decisiones de Auth (16–36) incorporadas y aprobadas — listas para migración.*
+*Decisiones de Auth (16–36) incorporadas y aprobadas. Primera migración aplicada en Cloud. Segunda migración validada en local, pendiente de aplicar en Cloud.*

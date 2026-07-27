@@ -10,15 +10,29 @@ Plan de pruebas para `supabase/migrations/20260724222116_auth_roles_foundation.s
 
 ## Estado de ejecución local — 2026-07-27
 
+### Primera migración — `20260724222116_auth_roles_foundation.sql`
+
 - Supabase local en Docker fue operativo y `npx supabase db reset` aplicó la
   migración correctamente.
-- **25/25 pruebas críticas** de seguridad y comportamiento aprobaron.
+- **25/25 pruebas críticas** de seguridad y comportamiento aprobaron (ver §3
+  y la suite `auth_tests.sql`).
 - Los intentos de escritura directa con roles de aplicación fallaron por grants
   y RLS (`42501`); las escrituras permitidas ocurrieron únicamente mediante las
   RPCs controladas.
 - En Docker Desktop para Windows se mantiene `[analytics] enabled = false`; es
   una compatibilidad local y no cambia Cloud ni el esquema PostgreSQL.
-- La migración no fue aplicada a Cloud y `db push` permanece prohibido.
+- La migración fue aplicada a Cloud en la misma fecha.
+
+### Segunda migración — `20260727212509_auth_function_privilege_hardening.sql`
+
+- Detectado en Cloud: las 8 funciones Auth recibían `EXECUTE` automáticamente
+  a `anon`, `authenticated` y `service_role` por la regla de default-privilege
+  de `supabase_admin` (presente tanto en Cloud como en local).
+- `npx supabase db reset` aplicó ambas migraciones sin errores SQL.
+- `npx supabase db lint --local` → "No schema errors found".
+- **25/25 pruebas auth** re-ejecutadas tras la segunda migración: todas pasan.
+- **10/10 pruebas ACL** ejecutadas contra ambas migraciones: todas pasan (ver §14).
+- La segunda migración **no fue aplicada a Cloud** ni commiteada en esta sesión.
 
 ---
 
@@ -916,6 +930,69 @@ DROP TYPE IF EXISTS public.app_role;
 
 ---
 
+## 14. Pruebas ACL — segunda migración (`auth_function_privilege_hardening`)
+
+> Estas pruebas verifican los cambios aplicados por la segunda migración:
+> revocación de grants existentes, re-grants mínimos, `ALTER DEFAULT PRIVILEGES`,
+> índice parcial y políticas RLS optimizadas.
+> Suite completa en `acl_tests.sql`; se ejecuta después de `auth_tests.sql`.
+
+### 14.1 Casos de prueba ACL
+
+| # | Caso | Actor | Resultado esperado |
+|---|---|---|---|
+| ACL-01 | `anon` no puede ejecutar ninguna de las 8 funciones | `postgres` | `has_function_privilege('anon', ...) = false` × 8 |
+| ACL-02 | `authenticated` NO puede ejecutar funciones de trigger | `postgres` | `false` para `tg_set_updated_at` y `tg_handle_new_user` |
+| ACL-03 | `authenticated` SÍ puede ejecutar los 6 helpers/RPC | `postgres` | `true` para `current_user_role`, `is_active_user`, `is_admin`, `admin_set_user_role`, `admin_set_user_active`, `set_display_name` |
+| ACL-04 | `service_role` no puede ejecutar ninguna de las 8 funciones | `postgres` | `false` × 8 |
+| ACL-05 | Índice `profiles_updated_by_idx` existe y es parcial | `postgres` | `indexdef` contiene `WHERE` |
+| ACL-06 | Políticas RLS `(SELECT ...)` siguen existiendo tras la sustitución | `postgres` | Ambas policies en `pg_policy` |
+| ACL-07 | RLS funcional con políticas optimizadas — usuario ve solo su fila | `authenticated` (Bob) | 1 fila |
+| ACL-08 | Admin sigue viendo todas las filas con políticas optimizadas | `authenticated` (Alice/admin) | ≥ 1 fila |
+| ACL-09a | La entrada `pg_default_acl` de `postgres/public` quedó registrada sin roles Data API | `postgres` | ACL solo contiene `postgres=X/postgres` |
+| ACL-09b | **Limitación conocida:** el `ALTER DEFAULT PRIVILEGES` NO protege funciones nuevas (una función nueva sigue ejecutable por `anon` vía PUBLIC) | `postgres` | `has_function_privilege('anon', probe) = true` → confirma que el REVOKE explícito por función es obligatorio |
+| ACL-10 | Resumen de grants efectivos en las 8 funciones (diagnóstico visual) | `postgres` | 24 filas con el patrón correcto de `true`/`false` |
+
+### 14.2 Grant matrix esperada (ACL-10)
+
+| Rol | Función | `puede_ejecutar` |
+|---|---|---|
+| `anon` | todas las 8 | `f` |
+| `authenticated` | `tg_set_updated_at`, `tg_handle_new_user` | `f` |
+| `authenticated` | `current_user_role`, `is_active_user`, `is_admin`, `admin_set_user_role`, `admin_set_user_active`, `set_display_name` | `t` |
+| `service_role` | todas las 8 | `f` |
+
+### 14.3 Nota sobre ACL-09 — el default NO protege funciones futuras
+
+**Hallazgo de auditoría (severidad Alta, corregido en documentación).** El
+`ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON
+FUNCTIONS FROM PUBLIC, anon, authenticated, service_role` de la Sección 3 **no
+impide** que una función nueva creada por `postgres` en `public` sea ejecutable
+por los roles Data API. Verificación empírica en la imagen Postgres de Supabase:
+
+- Tras aplicar la migración, `pg_default_acl` registra
+  `postgres | public | f | {postgres=X/postgres}` (ACL-09a confirma que la
+  sentencia se ejecutó).
+- Sin embargo, una función nueva de `postgres` obtiene `proacl` con `=X/postgres`
+  (PUBLIC=EXECUTE): `has_function_privilege('anon', probe) = true` (ACL-09b).
+- Un `GRANT` a un rol nombrado vía `ALTER DEFAULT PRIVILEGES` **sí** surte efecto,
+  lo que prueba que el default ACL se consulta; solo el `REVOKE FROM PUBLIC` no
+  se honra al crear objetos nuevos.
+
+**Causa:** PostgreSQL calcula el ACL de una función nueva a partir de
+`acldefault('f')`, que incluye `PUBLIC=EXECUTE`; además `postgres` es miembro de
+`anon`/`authenticated`/`service_role` en la imagen Supabase. El REVOKE-de-PUBLIC
+registrado en el default no se aplica a los objetos nuevos.
+
+**Consecuencia operativa:** el `ALTER DEFAULT PRIVILEGES` es *best-effort* y no es
+una barrera de seguridad. El control autoritativo y verificado es el **REVOKE
+explícito por función** (Sección 1 de la migración). **Toda migración futura debe
+revocar EXECUTE explícitamente** (de `PUBLIC` y de cada rol Data API, con firma
+completa) sobre cada función nueva, tal como hacen la primera y la segunda
+migración. No confiar en el default para proteger funciones de Fase 4+.
+
+---
+
 ## Anexo: orden de ejecución recomendado
 
 1. `supabase db reset` (entorno limpio).
@@ -936,4 +1013,4 @@ DROP TYPE IF EXISTS public.app_role;
 ---
 
 *Este plan se actualiza cuando cambie la migración o los requisitos de seguridad.*
-*Última revisión: 2026-07-27.*
+*Última revisión: 2026-07-27 — segunda migración `auth_function_privilege_hardening` añadida.*

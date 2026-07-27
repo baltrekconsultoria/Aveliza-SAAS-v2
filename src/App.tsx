@@ -1,6 +1,6 @@
 import { useState, useEffect, Fragment } from "react";
-import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, normalizeLegacyRole, STORAGE_KEYS } from "./config";
-import type { AppRole, AuthUser } from "./types";
+import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
+import type { AuthUser } from "./types";
 import {
   readStorage,
   writeStorage,
@@ -26,6 +26,7 @@ import {
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal } from "./features/products";
+import { useAuth } from "./features/auth";
 
 
 
@@ -548,80 +549,9 @@ export function resolveDriverVehicle(
   };
 }
 
-type LegacyMockUser = Omit<AuthUser, "role"> & { role: string };
-
-const legacyMockUsers: LegacyMockUser[] = [
-  {
-    id: "USR-001",
-    name: "Admin User",
-    email: "admin@aveliza.com",
-    role: "Administrador",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-002",
-    name: "Comprador MP",
-    email: "compras@aveliza.com",
-    role: "Usuario Comprador",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-003",
-    name: "Programador T1",
-    email: "programador@aveliza.com",
-    role: "Programador T1",
-    avatar: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-004",
-    name: "Carlos Huamán",
-    email: "chofer@aveliza.com",
-    role: "Chofer",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=faces"
-  }
-];
-
-function normalizeMockUser(user: LegacyMockUser): AuthUser {
-  const role = normalizeLegacyRole(user.role);
-  if (!role) {
-    throw new Error(`Rol mock no reconocido: ${user.role}`);
-  }
-
-  return { ...user, role };
-}
-
-function readCurrentUser(): AuthUser | null {
-  const storedUser = readStorage<unknown>(STORAGE_KEYS.CURRENT_USER, null);
-  if (!storedUser || typeof storedUser !== "object") return null;
-
-  const user = storedUser as Record<string, unknown>;
-  const role = normalizeLegacyRole(typeof user.role === "string" ? user.role : null);
-  if (
-    !role ||
-    typeof user.id !== "string" ||
-    typeof user.name !== "string" ||
-    typeof user.email !== "string"
-  ) {
-    return null;
-  }
-
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role,
-    avatar: typeof user.avatar === "string" ? user.avatar : undefined,
-  };
-}
-
-export const mockUsers: AuthUser[] = legacyMockUsers.map(normalizeMockUser);
-
 export default function App() {
-  // Authentication states
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(readCurrentUser);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return readCurrentUser() !== null;
-  });
+  const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
+  const isAuthenticated = status === "authenticated" && currentUser !== null;
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
@@ -2173,8 +2103,8 @@ export default function App() {
     setCurrentTab("compras");
   };
 
-  // Authentication Handlers
-  const handleLogin = () => {
+  // Authentication is resolved by AuthProvider; App only owns the form inputs.
+  const handleLogin = async () => {
     setLoginError("");
     if (!loginEmail.trim()) {
       setLoginError("Por favor, ingrese su correo electrónico.");
@@ -2185,39 +2115,17 @@ export default function App() {
       return;
     }
 
-    const foundUser = mockUsers.find(
-      (u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase()
-    );
-
-    if (!foundUser) {
-      setLoginError("El correo electrónico ingresado no corresponde a ningún usuario registrado.");
-      return;
+    try {
+      await signIn(loginEmail, loginPassword);
+      setLoginEmail("");
+      setLoginPassword("");
+    } catch {
+      // AuthProvider maps adapter errors to a safe user-facing message.
     }
-
-    // Accept any non-empty password
-    setCurrentUser(foundUser);
-    setIsAuthenticated(true);
-    writeStorage(STORAGE_KEYS.CURRENT_USER, foundUser);
-    
-    // Redirect to default landing tab per role:
-    const defaultTabByRole: Record<AppRole, string> = {
-      administrator: "dashboard",
-      buyer: "compras",
-      t1_programmer: "traslado",
-      driver: "chofer-carga",
-    };
-    setCurrentTab(defaultTabByRole[foundUser.role]);
-
-    // Clear inputs and error
-    setLoginEmail("");
-    setLoginPassword("");
-    setLoginError("");
   };
 
   const handleLogout = () => {
-    setCurrentUser(null);
-    setIsAuthenticated(false);
-    removeStorage(STORAGE_KEYS.CURRENT_USER);
+    void signOut().catch(() => undefined);
   };
 
   // Helper to check if a driver is used in routes or assignments
@@ -2889,7 +2797,7 @@ export default function App() {
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
 
-  if (!isAuthenticated || !currentUser) {
+  if (loading || !isAuthenticated || !currentUser) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 h-screen w-screen bg-[#f9f9fc] font-sans overflow-hidden">
         {/* Left Column: Brand Block */}
@@ -2998,10 +2906,10 @@ export default function App() {
             </div>
 
             {/* Error notification if applicable */}
-            {loginError && (
+            {(loginError || authError) && (
               <div className="p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-start gap-2.5 animate-shake">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
-                <span>{loginError}</span>
+                <span>{loginError || authError?.message}</span>
               </div>
             )}
 
@@ -3053,18 +2961,19 @@ export default function App() {
               </button>
             </div>
 
-            {/* Quick demo users / visual help */}
-            <div className="pt-5 border-t border-slate-100 space-y-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center">
-                Perfiles de Prueba (Clic para rellenar)
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {mockUsers.map((u) => (
+            {/* Quick demo users are only available through the mock adapter. */}
+            {mode === "mock" && (
+              <div className="pt-5 border-t border-slate-100 space-y-3">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center">
+                  Perfiles de Prueba (Clic para rellenar)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {demoUsers.map((u) => (
                   <button
                     key={u.id}
                     onClick={() => {
                       setLoginEmail(u.email);
-                      setLoginPassword("demo123");
+                      setLoginPassword("");
                       setLoginError("");
                     }}
                     className="p-2.5 bg-slate-50 hover:bg-[#fcf3f8]/50 border border-slate-200 hover:border-[#971d75]/30 rounded-xl text-left transition-all group cursor-pointer"
@@ -3074,9 +2983,10 @@ export default function App() {
                     </p>
                     <p className="text-[9px] text-slate-400 truncate mt-0.5">{u.email}</p>
                   </button>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,10 +1,11 @@
 import React from "react";
-import { AppUser } from "../../types";
+import { AuthUser } from "../../types";
+import { isAdmin, isBuyer } from "../../config";
 import { NavItem } from "../../config/navigation";
 import { Plus, HelpCircle } from "lucide-react";
 
 export interface AppSidebarProps {
-  currentUser: AppUser;
+  currentUser: AuthUser;
   currentTab: string;
   navItems: NavItem[];
   canAccessTab: (tabId: string) => boolean;
@@ -24,7 +25,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     <aside className="w-64 border-r border-slate-800 bg-slate-900 flex flex-col justify-between py-6 flex-shrink-0 z-30 shadow-sm">
       <div className="space-y-6">
         {currentUser &&
-          (currentUser.role === "Administrador" || currentUser.role === "Usuario Comprador") &&
+          (isAdmin(currentUser.role) || isBuyer(currentUser.role)) &&
           onOpenNewOrderModal && (
             <div className="px-6">
               <button

@@ -1,5 +1,5 @@
 import React from "react";
-import { ProductMaster, AppUser, PurchaseOrder } from "../../types";
+import { ProductMaster, AuthUser, PurchaseOrder } from "../../types";
 import { isProductAdmin } from "./productPermissions";
 import {
   Plus,
@@ -14,7 +14,7 @@ import {
 
 export interface ProductListProps {
   productCatalog: ProductMaster[];
-  currentUser: AppUser | null;
+  currentUser: AuthUser | null;
   productSearch: string;
   productStatusFilter: "Todos" | "Activos" | "Inactivos";
   productFeedback: { type: "success" | "error"; message: string } | null;

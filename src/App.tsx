@@ -20,6 +20,7 @@ import {
   extractTruckPlate,
   extractTrailerPlate,
   getOrderTotalJabas,
+  getVisibleRoutesForMockDriver,
 } from "./utils";
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
@@ -5308,8 +5309,21 @@ export default function App() {
                   </thead>
                   <tbody className="divide-y divide-slate-800 text-xs">
                     {(() => {
-                      const driverRoutes = routes.filter((r) => r.driverName === currentUser?.name);
-                      const displayRoutes = driverRoutes.length > 0 ? driverRoutes : routes;
+                      const displayRoutes = getVisibleRoutesForMockDriver(
+                        routes,
+                        currentUser?.name,
+                        currentUser?.role,
+                      );
+
+                      if (displayRoutes.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} className="px-6 py-12 text-center text-slate-500 text-sm italic">
+                              No tienes rutas asignadas.
+                            </td>
+                          </tr>
+                        );
+                      }
 
                       return displayRoutes.map((rt) => {
                         const ord = orders.find((o) => o.id === rt.orderId) || orders[0];

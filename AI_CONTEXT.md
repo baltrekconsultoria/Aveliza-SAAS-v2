@@ -289,8 +289,6 @@ Entidades previstas:
 
 - users
 - profiles
-- roles
-- user_roles
 - products
 - suppliers
 - carriers

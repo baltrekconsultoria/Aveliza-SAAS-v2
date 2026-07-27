@@ -43,7 +43,7 @@ No se han ejecutado migraciones locales ni remotas.
 | 2 | Pedido sanitario: una ruta, un pedido | `routes.order_id` + FKs compuestas en `route_load_lines` impiden mezcla de pedidos |
 | 3 | Densidad: entero 1–15, aves por jaba | `CHECK (density BETWEEN 1 AND 15)` en `purchase_order_lines` y `route_load_lines` |
 | 4 | Solo Comprador edita precio por kg | Enforced por trigger `trg_price_guard` (RLS es row-level, no column-level) |
-| 5 | Solo Admin ajusta precio tras el cierre | Mismo trigger: verifica `current_user_role() IN ('comprador','administrador')` |
+| 5 | Solo Admin ajusta precio tras el cierre | Mismo trigger: verifica `current_user_role() IN ('buyer','administrator')` |
 | 6 | Chofer no edita precio ni programación | Mismo trigger |
 | 7 | Rutas completadas/canceladas son inmutables | Trigger `trg_route_lock` + restricción de borrado |
 | 8 | `reference_amount` y `difference` son columnas generadas | `GENERATED ALWAYS AS ... STORED` |
@@ -61,14 +61,14 @@ No se han ejecutado migraciones locales ni remotas.
 |---|---|---|
 | 16 | Alta de usuarios exclusivamente administrativa | Registro público deshabilitado en Supabase Auth (`enable_signup = false` en config) |
 | 17 | Un usuario, un rol | `profiles.role app_role NULL`; no existe tabla `user_roles` |
-| 18 | Enum definitivo: `public.app_role` | Valores: `administrador`, `comprador`, `programador_t1`, `chofer` |
+| 18 | Enum definitivo: `public.app_role` | Slugs técnicos (PostgreSQL/TypeScript): `administrator`, `buyer`, `t1_programmer`, `driver`. Etiquetas UI: Administrador / Usuario Comprador / Programador T1 / Chofer |
 | 19 | Rol almacenado en `profiles.role` | Columna única en `profiles`; no hay tabla separada de roles |
 | 20 | `profiles.is_active` controla acceso operativo | `false` por defecto; solo Admin puede activar un perfil |
 | 21 | Perfil recién creado tiene `role NULL` e `is_active false` | El Admin asigna rol y activa manualmente; sin rol asignado el usuario no puede operar |
-| 22 | Comprador consulta todos los pedidos del área | RLS: SELECT en `purchase_orders` sin filtro de `created_by` para el rol `comprador` |
-| 23 | Comprador puede leer en modo lectura el estado de rutas vinculadas a pedidos | RLS: SELECT en `routes` WHERE `order_id IN (SELECT id FROM purchase_orders)` para `comprador` |
+| 22 | Comprador consulta todos los pedidos del área | RLS: SELECT en `purchase_orders` sin filtro de `created_by` para el rol `buyer` |
+| 23 | Comprador puede leer en modo lectura el estado de rutas vinculadas a pedidos | RLS: SELECT en `routes` WHERE `order_id IN (SELECT id FROM purchase_orders)` para `buyer` |
 | 24 | Programador T1 no registra ni confirma carga real | Programador T1 no tiene escritura sobre `real_jabas` ni puede marcar `confirmed = true` |
-| 25 | Solo Chofer registra y confirma carga real | RLS + trigger garantizan que únicamente el rol `chofer` puede escribir `real_jabas` y `confirmed` |
+| 25 | Solo Chofer registra y confirma carga real | RLS + trigger garantizan que únicamente el rol `driver` puede escribir `real_jabas` y `confirmed` |
 | 26 | Administrador no edita cargas confirmadas en flujo normal | Una corrección excepcional queda para un flujo futuro auditado (fuera de alcance actual) |
 | 27 | Un chofer del catálogo puede existir sin usuario Auth | `drivers.profile_id` permanece nullable indefinidamente; no hay `SET NOT NULL` en Fase 3 |
 | 28 | Solo chofer vinculado a `profiles` puede acceder a Mi Carga | RLS en `routes`: `driver_id IN (SELECT id FROM drivers WHERE profile_id = auth.uid())` |
@@ -373,7 +373,7 @@ profiles ──< route_events.created_by     (Fase 3)
 | Enum | Valores | Nota |
 |---|---|---|
 | `entity_status` | `activo`, `inactivo` | |
-| `app_role` | `administrador`, `comprador`, `programador_t1`, `chofer` | Nombre definitivo (Decisión 18); no se llama `user_role` |
+| `app_role` | `administrator`, `buyer`, `t1_programmer`, `driver` | Slugs técnicos PostgreSQL/TypeScript (Decisión 18); no se llama `user_role`. Etiquetas UI: Administrador / Usuario Comprador / Programador T1 / Chofer |
 | `driver_status` | `activo`, `inactivo`, `suspendido` | |
 | `assignment_status` | `activa`, `inactiva`, `vencida` | |
 
@@ -412,7 +412,7 @@ profiles ──< route_events.created_by     (Fase 3)
 |---|---|---|
 | `trg_route_lock` | `routes` | Si `locked=true`: rechaza edición de campos operativos, prohíbe `locked→false`, permite borrado solo en `status='programada'` |
 | `trg_load_line_confirmed` | `route_load_lines` | Si `confirmed=true`: rechaza cambios en `real_jabas`, prohíbe `confirmed→false` salvo RPC admin |
-| `trg_price_guard` | `purchase_order_lines`, `route_load_lines` | Cambio de precio solo si `current_user_role() IN ('comprador','administrador')` |
+| `trg_price_guard` | `purchase_order_lines`, `route_load_lines` | Cambio de precio solo si `current_user_role() IN ('buyer','administrator')` |
 | `trg_no_overassign` | `route_load_lines` | Constraint deferrable: `Σprogrammed_jabas ≤ requested_jabas` por `order_line_id` (excluye canceladas) |
 
 ---
@@ -491,7 +491,7 @@ drivers WHERE status = 'activo'
 |---|---|---|
 | `current_user_role()` | Helper `SECURITY DEFINER` | Devuelve `profiles.role` del usuario autenticado actual; NULL si no tiene rol |
 | `is_active_user()` | Helper `SECURITY DEFINER` | Devuelve `profiles.is_active` del usuario actual |
-| `is_admin()` | Helper `SECURITY DEFINER` | Shortcut: `current_user_role() = 'administrador' AND is_active_user()` |
+| `is_admin()` | Helper `SECURITY DEFINER` | Shortcut: `current_user_role() = 'administrator' AND is_active_user()` |
 | `admin_set_user_role(target_id, new_role)` | RPC (solo Admin) | Cambia `profiles.role`; inserta fila en `profile_access_audit` |
 | `admin_set_user_active(target_id, active)` | RPC (solo Admin) | Cambia `profiles.is_active`; inserta fila en `profile_access_audit` |
 | `set_display_name(name text)` | RPC (usuario propio) | Actualiza `profiles.display_name WHERE id = auth.uid()`; no toca rol ni `is_active` |
@@ -519,7 +519,9 @@ drivers WHERE status = 'activo'
 ──── Fase 3 — Auth y roles (primera migración — Cloud vacío) ────────────────────
 
 F3-01  CREATE TYPE public.app_role AS ENUM
-           ('administrador', 'comprador', 'programador_t1', 'chofer')
+           ('administrator', 'buyer', 't1_programmer', 'driver')
+           -- UI labels: administrator→Administrador, buyer→Usuario Comprador,
+           --            t1_programmer→Programador T1, driver→Chofer
 
 F3-02  CREATE TABLE public.profiles
            id          uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE
@@ -553,7 +555,7 @@ F3-06  HELPERS — SECURITY DEFINER, sin argumentos, leen auth.uid():
            is_active_user() RETURNS boolean
                SELECT is_active FROM profiles WHERE id = auth.uid()
            is_admin() RETURNS boolean
-               current_user_role() = 'administrador' AND is_active_user()
+               current_user_role() = 'administrator' AND is_active_user()
 
 F3-07  RPC admin_set_user_role(target_id uuid, new_role app_role)
            — requiere is_admin(); actualiza profiles.role; inserta en profile_access_audit

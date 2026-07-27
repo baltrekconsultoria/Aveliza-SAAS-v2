@@ -78,7 +78,16 @@ export class SupabaseAuthAdapter implements AuthAdapter {
       return { session: null, user: null, profile: null, role: null, status: "anonymous" };
     }
 
-    return this.resolveUser(userData.user, sessionData.session);
+    const { data: currentSessionData, error: currentSessionError } = await supabase.auth.getSession();
+    if (
+      currentSessionError ||
+      !currentSessionData.session ||
+      currentSessionData.session.user.id !== userData.user.id
+    ) {
+      return { session: null, user: null, profile: null, role: null, status: "anonymous" };
+    }
+
+    return this.resolveUser(userData.user, currentSessionData.session);
   }
 
   async signIn(email: string, password: string): Promise<AuthSnapshot> {

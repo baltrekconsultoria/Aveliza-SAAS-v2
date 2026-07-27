@@ -46,16 +46,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const adapter = useMemo(() => createAdapter(mode), [mode]);
   const [state, setState] = useState<ProviderState>(anonymousState);
   const operationRef = useRef(0);
+  const signingOutRef = useRef(false);
 
   const apply = useCallback(async (operation: () => Promise<AuthSnapshot>) => {
     const operationId = ++operationRef.current;
+    setState({ ...anonymousState, loading: true });
+
     try {
       const snapshot = await operation();
       if (operationId !== operationRef.current) return;
       setState(toState(snapshot));
     } catch (error) {
       if (operationId !== operationRef.current) return;
-      setState((current) => ({ ...current, loading: false, error: normalizeAuthError(error) }));
+      setState({
+        ...anonymousState,
+        loading: false,
+        error: normalizeAuthError(error),
+      });
       throw error;
     }
   }, []);
@@ -63,16 +70,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let disposed = false;
     let unsubscribe: (() => void) | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cancelScheduledRefresh = () => {
+      if (refreshTimer !== undefined) {
+        clearTimeout(refreshTimer);
+        refreshTimer = undefined;
+      }
+    };
+
+    const scheduleProfileRefresh = () => {
+      cancelScheduledRefresh();
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        if (!disposed && !signingOutRef.current) {
+          void apply(() => adapter.refreshProfile()).catch(() => undefined);
+        }
+      }, 0);
+    };
 
     void adapter.subscribe((event) => {
       if (event.type === "password_recovery") {
+        cancelScheduledRefresh();
         operationRef.current += 1;
-        setState((current) => ({ ...current, loading: false, status: "password_recovery", error: null }));
+        setState({
+          ...anonymousState,
+          loading: false,
+          status: "password_recovery",
+        });
       } else if (event.type === "signed_out") {
+        cancelScheduledRefresh();
         operationRef.current += 1;
         setState({ ...anonymousState, loading: false });
-      } else {
-        void apply(() => adapter.refreshProfile());
+      } else if (!signingOutRef.current) {
+        scheduleProfileRefresh();
       }
     }).then((cleanup) => {
       if (disposed) cleanup();
@@ -85,22 +116,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       disposed = true;
+      cancelScheduledRefresh();
       operationRef.current += 1;
       unsubscribe?.();
     };
   }, [adapter, apply]);
 
   const signIn = useCallback(async (email: string, password: string) => {
+    signingOutRef.current = false;
     await apply(() => adapter.signIn(email, password));
   }, [adapter, apply]);
 
   const signOut = useCallback(async () => {
+    signingOutRef.current = true;
     operationRef.current += 1;
+    setState({ ...anonymousState, loading: false });
+
     try {
       await adapter.signOut();
+      signingOutRef.current = false;
+      operationRef.current += 1;
       setState({ ...anonymousState, loading: false });
     } catch (error) {
-      setState((current) => ({ ...current, loading: false, error: normalizeAuthError(error) }));
+      operationRef.current += 1;
+      setState({
+        ...anonymousState,
+        loading: false,
+        error: normalizeAuthError(error),
+      });
       throw error;
     }
   }, [adapter]);
@@ -126,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [adapter, apply]);
 
   const refreshProfile = useCallback(async () => {
+    if (signingOutRef.current) return;
     await apply(() => adapter.refreshProfile());
   }, [adapter, apply]);
 

@@ -6,6 +6,7 @@ import {
   Bell,
   ChevronDown,
   LogOut,
+  Menu,
 } from "lucide-react";
 
 export interface AppHeaderProps {
@@ -16,6 +17,8 @@ export interface AppHeaderProps {
   onToggleUserDropdown: () => void;
   onCloseUserDropdown: () => void;
   onLogout: () => void;
+  isMobileMenuOpen?: boolean;
+  onToggleMobileMenu?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -26,6 +29,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleUserDropdown,
   onCloseUserDropdown,
   onLogout,
+  isMobileMenuOpen = false,
+  onToggleMobileMenu,
 }) => {
   const searchPlaceholders: Record<AppRole, string> = {
     administrator: "Buscar pedido, chofer, ruta o unidad…",
@@ -41,12 +46,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   };
 
   return (
-    <nav className="h-16 border-b border-slate-800 bg-slate-900 flex items-center justify-between px-8 flex-shrink-0 z-40 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
+    <nav className="h-16 min-w-0 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-1 px-3 sm:gap-2 sm:px-6 md:px-8 flex-shrink-0 z-40 shadow-sm">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          aria-label={isMobileMenuOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
+          aria-controls="app-navigation"
+          aria-expanded={isMobileMenuOpen}
+          onClick={onToggleMobileMenu}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:hidden"
+        >
+          <Menu className="w-[22px] h-[22px]" />
+        </button>
+        <div className="hidden sm:flex w-8 h-8 bg-blue-600 rounded-lg items-center justify-center shadow-sm">
           <Layers className="w-5 h-5 text-white" />
         </div>
-        <span className="text-xl font-bold tracking-tight text-slate-200">
+        <span className="whitespace-nowrap text-sm sm:text-xl font-bold tracking-tight text-slate-200">
           AVELIZA<span className="text-blue-600">CORE</span>
         </span>
         <span className="hidden sm:inline px-2 py-0.5 text-[10px] bg-slate-850 text-slate-400 rounded-full font-semibold border border-slate-800">
@@ -54,7 +69,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </span>
       </div>
 
-      <div className="flex items-center gap-6">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-6">
         <div className="relative w-72 hidden md:block">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -66,13 +81,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-4">
-          <button className="relative p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all">
+        <div className="flex items-center gap-1 sm:gap-4">
+          <button className="relative inline-flex min-h-11 min-w-11 items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             <Bell className="w-5 h-5" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
           </button>
 
-          <div className="h-8 w-[1px] bg-slate-800"></div>
+          <div className="hidden sm:block h-8 w-[1px] bg-slate-800"></div>
 
           <div className="relative">
             <button

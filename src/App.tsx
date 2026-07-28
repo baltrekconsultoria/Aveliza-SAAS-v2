@@ -562,11 +562,34 @@ export default function App() {
 
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const selectTab = useCallback((tabId: string) => {
     const path = pathForModule(tabId);
+    setIsMobileMenuOpen(false);
     if (path) navigate(path);
   }, [navigate]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const closeMenuOnDesktop = () => {
+      if (mediaQuery.matches) setIsMobileMenuOpen(false);
+    };
+
+    closeMenuOnDesktop();
+    mediaQuery.addEventListener("change", closeMenuOnDesktop);
+    return () => mediaQuery.removeEventListener("change", closeMenuOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileMenuOpen]);
 
   const isAdmin = checkIsAdmin(currentUser?.role);
   const isComprador = checkIsBuyer(currentUser?.role);
@@ -2997,6 +3020,8 @@ export default function App() {
   return (
     <>
       <AppShell
+      isMobileMenuOpen={isMobileMenuOpen}
+      onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
       header={
         <AppHeader
           currentUser={currentUser}
@@ -3006,6 +3031,8 @@ export default function App() {
           onToggleUserDropdown={() => setShowUserDropdown(!showUserDropdown)}
           onCloseUserDropdown={() => setShowUserDropdown(false)}
           onLogout={handleLogout}
+          isMobileMenuOpen={isMobileMenuOpen}
+          onToggleMobileMenu={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
         />
       }
       sidebar={
@@ -3015,6 +3042,7 @@ export default function App() {
           navItems={navItems}
           canAccessTab={canAccessTab}
           onSelectTab={selectTab}
+          onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
           onOpenNewOrderModal={() => {
             setEditingOrder(null);
             setNewOrderLines([
@@ -3026,15 +3054,15 @@ export default function App() {
         />
       }
       footer={
-        <footer className="h-10 bg-slate-900 border-t border-slate-800 px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-          <div className="flex items-center gap-4">
+        <footer className="min-h-10 bg-slate-900 border-t border-slate-800 px-4 sm:px-6 md:px-8 py-2 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 text-[10px] text-slate-500 font-medium">
+          <div className="flex items-center gap-2 sm:gap-4">
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ALL SYSTEMS OPERATIONAL
             </span>
-            <span className="h-3 w-[1px] bg-slate-800"></span>
-            <span>EMEA CLUSTERS OK</span>
+            <span className="hidden sm:block h-3 w-[1px] bg-slate-800"></span>
+            <span className="hidden sm:inline">EMEA CLUSTERS OK</span>
           </div>
-          <div className="flex gap-4 uppercase tracking-widest">
+          <div className="hidden sm:flex gap-4 uppercase tracking-widest">
             <span>Aveliza ERP Logistics Command Center</span>
           </div>
         </footer>

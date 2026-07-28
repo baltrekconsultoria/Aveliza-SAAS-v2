@@ -93,5 +93,11 @@ export const navItems: NavItem[] = [
     label: "Power BI",
     icon: TrendingUp,
     roles: ["administrator", "t1_programmer"]
+  },
+  {
+    id: "users",
+    label: "Usuarios",
+    icon: Users,
+    roles: ["administrator"]
   }
 ];

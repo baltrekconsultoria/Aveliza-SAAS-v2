@@ -3,6 +3,7 @@ import App from "../../App";
 import { useAuth } from "../auth";
 import { ActiveUserRoute, AuthenticatedRoute, ProvisionedUserRoute, PublicOnlyRoute, RoleGuard } from "./guards";
 import { defaultRouteForRole, moduleIdFromPath } from "./moduleRoutes";
+import { UserManagementPage } from "../users/UserManagementPage";
 import {
   AccountInactivePage,
   AcceptInvitePage,
@@ -43,6 +44,7 @@ export function AppRouter() {
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route element={<ActiveUserRoute />}>
           <Route element={<ProvisionedUserRoute />}>
+            <Route path="/users" element={<RoleGuard moduleId="users"><UserManagementPage /></RoleGuard>} />
             <Route path="/" element={<DefaultModuleRoute />} />
             <Route path="*" element={<ModuleRoute />} />
           </Route>

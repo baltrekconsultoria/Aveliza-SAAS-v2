@@ -39,7 +39,7 @@ Deno.serve(async (request) => {
     .split(",").map((origin) => origin.trim()).filter(Boolean);
   const origin = request.headers.get("Origin");
   const cors = origin && allowedOrigins.includes(origin)
-    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }
     : {};
   if (request.method === "OPTIONS") return origin && !allowedOrigins.includes(origin) ? json({ ok: false, status: "forbidden" }, 403) : new Response(null, { status: 204, headers: cors });
   if (origin && !allowedOrigins.includes(origin)) return json({ ok: false, status: "forbidden" }, 403);

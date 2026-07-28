@@ -15,6 +15,7 @@ export const moduleRoutes = [
   { path: "/productos", moduleId: "productos" },
   { path: "/mi-carga", moduleId: "chofer-carga" },
   { path: "/power-bi", moduleId: "powerbi" },
+  { path: "/users", moduleId: "users" },
 ] as const;
 
 export type ModuleId = (typeof moduleRoutes)[number]["moduleId"];

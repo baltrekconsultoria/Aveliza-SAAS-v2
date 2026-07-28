@@ -1,5 +1,6 @@
 export type AuthErrorCode =
   | "invalid_credentials"
+  | "rate_limited"
   | "network"
   | "session_expired"
   | "provisioning_error"
@@ -15,6 +16,7 @@ export interface AuthError {
 
 const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   invalid_credentials: "No fue posible iniciar sesión con esas credenciales.",
+  rate_limited: "Se realizaron demasiadas solicitudes. Inténtelo nuevamente más tarde.",
   network: "No se pudo completar la operación. Verifique su conexión e inténtelo nuevamente.",
   session_expired: "La sesión ha expirado. Inicie sesión nuevamente.",
   provisioning_error: "No fue posible cargar el perfil de acceso.",
@@ -30,6 +32,7 @@ export function createAuthError(code: AuthErrorCode): AuthError {
 
 function isAuthErrorCode(code: unknown): code is AuthErrorCode {
   return code === "invalid_credentials" ||
+    code === "rate_limited" ||
     code === "network" ||
     code === "session_expired" ||
     code === "provisioning_error" ||
@@ -61,6 +64,10 @@ export function normalizeAuthError(error: unknown): AuthError {
 
   if (message.includes("invalid login") || message.includes("invalid credentials")) {
     return createAuthError("invalid_credentials");
+  }
+
+  if (message.includes("rate limit") || message.includes("too many requests") || message.includes("429")) {
+    return createAuthError("rate_limited");
   }
 
   if (message.includes("network") || message.includes("fetch") || message.includes("timeout")) {

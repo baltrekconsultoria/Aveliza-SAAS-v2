@@ -7,9 +7,15 @@ import { defaultRouteForRole } from "./moduleRoutes";
 
 function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6">
-      <section className="w-full min-w-0 max-w-sm rounded-xl bg-white p-6 sm:p-8 shadow-sm">
-        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+    <main className="min-h-screen flex items-center justify-center bg-[#f9f9fc] p-4 sm:p-6">
+      <section className="w-full min-w-0 max-w-sm rounded-2xl border border-[#e2e2e5] bg-white p-6 shadow-sm sm:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#76005a] to-[#3b002c] text-sm font-black text-white shadow-sm">A</div>
+          <div>
+            <p className="text-sm font-black tracking-wide text-[#1a1c1e]">AVELIZA <span className="text-[#971d75]">ERP</span></p>
+            <h1 className="text-xl font-semibold text-[#1a1c1e]">{title}</h1>
+          </div>
+        </div>
         <div className="mt-6">{children}</div>
       </section>
     </main>
@@ -67,7 +73,7 @@ export function LoginPage() {
         <div>
           <label
             htmlFor={emailId}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-[#3c3e42]"
           >
             Correo electrónico
           </label>
@@ -78,13 +84,14 @@ export function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full min-h-[44px] rounded border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-600"
+            placeholder="nombre@aveliza.com"
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30"
           />
         </div>
         <div>
           <label
             htmlFor={passwordId}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-[#3c3e42]"
           >
             Contraseña
           </label>
@@ -95,7 +102,8 @@ export function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full min-h-[44px] rounded border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-600"
+            placeholder="••••••••"
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30"
           />
         </div>
         {error && (
@@ -106,7 +114,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full min-h-[44px] rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-slate-700 focus:ring-offset-2"
+          className="w-full min-h-[44px] rounded-xl bg-[#971d75] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#801460] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#971d75] focus:ring-offset-2"
         >
           {submitting ? "Ingresando…" : "Ingresar"}
         </button>
@@ -114,14 +122,14 @@ export function LoginPage() {
 
       <Link
         to="/forgot-password"
-        className="mt-4 inline-block text-sm text-blue-700 underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-600 rounded"
+        className="mt-4 inline-block rounded text-sm font-medium text-[#971d75] underline-offset-2 hover:text-[#801460] hover:underline focus:outline-none focus:ring-2 focus:ring-[#971d75]"
       >
         ¿Olvidaste tu contraseña?
       </Link>
 
       {mode === "mock" && demoUsers.length > 0 && (
         <div className="mt-6 border-t border-slate-200 pt-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#54565b]">
             Accesos de demostración
           </p>
           <div className="space-y-2">
@@ -131,10 +139,10 @@ export function LoginPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleDemoSignIn(user.email ?? "", user.id)}
-                className="flex w-full min-h-[44px] items-center gap-3 rounded border border-slate-200 px-3 py-2 text-left text-sm disabled:opacity-50 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                className="flex w-full min-h-[44px] items-center gap-3 rounded-xl border border-[#d6d7da] px-3 py-2 text-left text-sm transition-colors hover:border-[#971d75]/40 hover:bg-[#fcf3f8] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30 disabled:opacity-50"
               >
-                <span className="font-medium text-slate-800 shrink-0">{user.name}</span>
-                <span className="truncate text-slate-500">{user.email}</span>
+                <span className="shrink-0 font-semibold text-[#1a1c1e]">{user.name}</span>
+                <span className="min-w-0 truncate text-[#54565b]">{user.email}</span>
               </button>
             ))}
           </div>

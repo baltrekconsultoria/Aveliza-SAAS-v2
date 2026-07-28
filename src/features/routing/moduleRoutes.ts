@@ -34,3 +34,16 @@ export function defaultRouteForRole(role: AppRole | null): string {
   const firstAllowed = navItems.find((item) => canAccessModule(role, item.roles));
   return firstAllowed ? pathForModule(firstAllowed.id) ?? "/unauthorized" : "/unauthorized";
 }
+
+/** Returns a requested route only when the current role can open that module. */
+export function allowedRequestedRouteForRole(role: AppRole | null, requested: unknown): string | null {
+  if (typeof requested !== "string" || !requested.startsWith("/") || requested.startsWith("//")) {
+    return null;
+  }
+
+  const pathname = requested.split(/[?#]/, 1)[0];
+  const moduleId = moduleIdFromPath(pathname);
+  const navItem = moduleId ? navItems.find((item) => item.id === moduleId) : undefined;
+
+  return navItem && canAccessModule(role, navItem.roles) ? requested : null;
+}

@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { canAccessModule } from "../../config/roles";
 import { navItems } from "../../config/navigation";
 import { useAuth } from "../auth";
-import { defaultRouteForRole } from "./moduleRoutes";
+import { allowedRequestedRouteForRole, defaultRouteForRole } from "./moduleRoutes";
 
 function LoadingPage() {
   return <main className="min-h-screen grid place-items-center bg-slate-50 text-slate-600">Cargando sesión…</main>;
@@ -14,11 +14,12 @@ function requestedPath(location: ReturnType<typeof useLocation>) {
 }
 
 export function AuthenticatedRoute() {
-  const { loading, status } = useAuth();
+  const { loading, signedOut, status } = useAuth();
   const location = useLocation();
 
   if (loading) return <LoadingPage />;
   if (status === "anonymous") {
+    if (signedOut) return <Navigate to="/login" replace />;
     return <Navigate to="/login" replace state={{ from: requestedPath(location) }} />;
   }
 
@@ -61,10 +62,8 @@ export function PublicOnlyRoute() {
   }
   if (status === "password_recovery") return <Navigate to="/reset-password" replace />;
   if (status === "authenticated") {
-    const from = location.state?.from;
-    const destination = typeof from === "string" && from.startsWith("/")
-      ? from
-      : defaultRouteForRole(role);
+    const destination = allowedRequestedRouteForRole(role, location.state?.from)
+      ?? defaultRouteForRole(role);
     return <Navigate to={destination} replace />;
   }
 

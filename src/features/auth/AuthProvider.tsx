@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const mode = useMemo(getAuthMode, []);
   const adapter = useMemo(() => createAdapter(mode), [mode]);
   const [state, setState] = useState<ProviderState>(anonymousState);
+  const [signedOut, setSignedOut] = useState(false);
   const operationRef = useRef(0);
   const signingOutRef = useRef(false);
 
@@ -101,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (event.type === "signed_out") {
         cancelScheduledRefresh();
         operationRef.current += 1;
+        setSignedOut(true);
         setState({ ...anonymousState, loading: false });
       } else if (!signingOutRef.current) {
         scheduleProfileRefresh();
@@ -125,10 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     signingOutRef.current = false;
     await apply(() => adapter.signIn(email, password));
+    setSignedOut(false);
   }, [adapter, apply]);
 
   const signOut = useCallback(async () => {
     signingOutRef.current = true;
+    setSignedOut(true);
     operationRef.current += 1;
     setState({ ...anonymousState, loading: false });
 
@@ -177,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ...state,
     mode,
     role: state.profile?.role ?? null,
+    signedOut,
     demoUsers: adapter.demoUsers ?? [],
     signIn,
     signOut,

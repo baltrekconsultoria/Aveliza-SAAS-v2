@@ -12,6 +12,7 @@ export interface AuthContextValue {
   role: AppRole | null;
   status: AuthStatus;
   error: AuthError | null;
+  signedOut: boolean;
   demoUsers: readonly AuthUser[];
   signIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;

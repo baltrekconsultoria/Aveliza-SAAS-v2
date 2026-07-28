@@ -42,9 +42,28 @@ La interfaz da edición, activación y eliminación solo a `administrator` (`can
 | UPDATE / activar / desactivar | Sí, activo | No | No | No |
 | DELETE | No por RLS | No | No | No |
 
-RLS está habilitado y las políticas se dirigen solo a `authenticated`; `is_active_user()` cierra el acceso para perfiles inactivos y `is_admin()` exige tanto actividad como rol. `authenticated` recibe `SELECT` de tabla y `INSERT`/`UPDATE` solo sobre `code`, `name`, `description`, `weight_min_kg`, `weight_max_kg` e `is_active`. No existe grant para `anon`, `service_role`, `TRUNCATE` ni `DELETE`; no hay una política DELETE.
+RLS está habilitado y las políticas se dirigen solo a `authenticated`; `is_active_user()` cierra el acceso para perfiles inactivos y `is_admin()` exige tanto actividad como rol. `authenticated` recibe `SELECT` de tabla y `INSERT`/`UPDATE` solo sobre `name`, `description`, `weight_min_kg`, `weight_max_kg` e `is_active`; no puede escribir `code`. No existe grant para `anon`, `service_role`, `TRUNCATE` ni `DELETE`; no hay una política DELETE.
 
-El trigger `tg_products_set_audit_fields()` fija fechas y actores desde el servidor. En INSERT asigna ambos actores al `auth.uid()`; en UPDATE preserva `id`, `created_at` y `created_by`, y actualiza `updated_at`/`updated_by`. Los grants por columna bloquean además intentos de cliente de enviar UUID o auditoría. Una ejecución administrativa como `postgres` puede conservar actor nulo para una futura seed o migración, sin inventar usuarios. Reutilizar solo `tg_set_updated_at()` no era suficiente porque no protege los campos de auditoría ni la inmutabilidad del UUID.
+El trigger `tg_products_set_audit_fields()` fija fechas y actores desde el servidor. En INSERT asigna ambos actores al `auth.uid()`; en UPDATE preserva `id`, `code`, `created_at` y `created_by`, y actualiza `updated_at`/`updated_by`. Los grants por columna bloquean además intentos de cliente de enviar UUID, código o auditoría. Una ejecución administrativa como `postgres` puede conservar actor nulo para una futura seed o migración, sin inventar usuarios. Reutilizar solo `tg_set_updated_at()` no era suficiente porque no protege los campos de auditoría ni la inmutabilidad del UUID y del código.
+
+## Generación e inmutabilidad de códigos
+
+La migración `20260728172050_products_server_code_generation.sql` crea `public.product_code_seq` y el trigger `tg_products_assign_code()`. Las inserciones de aplicación reciben `PROD-001`, `PROD-002` y así sucesivamente mediante `nextval`, con al menos tres dígitos (`PROD-1000` continúa sin truncarse). No se usa `MAX(code)`, no se consulta `localStorage`, los valores no se reutilizan y los huecos son esperados por concurrencia, rollback o errores de inserción.
+
+El trigger comprueba también códigos existentes antes de asignar uno, para saltar valores `PROD-*` que una migración administrativa haya preservado. Una sesión `postgres` puede insertar explícitamente `PROD-001`, `LEGACY-001` u otro código aprobado; cuando ese código es numérico `PROD-*`, la secuencia se adelanta para evitar recorridos innecesarios. Los usuarios autenticados no reciben privilegios de columna ni de secuencia para elegir código, y el trigger reemplaza cualquier valor que alcanzara la tabla.
+
+`code` es inmutable tras la creación: el trigger de auditoría restaura `old.code` en cada UPDATE. La función de asignación es `SECURITY DEFINER`, propiedad de `postgres`, con `search_path` vacío y sin `EXECUTE` directo para `public`, `anon`, `authenticated` ni `service_role`; de este modo puede consumir la secuencia sin conceder `USAGE` de la secuencia a clientes. Si la secuencia bigint alcanza su límite, el trigger captura `sequence_generator_limit_exceeded` (`2200H`) y vuelve a emitir el mismo SQLSTATE con un mensaje, detalle e indicación administrativa claros.
+
+La preservación de un código explícito está limitada a `session_user = 'postgres'`. Dentro de una función `SECURITY DEFINER`, `current_user` pasa a ser el propietario de la función (`postgres`), por lo que no sirve para distinguir al llamador. `session_user` conserva la identidad de la conexión original; una conexión de PostgREST no cumple `session_user = 'postgres'`, incluso si usa `SET ROLE`, porque ese comando cambia `current_user`, no `session_user`. No se usa `auth.uid() IS NULL`: una sesión sin JWT no es una importación administrativa. Solo una conexión administrativa real como `postgres` puede preservar códigos explícitos.
+
+| Contexto | `session_user` | `current_user` dentro del trigger |
+|---|---|---|
+| Aplicación vía PostgREST | `authenticator` u otro rol de conexión | `postgres` |
+| Migración conectada como postgres | `postgres` | `postgres` |
+
+Los valores exactos de la conexión de aplicación dependen de la infraestructura, pero la condición de seguridad depende de que `session_user` no sea `postgres`.
+
+En modo mock la generación local `PROD-###` se mantiene temporalmente porque la interfaz legacy aún usa `localStorage`. En modo Supabase la futura UI no generará ni elegirá código: enviará solamente campos editables y usará el `code` devuelto por PostgreSQL como `id_producto`.
 
 ## Activación, eliminación e IDs
 
@@ -75,7 +94,7 @@ Los rangos detectados para los otros productos son defaults de cliente, no una l
 3. El modelo no tiene todavía claves foráneas hacia `products`, por diseño de esta fase.
 4. `service_role` fue revocado intencionalmente: aunque una clave de servicio puede omitir RLS, no debe recibir privilegios de tabla sin un caso de servidor. Migraciones usan `postgres`; una futura Edge Function deberá añadir los privilegios mínimos en una migración revisada o usar una operación dedicada.
 
-Siguientes pasos: aplicar la migración en un entorno controlado, generar tipos desde la base real, crear repositorio y hook, migrar datos con mapeo revisable, conectar la interfaz y ejecutar QA de autorización y referencias históricas.
+Siguientes pasos: aplicar la migración en un entorno controlado, generar tipos desde la base real, ajustar el repositorio al `CreateProductInput` sin código, migrar datos con mapeo revisable, conectar la interfaz y ejecutar QA de autorización y referencias históricas.
 
 ## Rollback conceptual
 

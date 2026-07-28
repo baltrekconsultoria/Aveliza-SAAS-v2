@@ -3,6 +3,8 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { defaultRouteForRole } from "./moduleRoutes";
 
+type RecoveryRequestState = "idle" | "submitting" | "success" | "error";
+
 // ─── Shared layout ────────────────────────────────────────────────────────────
 
 function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -157,33 +159,30 @@ export function LoginPage() {
 export function ForgotPasswordPage() {
   const { requestPasswordRecovery } = useAuth();
   const [email, setEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [requestState, setRequestState] = useState<RecoveryRequestState>("idle");
   const emailId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
-    setSubmitting(true);
+    if (requestState === "submitting") return;
+    setRequestState("submitting");
     try {
       await requestPasswordRecovery(email);
+      setRequestState("success");
     } catch {
-      // Response is always neutral to avoid revealing account existence.
-    } finally {
-      setSubmitted(true);
-      setSubmitting(false);
+      setRequestState("error");
     }
   }
 
-  if (submitted) {
+  if (requestState === "success") {
     return (
       <AuthLayout title="Recuperar contraseña">
-        <p className="text-slate-700">
+        <p className="text-[#3c3e42]">
           Si la cuenta existe, recibirás instrucciones.
         </p>
         <Link
           to="/login"
-          className="mt-4 inline-block text-sm text-blue-700 underline-offset-2 hover:underline"
+          className="mt-4 inline-block rounded text-sm font-medium text-[#971d75] underline-offset-2 hover:text-[#801460] hover:underline focus:outline-none focus:ring-2 focus:ring-[#971d75]"
         >
           Volver a iniciar sesión
         </Link>
@@ -197,7 +196,7 @@ export function ForgotPasswordPage() {
         <div>
           <label
             htmlFor={emailId}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-[#3c3e42]"
           >
             Correo electrónico
           </label>
@@ -207,21 +206,32 @@ export function ForgotPasswordPage() {
             autoComplete="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full min-h-[44px] rounded border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-600"
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (requestState === "error") setRequestState("idle");
+            }}
+            placeholder="nombre@aveliza.com"
+            aria-describedby={requestState === "error" ? `${emailId}-error` : undefined}
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] caret-[#971d75] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30"
           />
         </div>
+        {requestState === "error" && (
+          <p id={`${emailId}-error`} role="alert" className="text-sm font-medium text-red-700">
+            No fue posible procesar la solicitud. Inténtalo nuevamente.
+          </p>
+        )}
         <button
           type="submit"
-          disabled={submitting}
-          className="w-full min-h-[44px] rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-slate-700 focus:ring-offset-2"
+          disabled={requestState === "submitting"}
+          aria-busy={requestState === "submitting"}
+          className="w-full min-h-[44px] rounded-xl bg-[#971d75] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#801460] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#971d75] focus:ring-offset-2"
         >
-          {submitting ? "Enviando…" : "Enviar instrucciones"}
+          {requestState === "submitting" ? "Enviando…" : "Enviar instrucciones"}
         </button>
       </form>
       <Link
         to="/login"
-        className="mt-4 inline-block text-sm text-blue-700 underline-offset-2 hover:underline"
+        className="mt-4 inline-block rounded text-sm font-medium text-[#971d75] underline-offset-2 hover:text-[#801460] hover:underline focus:outline-none focus:ring-2 focus:ring-[#971d75]"
       >
         Volver a iniciar sesión
       </Link>
@@ -265,7 +275,7 @@ function ResetPasswordPage() {
   if (done) {
     return (
       <AuthLayout title="Nueva contraseña">
-        <p className="text-slate-700">La contraseña fue actualizada correctamente.</p>
+        <p className="text-[#3c3e42]">La contraseña fue actualizada correctamente.</p>
       </AuthLayout>
     );
   }
@@ -276,7 +286,7 @@ function ResetPasswordPage() {
         <div>
           <label
             htmlFor={passwordId}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-[#3c3e42]"
           >
             Nueva contraseña
           </label>
@@ -288,13 +298,14 @@ function ResetPasswordPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full min-h-[44px] rounded border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-600"
+            placeholder="Mínimo 8 caracteres"
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] caret-[#971d75] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30"
           />
         </div>
         <div>
           <label
             htmlFor={confirmId}
-            className="block text-sm font-medium text-slate-700"
+            className="block text-sm font-medium text-[#3c3e42]"
           >
             Confirmar contraseña
           </label>
@@ -306,18 +317,20 @@ function ResetPasswordPage() {
             minLength={8}
             value={confirmation}
             onChange={(e) => setConfirmation(e.target.value)}
-            className="mt-1 w-full min-h-[44px] rounded border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-600"
+            placeholder="Repite la contraseña"
+            className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] caret-[#971d75] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30"
           />
         </div>
         {displayError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm font-medium text-red-700">
             {displayError}
           </p>
         )}
         <button
           type="submit"
           disabled={submitting}
-          className="w-full min-h-[44px] rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-slate-700 focus:ring-offset-2"
+          aria-busy={submitting}
+          className="w-full min-h-[44px] rounded-xl bg-[#971d75] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#801460] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#971d75] focus:ring-offset-2"
         >
           {submitting ? "Actualizando…" : "Actualizar contraseña"}
         </button>

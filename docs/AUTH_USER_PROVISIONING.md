@@ -15,7 +15,7 @@ La API administrativa de Auth envía la invitación con `display_name` como meta
 
 Variables de servidor requeridas: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `AVELIZA_APP_URL` y `AVELIZA_ALLOWED_ORIGINS`. Nunca se añaden al frontend ni a `.env.local`. El último valor es una lista separada por comas; por defecto permite solo `http://localhost:3000`. Añada los orígenes exactos de staging y producción antes de desplegar.
 
-El redirect es `<AVELIZA_APP_URL>/reset-password`; antes del despliegue debe configurarse explícitamente en Auth Redirect URLs para localhost, staging y producción.
+El redirect es `<AVELIZA_APP_URL>/accept-invite`; antes del despliegue debe configurarse explícitamente en Auth Redirect URLs para localhost, staging y producción. El enlace establece la sesión de Supabase y muestra el formulario de invitación; si expira, se muestra un mensaje genérico para solicitar otra invitación.
 
 `verify_jwt` permanece habilitado por defecto porque no hay una sección `[functions.admin-invite-user]` que lo desactive en `supabase/config.toml`. La función también ejecuta `auth.getUser()` internamente. La respuesta incluye `correlation_id` solo tras crear la invitación, para soporte de una operación ya autorizada; coincide con ambos eventos de auditoría.
 

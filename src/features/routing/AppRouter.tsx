@@ -5,6 +5,7 @@ import { ActiveUserRoute, AuthenticatedRoute, ProvisionedUserRoute, PublicOnlyRo
 import { defaultRouteForRole, moduleIdFromPath } from "./moduleRoutes";
 import {
   AccountInactivePage,
+  AcceptInvitePage,
   ForgotPasswordPage,
   LoginPage,
   NotFoundPage,
@@ -34,6 +35,7 @@ export function AppRouter() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
       <Route path="/reset-password" element={<PasswordResetRoute />} />
+      <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
       <Route element={<AuthenticatedRoute />}>
         <Route path="/inactive" element={<AccountInactivePage />} />

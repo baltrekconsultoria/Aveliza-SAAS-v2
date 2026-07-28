@@ -71,7 +71,7 @@ Deno.serve(async (request) => {
 
   const correlationId = crypto.randomUUID();
   let redirectTo: string;
-  try { redirectTo = `${new URL(appUrl).origin}/reset-password`; } catch { return json({ ok: false, status: "unexpected" }, 500, cors); }
+  try { redirectTo = `${new URL(appUrl).origin}/accept-invite`; } catch { return json({ ok: false, status: "unexpected" }, 500, cors); }
   const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(input.email, {
     data: { display_name: input.displayName },
     redirectTo,

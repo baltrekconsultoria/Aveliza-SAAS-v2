@@ -1,9 +1,10 @@
-import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { defaultRouteForRole } from "./moduleRoutes";
 
 type RecoveryRequestState = "idle" | "submitting" | "success" | "error";
+type InviteState = "idle" | "submitting" | "success" | "error";
 
 // ─── Shared layout ────────────────────────────────────────────────────────────
 
@@ -337,6 +338,57 @@ function ResetPasswordPage() {
       </form>
     </AuthLayout>
   );
+}
+
+export function AcceptInvitePage() {
+  const { loading, refreshProfile, role, status, updatePassword } = useAuth();
+  const navigate = useNavigate();
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [state, setState] = useState<InviteState>("idle");
+  const [localError, setLocalError] = useState("");
+  const passwordId = useId();
+  const confirmId = useId();
+
+  useEffect(() => {
+    if (state === "success" && status === "authenticated" && role) {
+      navigate(defaultRouteForRole(role), { replace: true });
+    }
+  }, [navigate, role, state, status]);
+
+  if (loading) return <LoadingPage />;
+  if (status === "anonymous" || status === "password_recovery") return (
+    <AuthLayout title="Configura tu acceso">
+      <p className="text-[#3c3e42]">La invitación no es válida o ha expirado.</p>
+      <p className="mt-2 text-sm text-[#54565b]">Solicita una nueva invitación al administrador.</p>
+      <Link to="/login" className="mt-4 inline-block rounded text-sm font-medium text-[#971d75] hover:underline focus:outline-none focus:ring-2 focus:ring-[#971d75]">Volver a iniciar sesión</Link>
+    </AuthLayout>
+  );
+  if (status === "inactive" || status === "provisioning_pending" || status === "provisioning_error") return (
+    <AuthLayout title="Configura tu acceso"><p className="text-[#3c3e42]">No fue posible completar la invitación. Contacta al administrador.</p></AuthLayout>
+  );
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (state === "submitting") return;
+    setLocalError("");
+    if (password.length < 8) { setLocalError("La contraseña debe tener al menos 8 caracteres."); return; }
+    if (password !== confirmation) { setLocalError("Las contraseñas no coinciden."); return; }
+    setState("submitting");
+    try { await updatePassword(password); await refreshProfile(); setState("success"); }
+    catch { setState("error"); }
+  }
+
+  return <AuthLayout title="Configura tu acceso">
+    <p className="mb-5 text-sm text-[#3c3e42]">Establece una contraseña para completar tu invitación a Aveliza.</p>
+    <form className="space-y-4" onSubmit={submit} noValidate>
+      <div><label htmlFor={passwordId} className="block text-sm font-medium text-[#3c3e42]">Nueva contraseña</label><input id={passwordId} type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo 8 caracteres" className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] caret-[#971d75] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30" /></div>
+      <div><label htmlFor={confirmId} className="block text-sm font-medium text-[#3c3e42]">Confirmar contraseña</label><input id={confirmId} type="password" autoComplete="new-password" minLength={8} required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="Repite la contraseña" className="mt-1 w-full min-h-[44px] rounded-xl border border-[#c8c9cd] bg-white px-3 py-2 text-[#1a1c1e] caret-[#971d75] placeholder:text-[#7b7d82] focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/30" /></div>
+      {(localError || state === "error") && <p role="alert" className="text-sm font-medium text-red-700">{localError || "No fue posible configurar tu contraseña. Inténtalo nuevamente."}</p>}
+      {state === "success" && <p className="text-sm font-medium text-[#3c3e42]">Tu contraseña fue configurada correctamente.</p>}
+      <button type="submit" disabled={state === "submitting"} aria-busy={state === "submitting"} className="w-full min-h-[44px] rounded-xl bg-[#971d75] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#801460] disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-[#971d75] focus:ring-offset-2">{state === "submitting" ? "Configurando…" : "Configurar contraseña"}</button>
+    </form>
+  </AuthLayout>;
 }
 
 // ─── PasswordResetRoute ───────────────────────────────────────────────────────

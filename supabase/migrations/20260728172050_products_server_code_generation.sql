@@ -35,7 +35,11 @@ begin
   -- an explicit business code (including approved LEGACY-* values).
   if session_user = 'postgres' and pg_catalog.length(pg_catalog.btrim(coalesce(new.code, ''))) > 0 then
     if new.code ~ '^PROD-([0-9]+)$' then
-      v_explicit_sequence_value := (pg_catalog.substring(new.code from '^PROD-([0-9]+)$'))::bigint;
+      v_explicit_sequence_value :=
+        pg_catalog.substring(
+          new.code,
+          '^PROD-([0-9]+)$'
+        )::bigint;
       select last_value into v_existing_sequence_value from public.product_code_seq;
 
       if v_explicit_sequence_value >= v_existing_sequence_value then

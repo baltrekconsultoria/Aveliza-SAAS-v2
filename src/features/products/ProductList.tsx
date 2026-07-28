@@ -18,6 +18,9 @@ export interface ProductListProps {
   productSearch: string;
   productStatusFilter: "Todos" | "Activos" | "Inactivos";
   productFeedback: { type: "success" | "error"; message: string } | null;
+  isLoading: boolean;
+  isMutating: boolean;
+  isSupabaseMode: boolean;
   isProductUsed: (id: string) => boolean;
   orders: PurchaseOrder[];
   onSearchChange: (value: string) => void;
@@ -34,6 +37,9 @@ export const ProductList: React.FC<ProductListProps> = ({
   productSearch,
   productStatusFilter,
   productFeedback,
+  isLoading,
+  isMutating,
+  isSupabaseMode,
   isProductUsed,
   orders,
   onSearchChange,
@@ -71,7 +77,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   return (
     <div className="flex flex-col gap-8 animate-fadeIn">
       {/* Header */}
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-200">Maestro de Productos</h1>
           <p className="text-slate-400 text-sm mt-1">
@@ -81,7 +87,8 @@ export const ProductList: React.FC<ProductListProps> = ({
         {isAdmin && (
           <button
             onClick={onCreateProduct}
-            className="px-6 py-2.5 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer animate-fadeIn"
+            disabled={isMutating}
+            className="min-h-11 px-6 py-2.5 bg-[#971d75] hover:bg-[#76005a] text-white rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer animate-fadeIn disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             Nuevo producto
@@ -131,6 +138,13 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       )}
 
+      {(isLoading || isMutating) && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-400" role="status">
+          <RefreshCw className="w-4 h-4 animate-spin text-[#971d75]" />
+          {isMutating ? "Guardando cambios del catálogo…" : "Cargando catálogo de productos…"}
+        </div>
+      )}
+
       {/* Search Bar & Filters */}
       <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row md:items-center gap-4 justify-between shadow-sm">
         <div className="flex-1 relative">
@@ -166,8 +180,8 @@ export const ProductList: React.FC<ProductListProps> = ({
       </div>
 
       {/* Products Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-        <table className="w-full text-left border-collapse">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto shadow-sm">
+        <table className="w-full min-w-[960px] text-left border-collapse">
           <thead>
             <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
               <th className="px-6 py-4 w-32">ID Producto</th>
@@ -220,32 +234,36 @@ export const ProductList: React.FC<ProductListProps> = ({
                         <>
                           <button
                             onClick={() => onEditProduct(p)}
-                            className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer"
+                            disabled={isMutating}
+                            className="min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             title="Editar"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => onToggleProductStatus(p.id_producto)}
-                            className={`p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer ${
+                            disabled={isMutating}
+                            className={`min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               p.activo ? "text-slate-400 hover:text-amber-500" : "text-slate-400 hover:text-emerald-500"
                             }`}
                             title={p.activo ? "Desactivar" : "Activar"}
                           >
                             <RefreshCw className="w-4 h-4" />
                           </button>
-                          <button
-                            onClick={() => onDeleteProduct(p.id_producto)}
-                            disabled={isUsed}
-                            className={`p-1.5 rounded-lg transition-all ${
-                              isUsed 
-                                ? "text-slate-600 cursor-not-allowed opacity-40" 
-                                : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
-                            }`}
-                            title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isSupabaseMode && (
+                            <button
+                              onClick={() => onDeleteProduct(p.id_producto)}
+                              disabled={isUsed || isMutating}
+                              className={`min-h-11 min-w-11 p-1.5 rounded-lg transition-all ${
+                                isUsed || isMutating
+                                  ? "text-slate-600 cursor-not-allowed opacity-40"
+                                  : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
+                              }`}
+                              title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </>
                       ) : (
                         <button
@@ -262,7 +280,13 @@ export const ProductList: React.FC<ProductListProps> = ({
                 </tr>
               );
             })}
-            {filteredProducts.length === 0 && (
+            {isLoading && productCatalog.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-6 py-10 text-center text-slate-500 font-medium">
+                  Cargando catálogo de productos…
+                </td>
+              </tr>
+            ) : filteredProducts.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-6 py-10 text-center text-slate-500 font-medium">
                   No se encontraron productos con el filtro ingresado.

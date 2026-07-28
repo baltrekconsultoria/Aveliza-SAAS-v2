@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Fragment } from "react";
+import { useState, useEffect, useCallback, useRef, Fragment } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
 import type { AuthUser } from "./types";
@@ -26,7 +26,9 @@ import {
 } from "./utils";
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
-import { ProductList, ProductFormModal } from "./features/products";
+import { ProductList, ProductFormModal, canManageProducts } from "./features/products";
+import { useProducts } from "./features/products/useProducts";
+import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
@@ -158,12 +160,41 @@ interface DriverVehicleAssignment {
 }
 
 interface ProductMaster {
+  supabaseId?: string;
   id_producto: string;
   producto: string;
   descripcion: string;
   pesoMin: number;
   pesoMax: number;
   activo: boolean;
+}
+
+function getProductErrorMessage(error: ProductRepositoryError | null): string | null {
+  if (!error) return null;
+
+  switch (error.code) {
+    case "duplicate_code":
+      return "El código generado ya está en uso. Intente guardar nuevamente.";
+    case "duplicate_active_name":
+      return "Ya existe un producto activo con este mismo nombre.";
+    case "unauthenticated":
+      return "Su sesión expiró. Inicie sesión nuevamente.";
+    case "forbidden":
+      return "No tiene permisos para realizar esta operación.";
+    case "connection":
+      return "No fue posible conectar o sincronizar el catálogo de productos.";
+    case "invalid_id":
+      return "El identificador técnico del producto no es válido.";
+    case "no_result":
+      return "La operación no devolvió un producto visible.";
+    case "unavailable":
+      return "El catálogo remoto no está disponible en este modo.";
+    case "code_sequence_exhausted":
+      return "No hay más códigos de producto disponibles. Contacte al administrador.";
+    case "unknown":
+    default:
+      return "No fue posible completar la operación de productos.";
+  }
 }
 
 interface Carrier {
@@ -553,12 +584,36 @@ export function resolveDriverVehicle(
 
 export default function App() {
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
+  const {
+    products: remoteProductCatalog,
+    isLoading: isProductCatalogLoading,
+    isMutating: isProductCatalogMutating,
+    error: productRepositoryError,
+    isSupabaseAvailable: isProductsSupabaseMode,
+    createProduct: createRemoteProduct,
+    updateProduct: updateRemoteProduct,
+    setProductActive: setRemoteProductActive,
+    refresh: refreshRemoteProducts,
+  } = useProducts();
   const location = useLocation();
   const navigate = useNavigate();
   const isAuthenticated = status === "authenticated" && currentUser !== null;
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
+  const productMutationInFlightRef = useRef(false);
+  const productFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (productFeedbackTimeoutRef.current !== null) {
+      clearTimeout(productFeedbackTimeoutRef.current);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isProductsSupabaseMode || !isAuthenticated) return;
+    void refreshRemoteProducts().catch(() => undefined);
+  }, [isAuthenticated, isProductsSupabaseMode, refreshRemoteProducts]);
 
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
@@ -679,7 +734,9 @@ export default function App() {
     writeStorage(STORAGE_KEYS.VEHICLES, unidades);
   }, [unidades]);
 
-  const [productCatalog, setProductCatalog] = useState<ProductMaster[]>(() => {
+  const [legacyProductCatalog, setLegacyProductCatalog] = useState<ProductMaster[]>(() => {
+    if (isProductsSupabaseMode) return [];
+
     let raw = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
     if (raw.length === 0) {
       raw = [
@@ -698,8 +755,14 @@ export default function App() {
   });
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.PRODUCTS, productCatalog);
-  }, [productCatalog]);
+    if (!isProductsSupabaseMode) {
+      writeStorage(STORAGE_KEYS.PRODUCTS, legacyProductCatalog);
+    }
+  }, [isProductsSupabaseMode, legacyProductCatalog]);
+
+  const productCatalog = isProductsSupabaseMode
+    ? remoteProductCatalog
+    : legacyProductCatalog;
 
   const getActiveProducts = (): ProductMaster[] => {
     return productCatalog.filter((p) => p.activo);
@@ -800,9 +863,7 @@ export default function App() {
         }
       ];
     }
-    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
-    const currentCatalog = normalizeProductCatalog(cat);
-    const normalized = normalizePurchaseOrders(raw, currentCatalog);
+    const normalized = normalizePurchaseOrders(raw, productCatalog);
     writeStorage(STORAGE_KEYS.ORDERS, normalized);
     return normalized;
   });
@@ -1057,16 +1118,13 @@ export default function App() {
         }
       ];
     }
-    const cat = readStorage<any[]>(STORAGE_KEYS.PRODUCTS, []);
-    const currentCatalog = normalizeProductCatalog(cat);
-
     const drvs = readStorage<any[]>(STORAGE_KEYS.DRIVERS, []);
     const units = readStorage<Unidad[]>(STORAGE_KEYS.VEHICLES, DEFAULT_UNIDADES);
     const currentDrivers = normalizeDriverAssignments(drvs, units);
 
     const normalizedRoutesList = normalizeRoutes(raw);
     const step1 = normalizeRouteDriverReferences(normalizedRoutesList, currentDrivers);
-    const step2 = normalizeRouteProductReferences(step1, currentCatalog);
+    const step2 = normalizeRouteProductReferences(step1, productCatalog);
     writeStorage(STORAGE_KEYS.ROUTES, step2);
     return step2;
   });
@@ -1593,23 +1651,42 @@ export default function App() {
   const [productSearch, setProductSearch] = useState<string>("");
   const [productStatusFilter, setProductStatusFilter] = useState<"Todos" | "Activos" | "Inactivos">("Todos");
   const [productFeedback, setProductFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const productRepositoryErrorMessage = getProductErrorMessage(productRepositoryError);
+  const visibleProductFeedback = productFeedback ?? (
+    isProductsSupabaseMode && !showProductModal && productRepositoryErrorMessage
+      ? { type: "error" as const, message: productRepositoryErrorMessage }
+      : null
+  );
 
   const showProductFeedback = (type: "success" | "error", message: string) => {
+    if (productFeedbackTimeoutRef.current !== null) {
+      clearTimeout(productFeedbackTimeoutRef.current);
+    }
     setProductFeedback({ type, message });
-    setTimeout(() => {
+    productFeedbackTimeoutRef.current = setTimeout(() => {
       setProductFeedback(null);
+      productFeedbackTimeoutRef.current = null;
     }, 4000);
+  };
+
+  const clearProductFeedback = () => {
+    if (productFeedbackTimeoutRef.current !== null) {
+      clearTimeout(productFeedbackTimeoutRef.current);
+      productFeedbackTimeoutRef.current = null;
+    }
+    setProductFeedback(null);
   };
 
   const openCreateProductModal = () => {
     setEditingProduct(null);
-    setProductFormId(generateProductId());
+    setProductFormId(isProductsSupabaseMode ? "" : generateProductId());
     setProductFormName("");
     setProductFormDescription("");
     setProductFormPesoMin("");
     setProductFormPesoMax("");
     setProductFormActive(true);
     setProductFormError(null);
+    clearProductFeedback();
     setShowProductModal(true);
   };
 
@@ -1622,10 +1699,13 @@ export default function App() {
     setProductFormPesoMax(prod.pesoMax !== undefined ? String(prod.pesoMax) : "");
     setProductFormActive(prod.activo);
     setProductFormError(null);
+    clearProductFeedback();
     setShowProductModal(true);
   };
 
-  const handleSaveProduct = () => {
+  const handleSaveProduct = async () => {
+    if (!canManageProducts(currentUser?.role) || isProductCatalogMutating) return;
+
     setProductFormError(null);
     const trimmedName = productFormName.trim();
     const trimmedDesc = productFormDescription.trim();
@@ -1655,77 +1735,77 @@ export default function App() {
       }
     }
 
-    if (editingProduct) {
-      // Edit mode
-      const minWeight = parseFloat(productFormPesoMin);
-      const maxWeight = parseFloat(productFormPesoMax);
+    const minWeight = parseFloat(productFormPesoMin);
+    const maxWeight = parseFloat(productFormPesoMax);
 
-      if (isNaN(minWeight) || minWeight <= 0) {
-        setProductFormError("El peso mínimo debe ser mayor que 0.");
-        return;
-      }
-      if (isNaN(maxWeight)) {
-        setProductFormError("El peso máximo es obligatorio.");
-        return;
-      }
-      if (maxWeight < minWeight) {
-        setProductFormError("El peso máximo no puede ser menor que el peso mínimo.");
-        return;
-      }
+    if (isNaN(minWeight) || minWeight <= 0) {
+      setProductFormError("El peso mínimo debe ser mayor que 0.");
+      return;
+    }
+    if (isNaN(maxWeight)) {
+      setProductFormError("El peso máximo es obligatorio.");
+      return;
+    }
+    if (maxWeight < minWeight) {
+      setProductFormError("El peso máximo no puede ser menor que el peso mínimo.");
+      return;
+    }
 
-      const finalMinWeight = Math.round(minWeight * 100) / 100;
-      const finalMaxWeight = Math.round(maxWeight * 100) / 100;
+    const input = {
+      producto: trimmedName,
+      descripcion: trimmedDesc,
+      pesoMin: Math.round(minWeight * 100) / 100,
+      pesoMax: Math.round(maxWeight * 100) / 100,
+      activo: productFormActive,
+    };
 
-      const updated = productCatalog.map((p) => {
-        if (p.id_producto === editingProduct.id_producto) {
-          return {
-            ...p,
-            producto: trimmedName,
-            descripcion: trimmedDesc,
-            pesoMin: finalMinWeight,
-            pesoMax: finalMaxWeight,
-            activo: productFormActive
-          };
+    if (isProductsSupabaseMode) {
+      if (productMutationInFlightRef.current) return;
+      productMutationInFlightRef.current = true;
+
+      try {
+        if (editingProduct) {
+          if (!editingProduct.supabaseId) {
+            setProductFormError("No se encontró el identificador técnico del producto.");
+            return;
+          }
+          await updateRemoteProduct(editingProduct.supabaseId, input);
+          showProductFeedback("success", `Producto "${trimmedName}" actualizado exitosamente.`);
+        } else {
+          const createdProduct = await createRemoteProduct(input);
+          showProductFeedback(
+            "success",
+            `Producto "${createdProduct.producto}" creado con código ${createdProduct.id_producto}.`,
+          );
         }
-        return p;
-      });
-      setProductCatalog(updated);
+      } catch (error) {
+        const repositoryError = error instanceof ProductRepositoryError
+          ? error
+          : productRepositoryError;
+        setProductFormError(
+          getProductErrorMessage(repositoryError) ?? "No fue posible guardar el producto.",
+        );
+        return;
+      } finally {
+        productMutationInFlightRef.current = false;
+      }
+    } else if (editingProduct) {
+      const updated = productCatalog.map((p) =>
+        p.id_producto === editingProduct.id_producto ? { ...p, ...input } : p
+      );
+      setLegacyProductCatalog(updated);
       showProductFeedback("success", `Producto "${trimmedName}" actualizado exitosamente.`);
     } else {
-      // Create mode
       if (productCatalog.some((p) => p.id_producto === productFormId)) {
         setProductFormError("El ID del producto ya existe.");
         return;
       }
 
-      const minWeight = parseFloat(productFormPesoMin);
-      const maxWeight = parseFloat(productFormPesoMax);
-
-      if (isNaN(minWeight) || minWeight <= 0) {
-        setProductFormError("El peso mínimo debe ser mayor que 0.");
-        return;
-      }
-      if (isNaN(maxWeight)) {
-        setProductFormError("El peso máximo es obligatorio.");
-        return;
-      }
-      if (maxWeight < minWeight) {
-        setProductFormError("El peso máximo no puede ser menor que el peso mínimo.");
-        return;
-      }
-
-      const finalMinWeight = Math.round(minWeight * 100) / 100;
-      const finalMaxWeight = Math.round(maxWeight * 100) / 100;
-
       const newProduct: ProductMaster = {
         id_producto: productFormId,
-        producto: trimmedName,
-        descripcion: trimmedDesc,
-        pesoMin: finalMinWeight,
-        pesoMax: finalMaxWeight,
-        activo: productFormActive
+        ...input,
       };
-      setProductCatalog([...productCatalog, newProduct]);
+      setLegacyProductCatalog([...productCatalog, newProduct]);
       showProductFeedback("success", `Producto "${trimmedName}" creado exitosamente.`);
     }
 
@@ -1733,7 +1813,9 @@ export default function App() {
     setEditingProduct(null);
   };
 
-  const handleToggleProductStatus = (id: string) => {
+  const handleToggleProductStatus = async (id: string) => {
+    if (!canManageProducts(currentUser?.role) || isProductCatalogMutating) return;
+
     const prod = productCatalog.find((p) => p.id_producto === id);
     if (!prod) return;
 
@@ -1748,18 +1830,46 @@ export default function App() {
       }
     }
 
-    const updated = productCatalog.map((p) => {
-      if (p.id_producto === id) {
-        return { ...p, activo: !p.activo };
+    if (isProductsSupabaseMode) {
+      if (!prod.supabaseId) {
+        showProductFeedback("error", "No se encontró el identificador técnico del producto.");
+        return;
       }
-      return p;
-    });
-    setProductCatalog(updated);
+      if (productMutationInFlightRef.current) return;
+      productMutationInFlightRef.current = true;
+
+      try {
+        await setRemoteProductActive(prod.supabaseId, !prod.activo);
+      } catch (error) {
+        const repositoryError = error instanceof ProductRepositoryError
+          ? error
+          : productRepositoryError;
+        showProductFeedback(
+          "error",
+          getProductErrorMessage(repositoryError) ?? "No fue posible cambiar el estado del producto.",
+        );
+        return;
+      } finally {
+        productMutationInFlightRef.current = false;
+      }
+    } else {
+      const updated = productCatalog.map((p) =>
+        p.id_producto === id ? { ...p, activo: !p.activo } : p
+      );
+      setLegacyProductCatalog(updated);
+    }
+
     const newStatus = !prod.activo ? "activado" : "desactivado";
     showProductFeedback("success", `Producto "${prod.producto}" ${newStatus} exitosamente.`);
   };
 
   const handleDeleteProduct = (id: string) => {
+    if (!canManageProducts(currentUser?.role)) return;
+    if (isProductsSupabaseMode) {
+      showProductFeedback("error", "En Supabase los productos se desactivan; no se eliminan permanentemente.");
+      return;
+    }
+
     const prod = productCatalog.find((p) => p.id_producto === id);
     if (!prod) return;
 
@@ -1770,7 +1880,7 @@ export default function App() {
 
     const confirmDelete = window.confirm(`¿Está seguro de que desea eliminar permanentemente el producto "${prod.producto}"? Esta acción no se puede deshacer.`);
     if (confirmDelete) {
-      setProductCatalog(productCatalog.filter((p) => p.id_producto !== id));
+      setLegacyProductCatalog(productCatalog.filter((p) => p.id_producto !== id));
       showProductFeedback("success", `Producto "${prod.producto}" eliminado exitosamente.`);
     }
   };
@@ -5186,7 +5296,10 @@ export default function App() {
               currentUser={currentUser}
               productSearch={productSearch}
               productStatusFilter={productStatusFilter}
-              productFeedback={productFeedback}
+              productFeedback={visibleProductFeedback}
+              isLoading={isProductsSupabaseMode && isProductCatalogLoading}
+              isMutating={isProductsSupabaseMode && isProductCatalogMutating}
+              isSupabaseMode={isProductsSupabaseMode}
               isProductUsed={isProductUsed}
               orders={orders}
               onSearchChange={setProductSearch}
@@ -8066,6 +8179,8 @@ export default function App() {
         productFormPesoMax={productFormPesoMax}
         productFormActive={productFormActive}
         productFormError={productFormError}
+        isSaving={isProductsSupabaseMode && isProductCatalogMutating}
+        isSupabaseMode={isProductsSupabaseMode}
         currentUser={currentUser}
         isProductUsed={isProductUsed}
         onNameChange={setProductFormName}

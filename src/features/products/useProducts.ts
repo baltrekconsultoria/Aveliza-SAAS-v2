@@ -7,7 +7,8 @@ import {
   normalizeProductRepositoryError,
   ProductRepositoryError,
   setProductActive as setRemoteProductActive,
-  type ProductMutationInput,
+  type CreateProductInput,
+  type UpdateProductInput,
   updateProduct as updateRemoteProduct,
 } from "./productsRepository";
 
@@ -18,8 +19,8 @@ export interface UseProductsResult {
   error: ProductRepositoryError | null;
   isSupabaseAvailable: boolean;
   refresh: () => Promise<ProductMaster[]>;
-  createProduct: (input: ProductMutationInput) => Promise<ProductMaster>;
-  updateProduct: (id: string, input: ProductMutationInput) => Promise<ProductMaster>;
+  createProduct: (input: CreateProductInput) => Promise<ProductMaster>;
+  updateProduct: (id: string, input: UpdateProductInput) => Promise<ProductMaster>;
   setProductActive: (id: string, isActive: boolean) => Promise<ProductMaster>;
 }
 
@@ -131,14 +132,14 @@ export function useProducts(): UseProductsResult {
     }
   }, [commitError, synchronizeAfterMutation]);
 
-  const createProduct = useCallback(async (input: ProductMutationInput) => {
+  const createProduct = useCallback(async (input: CreateProductInput) => {
     return runMutation(
       () => createRemoteProduct(input),
       (product) => setProducts((currentProducts) => [...currentProducts, product]),
     );
   }, [runMutation]);
 
-  const updateProduct = useCallback(async (id: string, input: ProductMutationInput) => {
+  const updateProduct = useCallback(async (id: string, input: UpdateProductInput) => {
     return runMutation(
       () => updateRemoteProduct(id, input),
       (product) => setProducts((currentProducts) => currentProducts.map((item) =>

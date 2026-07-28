@@ -29,7 +29,7 @@ export type Database = {
           weight_min_kg: number
         }
         Insert: {
-          code: string
+          code?: string
           created_at?: string
           created_by?: string | null
           description: string

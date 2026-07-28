@@ -6,9 +6,14 @@ export type ProductRow = ProductsTable["Row"];
 export type ProductInsert = ProductsTable["Insert"];
 export type ProductUpdate = ProductsTable["Update"];
 
-export type ProductMutationInput = Pick<
+export type CreateProductInput = Pick<
   ProductMaster,
-  "id_producto" | "producto" | "descripcion" | "pesoMin" | "pesoMax" | "activo"
+  "producto" | "descripcion" | "pesoMin" | "pesoMax" | "activo"
+>;
+
+export type UpdateProductInput = Pick<
+  ProductMaster,
+  "producto" | "descripcion" | "pesoMin" | "pesoMax" | "activo"
 >;
 
 export type ProductRepositoryErrorCode =
@@ -17,6 +22,7 @@ export type ProductRepositoryErrorCode =
   | "unauthenticated"
   | "forbidden"
   | "connection"
+  | "code_sequence_exhausted"
   | "unavailable"
   | "invalid_id"
   | "no_result"
@@ -67,9 +73,8 @@ export function mapProductRowToDomain(row: ProductRow): ProductMaster {
   };
 }
 
-export function mapDomainToInsert(input: ProductMutationInput): ProductInsert {
+export function mapCreateInputToInsert(input: CreateProductInput): ProductInsert {
   return {
-    code: input.id_producto,
     name: input.producto,
     description: input.descripcion,
     weight_min_kg: input.pesoMin,
@@ -78,9 +83,8 @@ export function mapDomainToInsert(input: ProductMutationInput): ProductInsert {
   };
 }
 
-export function mapDomainToUpdate(input: ProductMutationInput): ProductUpdate {
+export function mapUpdateInputToUpdate(input: UpdateProductInput): ProductUpdate {
   return {
-    code: input.id_producto,
     name: input.producto,
     description: input.descripcion,
     weight_min_kg: input.pesoMin,
@@ -149,6 +153,13 @@ export function normalizeProductRepositoryError(error: unknown): ProductReposito
     return new ProductRepositoryError("no_result", "La operación no devolvió un producto.");
   }
 
+  if (code === "2200H") {
+    return new ProductRepositoryError(
+      "code_sequence_exhausted",
+      "No hay más códigos de producto disponibles.",
+    );
+  }
+
   if (error instanceof TypeError || /^PGRST00[0-3]$/.test(code ?? "") || /network|fetch|connection/i.test(message)) {
     return new ProductRepositoryError("connection", "No fue posible conectar con el catálogo de productos.");
   }
@@ -174,12 +185,12 @@ export async function listProducts(): Promise<ProductMaster[]> {
   }
 }
 
-export async function createProduct(input: ProductMutationInput): Promise<ProductMaster> {
+export async function createProduct(input: CreateProductInput): Promise<ProductMaster> {
   try {
     const supabase = await getSupabaseClient();
     const { data, error } = await supabase
       .from("products")
-      .insert(mapDomainToInsert(input))
+      .insert(mapCreateInputToInsert(input))
       .select()
       .single();
 
@@ -193,13 +204,13 @@ export async function createProduct(input: ProductMutationInput): Promise<Produc
   }
 }
 
-export async function updateProduct(id: string, input: ProductMutationInput): Promise<ProductMaster> {
+export async function updateProduct(id: string, input: UpdateProductInput): Promise<ProductMaster> {
   try {
     assertTechnicalProductId(id);
     const supabase = await getSupabaseClient();
     const { data, error } = await supabase
       .from("products")
-      .update(mapDomainToUpdate(input))
+      .update(mapUpdateInputToUpdate(input))
       .eq("id", id)
       .select()
       .single();

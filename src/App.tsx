@@ -1,5 +1,7 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect, useCallback, Fragment } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { navItems, PUBLIC_POWER_BI_URL, isAdmin as checkIsAdmin, isBuyer as checkIsBuyer, isProgrammer as checkIsProgrammer, isDriver as checkIsDriver, canManageSuppliers as checkCanManageSuppliers, canAccessModule, STORAGE_KEYS } from "./config";
+import type { AuthUser } from "./types";
 import {
   readStorage,
   writeStorage,
@@ -20,10 +22,13 @@ import {
   extractTruckPlate,
   extractTrailerPlate,
   getOrderTotalJabas,
+  getVisibleRoutesForMockDriver,
 } from "./utils";
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal } from "./features/products";
+import { useAuth } from "./features/auth";
+import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
 
 
@@ -546,61 +551,45 @@ export function resolveDriverVehicle(
   };
 }
 
-export type UserRole = "Administrador" | "Usuario Comprador" | "Programador T1" | "Chofer";
-
-export interface AppUser {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  avatar?: string;
-}
-
-export const mockUsers: AppUser[] = [
-  {
-    id: "USR-001",
-    name: "Admin User",
-    email: "admin@aveliza.com",
-    role: "Administrador",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-002",
-    name: "Comprador MP",
-    email: "compras@aveliza.com",
-    role: "Usuario Comprador",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-003",
-    name: "Programador T1",
-    email: "programador@aveliza.com",
-    role: "Programador T1",
-    avatar: "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=100&h=100&fit=crop&crop=faces"
-  },
-  {
-    id: "USR-004",
-    name: "Carlos Huamán",
-    email: "chofer@aveliza.com",
-    role: "Chofer",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=faces"
-  }
-];
-
 export default function App() {
-  // Authentication states
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
-    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null);
-  });
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return readStorage<AppUser | null>(STORAGE_KEYS.CURRENT_USER, null) !== null;
-  });
+  const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isAuthenticated = status === "authenticated" && currentUser !== null;
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
 
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
-  const [currentTab, setCurrentTab] = useState<string>("dashboard");
+  const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const selectTab = useCallback((tabId: string) => {
+    const path = pathForModule(tabId);
+    setIsMobileMenuOpen(false);
+    if (path) navigate(path);
+  }, [navigate]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    const closeMenuOnDesktop = () => {
+      if (mediaQuery.matches) setIsMobileMenuOpen(false);
+    };
+
+    closeMenuOnDesktop();
+    mediaQuery.addEventListener("change", closeMenuOnDesktop);
+    return () => mediaQuery.removeEventListener("change", closeMenuOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileMenuOpen]);
 
   const isAdmin = checkIsAdmin(currentUser?.role);
   const isComprador = checkIsBuyer(currentUser?.role);
@@ -620,18 +609,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (isAuthenticated && currentUser) {
-      if (!canAccessTab(currentTab)) {
-        const allowedTab = navItems.find((item) => {
-          if (currentUser.role === "Administrador") return true;
-          return item.roles.includes(currentUser.role);
-        });
-        if (allowedTab) {
-          setCurrentTab(allowedTab.id);
-        }
-      }
-    }
-  }, [currentUser, isAuthenticated, currentTab]);
+    const requestedTab = moduleIdFromPath(location.pathname);
+    if (requestedTab && requestedTab !== currentTab) setCurrentTab(requestedTab);
+  }, [currentTab, location.pathname]);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Helpers para la lógica de estado de pedidos y rutas
@@ -2144,11 +2124,11 @@ export default function App() {
       setShowOrderModal(false);
       setExpandedOrderId(newId);
     }
-    setCurrentTab("compras");
+    selectTab("compras");
   };
 
-  // Authentication Handlers
-  const handleLogin = () => {
+  // Authentication is resolved by AuthProvider; App only owns the form inputs.
+  const handleLogin = async () => {
     setLoginError("");
     if (!loginEmail.trim()) {
       setLoginError("Por favor, ingrese su correo electrónico.");
@@ -2159,41 +2139,17 @@ export default function App() {
       return;
     }
 
-    const foundUser = mockUsers.find(
-      (u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase()
-    );
-
-    if (!foundUser) {
-      setLoginError("El correo electrónico ingresado no corresponde a ningún usuario registrado.");
-      return;
+    try {
+      await signIn(loginEmail, loginPassword);
+      setLoginEmail("");
+      setLoginPassword("");
+    } catch {
+      // AuthProvider maps adapter errors to a safe user-facing message.
     }
-
-    // Accept any non-empty password
-    setCurrentUser(foundUser);
-    setIsAuthenticated(true);
-    writeStorage(STORAGE_KEYS.CURRENT_USER, foundUser);
-    
-    // Redirect to default landing tab per role:
-    if (foundUser.role === "Administrador") {
-      setCurrentTab("dashboard");
-    } else if (foundUser.role === "Usuario Comprador") {
-      setCurrentTab("compras");
-    } else if (foundUser.role === "Programador T1") {
-      setCurrentTab("traslado");
-    } else if (foundUser.role === "Chofer") {
-      setCurrentTab("chofer-carga");
-    }
-
-    // Clear inputs and error
-    setLoginEmail("");
-    setLoginPassword("");
-    setLoginError("");
   };
 
   const handleLogout = () => {
-    setCurrentUser(null);
-    setIsAuthenticated(false);
-    removeStorage(STORAGE_KEYS.CURRENT_USER);
+    void signOut().catch(() => undefined);
   };
 
   // Helper to check if a driver is used in routes or assignments
@@ -2821,7 +2777,7 @@ export default function App() {
     setEditingRoute(null);
 
     // Mantener al usuario en la pestaña Rutas Programadas
-    setCurrentTab("traslado");
+    selectTab("traslado");
     setTrasladoTab("programadas");
   };
 
@@ -2865,7 +2821,7 @@ export default function App() {
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
 
-  if (!isAuthenticated || !currentUser) {
+  if (loading || !isAuthenticated || !currentUser) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 h-screen w-screen bg-[#f9f9fc] font-sans overflow-hidden">
         {/* Left Column: Brand Block */}
@@ -2974,10 +2930,10 @@ export default function App() {
             </div>
 
             {/* Error notification if applicable */}
-            {loginError && (
+            {(loginError || authError) && (
               <div className="p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-start gap-2.5 animate-shake">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-600" />
-                <span>{loginError}</span>
+                <span>{loginError || authError?.message}</span>
               </div>
             )}
 
@@ -3029,18 +2985,19 @@ export default function App() {
               </button>
             </div>
 
-            {/* Quick demo users / visual help */}
-            <div className="pt-5 border-t border-slate-100 space-y-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center">
-                Perfiles de Prueba (Clic para rellenar)
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {mockUsers.map((u) => (
+            {/* Quick demo users are only available through the mock adapter. */}
+            {mode === "mock" && (
+              <div className="pt-5 border-t border-slate-100 space-y-3">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center">
+                  Perfiles de Prueba (Clic para rellenar)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {demoUsers.map((u) => (
                   <button
                     key={u.id}
                     onClick={() => {
                       setLoginEmail(u.email);
-                      setLoginPassword("demo123");
+                      setLoginPassword("");
                       setLoginError("");
                     }}
                     className="p-2.5 bg-slate-50 hover:bg-[#fcf3f8]/50 border border-slate-200 hover:border-[#971d75]/30 rounded-xl text-left transition-all group cursor-pointer"
@@ -3050,9 +3007,10 @@ export default function App() {
                     </p>
                     <p className="text-[9px] text-slate-400 truncate mt-0.5">{u.email}</p>
                   </button>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
@@ -3062,6 +3020,8 @@ export default function App() {
   return (
     <>
       <AppShell
+      isMobileMenuOpen={isMobileMenuOpen}
+      onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
       header={
         <AppHeader
           currentUser={currentUser}
@@ -3071,6 +3031,8 @@ export default function App() {
           onToggleUserDropdown={() => setShowUserDropdown(!showUserDropdown)}
           onCloseUserDropdown={() => setShowUserDropdown(false)}
           onLogout={handleLogout}
+          isMobileMenuOpen={isMobileMenuOpen}
+          onToggleMobileMenu={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
         />
       }
       sidebar={
@@ -3079,7 +3041,8 @@ export default function App() {
           currentTab={currentTab}
           navItems={navItems}
           canAccessTab={canAccessTab}
-          onSelectTab={setCurrentTab}
+          onSelectTab={selectTab}
+          onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
           onOpenNewOrderModal={() => {
             setEditingOrder(null);
             setNewOrderLines([
@@ -3091,15 +3054,15 @@ export default function App() {
         />
       }
       footer={
-        <footer className="h-10 bg-slate-900 border-t border-slate-800 px-8 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-          <div className="flex items-center gap-4">
+        <footer className="min-h-10 bg-slate-900 border-t border-slate-800 px-4 sm:px-6 md:px-8 py-2 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 text-[10px] text-slate-500 font-medium">
+          <div className="flex items-center gap-2 sm:gap-4">
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ALL SYSTEMS OPERATIONAL
             </span>
-            <span className="h-3 w-[1px] bg-slate-800"></span>
-            <span>EMEA CLUSTERS OK</span>
+            <span className="hidden sm:block h-3 w-[1px] bg-slate-800"></span>
+            <span className="hidden sm:inline">EMEA CLUSTERS OK</span>
           </div>
-          <div className="flex gap-4 uppercase tracking-widest">
+          <div className="hidden sm:flex gap-4 uppercase tracking-widest">
             <span>Aveliza ERP Logistics Command Center</span>
           </div>
         </footer>
@@ -3209,7 +3172,7 @@ export default function App() {
                   <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex justify-between items-center">
                     <h3 className="font-bold text-sm text-slate-200">Despachos y Rutas Próximas</h3>
                     <button
-                      onClick={() => setCurrentTab("programacion")}
+                      onClick={() => selectTab("programacion")}
                       className="text-xs text-blue-600 hover:text-blue-500 font-semibold"
                     >
                       Ver historial completo &rarr;
@@ -3242,7 +3205,7 @@ export default function App() {
                             <button
                               onClick={() => {
                                 setSelectedRouteId("RT-1102");
-                                setCurrentTab("programacion");
+                                selectTab("programacion");
                               }}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
@@ -3262,7 +3225,7 @@ export default function App() {
                           <td className="px-6 py-4 font-medium text-slate-300">15:15 PM</td>
                           <td className="px-6 py-4 text-right">
                             <button
-                              onClick={() => setCurrentTab("compras")}
+                              onClick={() => selectTab("compras")}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
                               Ver detalle
@@ -3283,7 +3246,7 @@ export default function App() {
                             <button
                               onClick={() => {
                                 setSelectedRouteId("RT-1104");
-                                setCurrentTab("programacion");
+                                selectTab("programacion");
                               }}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
@@ -3303,7 +3266,7 @@ export default function App() {
                           <td className="px-6 py-4 font-medium text-slate-300">--:--</td>
                           <td className="px-6 py-4 text-right">
                             <button
-                              onClick={() => setCurrentTab("compras")}
+                              onClick={() => selectTab("compras")}
                               className="text-blue-400 hover:underline font-bold text-[10px] uppercase"
                             >
                               Ver detalle
@@ -3346,7 +3309,7 @@ export default function App() {
                       {/* Crear ruta: ONLY Admin and Programador */}
                       {(isAdmin || isProgramador) ? (
                         <button
-                          onClick={() => setCurrentTab("traslado")}
+                          onClick={() => selectTab("traslado")}
                           className="w-full py-2.5 border border-slate-800 text-slate-300 font-bold rounded-xl text-xs hover:bg-slate-850 hover:text-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Truck className="w-4 h-4" />
@@ -3362,7 +3325,7 @@ export default function App() {
                       {/* Ver asignaciones de chofer: ONLY Admin and Programador */}
                       {(isAdmin || isProgramador) ? (
                         <button
-                          onClick={() => setCurrentTab("administracion")}
+                          onClick={() => selectTab("administracion")}
                           className="w-full py-2.5 border border-slate-800 text-slate-300 font-bold rounded-xl text-xs hover:bg-slate-850 hover:text-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Users className="w-4 h-4" />
@@ -4685,7 +4648,7 @@ export default function App() {
                                       setNewAssignTruck("");
                                       setNewAssignTrailer("Sin carreta");
                                     }
-                                    setCurrentTab("administracion");
+                                    selectTab("administracion");
                                     setShowAssignmentModal(true);
                                   }}
                                   className="p-1.5 hover:bg-slate-800 rounded-lg text-emerald-500 hover:text-emerald-400 transition-all cursor-pointer text-[10px] font-bold uppercase flex items-center gap-1 border border-emerald-500/20"
@@ -5308,8 +5271,21 @@ export default function App() {
                   </thead>
                   <tbody className="divide-y divide-slate-800 text-xs">
                     {(() => {
-                      const driverRoutes = routes.filter((r) => r.driverName === currentUser?.name);
-                      const displayRoutes = driverRoutes.length > 0 ? driverRoutes : routes;
+                      const displayRoutes = getVisibleRoutesForMockDriver(
+                        routes,
+                        currentUser?.name,
+                        currentUser?.role,
+                      );
+
+                      if (displayRoutes.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} className="px-6 py-12 text-center text-slate-500 text-sm italic">
+                              No tienes rutas asignadas.
+                            </td>
+                          </tr>
+                        );
+                      }
 
                       return displayRoutes.map((rt) => {
                         const ord = orders.find((o) => o.id === rt.orderId) || orders[0];
@@ -5580,7 +5556,7 @@ export default function App() {
                               type="button"
                               onClick={() => {
                                 setShowDriverCrudModal(false);
-                                setCurrentTab("transportistas");
+                                selectTab("transportistas");
                                 setTimeout(() => openCreateCarrierModal(), 150);
                               }}
                               className="px-3 py-1.5 bg-[#971d75] hover:bg-[#971d75]/90 text-white text-[10px] font-bold uppercase rounded-lg cursor-pointer transition-all block"

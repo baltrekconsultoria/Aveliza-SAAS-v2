@@ -77,8 +77,9 @@ Pedido → Programación → Asignación de flota → Recojo → Carga real → 
 | Crear rutas | Sí | No | Sí | No |
 | Editar rutas programadas | Sí | No | Sí | No |
 | Eliminar rutas programadas | Sí | No | Sí | No |
-| Registrar carga real | Sí | No | Sí | Sí |
-| Completar ruta | Sí | No | Sí | Sí |
+| Registrar carga real | No | No | No | Sí |
+| Confirmar carga real | No | No | No | Sí |
+| Completar ruta | No | No | No | Sí |
 | Ver Power BI | Sí | No | Sí | No |
 
 ---
@@ -499,13 +500,23 @@ https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0N
 
 ---
 
-## 16. Decisiones pendientes
+## 16. Decisiones resueltas (registro)
 
-- Si un proveedor podrá tener varias granjas.
-- Si una ruta podrá mezclar pedidos distintos.
+| Decisión | Resolución |
+|---|---|
+| Un proveedor puede tener varias granjas | Sí — tabla `farms` separada de `suppliers` |
+| Una ruta puede mezclar pedidos distintos | No — `routes.order_id` único; FKs compuestas garantizan integridad |
+| Registrar y confirmar carga real | Exclusivo del rol Chofer; Programador T1 no tiene acceso de escritura |
+| Alta de usuarios | Exclusivamente administrativa; registro público deshabilitado |
+| Tabla de roles | No existe `user_roles`; rol único en `profiles.role` (`app_role`) |
+
+## 17. Decisiones pendientes
+
 - Fórmula definitiva del monto estimado.
 - Responsabilidad final sobre precio por kg.
-- Política exacta para diferencias positivas.
+- Política exacta para diferencias positivas (sobre-recojo).
 - Frecuencia y fuente de GPS.
 - Reglas de aprobación de pedidos.
-- Matriz productiva definitiva de permisos.
+- Granja a nivel de pedido o de ruta (Decisión A).
+- Si `price_category` implica tarifa monetaria (Decisión B).
+- Densidad legacy `0.85` — coerción o cuarentena (Decisión E).

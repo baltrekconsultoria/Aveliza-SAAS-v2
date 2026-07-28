@@ -87,6 +87,7 @@ El proyecto empezó como diseño en Stitch, fue evolucionado en Google AI Studio
 - Gestiona relación chofer–camión–carreta.
 - Administra módulos operativos autorizados.
 - Consulta Power BI.
+- No registra ni confirma carga real (decisión confirmada — esa acción es exclusiva del Chofer).
 
 ### Chofer
 - Consulta sus rutas.
@@ -288,8 +289,6 @@ Entidades previstas:
 
 - users
 - profiles
-- roles
-- user_roles
 - products
 - suppliers
 - carriers
@@ -521,18 +520,31 @@ No se modificarán claves ni se migrarán datos hasta que Supabase esté listo.
 **`supabase/.temp`**: git-ignorado.
 **`src/lib/supabase.ts`**: instancia centralizada del cliente Supabase creada.
 
-**Esquema remoto `public`:** vacío. No existen tablas ni vistas de negocio.
-**Migraciones locales:** ninguna. No se han ejecutado `db push` ni `db pull`.
+**Validación local Auth (2026-07-27):** la migración
+`20260724222116_auth_roles_foundation.sql` fue aprobada mediante
+`npx supabase db reset`; las 25/25 pruebas críticas de seguridad y
+comportamiento pasaron. Docker/Supabase local está operativo. Para
+compatibilidad con Docker Desktop en Windows, `[analytics] enabled = false` en
+`supabase/config.toml`; esto solo afecta el entorno local, no Cloud ni el
+esquema PostgreSQL.
+
+**Esquema remoto `public`:** continúa vacío. La migración Auth aún no fue
+aplicada remotamente; `db push` sigue prohibido hasta resolver el transporte y
+autorizar explícitamente el despliegue.
 
 **Error de transporte pendiente:** `supabase migration list --linked` falla al iniciar la conexión PostgreSQL remota. Debe resolverse antes de la primera migración y antes de cualquier `db push` a Cloud.
 
-**Arquitectura de BD:** aprobada (post-auditoría crítica). Documento completo en [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md). Cubre 12 tablas, enums, índices, triggers, RPCs, RLS y orden de 29 migraciones.
+**Arquitectura de BD:** aprobada (post-auditoría crítica). Documento completo en [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md). Cubre 12 tablas, enums, índices, triggers, RPCs, RLS y orden de migraciones por fase.
 
 **`localStorage`:** continúa activo temporalmente para datos mock. No se eliminará hasta que Supabase Auth y las tablas estén validadas.
 
-**Siguiente fase: Auth y roles.**
-La Fase 3 arranca con las migraciones 20–25 del orden definido en la arquitectura: `profiles`, `user_roles`, `auth_has_role()`, RLS policies. Es la primera migración productiva.
-Prerrequisito: resolver el error de transporte remoto y las Decisiones A–E del documento de arquitectura.
+**Fase 3 — Auth y roles:** validada localmente y pendiente de aplicación Cloud.
+Su alcance exclusivo es `public.app_role`, `public.profiles` (`role app_role NULL`,
+`is_active false`), `public.profile_access_audit`, triggers, helpers
+`SECURITY DEFINER`, RPCs, RLS y grants mínimos. No existe tabla `user_roles`.
+Las tablas operativas se crean en Fases 4–6. Prerrequisito: resolver el error
+de transporte remoto, las Decisiones A–E y autorizar expresamente cualquier
+`db push`.
 
 ---
 
@@ -572,9 +584,9 @@ Después de catálogos:
 1. ~~Diseñar esquema Supabase y políticas RLS.~~ → **Completado.** Ver `docs/SUPABASE_ARCHITECTURE.md`.
 2. **Resolver error de transporte remoto** (`migration list --linked`) antes de cualquier `db push`.
 3. **Resolver Decisiones A–E** del documento de arquitectura — bloquean la escritura del primer SQL.
-4. **Fase 3 — Auth y roles:** crear `profiles`, `user_roles`, `auth_has_role()` y RLS policies (migraciones 20–25 del orden arquitectural). Esta es la primera migración productiva.
+4. **Fase 3 — Auth y roles:** validada en Supabase local (25/25 pruebas críticas); pendiente de aplicar a Cloud. No ejecutar `db push` sin autorización explícita.
 5. Continuar extracción de catálogos (Proveedores, Transportistas, Choferes, Flota) en paralelo a Fase 3.
-6. Escribir migraciones 00–19 (esquema base) una vez validadas localmente con Docker.
+6. **Fases 4–6:** escribir migraciones de tablas operativas (maestros → pedidos → rutas) una vez validadas localmente con Docker.
 7. Extraer módulos de operación (Pedidos, Rutas, Mi Carga) y conectar a Supabase.
 8. Migrar datos de `localStorage` a Supabase (requiere Decisión E resuelta).
 9. Implementar R2 para evidencias fotográficas (Fase 9).

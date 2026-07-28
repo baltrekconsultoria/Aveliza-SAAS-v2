@@ -1,24 +1,40 @@
-import { UserRole } from "../types";
+import type { AppRole } from "../types";
 
-export function isAdmin(role?: UserRole | string | null): boolean {
-  return role === "Administrador";
+const LEGACY_ROLE_MAP: Record<string, AppRole> = {
+  administrator: "administrator",
+  buyer: "buyer",
+  t1_programmer: "t1_programmer",
+  driver: "driver",
+  Administrador: "administrator",
+  "Usuario Comprador": "buyer",
+  "Programador T1": "t1_programmer",
+  Chofer: "driver",
+};
+
+export function normalizeLegacyRole(role?: string | null): AppRole | null {
+  if (!role) return null;
+  return LEGACY_ROLE_MAP[role.trim()] ?? null;
 }
 
-export function isBuyer(role?: UserRole | string | null): boolean {
-  return role === "Usuario Comprador";
+export function isAdmin(role?: AppRole | null): boolean {
+  return role === "administrator";
 }
 
-export function isProgrammer(role?: UserRole | string | null): boolean {
-  return role === "Programador T1";
+export function isBuyer(role?: AppRole | null): boolean {
+  return role === "buyer";
 }
 
-export function isDriver(role?: UserRole | string | null): boolean {
-  return role === "Chofer";
+export function isProgrammer(role?: AppRole | null): boolean {
+  return role === "t1_programmer";
+}
+
+export function isDriver(role?: AppRole | null): boolean {
+  return role === "driver";
 }
 
 export function canAccessModule(
-  role?: UserRole | string | null,
-  allowedRoles?: readonly string[]
+  role?: AppRole | null,
+  allowedRoles?: readonly AppRole[]
 ): boolean {
   if (!role) return false;
   if (isAdmin(role)) return true;
@@ -26,18 +42,18 @@ export function canAccessModule(
   return allowedRoles.includes(role);
 }
 
-export function canManageSuppliers(role?: UserRole | string | null): boolean {
+export function canManageSuppliers(role?: AppRole | null): boolean {
   return isAdmin(role);
 }
 
-export function canManageProducts(role?: UserRole | string | null): boolean {
+export function canManageProducts(role?: AppRole | null): boolean {
   return isAdmin(role);
 }
 
-export function canManageRoutes(role?: UserRole | string | null): boolean {
+export function canManageRoutes(role?: AppRole | null): boolean {
   return isAdmin(role) || isProgrammer(role);
 }
 
-export function canSyncLoad(role?: UserRole | string | null): boolean {
+export function canSyncLoad(role?: AppRole | null): boolean {
   return isAdmin(role) || isProgrammer(role) || isDriver(role);
 }

@@ -1,21 +1,24 @@
 import React from "react";
-import { AppUser } from "../../types";
+import { AppRole, AuthUser, getRoleLabel } from "../../types";
 import {
   Layers,
   Search,
   Bell,
   ChevronDown,
   LogOut,
+  Menu,
 } from "lucide-react";
 
 export interface AppHeaderProps {
-  currentUser: AppUser;
+  currentUser: AuthUser;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   showUserDropdown: boolean;
   onToggleUserDropdown: () => void;
   onCloseUserDropdown: () => void;
   onLogout: () => void;
+  isMobileMenuOpen?: boolean;
+  onToggleMobileMenu?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -26,14 +29,39 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleUserDropdown,
   onCloseUserDropdown,
   onLogout,
+  isMobileMenuOpen = false,
+  onToggleMobileMenu,
 }) => {
+  const searchPlaceholders: Record<AppRole, string> = {
+    administrator: "Buscar pedido, chofer, ruta o unidad…",
+    buyer: "Buscar pedido o proveedor…",
+    t1_programmer: "Buscar ruta, chofer o unidad…",
+    driver: "Buscar en mi carga…",
+  };
+  const roleBadgeClasses: Record<AppRole, string> = {
+    administrator: "bg-pink-950/80 text-pink-300 border border-pink-700/50",
+    buyer: "bg-emerald-950 text-emerald-400 border border-emerald-800/60",
+    t1_programmer: "bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30",
+    driver: "bg-orange-950/40 text-orange-300 border border-orange-900/30",
+  };
+
   return (
-    <nav className="h-16 border-b border-slate-800 bg-slate-900 flex items-center justify-between px-8 flex-shrink-0 z-40 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
+    <nav className="h-16 min-w-0 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-1 px-3 sm:gap-2 sm:px-6 md:px-8 flex-shrink-0 z-40 shadow-sm">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          aria-label={isMobileMenuOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
+          aria-controls="app-navigation"
+          aria-expanded={isMobileMenuOpen}
+          onClick={onToggleMobileMenu}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 md:hidden"
+        >
+          <Menu className="w-[22px] h-[22px]" />
+        </button>
+        <div className="hidden sm:flex w-8 h-8 bg-blue-600 rounded-lg items-center justify-center shadow-sm">
           <Layers className="w-5 h-5 text-white" />
         </div>
-        <span className="text-xl font-bold tracking-tight text-slate-200">
+        <span className="whitespace-nowrap text-sm sm:text-xl font-bold tracking-tight text-slate-200">
           AVELIZA<span className="text-blue-600">CORE</span>
         </span>
         <span className="hidden sm:inline px-2 py-0.5 text-[10px] bg-slate-850 text-slate-400 rounded-full font-semibold border border-slate-800">
@@ -41,35 +69,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </span>
       </div>
 
-      <div className="flex items-center gap-6">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-6">
         <div className="relative w-72 hidden md:block">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder={
-              currentUser?.role === "Administrador"
-                ? "Buscar pedido, chofer, ruta o unidad…"
-                : currentUser?.role === "Usuario Comprador"
-                ? "Buscar pedido o proveedor…"
-                : currentUser?.role === "Programador T1"
-                ? "Buscar ruta, chofer o unidad…"
-                : currentUser?.role === "Chofer"
-                ? "Buscar en mi carga…"
-                : "Buscar..."
-            }
+            placeholder={searchPlaceholders[currentUser.role]}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             className="w-full bg-slate-850 border border-slate-800 rounded-full py-1.5 pl-9 pr-4 text-xs text-slate-200 focus:outline-none focus:border-blue-600/50 focus:ring-1 focus:ring-blue-600/20 transition-all placeholder:text-slate-500"
           />
         </div>
 
-        <div className="flex items-center gap-4">
-          <button className="relative p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all">
+        <div className="flex items-center gap-1 sm:gap-4">
+          <button className="relative inline-flex min-h-11 min-w-11 items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             <Bell className="w-5 h-5" />
             <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
           </button>
 
-          <div className="h-8 w-[1px] bg-slate-800"></div>
+          <div className="hidden sm:block h-8 w-[1px] bg-slate-800"></div>
 
           <div className="relative">
             <button
@@ -89,26 +107,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </div>
               <div className="hidden lg:flex flex-col items-start gap-0.5 leading-none pr-1">
                 <p className="text-xs font-bold text-slate-200">{currentUser.name}</p>
-                {currentUser.role === "Administrador" && (
-                  <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-pink-950/80 text-pink-300 border border-pink-700/50">
-                    Administrador
-                  </span>
-                )}
-                {currentUser.role === "Usuario Comprador" && (
-                  <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                    Comprador
-                  </span>
-                )}
-                {currentUser.role === "Programador T1" && (
-                  <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30">
-                    Programador T1
-                  </span>
-                )}
-                {currentUser.role === "Chofer" && (
-                  <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-orange-950/40 text-orange-300 border border-orange-900/30">
-                    Chofer
-                  </span>
-                )}
+                <span className={`px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase ${roleBadgeClasses[currentUser.role]}`}>
+                  {getRoleLabel(currentUser.role)}
+                </span>
               </div>
               <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${showUserDropdown ? "rotate-180" : ""}`} />
             </button>
@@ -144,26 +145,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   <div className="flex flex-col gap-2">
                     <div className="flex justify-between items-center text-[10px] text-slate-500 font-bold uppercase tracking-wider">
                       <span>Rol de Acceso</span>
-                      {currentUser.role === "Administrador" && (
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-pink-950/80 text-pink-300 border border-pink-700/50">
-                          Administrador
-                        </span>
-                      )}
-                      {currentUser.role === "Usuario Comprador" && (
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                          Comprador
-                        </span>
-                      )}
-                      {currentUser.role === "Programador T1" && (
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30">
-                          Programador T1
-                        </span>
-                      )}
-                      {currentUser.role === "Chofer" && (
-                        <span className="px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase bg-orange-950/40 text-orange-300 border border-orange-900/30">
-                          Chofer
-                        </span>
-                      )}
+                      <span className={`px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase ${roleBadgeClasses[currentUser.role]}`}>
+                        {getRoleLabel(currentUser.role)}
+                      </span>
                     </div>
                   </div>
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { ProductMaster, AppUser } from "../../types";
+import { ProductMaster, AuthUser } from "../../types";
 import { isProductAdmin } from "./productPermissions";
 import { X, AlertTriangle } from "lucide-react";
 
@@ -13,7 +13,7 @@ export interface ProductFormModalProps {
   productFormPesoMax: string;
   productFormActive: boolean;
   productFormError: string | null;
-  currentUser: AppUser | null;
+  currentUser: AuthUser | null;
   isProductUsed: (id: string) => boolean;
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;

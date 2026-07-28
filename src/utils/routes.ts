@@ -1,4 +1,4 @@
-import { Route, RouteLoadLine, ProductMaster, DriverAssignment } from "../types";
+import { Route, RouteLoadLine, ProductMaster, DriverAssignment, AppRole } from "../types";
 
 export function getRouteTotalProgrammed(route: Route): number {
   if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
@@ -150,5 +150,31 @@ export function normalizeRouteProductReferences(rawRoutes: any[], productCatalog
       ...r,
       loadLines,
     };
+  });
+}
+
+// TODO: La solución productiva utilizará drivers.profile_id,
+//       routes.driver_id y RLS por auth.uid() — este filtrado
+//       por nombre es temporal y exclusivo del entorno mock.
+/**
+ * Devuelve las rutas visibles para un chofer en el entorno mock (localStorage).
+ * Comportamiento fail-closed: cualquier condición dudosa devuelve lista vacía.
+ * No usa includes(); requiere coincidencia exacta (normalizada por espacios y
+ * mayúsculas) entre el nombre del usuario y route.driverName.
+ */
+export function getVisibleRoutesForMockDriver(
+  routes: Route[],
+  driverName: string | null | undefined,
+  role: AppRole | null | undefined,
+): Route[] {
+  if (role !== "driver") return [];
+  if (!Array.isArray(routes)) return [];
+
+  const normalizedName = (driverName ?? "").trim().toLowerCase();
+  if (normalizedName === "") return [];
+
+  return routes.filter((r) => {
+    const routeDriverName = (r.driverName ?? "").trim().toLowerCase();
+    return routeDriverName !== "" && routeDriverName === normalizedName;
   });
 }

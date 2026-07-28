@@ -2,7 +2,7 @@ import React from "react";
 import { AuthUser } from "../../types";
 import { isAdmin, isBuyer } from "../../config";
 import { NavItem } from "../../config/navigation";
-import { Plus, HelpCircle } from "lucide-react";
+import { Plus, HelpCircle, X } from "lucide-react";
 
 export interface AppSidebarProps {
   currentUser: AuthUser;
@@ -11,6 +11,7 @@ export interface AppSidebarProps {
   canAccessTab: (tabId: string) => boolean;
   onSelectTab: (tabId: string) => void;
   onOpenNewOrderModal?: () => void;
+  onCloseMobileMenu?: () => void;
 }
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
@@ -20,17 +21,28 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   canAccessTab,
   onSelectTab,
   onOpenNewOrderModal,
+  onCloseMobileMenu,
 }) => {
   return (
-    <aside className="w-64 border-r border-slate-800 bg-slate-900 flex flex-col justify-between py-6 flex-shrink-0 z-30 shadow-sm">
-      <div className="space-y-6">
+    <aside id="app-navigation" className="h-full w-full border-r border-slate-800 bg-slate-900 flex flex-col py-4 md:py-6 overflow-y-auto shadow-sm">
+      <div className="flex-1 space-y-6">
+        <div className="flex justify-end px-4 md:hidden">
+          <button
+            type="button"
+            aria-label="Cerrar menú"
+            onClick={onCloseMobileMenu}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
         {currentUser &&
           (isAdmin(currentUser.role) || isBuyer(currentUser.role)) &&
           onOpenNewOrderModal && (
-            <div className="px-6">
+            <div className="px-4 md:px-6">
               <button
                 onClick={onOpenNewOrderModal}
-                className="w-full bg-blue-600 hover:bg-blue-600/90 text-white py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition-all shadow-md active:scale-[0.98]"
+                className="w-full min-h-11 bg-blue-600 hover:bg-blue-600/90 text-white py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition-all shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
               >
                 <Plus className="w-4 h-4" />
                 Nueva Solicitud
@@ -38,7 +50,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           )}
 
-        <div className="space-y-1">
+        <nav className="space-y-1 px-2 md:px-0" aria-label="Navegación principal">
           {navItems
             .filter((item) => canAccessTab(item.id))
             .map((item) => {
@@ -48,7 +60,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onSelectTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-6 py-3 text-xs font-semibold transition-all relative ${
+                  className={`w-full min-h-11 flex items-center gap-3 px-4 md:px-6 py-3 text-xs font-semibold transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400 ${
                     active
                       ? "text-blue-600 bg-blue-600/5 border-l-4 border-blue-600 font-bold"
                       : "text-slate-400 hover:text-blue-600 hover:bg-slate-850"
@@ -59,10 +71,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 </button>
               );
             })}
-        </div>
+        </nav>
       </div>
 
-      <div className="px-6 space-y-4">
+      <div className="mt-6 px-4 md:px-6 space-y-4 flex-shrink-0">
         <div className="bg-slate-850 border border-slate-800 p-4 rounded-xl text-center shadow-inner">
           <HelpCircle className="w-5 h-5 text-slate-500 mx-auto mb-2" />
           <p className="text-[11px] font-bold text-slate-200">Sistemas Online</p>

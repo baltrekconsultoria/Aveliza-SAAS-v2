@@ -10,6 +10,7 @@ interface SupplierListProps {
   isMutating: boolean;
   onSelect: (supplier: SupplierMaster) => void;
   onCreate: () => void;
+  onEdit: (supplier: SupplierMaster) => void;
   onToggleActive: (supplier: SupplierMaster) => void;
   onRefresh: () => void;
 }
@@ -23,6 +24,7 @@ export function SupplierList({
   isMutating,
   onSelect,
   onCreate,
+  onEdit,
   onToggleActive,
   onRefresh,
 }: SupplierListProps) {
@@ -62,7 +64,16 @@ export function SupplierList({
               <p className="truncate font-medium text-slate-100">{supplier.nombre}</p>
               <p className="text-xs text-slate-400">{farmsCountBySupplier(supplier.supabaseId)} granjas</p>
               </button>
-              {canManage && <button type="button" disabled={isMutating} onClick={() => onToggleActive(supplier)} className="mb-3 ml-3 text-xs text-slate-300 underline disabled:opacity-40">{supplier.activo ? "Desactivar" : "Activar"}</button>}
+              {canManage && (
+                <div className="mb-3 ml-3 flex gap-3">
+                  <button type="button" disabled={isMutating} onClick={() => onEdit(supplier)} className="text-xs text-slate-300 underline disabled:opacity-40">
+                    Editar
+                  </button>
+                  <button type="button" disabled={isMutating} onClick={() => onToggleActive(supplier)} className="text-xs text-slate-300 underline disabled:opacity-40">
+                    {supplier.activo ? "Desactivar" : "Activar"}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {!suppliers.length && <p className="py-8 text-center text-slate-400">No hay proveedores Cloud.</p>}

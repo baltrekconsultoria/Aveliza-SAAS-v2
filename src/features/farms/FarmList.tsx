@@ -8,10 +8,11 @@ interface FarmListProps {
   canManage: boolean;
   isMutating: boolean;
   onCreate: () => void;
+  onEdit: (farm: FarmMaster) => void;
   onToggleActive: (farm: FarmMaster) => void;
 }
 
-export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onToggleActive }: FarmListProps) {
+export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onEdit, onToggleActive }: FarmListProps) {
   const supplierFarms = supplier
     ? farms.filter((farm) => farm.supplierSupabaseId === supplier.supabaseId)
     : [];
@@ -46,14 +47,19 @@ export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onT
                 <div className="text-right">
                   <p className={farm.activo ? "text-xs text-emerald-400" : "text-xs text-rose-400"}>{farm.activo ? "Activa" : "Inactiva"}</p>
                   {canManage && (
-                    <button
-                      type="button"
-                      disabled={isMutating || (!farm.activo && !supplier.activo)}
-                      onClick={() => onToggleActive(farm)}
-                      className="mt-2 text-xs text-slate-300 underline disabled:opacity-40"
-                    >
-                      {farm.activo ? "Desactivar" : "Activar"}
-                    </button>
+                    <div className="mt-2 flex justify-end gap-3">
+                      <button type="button" disabled={isMutating} onClick={() => onEdit(farm)} className="text-xs text-slate-300 underline disabled:opacity-40">
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isMutating || (!farm.activo && !supplier.activo)}
+                        onClick={() => onToggleActive(farm)}
+                        className="text-xs text-slate-300 underline disabled:opacity-40"
+                      >
+                        {farm.activo ? "Desactivar" : "Activar"}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

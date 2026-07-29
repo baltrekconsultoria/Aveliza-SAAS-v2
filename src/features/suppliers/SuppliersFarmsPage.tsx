@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { FarmFormModal } from "../farms/FarmFormModal";
+import type { FarmFormMode } from "../farms/FarmFormModal";
 import { FarmList } from "../farms/FarmList";
 import { useFarms } from "../farms/useFarms";
-import type { CatalogRepositoryError } from "../catalog/catalogRepositorySupport";
+import {
+  normalizeCatalogRepositoryError,
+  type CatalogRepositoryError,
+} from "../catalog/catalogRepositorySupport";
 import { SupplierFormModal } from "./SupplierFormModal";
+import type { SupplierFormMode } from "./SupplierFormModal";
 import { SupplierList } from "./SupplierList";
 import { useSuppliers } from "./useSuppliers";
 import type { FarmMaster } from "../../types/farms";
@@ -37,14 +42,20 @@ export function SuppliersFarmsPage({ canManage }: Props) {
   const suppliers = useSuppliers();
   const farms = useFarms();
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
-  const [supplierFormOpen, setSupplierFormOpen] = useState(false);
-  const [farmFormOpen, setFarmFormOpen] = useState(false);
+  const [supplierFormMode, setSupplierFormMode] = useState<SupplierFormMode | null>(null);
+  const [farmFormMode, setFarmFormMode] = useState<FarmFormMode | null>(null);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+  const [editingFarmId, setEditingFarmId] = useState<string | null>(null);
   const [supplierName, setSupplierName] = useState("");
   const [farmName, setFarmName] = useState("");
   const [farmZone, setFarmZone] = useState("");
+  const [supplierFormError, setSupplierFormError] = useState<string | null>(null);
+  const [farmFormError, setFarmFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
   const selected = suppliers.suppliers.find((supplier) => supplier.supabaseId === selectedSupplierId) ?? null;
+  const editingSupplier = suppliers.suppliers.find((supplier) => supplier.supabaseId === editingSupplierId) ?? null;
+  const editingFarm = farms.farms.find((farm) => farm.supabaseId === editingFarmId) ?? null;
   const selectedFarms = farms.farms.filter((farm) => farm.supplierSupabaseId === selectedSupplierId);
 
   useEffect(() => {
@@ -55,25 +66,112 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     if (!selectedSupplierId && suppliers.suppliers.length) setSelectedSupplierId(suppliers.suppliers[0].supabaseId);
   }, [selectedSupplierId, suppliers.suppliers]);
 
+  useEffect(() => {
+    if (supplierFormMode === "edit" && editingSupplierId && !editingSupplier) {
+      setSupplierFormMode(null);
+      setEditingSupplierId(null);
+      setSupplierName("");
+      setSupplierFormError(null);
+    }
+  }, [editingSupplier, editingSupplierId, supplierFormMode]);
+
+  useEffect(() => {
+    const editingFarmIsUnavailable =
+      farmFormMode === "edit" &&
+      editingFarmId &&
+      (!editingFarm || editingFarm.supplierSupabaseId !== selectedSupplierId);
+
+    if (editingFarmIsUnavailable) {
+      setFarmFormMode(null);
+      setEditingFarmId(null);
+      setFarmName("");
+      setFarmZone("");
+      setFarmFormError(null);
+    }
+  }, [editingFarm, editingFarmId, farmFormMode, selectedSupplierId]);
+
   const closeSupplierForm = () => {
-    setSupplierFormOpen(false);
+    setSupplierFormMode(null);
+    setEditingSupplierId(null);
     setSupplierName("");
+    setSupplierFormError(null);
   };
 
   const closeFarmForm = () => {
-    setFarmFormOpen(false);
+    setFarmFormMode(null);
+    setEditingFarmId(null);
     setFarmName("");
     setFarmZone("");
+    setFarmFormError(null);
+  };
+
+  const openSupplierCreate = () => {
+    if (!canManage || submitting.current) return;
+    setSupplierFormMode("create");
+    setEditingSupplierId(null);
+    setSupplierName("");
+    setSupplierFormError(null);
+  };
+
+  const openSupplierEdit = (supplier: SupplierMaster) => {
+    if (!canManage || submitting.current) return;
+    setSelectedSupplierId(supplier.supabaseId);
+    setSupplierFormMode("edit");
+    setEditingSupplierId(supplier.supabaseId);
+    setSupplierName(supplier.nombre);
+    setSupplierFormError(null);
+  };
+
+  const openFarmCreate = () => {
+    if (!canManage || submitting.current || !selected?.activo) return;
+    setFarmFormMode("create");
+    setEditingFarmId(null);
+    setFarmName("");
+    setFarmZone("");
+    setFarmFormError(null);
+  };
+
+  const openFarmEdit = (farm: FarmMaster) => {
+    if (!canManage || submitting.current || farm.supplierSupabaseId !== selectedSupplierId) return;
+    setFarmFormMode("edit");
+    setEditingFarmId(farm.supabaseId);
+    setFarmName(farm.nombre);
+    setFarmZone(farm.zona);
+    setFarmFormError(null);
+  };
+
+  const selectSupplier = (supplier: SupplierMaster) => {
+    if (farmFormMode) closeFarmForm();
+    setSelectedSupplierId(supplier.supabaseId);
   };
 
   const submitSupplier = async () => {
-    if (!canManage || submitting.current || !supplierName.trim()) return;
+    const normalizedName = supplierName.trim();
+    if (!canManage || submitting.current || !supplierFormMode) return;
+    if (!normalizedName) {
+      setSupplierFormError("El nombre del proveedor es obligatorio.");
+      return;
+    }
+    if (supplierFormMode === "edit" && !editingSupplier) {
+      setSupplierFormError("El registro ya no existe o fue modificado.");
+      return;
+    }
 
     submitting.current = true;
     setIsSubmitting(true);
+    setSupplierFormError(null);
     try {
-      await suppliers.createSupplier({ nombre: supplierName.trim(), activo: true });
+      if (supplierFormMode === "create") {
+        await suppliers.createSupplier({ nombre: normalizedName, activo: true });
+      } else {
+        await suppliers.updateSupplier(editingSupplier.supabaseId, {
+          nombre: normalizedName,
+          activo: editingSupplier.activo,
+        });
+      }
       closeSupplierForm();
+    } catch (caughtError) {
+      setSupplierFormError(message(normalizeCatalogRepositoryError(caughtError)));
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
@@ -81,18 +179,46 @@ export function SuppliersFarmsPage({ canManage }: Props) {
   };
 
   const submitFarm = async () => {
-    if (!canManage || submitting.current || !selected || !selected.activo || !farmName.trim() || !farmZone.trim()) return;
+    const normalizedName = farmName.trim();
+    const normalizedZone = farmZone.trim();
+    if (!canManage || submitting.current || !farmFormMode || !selected) return;
+    if (!normalizedName || !normalizedZone) {
+      setFarmFormError("El nombre y la zona de la granja son obligatorios.");
+      return;
+    }
+    if (farmFormMode === "create" && !selected.activo) {
+      setFarmFormError("No se puede crear o activar una granja bajo un proveedor inactivo.");
+      return;
+    }
+    if (
+      farmFormMode === "edit" &&
+      (!editingFarm || editingFarm.supplierSupabaseId !== selected.supabaseId)
+    ) {
+      setFarmFormError("El registro ya no existe o fue modificado.");
+      return;
+    }
 
     submitting.current = true;
     setIsSubmitting(true);
+    setFarmFormError(null);
     try {
-      await farms.createFarm({
-        supplierSupabaseId: selected.supabaseId,
-        nombre: farmName.trim(),
-        zona: farmZone.trim(),
-        activo: true,
-      });
+      if (farmFormMode === "create") {
+        await farms.createFarm({
+          supplierSupabaseId: selected.supabaseId,
+          nombre: normalizedName,
+          zona: normalizedZone,
+          activo: true,
+        });
+      } else {
+        await farms.updateFarm(editingFarm.supabaseId, {
+          nombre: normalizedName,
+          zona: normalizedZone,
+          activo: editingFarm.activo,
+        });
+      }
       closeFarmForm();
+    } catch (caughtError) {
+      setFarmFormError(message(normalizeCatalogRepositoryError(caughtError)));
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
@@ -146,8 +272,9 @@ export function SuppliersFarmsPage({ canManage }: Props) {
           canManage={canManage}
           isLoading={suppliers.isLoading}
           isMutating={isSubmitting || suppliers.isMutating}
-          onSelect={(supplier) => setSelectedSupplierId(supplier.supabaseId)}
-          onCreate={() => setSupplierFormOpen(true)}
+          onSelect={selectSupplier}
+          onCreate={openSupplierCreate}
+          onEdit={openSupplierEdit}
           onToggleActive={(supplier) => void toggleSupplier(supplier)}
           onRefresh={() => void suppliers.refresh()}
         />
@@ -156,28 +283,31 @@ export function SuppliersFarmsPage({ canManage }: Props) {
           farms={selectedFarms}
           canManage={canManage}
           isMutating={isSubmitting || farms.isMutating}
-          onCreate={() => {
-            if (selected?.activo) setFarmFormOpen(true);
-          }}
+          onCreate={openFarmCreate}
+          onEdit={openFarmEdit}
           onToggleActive={(farm) => void toggleFarm(farm)}
         />
       </div>
 
       <SupplierFormModal
-        open={supplierFormOpen}
+        open={supplierFormMode !== null}
+        mode={supplierFormMode ?? "create"}
+        supplier={editingSupplier}
         value={supplierName}
-        error={null}
+        error={supplierFormError}
         isSaving={isSubmitting || suppliers.isMutating}
         onValueChange={setSupplierName}
         onSave={() => void submitSupplier()}
         onCancel={closeSupplierForm}
       />
       <FarmFormModal
-        open={farmFormOpen}
+        open={farmFormMode !== null}
+        mode={farmFormMode ?? "create"}
         supplier={selected}
+        farm={editingFarm}
         name={farmName}
         zone={farmZone}
-        error={null}
+        error={farmFormError}
         isSaving={isSubmitting || farms.isMutating}
         onNameChange={setFarmName}
         onZoneChange={setFarmZone}

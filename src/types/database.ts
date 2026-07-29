@@ -1,4 +1,4 @@
-export type Json =
+﻿export type Json =
   | string
   | number
   | boolean
@@ -14,6 +14,53 @@ export type Database = {
   }
   public: {
     Tables: {
+      farms: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          supplier_id: string
+          updated_at: string
+          updated_by: string | null
+          zone: string
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          supplier_id: string
+          updated_at?: string
+          updated_by?: string | null
+          zone: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          supplier_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          zone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farms_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           code: string
@@ -126,6 +173,39 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"] | null
           role_changed_at?: string | null
           status_changed_at?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      suppliers: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -296,4 +376,3 @@ export const Constants = {
     },
   },
 } as const
-

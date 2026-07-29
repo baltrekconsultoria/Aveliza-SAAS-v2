@@ -1,0 +1,101 @@
+export type CatalogRepositoryErrorCode =
+  | "duplicate_supplier_name"
+  | "duplicate_farm_name"
+  | "invalid_id"
+  | "unauthenticated"
+  | "forbidden"
+  | "connection"
+  | "no_result"
+  | "unavailable"
+  | "code_sequence_exhausted"
+  | "supplier_has_active_farms"
+  | "supplier_inactive"
+  | "supplier_not_found"
+  | "unknown";
+
+export class CatalogRepositoryError extends Error {
+  constructor(
+    public readonly code: CatalogRepositoryErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CatalogRepositoryError";
+  }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function assertTechnicalUuid(id: string, label: string): void {
+  if (id !== id.trim() || !UUID_PATTERN.test(id)) {
+    throw new CatalogRepositoryError("invalid_id", `El identificador técnico de ${label} no es válido.`);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function stringField(record: Record<string, unknown>, field: string): string | undefined {
+  const value = record[field];
+  return typeof value === "string" ? value : undefined;
+}
+
+function numberField(record: Record<string, unknown>, field: string): number | undefined {
+  const value = record[field];
+  return typeof value === "number" ? value : undefined;
+}
+
+export function normalizeCatalogRepositoryError(error: unknown): CatalogRepositoryError {
+  if (error instanceof CatalogRepositoryError) return error;
+
+  const record = isRecord(error) ? error : null;
+  const databaseCode = record ? stringField(record, "code") : undefined;
+  const databaseMessage = record ? stringField(record, "message") : undefined;
+  const details = record ? stringField(record, "details") : undefined;
+  const constraint = record ? stringField(record, "constraint") : undefined;
+  const status = record ? numberField(record, "status") : undefined;
+  const diagnostic = `${databaseMessage ?? ""} ${details ?? ""}`;
+
+  if (databaseCode === "23505") {
+    if (constraint === "suppliers_name_normalized_key" || diagnostic.includes("suppliers_name_normalized_key")) {
+      return new CatalogRepositoryError("duplicate_supplier_name", "Ya existe un proveedor con ese nombre.");
+    }
+    if (constraint === "farms_supplier_name_normalized_key" || diagnostic.includes("farms_supplier_name_normalized_key")) {
+      return new CatalogRepositoryError("duplicate_farm_name", "Ya existe una granja con ese nombre para el proveedor.");
+    }
+  }
+  if (databaseCode === "PAV01") {
+    return new CatalogRepositoryError("supplier_has_active_farms", "El proveedor tiene granjas activas.");
+  }
+  if (databaseCode === "PAV02") {
+    return new CatalogRepositoryError("supplier_inactive", "El proveedor está inactivo.");
+  }
+  if (databaseCode === "23503" && (constraint === "farms_supplier_id_fkey" || diagnostic.includes("farms_supplier_id_fkey"))) {
+    return new CatalogRepositoryError("supplier_not_found", "El proveedor seleccionado no existe.");
+  }
+  if (databaseCode === "2200H") {
+    return new CatalogRepositoryError("code_sequence_exhausted", "No hay más códigos disponibles en el catálogo.");
+  }
+  if (databaseCode === "PGRST116") {
+    return new CatalogRepositoryError("no_result", "La operación no devolvió un registro.");
+  }
+  if (status === 401 || /^PGRST30[1-3]$/.test(databaseCode ?? "")) {
+    return new CatalogRepositoryError("unauthenticated", "Tu sesión no es válida o ha expirado.");
+  }
+  if (databaseCode === "42501" || status === 403) {
+    return new CatalogRepositoryError("forbidden", "No tienes permisos para realizar esta operación.");
+  }
+  if (
+    error instanceof TypeError ||
+    /^PGRST00[0-3]$/.test(databaseCode ?? "") ||
+    /network|fetch|connection/i.test(databaseMessage ?? "")
+  ) {
+    return new CatalogRepositoryError("connection", "No fue posible conectar con el catálogo.");
+  }
+  return new CatalogRepositoryError("unknown", "No fue posible completar la operación del catálogo.");
+}
+
+export function isCatalogSupabaseMode(): boolean {
+  return import.meta.env.VITE_AUTH_MODE === "supabase";
+}

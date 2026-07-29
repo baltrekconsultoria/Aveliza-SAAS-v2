@@ -27,6 +27,7 @@ import {
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal, canManageProducts } from "./features/products";
+import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { useProducts } from "./features/products/useProducts";
 import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
@@ -248,6 +249,25 @@ interface Route {
 
 export function normalizePurchaseOrders(rawOrders: any[], productCatalog: ProductMaster[]): PurchaseOrder[] {
   if (!Array.isArray(rawOrders)) return [];
+
+  // Pedidos todavía no migran a UUIDs de proveedores/granjas. En modo Supabase
+  // se conserva su snapshot sin tocar el maestro legacy de localStorage.
+  if (import.meta.env.VITE_AUTH_MODE === "supabase") {
+    return rawOrders.map((o) => ({
+      id: o.id || "PED-UNKNOWN",
+      date: o.date || "2026-07-15",
+      provider: o.provider || o.supplierName || "Proveedor Desconocido",
+      carrier: o.carrier || "TransAveliza",
+      destination: o.destination || "Planta Norte",
+      status: o.status || "Sin ruta",
+      products: Array.isArray(o.products) ? o.products.map((p: any) => normalizeProductLine(p, productCatalog)) : [],
+      routesAsigned: Array.isArray(o.routesAsigned) ? o.routesAsigned : [],
+      supplierId: o.supplierId,
+      supplierName: o.supplierName || o.provider,
+      farmName: o.farmName,
+      supplierZone: o.supplierZone,
+    }));
+  }
 
   // Load suppliers from localStorage or default
   const savedSuppliers = localStorage.getItem("aveliza_suppliers_master");
@@ -583,6 +603,7 @@ export function resolveDriverVehicle(
 }
 
 export default function App() {
+  const isSupabaseSupplierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
   const {
     products: remoteProductCatalog,
@@ -1377,6 +1398,7 @@ export default function App() {
 
   // ================================== ESTADOS Y HELPERS: PROVEEDORES ==================================
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
+    if (isSupabaseSupplierCatalog) return [];
     const saved = readStorage<Supplier[]>(STORAGE_KEYS.SUPPLIERS, []);
     if (Array.isArray(saved) && saved.length > 0) return saved;
     return [
@@ -1398,8 +1420,9 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (isSupabaseSupplierCatalog) return;
     writeStorage(STORAGE_KEYS.SUPPLIERS, suppliers);
-  }, [suppliers]);
+  }, [isSupabaseSupplierCatalog, suppliers]);
 
   const [showSupplierModal, setShowSupplierModal] = useState<boolean>(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -5080,7 +5103,9 @@ export default function App() {
           )}
 
           {/* ================================== TAB: PROVEEDORES (CRUD) ================================== */}
-          {currentTab === "proveedores" && (
+          {currentTab === "proveedores" && (isSupabaseSupplierCatalog ? (
+            <SuppliersFarmsPage canManage={canManageSuppliers} />
+          ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}
               <div className="flex justify-between items-end">
@@ -5287,7 +5312,7 @@ export default function App() {
                 </table>
               </div>
             </div>
-          )}
+          ))}
 
           {/* ================================== TAB: MAESTRO DE PRODUCTOS ================================== */}
           {currentTab === "productos" && (

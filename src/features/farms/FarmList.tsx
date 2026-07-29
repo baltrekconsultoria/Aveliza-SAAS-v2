@@ -2,17 +2,41 @@ import { Plus } from "lucide-react";
 import type { FarmMaster } from "../../types/farms";
 import type { SupplierMaster } from "../../types/suppliers";
 
+export type FarmStatusFilter = "all" | "active" | "inactive";
+
+function farmStatusFilterFromValue(value: string): FarmStatusFilter {
+  return value === "active" || value === "inactive" ? value : "all";
+}
+
 interface FarmListProps {
   supplier: SupplierMaster | null;
   farms: FarmMaster[];
+  totalFarmCount: number;
+  search: string;
+  statusFilter: FarmStatusFilter;
   canManage: boolean;
   isMutating: boolean;
+  onSearchChange: (value: string) => void;
+  onStatusFilterChange: (value: FarmStatusFilter) => void;
   onCreate: () => void;
   onEdit: (farm: FarmMaster) => void;
   onToggleActive: (farm: FarmMaster) => void;
 }
 
-export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onEdit, onToggleActive }: FarmListProps) {
+export function FarmList({
+  supplier,
+  farms,
+  totalFarmCount,
+  search,
+  statusFilter,
+  canManage,
+  isMutating,
+  onSearchChange,
+  onStatusFilterChange,
+  onCreate,
+  onEdit,
+  onToggleActive,
+}: FarmListProps) {
   const supplierFarms = supplier
     ? farms.filter((farm) => farm.supplierSupabaseId === supplier.supabaseId)
     : [];
@@ -32,6 +56,34 @@ export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onE
       </div>
 
       {supplier && !supplier.activo && <p className="text-xs text-amber-300">El proveedor está inactivo: no puede crear ni reactivar granjas.</p>}
+      {supplier && (
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+          <div className="min-w-0 flex-1">
+            <label htmlFor="farm-search" className="sr-only">Buscar granjas</label>
+            <input
+              id="farm-search"
+              type="search"
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Buscar por código, nombre o zona"
+              className="min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-500"
+            />
+          </div>
+          <div className="sm:w-36">
+            <label htmlFor="farm-status-filter" className="sr-only">Filtrar granjas por estado</label>
+            <select
+              id="farm-status-filter"
+              value={statusFilter}
+              onChange={(event) => onStatusFilterChange(farmStatusFilterFromValue(event.target.value))}
+              className="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100"
+            >
+              <option value="all">Todas</option>
+              <option value="active">Activas</option>
+              <option value="inactive">Inactivas</option>
+            </select>
+          </div>
+        </div>
+      )}
       {!supplier ? (
         <p className="py-12 text-center text-slate-400">Seleccione un proveedor para ver sus granjas.</p>
       ) : (
@@ -65,7 +117,13 @@ export function FarmList({ supplier, farms, canManage, isMutating, onCreate, onE
               </div>
             </div>
           ))}
-          {!supplierFarms.length && <p className="py-8 text-center text-slate-400">No hay granjas para este proveedor.</p>}
+          {!supplierFarms.length && (
+            <p className="py-8 text-center text-slate-400">
+              {totalFarmCount === 0
+                ? "Este proveedor no tiene granjas registradas."
+                : "No se encontraron granjas con los filtros seleccionados."}
+            </p>
+          )}
         </div>
       )}
     </section>

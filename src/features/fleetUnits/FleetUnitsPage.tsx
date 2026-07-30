@@ -1,0 +1,669 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AuthUser } from "../../types";
+import type {
+  CreateFleetUnitInput,
+  FleetAssetStatus,
+  FleetUnitMaster,
+} from "../../types/fleetCloud";
+import { useCarriers } from "../carriers/useCarriers";
+import {
+  type CatalogRepositoryError,
+  normalizeCatalogRepositoryError,
+} from "../catalog/catalogRepositorySupport";
+import {
+  FleetUnitFormModal,
+  type CurrentCarrierOption,
+  type FleetUnitFormErrors,
+  type FleetUnitFormField,
+  type FleetUnitFormValues,
+} from "./FleetUnitFormModal";
+import {
+  FleetUnitList,
+  type FleetUnitCarrierFilter,
+  type FleetUnitCarrierFilterOption,
+  type FleetUnitStatusFilter,
+} from "./FleetUnitList";
+import { canManageFleetUnits } from "./fleetUnitPermissions";
+import { useFleetUnits } from "./useFleetUnits";
+
+interface FleetUnitsPageProps {
+  currentUser: AuthUser | null;
+}
+
+const EMPTY_FORM: FleetUnitFormValues = {
+  placa: "",
+  descripcion: "",
+  carrierId: "",
+};
+
+function unicodeLength(value: string): number {
+  return Array.from(value).length;
+}
+
+function fleetUnitErrorMessage(
+  error: CatalogRepositoryError | null,
+): string | null {
+  if (!error) return null;
+  const messages: Record<string, string> = {
+    invalid_id: "La unidad seleccionada no es válida.",
+    invalid_carrier: "El transportista seleccionado no es válido.",
+    invalid_plate: "La placa no es válida.",
+    invalid_description: "La descripción no es válida.",
+    invalid_status: "El estado seleccionado no es válido.",
+    duplicate_fleet_unit_plate: "Ya existe una unidad con esa placa.",
+    duplicate_fleet_unit_code:
+      "No se pudo generar un código único para la unidad.",
+    code_sequence_exhausted:
+      "No se pudo generar un nuevo código de unidad.",
+    no_result: "La unidad ya no existe o fue modificada.",
+    unauthenticated:
+      "Su sesión ya no es válida. Inicie sesión nuevamente.",
+    forbidden: "No tiene permisos para realizar esta operación.",
+    connection: "No se pudo conectar con el servidor.",
+    unavailable: "El catálogo Cloud de unidades no está disponible.",
+    unknown: "No se pudo completar la operación.",
+  };
+  return messages[error.code] ?? messages.unknown;
+}
+
+function carrierErrorMessage(
+  error: CatalogRepositoryError | null,
+): string | null {
+  if (!error) return null;
+  if (error.code === "connection") {
+    return "No se pudo cargar Transportistas. Puede guardar la unidad sin transportista.";
+  }
+  if (error.code === "unauthenticated") {
+    return "No se pudo cargar Transportistas porque la sesión ya no es válida.";
+  }
+  if (error.code === "forbidden") {
+    return "No tiene permisos para consultar Transportistas.";
+  }
+  return "No se pudo cargar Transportistas. Puede guardar la unidad sin transportista.";
+}
+
+function fleetUnitFormErrorField(
+  error: CatalogRepositoryError,
+): FleetUnitFormField | "general" {
+  switch (error.code) {
+    case "invalid_plate":
+    case "duplicate_fleet_unit_plate":
+      return "placa";
+    case "invalid_description":
+      return "descripcion";
+    case "invalid_carrier":
+      return "carrierId";
+    default:
+      return "general";
+  }
+}
+
+function validateForm(
+  values: FleetUnitFormValues,
+  allowedCarrierIds: ReadonlySet<string>,
+): {
+  errors: FleetUnitFormErrors;
+  input: CreateFleetUnitInput | null;
+} {
+  const errors: FleetUnitFormErrors = {};
+  const placa = values.placa.trim().toUpperCase();
+  const descripcion = values.descripcion.trim();
+
+  if (unicodeLength(placa) === 0 || unicodeLength(placa) > 40) {
+    errors.placa =
+      "La placa debe tener entre 1 y 40 caracteres.";
+  }
+  if (unicodeLength(descripcion) > 240) {
+    errors.descripcion =
+      "La descripción no puede superar 240 caracteres.";
+  }
+  if (
+    values.carrierId &&
+    !allowedCarrierIds.has(values.carrierId)
+  ) {
+    errors.carrierId =
+      "Seleccione un transportista activo disponible o Sin transportista.";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { errors, input: null };
+  }
+
+  return {
+    errors,
+    input: {
+      carrierId: values.carrierId || null,
+      placa,
+      descripcion: descripcion || null,
+      estado: "active",
+    },
+  };
+}
+
+export function FleetUnitsPage({
+  currentUser,
+}: FleetUnitsPageProps) {
+  const {
+    fleetUnits,
+    isLoading,
+    isMutating,
+    error,
+    syncError,
+    isSupabaseAvailable,
+    refresh,
+    createFleetUnit,
+    updateFleetUnit,
+    setFleetUnitStatus,
+  } = useFleetUnits();
+  const {
+    carriers,
+    isLoading: isLoadingCarriers,
+    error: carriersError,
+  } = useCarriers();
+  const [formMode, setFormMode] =
+    useState<"create" | "edit" | null>(null);
+  const [editingFleetUnit, setEditingFleetUnit] =
+    useState<FleetUnitMaster | null>(null);
+  const [formValues, setFormValues] =
+    useState<FleetUnitFormValues>(EMPTY_FORM);
+  const [formErrors, setFormErrors] =
+    useState<FleetUnitFormErrors>({});
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] =
+    useState<FleetUnitStatusFilter>("all");
+  const [carrierFilter, setCarrierFilter] =
+    useState<FleetUnitCarrierFilter>({ kind: "all" });
+  const [successMessage, setSuccessMessage] =
+    useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] =
+    useState<string | null>(null);
+  const [errorSource, setErrorSource] =
+    useState<"load" | "action">("load");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const mutationLockRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const successTimeoutRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const canManage = canManageFleetUnits(currentUser);
+  const isBusy = isSubmitting || isMutating;
+
+  const activeCarriers = useMemo(
+    () => carriers.filter((carrier) => carrier.activo),
+    [carriers],
+  );
+  const activeCarrierIds = useMemo(
+    () =>
+      new Set(
+        activeCarriers.map((carrier) => carrier.supabaseId),
+      ),
+    [activeCarriers],
+  );
+  const carrierDirectory = useMemo(
+    () =>
+      new Map(
+        carriers.map((carrier) => [
+          carrier.supabaseId,
+          carrier,
+        ]),
+      ),
+    [carriers],
+  );
+  const carrierFilterOptions =
+    useMemo<FleetUnitCarrierFilterOption[]>(
+      () =>
+        carriers.map((carrier) => ({
+          supabaseId: carrier.supabaseId,
+          label: `${carrier.id_transportista} · ${carrier.nombre}${
+            carrier.activo ? "" : " (Inactivo)"
+          }`,
+        })),
+      [carriers],
+    );
+  const hasUnavailableCarrier = useMemo(
+    () =>
+      fleetUnits.some(
+        (fleetUnit) =>
+          Boolean(fleetUnit.carrierId) &&
+          !carrierDirectory.has(fleetUnit.carrierId),
+      ),
+    [carrierDirectory, fleetUnits],
+  );
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const filteredFleetUnits = useMemo(
+    () =>
+      fleetUnits.filter((fleetUnit) => {
+        const carrier = fleetUnit.carrierId
+          ? carrierDirectory.get(fleetUnit.carrierId)
+          : undefined;
+        const matchesSearch =
+          !normalizedSearch ||
+          [
+            fleetUnit.codigo,
+            fleetUnit.placa,
+            fleetUnit.descripcion ?? "",
+            carrier?.id_transportista ?? "",
+            carrier?.nombre ?? "",
+          ].some((value) =>
+            value
+              .toLocaleLowerCase()
+              .includes(normalizedSearch),
+          );
+        const matchesStatus =
+          statusFilter === "all" ||
+          fleetUnit.estado === statusFilter;
+        const matchesCarrier =
+          carrierFilter.kind === "all" ||
+          (carrierFilter.kind === "none" &&
+            fleetUnit.carrierId === null) ||
+          (carrierFilter.kind === "unavailable" &&
+            Boolean(fleetUnit.carrierId) &&
+            !carrierDirectory.has(fleetUnit.carrierId)) ||
+          (carrierFilter.kind === "carrier" &&
+            fleetUnit.carrierId === carrierFilter.carrierId);
+        return (
+          matchesSearch && matchesStatus && matchesCarrier
+        );
+      }),
+    [
+      carrierDirectory,
+      carrierFilter,
+      fleetUnits,
+      normalizedSearch,
+      statusFilter,
+    ],
+  );
+  const hasActiveFilters =
+    normalizedSearch !== "" ||
+    statusFilter !== "all" ||
+    carrierFilter.kind !== "all";
+  const currentCarrierOption =
+    useMemo<CurrentCarrierOption | null>(() => {
+      if (
+        formMode !== "edit" ||
+        !editingFleetUnit?.carrierId ||
+        activeCarrierIds.has(editingFleetUnit.carrierId)
+      ) {
+        return null;
+      }
+      const carrier = carrierDirectory.get(
+        editingFleetUnit.carrierId,
+      );
+      return {
+        supabaseId: editingFleetUnit.carrierId,
+        label: carrier
+          ? `${carrier.id_transportista} · ${carrier.nombre} (Inactivo)`
+          : "Transportista no disponible",
+      };
+    }, [
+      activeCarrierIds,
+      carrierDirectory,
+      editingFleetUnit,
+      formMode,
+    ]);
+  const allowedCarrierIds = useMemo(() => {
+    const ids = new Set(activeCarrierIds);
+    if (formMode === "edit" && editingFleetUnit?.carrierId) {
+      ids.add(editingFleetUnit.carrierId);
+    }
+    return ids;
+  }, [activeCarrierIds, editingFleetUnit, formMode]);
+
+  const clearSuccess = () => {
+    if (successTimeoutRef.current) {
+      clearTimeout(successTimeoutRef.current);
+      successTimeoutRef.current = null;
+    }
+    if (isMountedRef.current) {
+      setSuccessMessage(null);
+    }
+  };
+
+  const showSuccess = (message: string) => {
+    if (!isMountedRef.current) return;
+    if (successTimeoutRef.current) {
+      clearTimeout(successTimeoutRef.current);
+    }
+    setSuccessMessage(message);
+    successTimeoutRef.current = setTimeout(() => {
+      successTimeoutRef.current = null;
+      if (isMountedRef.current) {
+        setSuccessMessage(null);
+      }
+    }, 4000);
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (successTimeoutRef.current) {
+        clearTimeout(successTimeoutRef.current);
+        successTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (errorSource === "load" && error) {
+      setLoadError(fleetUnitErrorMessage(error));
+    }
+  }, [error, errorSource]);
+
+  const resetForm = () => {
+    setFormMode(null);
+    setEditingFleetUnit(null);
+    setFormValues({ ...EMPTY_FORM });
+    setFormErrors({});
+  };
+
+  const openCreateForm = () => {
+    if (!canManage || mutationLockRef.current || isBusy) return;
+    clearSuccess();
+    setActionError(null);
+    setFormErrors({});
+    setFormValues({ ...EMPTY_FORM });
+    setEditingFleetUnit(null);
+    setFormMode("create");
+  };
+
+  const openEditForm = (fleetUnit: FleetUnitMaster) => {
+    if (!canManage || mutationLockRef.current || isBusy) return;
+    clearSuccess();
+    setActionError(null);
+    setFormErrors({});
+    setEditingFleetUnit(fleetUnit);
+    setFormValues({
+      placa: fleetUnit.placa,
+      descripcion: fleetUnit.descripcion ?? "",
+      carrierId: fleetUnit.carrierId ?? "",
+    });
+    setFormMode("edit");
+  };
+
+  const closeForm = () => {
+    if (!mutationLockRef.current && !isBusy) {
+      resetForm();
+    }
+  };
+
+  const changeFormValue = (
+    field: FleetUnitFormField,
+    value: string,
+  ) => {
+    setFormValues((current) => ({
+      ...current,
+      [field]: value,
+    }));
+    setFormErrors((current) => ({
+      ...current,
+      [field]: undefined,
+      general: undefined,
+    }));
+  };
+
+  const submitFleetUnit = async () => {
+    const currentMode = formMode;
+    const fleetUnitToUpdate = editingFleetUnit;
+    if (
+      !canManage ||
+      !currentMode ||
+      mutationLockRef.current ||
+      isSubmitting ||
+      isMutating ||
+      (currentMode === "edit" && !fleetUnitToUpdate)
+    ) {
+      return;
+    }
+
+    const validation = validateForm(
+      formValues,
+      allowedCarrierIds,
+    );
+    setFormErrors(validation.errors);
+    if (!validation.input) return;
+
+    mutationLockRef.current = true;
+    setErrorSource("action");
+    setActionError(null);
+    setIsSubmitting(true);
+    try {
+      if (currentMode === "edit" && fleetUnitToUpdate) {
+        const currentFleetUnit = fleetUnits.find(
+          (fleetUnit) =>
+            fleetUnit.supabaseId ===
+            fleetUnitToUpdate.supabaseId,
+        );
+        if (!currentFleetUnit) {
+          if (isMountedRef.current) {
+            setFormErrors({
+              general:
+                "La unidad ya no existe o fue modificada.",
+            });
+          }
+          return;
+        }
+        await updateFleetUnit(currentFleetUnit.supabaseId, {
+          ...validation.input,
+          estado: currentFleetUnit.estado,
+        });
+      } else {
+        await createFleetUnit(validation.input);
+      }
+      if (isMountedRef.current) {
+        resetForm();
+        setErrorSource("load");
+        showSuccess(
+          currentMode === "edit"
+            ? "Unidad actualizada correctamente."
+            : "Unidad creada correctamente.",
+        );
+      }
+    } catch (caughtError) {
+      if (isMountedRef.current) {
+        const normalizedError =
+          normalizeCatalogRepositoryError(caughtError);
+        const field =
+          fleetUnitFormErrorField(normalizedError);
+        setFormErrors({
+          [field]:
+            fleetUnitErrorMessage(normalizedError) ??
+            "No se pudo completar la operación.",
+        });
+      }
+    } finally {
+      mutationLockRef.current = false;
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
+    }
+  };
+
+  const changeFleetUnitStatus = async (
+    fleetUnit: FleetUnitMaster,
+    nextStatus: FleetAssetStatus,
+  ) => {
+    if (
+      !canManage ||
+      mutationLockRef.current ||
+      isSubmitting ||
+      isMutating ||
+      formMode !== null
+    ) {
+      return;
+    }
+    if (
+      nextStatus === "maintenance" &&
+      !window.confirm(
+        `¿Desea enviar la unidad "${fleetUnit.placa}" a mantenimiento?`,
+      )
+    ) {
+      return;
+    }
+    if (
+      nextStatus === "inactive" &&
+      !window.confirm(
+        `¿Desea desactivar la unidad "${fleetUnit.placa}"?`,
+      )
+    ) {
+      return;
+    }
+
+    clearSuccess();
+    mutationLockRef.current = true;
+    setErrorSource("action");
+    setActionError(null);
+    setIsSubmitting(true);
+    try {
+      await setFleetUnitStatus(
+        fleetUnit.supabaseId,
+        nextStatus,
+      );
+      if (isMountedRef.current) {
+        setErrorSource("load");
+        showSuccess(
+          nextStatus === "active"
+            ? "Unidad activada correctamente."
+            : nextStatus === "maintenance"
+              ? "Unidad enviada a mantenimiento correctamente."
+              : "Unidad desactivada correctamente.",
+        );
+      }
+    } catch (caughtError) {
+      if (isMountedRef.current) {
+        setActionError(
+          fleetUnitErrorMessage(
+            normalizeCatalogRepositoryError(caughtError),
+          ),
+        );
+      }
+    } finally {
+      mutationLockRef.current = false;
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
+    }
+  };
+
+  const refreshFleetUnits = () => {
+    setErrorSource("load");
+    setLoadError(null);
+    setActionError(null);
+    void refresh()
+      .then(() => {
+        if (isMountedRef.current) {
+          setLoadError(null);
+        }
+      })
+      .catch((caughtError) => {
+        if (isMountedRef.current) {
+          setLoadError(
+            fleetUnitErrorMessage(
+              normalizeCatalogRepositoryError(caughtError),
+            ),
+          );
+        }
+      });
+  };
+
+  if (!isSupabaseAvailable) {
+    return (
+      <div
+        role="alert"
+        className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
+      >
+        El catálogo Cloud de unidades no está disponible.
+      </div>
+    );
+  }
+
+  const carrierWarning = carrierErrorMessage(carriersError);
+  const synchronizationWarning =
+    fleetUnitErrorMessage(syncError);
+
+  return (
+    <div className="min-w-0 space-y-4 animate-fadeIn">
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+        >
+          {loadError}
+        </div>
+      )}
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100"
+        >
+          {successMessage}
+        </div>
+      )}
+      {carrierWarning && !formMode && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+        >
+          {carrierWarning}
+        </div>
+      )}
+      {actionError && !formMode && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+        >
+          {actionError}
+        </div>
+      )}
+      {synchronizationWarning && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+        >
+          Guardado confirmado; no se pudo resincronizar:{" "}
+          {synchronizationWarning}
+        </div>
+      )}
+
+      <FleetUnitList
+        fleetUnits={filteredFleetUnits}
+        totalFleetUnits={fleetUnits.length}
+        hasActiveFilters={hasActiveFilters}
+        search={search}
+        statusFilter={statusFilter}
+        carrierFilter={carrierFilter}
+        carrierFilterOptions={carrierFilterOptions}
+        hasUnavailableCarrier={hasUnavailableCarrier}
+        carrierDirectory={carrierDirectory}
+        canManage={canManage}
+        isLoading={isLoading}
+        isMutating={isBusy}
+        hasLoadError={Boolean(loadError)}
+        onSearchChange={setSearch}
+        onStatusFilterChange={setStatusFilter}
+        onCarrierFilterChange={setCarrierFilter}
+        onCreate={openCreateForm}
+        onEdit={openEditForm}
+        onChangeStatus={(fleetUnit, status) =>
+          void changeFleetUnitStatus(fleetUnit, status)
+        }
+        onRefresh={refreshFleetUnits}
+      />
+
+      <FleetUnitFormModal
+        mode={formMode ?? "create"}
+        open={formMode !== null}
+        values={formValues}
+        errors={formErrors}
+        activeCarriers={activeCarriers}
+        currentCarrierOption={currentCarrierOption}
+        isLoadingCarriers={isLoadingCarriers}
+        carrierWarning={carrierWarning}
+        isSaving={isBusy}
+        onValueChange={changeFormValue}
+        onSave={() => void submitFleetUnit()}
+        onCancel={closeForm}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,86 @@
+export type DriverMasterStatus =
+  | "active"
+  | "inactive"
+  | "suspended";
+
+export type FleetAssetStatus =
+  | "active"
+  | "inactive"
+  | "maintenance";
+
+export type TrailerAssetType =
+  | "trailer"
+  | "container"
+  | "other";
+
+export interface DriverMaster {
+  supabaseId: string;
+  codigo: string;
+  carrierId: string | null;
+  nombreCompleto: string;
+  numeroDocumento: string;
+  numeroLicencia: string;
+  categoriaLicencia: string;
+  telefono: string | null;
+  correo: string | null;
+  estado: DriverMasterStatus;
+  observaciones: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateDriverInput {
+  carrierId: string | null;
+  nombreCompleto: string;
+  numeroDocumento: string;
+  numeroLicencia: string;
+  categoriaLicencia: string;
+  telefono: string | null;
+  correo: string | null;
+  estado: DriverMasterStatus;
+  observaciones: string | null;
+}
+
+export interface UpdateDriverInput extends CreateDriverInput {}
+
+export interface FleetUnitMaster {
+  supabaseId: string;
+  codigo: string;
+  carrierId: string | null;
+  placa: string;
+  descripcion: string | null;
+  estado: FleetAssetStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateFleetUnitInput {
+  carrierId: string | null;
+  placa: string;
+  descripcion: string | null;
+  estado: FleetAssetStatus;
+}
+
+export interface UpdateFleetUnitInput extends CreateFleetUnitInput {}
+
+export interface TrailerMaster {
+  supabaseId: string;
+  codigo: string;
+  carrierId: string | null;
+  placa: string | null;
+  tipoActivo: TrailerAssetType;
+  descripcion: string | null;
+  estado: FleetAssetStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTrailerInput {
+  carrierId: string | null;
+  placa: string | null;
+  tipoActivo: TrailerAssetType;
+  descripcion: string | null;
+  estado: FleetAssetStatus;
+}
+
+export interface UpdateTrailerInput extends CreateTrailerInput {}

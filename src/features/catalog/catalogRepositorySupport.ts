@@ -3,8 +3,26 @@ export type CatalogRepositoryErrorCode =
   | "duplicate_farm_name"
   | "duplicate_carrier_name"
   | "duplicate_carrier_code"
+  | "duplicate_driver_document"
+  | "duplicate_driver_license"
+  | "duplicate_driver_code"
+  | "duplicate_fleet_unit_plate"
+  | "duplicate_fleet_unit_code"
+  | "duplicate_trailer_plate"
+  | "duplicate_trailer_code"
   | "invalid_name"
   | "invalid_id"
+  | "invalid_carrier"
+  | "invalid_document_number"
+  | "invalid_license_number"
+  | "invalid_license_category"
+  | "invalid_phone"
+  | "invalid_email"
+  | "invalid_observations"
+  | "invalid_plate"
+  | "invalid_description"
+  | "invalid_asset_type"
+  | "invalid_status"
   | "unauthenticated"
   | "forbidden"
   | "connection"
@@ -30,7 +48,11 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function assertTechnicalUuid(id: string, label: string): void {
-  if (id !== id.trim() || !UUID_PATTERN.test(id)) {
+  if (
+    typeof id !== "string" ||
+    id !== id.trim() ||
+    !UUID_PATTERN.test(id)
+  ) {
     throw new CatalogRepositoryError("invalid_id", `El identificador técnico de ${label} no es válido.`);
   }
 }
@@ -73,6 +95,27 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
     if (constraint === "carriers_code_key" || diagnostic.includes("carriers_code_key")) {
       return new CatalogRepositoryError("duplicate_carrier_code", "Ya existe un transportista con ese código.");
     }
+    if (constraint === "drivers_document_number_key" || diagnostic.includes("drivers_document_number_key")) {
+      return new CatalogRepositoryError("duplicate_driver_document", "Ya existe un chofer con ese documento.");
+    }
+    if (constraint === "drivers_license_number_key" || diagnostic.includes("drivers_license_number_key")) {
+      return new CatalogRepositoryError("duplicate_driver_license", "Ya existe un chofer con esa licencia.");
+    }
+    if (constraint === "drivers_code_key" || diagnostic.includes("drivers_code_key")) {
+      return new CatalogRepositoryError("duplicate_driver_code", "Ya existe un chofer con ese código.");
+    }
+    if (constraint === "fleet_units_plate_key" || diagnostic.includes("fleet_units_plate_key")) {
+      return new CatalogRepositoryError("duplicate_fleet_unit_plate", "Ya existe una unidad con esa placa.");
+    }
+    if (constraint === "fleet_units_code_key" || diagnostic.includes("fleet_units_code_key")) {
+      return new CatalogRepositoryError("duplicate_fleet_unit_code", "Ya existe una unidad con ese código.");
+    }
+    if (constraint === "trailers_plate_key" || diagnostic.includes("trailers_plate_key")) {
+      return new CatalogRepositoryError("duplicate_trailer_plate", "Ya existe una carreta con esa placa.");
+    }
+    if (constraint === "trailers_code_key" || diagnostic.includes("trailers_code_key")) {
+      return new CatalogRepositoryError("duplicate_trailer_code", "Ya existe una carreta con ese código.");
+    }
   }
   if (databaseCode === "PAV01") {
     return new CatalogRepositoryError("supplier_has_active_farms", "El proveedor tiene granjas activas.");
@@ -82,6 +125,19 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
   }
   if (databaseCode === "23503" && (constraint === "farms_supplier_id_fkey" || diagnostic.includes("farms_supplier_id_fkey"))) {
     return new CatalogRepositoryError("supplier_not_found", "El proveedor seleccionado no existe.");
+  }
+  if (
+    databaseCode === "23503" &&
+    (
+      constraint === "drivers_carrier_id_fkey" ||
+      constraint === "fleet_units_carrier_id_fkey" ||
+      constraint === "trailers_carrier_id_fkey" ||
+      diagnostic.includes("drivers_carrier_id_fkey") ||
+      diagnostic.includes("fleet_units_carrier_id_fkey") ||
+      diagnostic.includes("trailers_carrier_id_fkey")
+    )
+  ) {
+    return new CatalogRepositoryError("invalid_carrier", "El transportista seleccionado no existe.");
   }
   if (databaseCode === "2200H") {
     return new CatalogRepositoryError("code_sequence_exhausted", "No hay más códigos disponibles en el catálogo.");
@@ -106,5 +162,9 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
 }
 
 export function isCatalogSupabaseMode(): boolean {
-  return import.meta.env.VITE_AUTH_MODE === "supabase";
+  return (
+    import.meta.env.VITE_AUTH_MODE === "supabase" &&
+    Boolean(import.meta.env.VITE_SUPABASE_URL) &&
+    Boolean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+  );
 }

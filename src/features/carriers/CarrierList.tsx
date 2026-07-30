@@ -1,4 +1,4 @@
-import { Plus, RefreshCw } from "lucide-react";
+import { Pencil, Plus, RefreshCw } from "lucide-react";
 import type { CarrierMaster } from "../../types/carriers";
 
 interface CarrierListProps {
@@ -8,6 +8,7 @@ interface CarrierListProps {
   isMutating: boolean;
   hasLoadError: boolean;
   onCreate: () => void;
+  onEdit: (supabaseId: string) => void;
   onToggleActive: (carrier: CarrierMaster) => void;
   onRefresh: () => void;
 }
@@ -19,6 +20,7 @@ export function CarrierList({
   isMutating,
   hasLoadError,
   onCreate,
+  onEdit,
   onToggleActive,
   onRefresh,
 }: CarrierListProps) {
@@ -124,14 +126,25 @@ export function CarrierList({
                 </td>
                 {canManage && (
                   <td className="px-4 py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onToggleActive(carrier)}
-                      disabled={isMutating}
-                      className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {carrier.activo ? "Desactivar" : "Activar"}
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(carrier.supabaseId)}
+                        disabled={isMutating}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 hover:text-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleActive(carrier)}
+                        disabled={isMutating}
+                        className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {carrier.activo ? "Desactivar" : "Activar"}
+                      </button>
+                    </div>
                   </td>
                 )}
               </tr>

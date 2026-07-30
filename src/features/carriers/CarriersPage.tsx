@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAdmin } from "../../config/roles";
 import type { AuthUser } from "../../types";
 import type { CarrierMaster } from "../../types/carriers";
@@ -51,31 +51,73 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     isSupabaseAvailable,
     refresh,
     createCarrier,
+    updateCarrier,
     setCarrierActive,
   } = useCarriers();
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [carrierFormMode, setCarrierFormMode] = useState<
+    "create" | "edit" | null
+  >(null);
+  const [editingCarrierId, setEditingCarrierId] = useState<string | null>(null);
   const [carrierName, setCarrierName] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
+  const [carrierFormError, setCarrierFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [errorSource, setErrorSource] = useState<"load" | "action">("load");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const mutationLockRef = useRef(false);
   const canManage = isAdmin(currentUser?.role);
   const isBusy = isSubmitting || isMutating;
+  const editingCarrier =
+    carrierFormMode === "edit" && editingCarrierId
+      ? carriers.find(
+          (carrier) => carrier.supabaseId === editingCarrierId,
+        ) ?? null
+      : null;
 
-  const openForm = () => {
-    if (!canManage || isBusy) return;
+  const resetCarrierForm = () => {
+    setCarrierFormMode(null);
+    setEditingCarrierId(null);
     setCarrierName("");
-    setFormError(null);
-    setActionError(null);
-    setIsFormOpen(true);
+    setCarrierFormError(null);
   };
 
-  const closeForm = () => {
-    if (isBusy) return;
-    setIsFormOpen(false);
+  useEffect(() => {
+    if (
+      carrierFormMode === "edit" &&
+      editingCarrierId &&
+      !editingCarrier &&
+      !isBusy
+    ) {
+      setCarrierFormMode(null);
+      setEditingCarrierId(null);
+      setCarrierName("");
+      setCarrierFormError(null);
+    }
+  }, [carrierFormMode, editingCarrierId, editingCarrier, isBusy]);
+
+  const openCreateCarrierModal = () => {
+    if (!canManage || mutationLockRef.current || isBusy) return;
+    setCarrierFormMode("create");
+    setEditingCarrierId(null);
     setCarrierName("");
-    setFormError(null);
+    setCarrierFormError(null);
+    setActionError(null);
+  };
+
+  const openEditCarrierModal = (supabaseId: string) => {
+    if (!canManage || mutationLockRef.current || isBusy) return;
+    const carrier = carriers.find((item) => item.supabaseId === supabaseId);
+    if (!carrier) return;
+
+    setCarrierFormMode("edit");
+    setEditingCarrierId(carrier.supabaseId);
+    setCarrierName(carrier.nombre);
+    setCarrierFormError(null);
+    setActionError(null);
+  };
+
+  const closeCarrierForm = () => {
+    if (mutationLockRef.current || isBusy) return;
+    resetCarrierForm();
     setActionError(null);
   };
 
@@ -89,12 +131,27 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       return;
     }
 
-    setFormError(null);
+    const formMode = carrierFormMode;
+    const currentEditingCarrier =
+      formMode === "edit" && editingCarrierId
+        ? carriers.find(
+            (carrier) => carrier.supabaseId === editingCarrierId,
+          ) ?? null
+        : null;
+    if (
+      formMode === null ||
+      (formMode === "edit" && !currentEditingCarrier)
+    ) {
+      resetCarrierForm();
+      return;
+    }
+
+    setCarrierFormError(null);
     setActionError(null);
     const normalizedName = carrierName.trim();
     const nameLength = Array.from(normalizedName).length;
     if (nameLength === 0 || nameLength > 160) {
-      setFormError("El nombre del transportista no es válido.");
+      setCarrierFormError("El nombre del transportista no es válido.");
       return;
     }
 
@@ -102,13 +159,18 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     setErrorSource("action");
     setIsSubmitting(true);
     try {
-      await createCarrier({ nombre: normalizedName, activo: true });
-      setIsFormOpen(false);
-      setCarrierName("");
-      setFormError(null);
+      if (formMode === "create") {
+        await createCarrier({ nombre: normalizedName, activo: true });
+      } else {
+        await updateCarrier(currentEditingCarrier.supabaseId, {
+          nombre: normalizedName,
+          activo: currentEditingCarrier.activo,
+        });
+      }
+      resetCarrierForm();
       setErrorSource("load");
     } catch (caughtError) {
-      setActionError(
+      setCarrierFormError(
         carrierErrorMessage(normalizeCatalogRepositoryError(caughtError)),
       );
     } finally {
@@ -122,7 +184,8 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       !canManage ||
       mutationLockRef.current ||
       isSubmitting ||
-      isMutating
+      isMutating ||
+      carrierFormMode !== null
     ) {
       return;
     }
@@ -184,7 +247,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
           {loadError}
         </div>
       )}
-      {actionError && !isFormOpen && (
+      {actionError && carrierFormMode === null && (
         <div
           role="alert"
           className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
@@ -208,23 +271,25 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
         isLoading={isLoading}
         isMutating={isBusy}
         hasLoadError={Boolean(loadError)}
-        onCreate={openForm}
+        onCreate={openCreateCarrierModal}
+        onEdit={openEditCarrierModal}
         onToggleActive={(carrier) => void toggleCarrier(carrier)}
         onRefresh={refreshCarriers}
       />
 
       <CarrierFormModal
-        open={isFormOpen}
+        open={carrierFormMode !== null}
+        mode={carrierFormMode ?? "create"}
+        carrier={editingCarrier}
         value={carrierName}
-        error={formError ?? actionError}
+        error={carrierFormError}
         isSaving={isBusy}
         onValueChange={(value) => {
           setCarrierName(value);
-          setFormError(null);
-          setActionError(null);
+          setCarrierFormError(null);
         }}
         onSave={() => void submitCarrier()}
-        onCancel={closeForm}
+        onCancel={closeCarrierForm}
       />
     </div>
   );

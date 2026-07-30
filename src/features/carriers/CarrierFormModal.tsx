@@ -1,5 +1,9 @@
+import type { CarrierMaster } from "../../types/carriers";
+
 interface CarrierFormModalProps {
   open: boolean;
+  mode: "create" | "edit";
+  carrier: CarrierMaster | null;
   value: string;
   error: string | null;
   isSaving: boolean;
@@ -10,6 +14,8 @@ interface CarrierFormModalProps {
 
 export function CarrierFormModal({
   open,
+  mode,
+  carrier,
   value,
   error,
   isSaving,
@@ -17,9 +23,10 @@ export function CarrierFormModal({
   onSave,
   onCancel,
 }: CarrierFormModalProps) {
-  if (!open) return null;
+  if (!open || (mode === "edit" && !carrier)) return null;
 
   const characterCount = Array.from(value.trim()).length;
+  const isEditing = mode === "edit";
 
   return (
     <div
@@ -35,12 +42,39 @@ export function CarrierFormModal({
             id="carrier-form-title"
             className="text-xl font-bold text-slate-100"
           >
-            Nuevo transportista
+            {isEditing ? "Editar transportista" : "Nuevo transportista"}
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            PostgreSQL asignará el código automáticamente.
+            {isEditing
+              ? "Actualice el nombre sin modificar el código ni el estado."
+              : "PostgreSQL asignará el código automáticamente."}
           </p>
         </div>
+
+        {isEditing && carrier && (
+          <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-2">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Código
+              </p>
+              <p className="mt-1 break-all font-mono text-sm font-bold text-[#e772bb]">
+                {carrier.id_transportista}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Estado
+              </p>
+              <p
+                className={`mt-1 text-sm font-bold ${
+                  carrier.activo ? "text-emerald-300" : "text-rose-300"
+                }`}
+              >
+                {carrier.activo ? "Activo" : "Inactivo"}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-2">
           <label
@@ -96,7 +130,13 @@ export function CarrierFormModal({
             disabled={isSaving}
             className="min-h-11 rounded-xl bg-[#971d75] px-5 text-sm font-bold text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isSaving ? "Creando…" : "Crear transportista"}
+            {isSaving
+              ? isEditing
+                ? "Guardando…"
+                : "Creando…"
+              : isEditing
+                ? "Guardar cambios"
+                : "Crear transportista"}
           </button>
         </div>
       </div>

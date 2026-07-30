@@ -1,0 +1,330 @@
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import type { CarrierMaster } from "../../types/carriers";
+
+export type FleetUnitFormField =
+  | "placa"
+  | "descripcion"
+  | "carrierId";
+
+export interface FleetUnitFormValues {
+  placa: string;
+  descripcion: string;
+  carrierId: string;
+}
+
+export type FleetUnitFormErrors = Partial<
+  Record<FleetUnitFormField | "general", string>
+>;
+
+export interface CurrentCarrierOption {
+  supabaseId: string;
+  label: string;
+}
+
+interface FleetUnitFormModalProps {
+  mode: "create" | "edit";
+  open: boolean;
+  values: FleetUnitFormValues;
+  errors: FleetUnitFormErrors;
+  activeCarriers: CarrierMaster[];
+  currentCarrierOption: CurrentCarrierOption | null;
+  isLoadingCarriers: boolean;
+  carrierWarning: string | null;
+  isSaving: boolean;
+  onValueChange: (field: FleetUnitFormField, value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+function focusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter((element) => !element.hasAttribute("aria-hidden"));
+}
+
+export function FleetUnitFormModal({
+  mode,
+  open,
+  values,
+  errors,
+  activeCarriers,
+  currentCarrierOption,
+  isLoadingCarriers,
+  carrierWarning,
+  isSaving,
+  onValueChange,
+  onSave,
+  onCancel,
+}: FleetUnitFormModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const keepFocusInDialog = (event: FocusEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog || !(event.target instanceof Node)) return;
+      if (dialog.contains(event.target)) return;
+      const firstFocusable = focusableElements(dialog)[0];
+      (firstFocusable ?? dialog).focus();
+    };
+
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      const firstFocusable = focusableElements(dialog)[0];
+      (firstFocusable ?? dialog).focus();
+    }
+
+    document.addEventListener("focusin", keepFocusInDialog);
+    return () => {
+      document.removeEventListener("focusin", keepFocusInDialog);
+    };
+  }, [isSaving, open]);
+
+  const handleDialogKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ) => {
+    if (event.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const elements = focusableElements(dialog);
+    if (elements.length === 0) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = elements[0];
+    const last = elements[elements.length - 1];
+    const activeElement = document.activeElement;
+    if (
+      event.shiftKey &&
+      (activeElement === first || !dialog.contains(activeElement))
+    ) {
+      event.preventDefault();
+      last.focus();
+    } else if (
+      !event.shiftKey &&
+      (activeElement === last || !dialog.contains(activeElement))
+    ) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm sm:p-4">
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fleet-unit-form-title"
+          aria-busy={isSaving}
+          tabIndex={-1}
+          onKeyDown={handleDialogKeyDown}
+          className="flex max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        >
+          <div className="shrink-0 border-b border-slate-800 p-4 sm:px-6 sm:py-5">
+            <h2
+              id="fleet-unit-form-title"
+              className="text-xl font-bold text-slate-100"
+            >
+              {mode === "edit" ? "Editar unidad" : "Nueva unidad"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {mode === "edit"
+                ? "Actualice los datos sin modificar el código ni el estado."
+                : "PostgreSQL asignará el código automáticamente."}
+            </p>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="fleet-unit-plate"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+              >
+                Placa
+              </label>
+              <input
+                id="fleet-unit-plate"
+                type="text"
+                autoFocus
+                value={values.placa}
+                disabled={isSaving}
+                aria-invalid={errors.placa ? "true" : "false"}
+                aria-describedby={
+                  errors.placa ? "fleet-unit-plate-error" : undefined
+                }
+                onChange={(event) =>
+                  onValueChange("placa", event.target.value)
+                }
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              {errors.placa && (
+                <p
+                  id="fleet-unit-plate-error"
+                  role="alert"
+                  className="text-xs text-rose-300"
+                >
+                  {errors.placa}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="fleet-unit-description"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+              >
+                Descripción (opcional)
+              </label>
+              <textarea
+                id="fleet-unit-description"
+                value={values.descripcion}
+                disabled={isSaving}
+                rows={4}
+                aria-invalid={errors.descripcion ? "true" : "false"}
+                aria-describedby={
+                  errors.descripcion
+                    ? "fleet-unit-description-error"
+                    : undefined
+                }
+                onChange={(event) =>
+                  onValueChange("descripcion", event.target.value)
+                }
+                className="w-full min-w-0 resize-y rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              {errors.descripcion && (
+                <p
+                  id="fleet-unit-description-error"
+                  role="alert"
+                  className="text-xs text-rose-300"
+                >
+                  {errors.descripcion}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="fleet-unit-carrier"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+              >
+                Transportista (opcional)
+              </label>
+              <select
+                id="fleet-unit-carrier"
+                value={values.carrierId}
+                disabled={isSaving || isLoadingCarriers}
+                aria-invalid={errors.carrierId ? "true" : "false"}
+                aria-describedby={
+                  errors.carrierId
+                    ? "fleet-unit-carrier-error"
+                    : undefined
+                }
+                onChange={(event) =>
+                  onValueChange("carrierId", event.target.value)
+                }
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">Sin transportista</option>
+                {currentCarrierOption && (
+                  <option value={currentCarrierOption.supabaseId}>
+                    {currentCarrierOption.label}
+                  </option>
+                )}
+                {activeCarriers.map((carrier) => (
+                  <option
+                    key={carrier.supabaseId}
+                    value={carrier.supabaseId}
+                  >
+                    {carrier.id_transportista} · {carrier.nombre}
+                  </option>
+                ))}
+              </select>
+              {errors.carrierId && (
+                <p
+                  id="fleet-unit-carrier-error"
+                  role="alert"
+                  className="text-xs text-rose-300"
+                >
+                  {errors.carrierId}
+                </p>
+              )}
+              {isLoadingCarriers && (
+                <p role="status" className="text-xs text-slate-400">
+                  Cargando transportistas…
+                </p>
+              )}
+              {!isLoadingCarriers &&
+                !carrierWarning &&
+                activeCarriers.length === 0 && (
+                  <p role="status" className="text-xs text-slate-400">
+                    No hay transportistas activos disponibles. Puede guardar
+                    la unidad sin transportista.
+                  </p>
+                )}
+              {carrierWarning && (
+                <p role="status" className="text-xs text-amber-300">
+                  {carrierWarning}
+                </p>
+              )}
+            </div>
+
+            {errors.general && (
+              <p
+                role="alert"
+                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+              >
+                {errors.general}
+              </p>
+            )}
+          </div>
+
+          <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-800 bg-slate-900 p-4 min-[390px]:flex-row min-[390px]:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSaving}
+              className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={isSaving}
+              className="min-h-11 rounded-xl bg-[#971d75] px-5 text-sm font-bold text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSaving
+                ? mode === "edit"
+                  ? "Guardando…"
+                  : "Creando…"
+                : mode === "edit"
+                  ? "Guardar cambios"
+                  : "Crear unidad"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

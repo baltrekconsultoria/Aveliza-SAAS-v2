@@ -30,6 +30,7 @@ import { ProductList, ProductFormModal, canManageProducts } from "./features/pro
 import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DriversPage } from "./features/drivers/DriversPage";
+import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
 import { useProducts } from "./features/products/useProducts";
 import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
@@ -608,6 +609,7 @@ export default function App() {
   const isSupabaseSupplierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseCarrierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseDriverCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
+  const isSupabaseFleetUnitCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
   const {
     products: remoteProductCatalog,
@@ -4850,7 +4852,9 @@ export default function App() {
           ))}
 
           {/* ================================== TAB: UNIDADES (CRUD) ================================== */}
-          {currentTab === "unidades" && (
+          {currentTab === "unidades" && (isSupabaseFleetUnitCatalog ? (
+            <FleetUnitsPage currentUser={currentUser} />
+          ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}
               <div className="flex justify-between items-end">
@@ -4957,7 +4961,7 @@ export default function App() {
                 </table>
               </div>
             </div>
-          )}
+          ))}
 
           {/* ================================== TAB: TRANSPORTISTAS (CRUD) ================================== */}
           {currentTab === "transportistas" && (isSupabaseCarrierCatalog ? (

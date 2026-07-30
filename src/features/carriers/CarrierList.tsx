@@ -1,12 +1,23 @@
 import { Pencil, Plus, RefreshCw } from "lucide-react";
 import type { CarrierMaster } from "../../types/carriers";
 
+export type CarrierStatusFilter = "all" | "active" | "inactive";
+
+function carrierStatusFilterFromValue(value: string): CarrierStatusFilter {
+  return value === "active" || value === "inactive" ? value : "all";
+}
+
 interface CarrierListProps {
   carriers: CarrierMaster[];
+  totalCarrierCount: number;
+  search: string;
+  statusFilter: CarrierStatusFilter;
   canManage: boolean;
   isLoading: boolean;
   isMutating: boolean;
   hasLoadError: boolean;
+  onSearchChange: (value: string) => void;
+  onStatusFilterChange: (value: CarrierStatusFilter) => void;
   onCreate: () => void;
   onEdit: (supabaseId: string) => void;
   onToggleActive: (carrier: CarrierMaster) => void;
@@ -15,10 +26,15 @@ interface CarrierListProps {
 
 export function CarrierList({
   carriers,
+  totalCarrierCount,
+  search,
+  statusFilter,
   canManage,
   isLoading,
   isMutating,
   hasLoadError,
+  onSearchChange,
+  onStatusFilterChange,
   onCreate,
   onEdit,
   onToggleActive,
@@ -62,13 +78,56 @@ export function CarrierList({
         </div>
       </div>
 
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <label
+            htmlFor="carrier-search"
+            className="block text-xs font-bold text-slate-300"
+          >
+            Buscar transportistas
+          </label>
+          <input
+            id="carrier-search"
+            type="search"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Buscar por código o nombre"
+            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40"
+          />
+        </div>
+        <div className="min-w-0 space-y-1.5 sm:w-44">
+          <label
+            htmlFor="carrier-status-filter"
+            className="block text-xs font-bold text-slate-300"
+          >
+            Estado
+          </label>
+          <select
+            id="carrier-status-filter"
+            value={statusFilter}
+            onChange={(event) =>
+              onStatusFilterChange(
+                carrierStatusFilterFromValue(event.target.value),
+              )
+            }
+            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40"
+          >
+            <option value="all">Todos</option>
+            <option value="active">Activos</option>
+            <option value="inactive">Inactivos</option>
+          </select>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
           <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
             Total
           </p>
           <p className="mt-1 text-2xl font-bold text-slate-200">
-            {carriers.length}
+            {carriers.length === totalCarrierCount
+              ? totalCarrierCount
+              : `${carriers.length} de ${totalCarrierCount}`}
           </p>
         </div>
         <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
@@ -149,7 +208,7 @@ export function CarrierList({
                 )}
               </tr>
             ))}
-            {isLoading && carriers.length === 0 ? (
+            {isLoading && totalCarrierCount === 0 ? (
               <tr>
                 <td
                   colSpan={canManage ? 4 : 3}
@@ -167,13 +226,22 @@ export function CarrierList({
                   No se pudo cargar el catálogo de transportistas.
                 </td>
               </tr>
-            ) : carriers.length === 0 ? (
+            ) : carriers.length === 0 && totalCarrierCount === 0 ? (
               <tr>
                 <td
                   colSpan={canManage ? 4 : 3}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   No hay transportistas registrados.
+                </td>
+              </tr>
+            ) : carriers.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={canManage ? 4 : 3}
+                  className="px-4 py-10 text-center text-slate-400"
+                >
+                  No se encontraron transportistas con los filtros seleccionados.
                 </td>
               </tr>
             ) : null}

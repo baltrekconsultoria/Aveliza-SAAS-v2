@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isAdmin } from "../../config/roles";
 import type { AuthUser } from "../../types";
 import type { CarrierMaster } from "../../types/carriers";
@@ -7,7 +7,10 @@ import {
   normalizeCatalogRepositoryError,
 } from "../catalog/catalogRepositorySupport";
 import { CarrierFormModal } from "./CarrierFormModal";
-import { CarrierList } from "./CarrierList";
+import {
+  CarrierList,
+  type CarrierStatusFilter,
+} from "./CarrierList";
 import { useCarriers } from "./useCarriers";
 
 interface CarriersPageProps {
@@ -58,14 +61,40 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     "create" | "edit" | null
   >(null);
   const [editingCarrierId, setEditingCarrierId] = useState<string | null>(null);
+  const [carrierSearch, setCarrierSearch] = useState("");
+  const [carrierStatusFilter, setCarrierStatusFilter] =
+    useState<CarrierStatusFilter>("all");
   const [carrierName, setCarrierName] = useState("");
   const [carrierFormError, setCarrierFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorSource, setErrorSource] = useState<"load" | "action">("load");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const mutationLockRef = useRef(false);
+  const successTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
   const canManage = isAdmin(currentUser?.role);
   const isBusy = isSubmitting || isMutating;
+  const normalizedCarrierSearch = carrierSearch.trim().toLowerCase();
+  const filteredCarriers = useMemo(
+    () =>
+      carriers
+        .filter(
+          (carrier) =>
+            normalizedCarrierSearch === "" ||
+            carrier.id_transportista
+              .toLowerCase()
+              .includes(normalizedCarrierSearch) ||
+            carrier.nombre.toLowerCase().includes(normalizedCarrierSearch),
+        )
+        .filter(
+          (carrier) =>
+            carrierStatusFilter === "all" ||
+            (carrierStatusFilter === "active" && carrier.activo) ||
+            (carrierStatusFilter === "inactive" && !carrier.activo),
+        ),
+    [carrierStatusFilter, carriers, normalizedCarrierSearch],
+  );
   const editingCarrier =
     carrierFormMode === "edit" && editingCarrierId
       ? carriers.find(
@@ -79,6 +108,41 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     setCarrierName("");
     setCarrierFormError(null);
   };
+
+  const clearSuccess = () => {
+    if (successTimeoutRef.current) {
+      clearTimeout(successTimeoutRef.current);
+      successTimeoutRef.current = null;
+    }
+    if (isMountedRef.current) {
+      setSuccessMessage(null);
+    }
+  };
+
+  const showSuccess = (message: string) => {
+    if (!isMountedRef.current) return;
+    if (successTimeoutRef.current) {
+      clearTimeout(successTimeoutRef.current);
+    }
+    setSuccessMessage(message);
+    successTimeoutRef.current = setTimeout(() => {
+      if (isMountedRef.current) {
+        setSuccessMessage(null);
+      }
+      successTimeoutRef.current = null;
+    }, 4000);
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (successTimeoutRef.current) {
+        clearTimeout(successTimeoutRef.current);
+        successTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -96,6 +160,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
 
   const openCreateCarrierModal = () => {
     if (!canManage || mutationLockRef.current || isBusy) return;
+    clearSuccess();
     setCarrierFormMode("create");
     setEditingCarrierId(null);
     setCarrierName("");
@@ -108,6 +173,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     const carrier = carriers.find((item) => item.supabaseId === supabaseId);
     if (!carrier) return;
 
+    clearSuccess();
     setCarrierFormMode("edit");
     setEditingCarrierId(carrier.supabaseId);
     setCarrierName(carrier.nombre);
@@ -155,6 +221,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       return;
     }
 
+    clearSuccess();
     mutationLockRef.current = true;
     setErrorSource("action");
     setIsSubmitting(true);
@@ -169,6 +236,11 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       }
       resetCarrierForm();
       setErrorSource("load");
+      showSuccess(
+        formMode === "create"
+          ? "Transportista creado correctamente."
+          : "Transportista actualizado correctamente.",
+      );
     } catch (caughtError) {
       setCarrierFormError(
         carrierErrorMessage(normalizeCatalogRepositoryError(caughtError)),
@@ -199,13 +271,20 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       return;
     }
 
+    const nextActive = !carrier.activo;
+    clearSuccess();
     mutationLockRef.current = true;
     setErrorSource("action");
     setIsSubmitting(true);
     setActionError(null);
     try {
-      await setCarrierActive(carrier.supabaseId, !carrier.activo);
+      await setCarrierActive(carrier.supabaseId, nextActive);
       setErrorSource("load");
+      showSuccess(
+        nextActive
+          ? "Transportista activado correctamente."
+          : "Transportista desactivado correctamente.",
+      );
     } catch (caughtError) {
       setActionError(
         carrierErrorMessage(normalizeCatalogRepositoryError(caughtError)),
@@ -255,6 +334,14 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
           {actionError}
         </div>
       )}
+      {successMessage && (
+        <div
+          role="status"
+          className="min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100"
+        >
+          {successMessage}
+        </div>
+      )}
       {synchronizationWarning && (
         <div
           role="status"
@@ -266,11 +353,16 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       )}
 
       <CarrierList
-        carriers={carriers}
+        carriers={filteredCarriers}
+        totalCarrierCount={carriers.length}
+        search={carrierSearch}
+        statusFilter={carrierStatusFilter}
         canManage={canManage}
         isLoading={isLoading}
         isMutating={isBusy}
         hasLoadError={Boolean(loadError)}
+        onSearchChange={setCarrierSearch}
+        onStatusFilterChange={setCarrierStatusFilter}
         onCreate={openCreateCarrierModal}
         onEdit={openEditCarrierModal}
         onToggleActive={(carrier) => void toggleCarrier(carrier)}

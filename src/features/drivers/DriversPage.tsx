@@ -152,9 +152,16 @@ export function DriversPage({ currentUser }: DriversPageProps) {
   };
 
   const changeDriverStatus = async (driver: DriverMaster, nextStatus: DriverMasterStatus) => {
-    if (!canManage || mutationLockRef.current || isSubmitting || isMutating) return;
+    if (
+      !canManage ||
+      mutationLockRef.current ||
+      isSubmitting ||
+      isMutating ||
+      formMode !== null
+    ) return;
     if (nextStatus === "suspended" && !window.confirm(`¿Desea suspender al chofer "${driver.nombreCompleto}"? Esta acción no elimina rutas ni asignaciones.`)) return;
     if (nextStatus === "inactive" && !window.confirm(`¿Desea desactivar al chofer "${driver.nombreCompleto}"? Esta acción no elimina rutas ni asignaciones.`)) return;
+    clearSuccess();
     mutationLockRef.current = true; setErrorSource("action"); setActionError(null); setIsSubmitting(true);
     try { await setDriverStatus(driver.supabaseId, nextStatus); if (isMountedRef.current) { setErrorSource("load"); showSuccess(nextStatus === "active" ? "Chofer activado correctamente." : nextStatus === "suspended" ? "Chofer suspendido correctamente." : "Chofer desactivado correctamente."); } }
     catch (caughtError) { if (isMountedRef.current) setActionError(driverErrorMessage(normalizeCatalogRepositoryError(caughtError))); }

@@ -1,6 +1,9 @@
 export type CatalogRepositoryErrorCode =
   | "duplicate_supplier_name"
   | "duplicate_farm_name"
+  | "duplicate_carrier_name"
+  | "duplicate_carrier_code"
+  | "invalid_name"
   | "invalid_id"
   | "unauthenticated"
   | "forbidden"
@@ -63,6 +66,12 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
     }
     if (constraint === "farms_supplier_name_normalized_key" || diagnostic.includes("farms_supplier_name_normalized_key")) {
       return new CatalogRepositoryError("duplicate_farm_name", "Ya existe una granja con ese nombre para el proveedor.");
+    }
+    if (constraint === "carriers_name_normalized_key" || diagnostic.includes("carriers_name_normalized_key")) {
+      return new CatalogRepositoryError("duplicate_carrier_name", "Ya existe un transportista con ese nombre.");
+    }
+    if (constraint === "carriers_code_key" || diagnostic.includes("carriers_code_key")) {
+      return new CatalogRepositoryError("duplicate_carrier_code", "Ya existe un transportista con ese código.");
     }
   }
   if (databaseCode === "PAV01") {

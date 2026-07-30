@@ -28,6 +28,7 @@ import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal, canManageProducts } from "./features/products";
 import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
+import { CarriersPage } from "./features/carriers/CarriersPage";
 import { useProducts } from "./features/products/useProducts";
 import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
@@ -604,6 +605,7 @@ export function resolveDriverVehicle(
 
 export default function App() {
   const isSupabaseSupplierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
+  const isSupabaseCarrierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
   const {
     products: remoteProductCatalog,
@@ -4954,7 +4956,9 @@ export default function App() {
           )}
 
           {/* ================================== TAB: TRANSPORTISTAS (CRUD) ================================== */}
-          {currentTab === "transportistas" && (
+          {currentTab === "transportistas" && (isSupabaseCarrierCatalog ? (
+            <CarriersPage currentUser={currentUser} />
+          ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}
               <div className="flex justify-between items-end">
@@ -5100,7 +5104,7 @@ export default function App() {
                 </table>
               </div>
             </div>
-          )}
+          ))}
 
           {/* ================================== TAB: PROVEEDORES (CRUD) ================================== */}
           {currentTab === "proveedores" && (isSupabaseSupplierCatalog ? (

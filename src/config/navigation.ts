@@ -68,7 +68,9 @@ export const navItems: NavItem[] = [
     id: "transportistas",
     label: "Transportistas",
     icon: Building2,
-    roles: ["administrator", "t1_programmer"]
+    roles: import.meta.env.VITE_AUTH_MODE === "supabase"
+      ? ["administrator", "buyer", "t1_programmer"]
+      : ["administrator", "t1_programmer"]
   },
   {
     id: "proveedores",

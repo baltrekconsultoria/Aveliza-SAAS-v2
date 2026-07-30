@@ -28,11 +28,18 @@ export type DriverFormErrors = Partial<
   Record<DriverFormField | "general", string>
 >;
 
+export interface CurrentCarrierOption {
+  supabaseId: string;
+  label: string;
+}
+
 interface DriverFormModalProps {
+  mode: "create" | "edit";
   open: boolean;
   values: DriverFormValues;
   errors: DriverFormErrors;
   activeCarriers: CarrierMaster[];
+  currentCarrierOption: CurrentCarrierOption | null;
   isLoadingCarriers: boolean;
   carrierWarning: string | null;
   isSaving: boolean;
@@ -105,10 +112,12 @@ function TextField({
 }
 
 export function DriverFormModal({
+  mode,
   open,
   values,
   errors,
   activeCarriers,
+  currentCarrierOption,
   isLoadingCarriers,
   carrierWarning,
   isSaving,
@@ -207,10 +216,12 @@ export function DriverFormModal({
               id="driver-form-title"
               className="text-xl font-bold text-slate-100"
             >
-              Nuevo chofer
+              {mode === "edit" ? "Editar chofer" : "Nuevo chofer"}
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              PostgreSQL asignará el código automáticamente.
+              {mode === "edit"
+                ? "Actualice los datos sin modificar el código ni el estado."
+                : "PostgreSQL asignará el código automáticamente."}
             </p>
           </div>
 
@@ -315,6 +326,11 @@ export function DriverFormModal({
                   className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="">Sin transportista</option>
+                  {currentCarrierOption && (
+                    <option value={currentCarrierOption.supabaseId}>
+                      {currentCarrierOption.label}
+                    </option>
+                  )}
                   {activeCarriers.map((carrier) => (
                     <option
                       key={carrier.supabaseId}
@@ -413,7 +429,13 @@ export function DriverFormModal({
               disabled={isSaving}
               className="min-h-11 rounded-xl bg-[#971d75] px-5 text-sm font-bold text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSaving ? "Creando…" : "Crear chofer"}
+              {isSaving
+                ? mode === "edit"
+                  ? "Guardando…"
+                  : "Creando…"
+                : mode === "edit"
+                  ? "Guardar cambios"
+                  : "Crear chofer"}
             </button>
           </div>
         </div>

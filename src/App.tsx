@@ -31,6 +31,7 @@ import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DriversPage } from "./features/drivers/DriversPage";
 import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
+import { TrailersPage } from "./features/trailers/TrailersPage";
 import { useProducts } from "./features/products/useProducts";
 import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
@@ -4853,7 +4854,10 @@ export default function App() {
 
           {/* ================================== TAB: UNIDADES (CRUD) ================================== */}
           {currentTab === "unidades" && (isSupabaseFleetUnitCatalog ? (
-            <FleetUnitsPage currentUser={currentUser} />
+            <div className="min-w-0 space-y-8">
+              <FleetUnitsPage currentUser={currentUser} />
+              <TrailersPage currentUser={currentUser} />
+            </div>
           ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}

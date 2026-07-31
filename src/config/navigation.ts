@@ -32,7 +32,7 @@ export const navItems: NavItem[] = [
     id: "compras",
     label: "Compras MP",
     icon: ShoppingCart,
-    roles: ["administrator", "buyer"]
+    roles: ["administrator", "buyer", "t1_programmer"]
   },
   {
     id: "traslado",

@@ -44,12 +44,41 @@ export function canUsePurchaseOrderCommercialActions(
   return isAdmin(currentUser?.role) || isBuyer(currentUser?.role);
 }
 
+export function canCreateCommercialPurchaseOrder(
+  currentUser: AuthUser | null,
+): boolean {
+  return canUsePurchaseOrderCommercialActions(currentUser);
+}
+
+export function canEditCommercialPurchaseOrder(
+  currentUser: AuthUser | null,
+): boolean {
+  return canUsePurchaseOrderCommercialActions(currentUser);
+}
+
+export function canEditPurchaseOrderLogistics(
+  currentUser: AuthUser | null,
+): boolean {
+  return isAdmin(currentUser?.role) || isProgrammer(currentUser?.role);
+}
+
+export function canLoadCommercialPurchaseOrderCatalogs(
+  currentUser: AuthUser | null,
+): boolean {
+  return canUsePurchaseOrderCommercialActions(currentUser);
+}
+
+export function canLoadLogisticsPurchaseOrderCatalogs(
+  currentUser: AuthUser | null,
+): boolean {
+  return canEditPurchaseOrderLogistics(currentUser);
+}
+
 export function purchaseOrderAccessForUser(
   currentUser: AuthUser | null,
 ): PurchaseOrderAccess {
   const projection = purchaseOrderProjectionForUser(currentUser);
-  const commercialMutationsEnabled =
-    canUsePurchaseOrderCommercialActions(currentUser);
+  const commercialMutationsEnabled = canUsePurchaseOrderCommercialActions(currentUser);
   return {
     projection,
     commercialReadEnabled: projection === "commercial",
@@ -59,6 +88,8 @@ export function purchaseOrderAccessForUser(
   };
 }
 
-export function canUsePurchaseOrderLogisticsActions(): boolean {
-  return false;
+export function canUsePurchaseOrderLogisticsActions(
+  currentUser: AuthUser | null,
+): boolean {
+  return canEditPurchaseOrderLogistics(currentUser);
 }

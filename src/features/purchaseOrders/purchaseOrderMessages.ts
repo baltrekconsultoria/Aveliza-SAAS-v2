@@ -84,6 +84,47 @@ export function purchaseOrderMutationErrorMessage(
   }
 }
 
+export function purchaseOrderLogisticsMutationErrorMessage(
+  error: PurchaseOrderRepositoryError | null,
+): string | null {
+  if (!error) return null;
+
+  switch (error.code) {
+    case "logistics_version_conflict":
+      return "Este pedido fue modificado por otra persona. Recargue la versión actual antes de continuar.";
+    case "already_completed":
+      return "Un pedido completado ya no puede modificarse logísticamente.";
+    case "already_cancelled":
+      return "Un pedido cancelado ya no puede modificarse logísticamente.";
+    case "invalid_farm":
+      return "La granja seleccionada ya no está disponible.";
+    case "farm_supplier_mismatch":
+      return "La granja seleccionada no corresponde al proveedor del pedido.";
+    case "invalid_carrier":
+      return "El transportista seleccionado ya no está disponible.";
+    case "invalid_destination":
+      return "Revise el destino del pedido e inténtelo nuevamente.";
+    case "unavailable":
+      return "La operación logística no está disponible en este momento.";
+    case "connection":
+      return "No se pudo conectar con Pedidos. Revise su conexión e inténtelo nuevamente.";
+    case "unauthenticated":
+      return "Su sesión ya no es válida. Inicie sesión nuevamente sin cerrar este formulario.";
+    case "forbidden":
+      return "No tiene permisos para modificar la logística de este pedido.";
+    case "no_result":
+      return "El pedido ya no está disponible.";
+    case "invalid_response":
+      return "Pedidos confirmó una respuesta que no pudo validarse.";
+    case "invalid_id":
+    case "invalid_commercial_version":
+      return "La versión del pedido ya no es válida. Recargue la información e inténtelo nuevamente.";
+    case "unknown":
+    default:
+      return "No se pudo guardar la logística. Inténtelo nuevamente.";
+  }
+}
+
 type CommercialCatalogError =
   | CatalogRepositoryError
   | ProductRepositoryError

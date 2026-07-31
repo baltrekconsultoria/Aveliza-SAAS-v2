@@ -28,7 +28,15 @@ interface PurchaseOrderLogisticsFormModalSharedProps {
   onRefreshCarriers?: () => void;
   onCancel: () => void;
   isSubmitting: boolean;
+  interactionLocked?: boolean;
   submitError?: string | null;
+  sessionRevision?: number;
+  submitBlocked?: boolean;
+  conflict?: {
+    isReloading: boolean;
+    reloadError: string | null;
+    onDiscardAndReload: () => void;
+  } | null;
 }
 
 type PurchaseOrderLogisticsFormModalProps =
@@ -56,7 +64,7 @@ export function PurchaseOrderLogisticsFormModal(
   props: PurchaseOrderLogisticsFormModalProps,
 ) {
   return (
-    <Fragment key={`logistics:${props.order.supabaseId}`}>
+    <Fragment key={`logistics:${props.order.supabaseId}:${props.sessionRevision ?? 0}`}>
       <PurchaseOrderLogisticsFormSession {...props} />
     </Fragment>
   );
@@ -75,7 +83,8 @@ function PurchaseOrderLogisticsFormSession(
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const controlsDisabled = props.isSubmitting || isAwaitingSubmit;
+  const controlsDisabled =
+    props.isSubmitting || props.interactionLocked === true || isAwaitingSubmit;
   const controlsDisabledRef = useRef(controlsDisabled);
   const onCancelRef = useRef(props.onCancel);
   controlsDisabledRef.current = controlsDisabled;
@@ -83,6 +92,7 @@ function PurchaseOrderLogisticsFormSession(
   const farmCatalogAvailable = props.farmCatalogAvailable ?? true;
   const carrierCatalogAvailable = props.carrierCatalogAvailable ?? true;
   const submissionDisabled = props.submissionDisabled === true;
+  const submitBlocked = props.submitBlocked === true;
   const base = initialStateRef.current.base;
   const orderBlockingMessage = getLogisticsOrderBlockingMessage(base.operationalStatus);
   const activeFarms = props.farms.filter(
@@ -123,7 +133,12 @@ function PurchaseOrderLogisticsFormSession(
   }, []);
 
   const submit = async () => {
-    if (submissionDisabled || controlsDisabled || submitLockRef.current) return;
+    if (
+      submissionDisabled ||
+      submitBlocked ||
+      controlsDisabled ||
+      submitLockRef.current
+    ) return;
     setLocalSubmitError(null);
     const result = buildUpdatePurchaseOrderLogisticsInput(draft, base, props.farms, props.carriers);
     if (result.ok === false) {
@@ -163,6 +178,7 @@ function PurchaseOrderLogisticsFormSession(
         <form className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <div className="space-y-5">
             {(orderBlockingMessage || props.submitError || localSubmitError || errors.form) && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{orderBlockingMessage ?? props.submitError ?? localSubmitError ?? errors.form}</p>}
+            {props.conflict && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"><p>Para evitar sobrescribir cambios confirmados, recargue la versión actual del pedido. Sus cambios continúan en este formulario hasta que decida descartarlos.</p>{props.conflict.reloadError && <p className="mt-2 text-rose-200">{props.conflict.reloadError}</p>}<button type="button" onClick={props.conflict.onDiscardAndReload} disabled={props.conflict.isReloading || controlsDisabled} className="mt-3 min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">{props.conflict.isReloading ? "Recargando…" : "Descartar mis cambios y recargar"}</button></div>}
             {submissionDisabled && <p id="purchase-order-logistics-submission-disabled" role="status" className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-100">{props.submissionDisabledReason}</p>}
             {catalogNotice && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">{catalogNotice}</p>}
             {props.farmCatalogLoading && <p role="status" className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-sm text-slate-300">Cargando Granjas. Las relaciones histÃ³ricas siguen disponibles.</p>}
@@ -196,7 +212,7 @@ function PurchaseOrderLogisticsFormSession(
           </div>
           <footer className="mt-6 flex flex-col-reverse gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:justify-end">
             <button type="button" onClick={props.onCancel} disabled={controlsDisabled} className="min-h-11 rounded-xl border border-slate-700 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50">Cancelar</button>
-            <button type="submit" disabled={submissionDisabled || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-disabled={submissionDisabled || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-describedby={submissionDisabled ? "purchase-order-logistics-submission-disabled" : undefined} className="min-h-11 rounded-xl bg-[#971d75] px-6 text-sm font-bold text-white hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-60">{controlsDisabled ? "Guardando…" : "Guardar logística"}</button>
+            <button type="submit" disabled={submissionDisabled || submitBlocked || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-disabled={submissionDisabled || submitBlocked || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-describedby={submissionDisabled ? "purchase-order-logistics-submission-disabled" : undefined} className="min-h-11 rounded-xl bg-[#971d75] px-6 text-sm font-bold text-white hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-60">{props.isSubmitting || isAwaitingSubmit ? "Guardando…" : props.interactionLocked ? "Recargando…" : "Guardar logística"}</button>
           </footer>
         </form>
       </section>

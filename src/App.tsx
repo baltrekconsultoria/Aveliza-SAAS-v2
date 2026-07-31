@@ -32,6 +32,8 @@ import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DriversPage } from "./features/drivers/DriversPage";
 import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
 import { TrailersPage } from "./features/trailers/TrailersPage";
+import { PurchaseOrderPage } from "./features/purchaseOrders/PurchaseOrderPage";
+import { isPurchaseOrdersSupabaseMode } from "./features/purchaseOrders/purchaseOrderRepositorySupport";
 import { useProducts } from "./features/products/useProducts";
 import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
@@ -607,6 +609,7 @@ export function resolveDriverVehicle(
 }
 
 export default function App() {
+  const isPurchaseOrdersCloudMode = isPurchaseOrdersSupabaseMode();
   const isSupabaseSupplierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseCarrierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseDriverCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
@@ -3183,14 +3186,18 @@ export default function App() {
           canAccessTab={canAccessTab}
           onSelectTab={selectTab}
           onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
-          onOpenNewOrderModal={() => {
-            setEditingOrder(null);
-            setNewOrderLines([
-              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
-              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
-            ]);
-            setShowOrderModal(true);
-          }}
+          onOpenNewOrderModal={
+            isPurchaseOrdersCloudMode
+              ? undefined
+              : () => {
+                  setEditingOrder(null);
+                  setNewOrderLines([
+                    normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+                    normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
+                  ]);
+                  setShowOrderModal(true);
+                }
+          }
         />
       }
       footer={
@@ -3424,26 +3431,28 @@ export default function App() {
                     <h4 className="font-bold text-sm text-slate-200 mb-4">Accesos Rápidos</h4>
                      <div className="flex flex-col gap-2">
                       {/* Nuevo pedido: ONLY Admin and Comprador */}
-                      {(isAdmin || isComprador) ? (
-                        <button
-                          onClick={() => {
-                            setEditingOrder(null);
-                            setNewOrderLines([
-                              normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
-                              normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
-                            ]);
-                            setShowOrderModal(true);
-                          }}
-                          className="w-full py-2.5 bg-blue-600 hover:bg-blue-600/90 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                          Nuevo pedido
-                        </button>
-                      ) : (
-                        <div className="w-full py-2.5 border border-slate-800/50 bg-slate-950/20 text-slate-500 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 select-none" title="Acción restringida para tu rol">
-                          <Plus className="w-4 h-4 text-slate-600" />
-                          Nuevo pedido (Restringido)
-                        </div>
+                      {!isPurchaseOrdersCloudMode && (
+                        (isAdmin || isComprador) ? (
+                          <button
+                            onClick={() => {
+                              setEditingOrder(null);
+                              setNewOrderLines([
+                                normalizeProductLine({ name: "Pollo Hembra", category: "Vivo", requested: 40, jabas: 40, density: 0.85, unit: "Jabas", price: 1.2 }, productCatalog),
+                                normalizeProductLine({ name: "Pollo Macho", category: "Vivo", requested: 60, jabas: 60, density: 0.85, unit: "Jabas", price: 1.25 }, productCatalog)
+                              ]);
+                              setShowOrderModal(true);
+                            }}
+                            className="w-full py-2.5 bg-blue-600 hover:bg-blue-600/90 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                            Nuevo pedido
+                          </button>
+                        ) : (
+                          <div className="w-full py-2.5 border border-slate-800/50 bg-slate-950/20 text-slate-500 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 select-none" title="Acción restringida para tu rol">
+                            <Plus className="w-4 h-4 text-slate-600" />
+                            Nuevo pedido (Restringido)
+                          </div>
+                        )
                       )}
 
                       {/* Crear ruta: ONLY Admin and Programador */}
@@ -3566,7 +3575,10 @@ export default function App() {
 
           {/* ================================== TAB 2: COMPRAS ================================== */}
           {currentTab === "compras" && (
-            <div className="flex flex-col gap-8 animate-fadeIn">
+            isPurchaseOrdersCloudMode ? (
+              <PurchaseOrderPage currentUser={currentUser} />
+            ) : (
+              <div className="flex flex-col gap-8 animate-fadeIn">
                 {/* Header */}
                 <div className="flex justify-between items-end">
                   <div>
@@ -3821,7 +3833,8 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
-            </div>
+              </div>
+            )
           )}
                {/* ================================== TAB 3: PROGRAMACION ================================== */}
           {currentTab === "programacion" && (
@@ -6148,7 +6161,7 @@ export default function App() {
       )}
 
       {/* ================================== MODAL: NUEVA SOLICITUD / PEDIDO ================================== */}
-      {showOrderModal && (
+      {!isPurchaseOrdersCloudMode && showOrderModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
           <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden animate-scaleUp">
             <div className="px-6 py-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between">

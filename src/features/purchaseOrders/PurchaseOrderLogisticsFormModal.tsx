@@ -14,17 +14,34 @@ import {
   type PurchaseOrderLogisticsFormErrors,
 } from "./purchaseOrderLogisticsForm";
 
-interface PurchaseOrderLogisticsFormModalProps {
+interface PurchaseOrderLogisticsFormModalSharedProps {
   order: OperationalPurchaseOrder;
   farms: readonly FarmMaster[];
   carriers: readonly CarrierMaster[];
   farmCatalogAvailable?: boolean;
   carrierCatalogAvailable?: boolean;
-  onSubmit: (input: UpdatePurchaseOrderLogisticsInput) => Promise<void>;
+  farmCatalogLoading?: boolean;
+  carrierCatalogLoading?: boolean;
+  farmCatalogError?: string | null;
+  carrierCatalogError?: string | null;
+  onRefreshFarms?: () => void;
+  onRefreshCarriers?: () => void;
   onCancel: () => void;
   isSubmitting: boolean;
   submitError?: string | null;
 }
+
+type PurchaseOrderLogisticsFormModalProps =
+  | (PurchaseOrderLogisticsFormModalSharedProps & {
+      submissionDisabled: true;
+      submissionDisabledReason: string;
+      onSubmit?: never;
+    })
+  | (PurchaseOrderLogisticsFormModalSharedProps & {
+      submissionDisabled?: false;
+      submissionDisabledReason?: string;
+      onSubmit: (input: UpdatePurchaseOrderLogisticsInput) => Promise<void>;
+    });
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])", "input:not([disabled])", "select:not([disabled])",
@@ -65,6 +82,7 @@ function PurchaseOrderLogisticsFormSession(
   onCancelRef.current = props.onCancel;
   const farmCatalogAvailable = props.farmCatalogAvailable ?? true;
   const carrierCatalogAvailable = props.carrierCatalogAvailable ?? true;
+  const submissionDisabled = props.submissionDisabled === true;
   const base = initialStateRef.current.base;
   const orderBlockingMessage = getLogisticsOrderBlockingMessage(base.operationalStatus);
   const activeFarms = props.farms.filter(
@@ -105,7 +123,7 @@ function PurchaseOrderLogisticsFormSession(
   }, []);
 
   const submit = async () => {
-    if (controlsDisabled || submitLockRef.current) return;
+    if (submissionDisabled || controlsDisabled || submitLockRef.current) return;
     setLocalSubmitError(null);
     const result = buildUpdatePurchaseOrderLogisticsInput(draft, base, props.farms, props.carriers);
     if (result.ok === false) {
@@ -145,7 +163,12 @@ function PurchaseOrderLogisticsFormSession(
         <form className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <div className="space-y-5">
             {(orderBlockingMessage || props.submitError || localSubmitError || errors.form) && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{orderBlockingMessage ?? props.submitError ?? localSubmitError ?? errors.form}</p>}
+            {submissionDisabled && <p id="purchase-order-logistics-submission-disabled" role="status" className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-100">{props.submissionDisabledReason}</p>}
             {catalogNotice && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">{catalogNotice}</p>}
+            {props.farmCatalogLoading && <p role="status" className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-sm text-slate-300">Cargando Granjas. Las relaciones histÃ³ricas siguen disponibles.</p>}
+            {props.farmCatalogError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"><p>{props.farmCatalogError}</p>{props.onRefreshFarms && <button type="button" onClick={props.onRefreshFarms} disabled={props.farmCatalogLoading} className="mt-3 min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">Actualizar Granjas</button>}</div>}
+            {props.carrierCatalogLoading && <p role="status" className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-sm text-slate-300">Cargando Transportistas. Las relaciones histÃ³ricas siguen disponibles.</p>}
+            {props.carrierCatalogError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"><p>{props.carrierCatalogError}</p>{props.onRefreshCarriers && <button type="button" onClick={props.onRefreshCarriers} disabled={props.carrierCatalogLoading} className="mt-3 min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">Actualizar Transportistas</button>}</div>}
             <div>
               <label htmlFor="purchase-order-logistics-farm" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Granja</label>
               <select id="purchase-order-logistics-farm" value={draft.farmId ?? ""} disabled={controlsDisabled} aria-invalid={Boolean(errors.farmId)} aria-describedby={errorId("farm", errors.farmId)} onChange={(event) => { setDraft((current) => ({ ...current, farmId: event.target.value || null })); setErrors((current) => ({ ...current, farmId: undefined, form: undefined })); }} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60">
@@ -173,7 +196,7 @@ function PurchaseOrderLogisticsFormSession(
           </div>
           <footer className="mt-6 flex flex-col-reverse gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:justify-end">
             <button type="button" onClick={props.onCancel} disabled={controlsDisabled} className="min-h-11 rounded-xl border border-slate-700 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50">Cancelar</button>
-            <button type="submit" disabled={controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} className="min-h-11 rounded-xl bg-[#971d75] px-6 text-sm font-bold text-white hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-60">{controlsDisabled ? "Guardando…" : "Guardar logística"}</button>
+            <button type="submit" disabled={submissionDisabled || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-disabled={submissionDisabled || controlsDisabled || Boolean(errors.form) || orderBlockingMessage !== null} aria-describedby={submissionDisabled ? "purchase-order-logistics-submission-disabled" : undefined} className="min-h-11 rounded-xl bg-[#971d75] px-6 text-sm font-bold text-white hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-60">{controlsDisabled ? "Guardando…" : "Guardar logística"}</button>
           </footer>
         </form>
       </section>

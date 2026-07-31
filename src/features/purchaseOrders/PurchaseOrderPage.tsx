@@ -22,10 +22,13 @@ import type { AuthUser } from "../../types";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
+  OperationalPurchaseOrder,
   PurchaseOrderOperationalStatus,
   UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
 import { useProducts } from "../products/useProducts";
+import { useCarriers } from "../carriers/useCarriers";
+import { useFarms } from "../farms/useFarms";
 import { useSuppliers } from "../suppliers/useSuppliers";
 import { PurchaseOrderCommercialFormModal } from "./PurchaseOrderCommercialFormModal";
 import {
@@ -33,9 +36,11 @@ import {
   isSelectablePurchaseOrderSupplier,
 } from "./purchaseOrderCommercialForm";
 import { PurchaseOrderDetailModal } from "./PurchaseOrderDetailModal";
+import { PurchaseOrderLogisticsFormModal } from "./PurchaseOrderLogisticsFormModal";
 import { PurchaseOrderList } from "./PurchaseOrderList";
 import {
   canViewPurchaseOrders,
+  canLoadLogisticsPurchaseOrderCatalogs,
   purchaseOrderAccessForUser,
   type PurchaseOrderProjection,
 } from "./purchaseOrderPermissions";
@@ -83,6 +88,7 @@ interface PurchaseOrderCommercialUi {
   createUnavailableReason: string | null;
   onCreate: () => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
+  isFormOpen: boolean;
   notices: ReactNode;
 }
 
@@ -90,6 +96,7 @@ interface PurchaseOrderCommercialControllerProps {
   projection: Exclude<PurchaseOrderProjection, "none">;
   commercialHook: UseCommercialPurchaseOrdersResult;
   operationalHook: UseOperationalPurchaseOrdersResult;
+  logisticsModalOpen: boolean;
   children: (ui: PurchaseOrderCommercialUi) => ReactNode;
 }
 
@@ -99,6 +106,7 @@ function PurchaseOrderCommercialController({
   projection,
   commercialHook,
   operationalHook,
+  logisticsModalOpen,
   children,
 }: PurchaseOrderCommercialControllerProps) {
   const supplierCatalog = useSuppliers();
@@ -158,10 +166,16 @@ function PurchaseOrderCommercialController({
   const productCatalogAvailable =
     catalogsStarted && !productCatalog.isLoading && productError === null;
   const canOpenCreate =
-    catalogsReady && activeSupplierCount > 0 && activeProductCount > 0;
-  const canOpenEdit = !commercialHook.isMutating && formMode === null;
+    catalogsReady &&
+    activeSupplierCount > 0 &&
+    activeProductCount > 0 &&
+    !logisticsModalOpen;
+  const canOpenEdit =
+    !commercialHook.isMutating && formMode === null && !logisticsModalOpen;
   const createUnavailableReason = canOpenCreate && !commercialHook.isMutating && formMode === null
     ? null
+    : logisticsModalOpen
+      ? "Cierre el formulario logístico antes de crear un pedido."
     : !catalogsReady
       ? "Los catálogos comerciales deben terminar de cargar correctamente antes de crear un pedido."
       : activeSupplierCount === 0 || activeProductCount === 0
@@ -180,7 +194,7 @@ function PurchaseOrderCommercialController({
   };
 
   const openCreate = () => {
-    if (!canOpenCreate || commercialHook.isMutating || formMode !== null) return;
+    if (!canOpenCreate || commercialHook.isMutating || formMode !== null || logisticsModalOpen) return;
     operationEpochRef.current += 1;
     resetOperationError();
     setSuccessNotice(null);
@@ -189,7 +203,7 @@ function PurchaseOrderCommercialController({
   };
 
   const openEdit = (order: CommercialPurchaseOrder) => {
-    if (!canOpenEdit || commercialHook.isMutating || formMode !== null) return;
+    if (!canOpenEdit || commercialHook.isMutating || formMode !== null || logisticsModalOpen) return;
     operationEpochRef.current += 1;
     resetOperationError();
     setSuccessNotice(null);
@@ -446,6 +460,7 @@ function PurchaseOrderCommercialController({
         createUnavailableReason,
         onCreate: openCreate,
         onEdit: canOpenEdit ? openEdit : undefined,
+        isFormOpen: formMode !== null,
         notices,
       })}
 
@@ -494,6 +509,95 @@ function PurchaseOrderCommercialController({
   );
 }
 
+interface PurchaseOrderLogisticsUi {
+  onEditLogistics?: (order: OperationalPurchaseOrder) => void;
+  notices: ReactNode;
+}
+
+interface PurchaseOrderLogisticsControllerProps {
+  commercialFormOpen: boolean;
+  onModalOpenChange: (isOpen: boolean) => void;
+  children: (ui: PurchaseOrderLogisticsUi) => ReactNode;
+}
+
+function PurchaseOrderLogisticsController({
+  commercialFormOpen,
+  onModalOpenChange,
+  children,
+}: PurchaseOrderLogisticsControllerProps) {
+  const farmCatalog = useFarms();
+  const carrierCatalog = useCarriers();
+  const [logisticsEditingOrder, setLogisticsEditingOrder] =
+    useState<OperationalPurchaseOrder | null>(null);
+  const isOpen = logisticsEditingOrder !== null;
+  const farmError = farmCatalog.error
+    ? "No se pudo cargar el catálogo de Granjas."
+    : null;
+  const carrierError = carrierCatalog.error
+    ? "No se pudo cargar el catálogo de Transportistas."
+    : null;
+
+  useEffect(() => {
+    onModalOpenChange(isOpen);
+    return () => onModalOpenChange(false);
+  }, [isOpen, onModalOpenChange]);
+
+  const closeLogisticsForm = useCallback(() => {
+    setLogisticsEditingOrder(null);
+  }, []);
+
+  const openLogisticsForm = useCallback((order: OperationalPurchaseOrder) => {
+    if (
+      commercialFormOpen ||
+      logisticsEditingOrder !== null ||
+      order.operationalStatus === "completed" ||
+      order.operationalStatus === "cancelled"
+    ) {
+      return;
+    }
+    setLogisticsEditingOrder(order);
+  }, [commercialFormOpen, logisticsEditingOrder]);
+
+  const refreshFarms = useCallback(() => {
+    if (farmCatalog.isLoading) return;
+    void farmCatalog.refresh().catch(() => undefined);
+  }, [farmCatalog]);
+
+  const refreshCarriers = useCallback(() => {
+    if (carrierCatalog.isLoading) return;
+    void carrierCatalog.refresh().catch(() => undefined);
+  }, [carrierCatalog]);
+
+  return (
+    <>
+      {children({
+        onEditLogistics: commercialFormOpen ? undefined : openLogisticsForm,
+        notices: null,
+      })}
+
+      {logisticsEditingOrder && (
+        <PurchaseOrderLogisticsFormModal
+          order={logisticsEditingOrder}
+          farms={farmCatalog.farms}
+          carriers={carrierCatalog.carriers}
+          farmCatalogAvailable={!farmCatalog.isLoading && farmError === null}
+          carrierCatalogAvailable={!carrierCatalog.isLoading && carrierError === null}
+          farmCatalogLoading={farmCatalog.isLoading}
+          carrierCatalogLoading={carrierCatalog.isLoading}
+          farmCatalogError={farmError}
+          carrierCatalogError={carrierError}
+          onRefreshFarms={refreshFarms}
+          onRefreshCarriers={refreshCarriers}
+          onCancel={closeLogisticsForm}
+          isSubmitting={false}
+          submissionDisabled
+          submissionDisabledReason="La edición logística está disponible para revisión. El guardado Cloud se habilitará en el siguiente paso."
+        />
+      )}
+    </>
+  );
+}
+
 export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const access = purchaseOrderAccessForUser(currentUser);
   const projection = access.projection;
@@ -507,6 +611,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [logisticsModalOpen, setLogisticsModalOpen] = useState(false);
+  const logisticsCatalogsEnabled = canLoadLogisticsPurchaseOrderCatalogs(currentUser);
 
   const activeHook =
     projection === "commercial"
@@ -586,7 +692,10 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     );
   }
 
-  const renderPage = (commercialUi: PurchaseOrderCommercialUi | null) => (
+  const renderPage = (
+    commercialUi: PurchaseOrderCommercialUi | null,
+    logisticsUi: PurchaseOrderLogisticsUi | null,
+  ) => (
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -644,6 +753,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       </div>
 
       {commercialUi?.notices}
+      {logisticsUi?.notices}
 
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div
@@ -756,6 +866,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
               projection={projection}
               onViewDetail={setSelectedOrderId}
               onEdit={commercialUi?.onEdit}
+              onEditLogistics={logisticsUi?.onEditLogistics}
             />
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-8 text-center">
@@ -831,9 +942,25 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
           closeDetail();
           commercialUi.onEdit?.(order);
         } : undefined}
+        onEditLogistics={logisticsUi?.onEditLogistics ? (order) => {
+          closeDetail();
+          logisticsUi.onEditLogistics?.(order);
+        } : undefined}
       />
     </div>
   );
+
+  const renderWithLogistics = (commercialUi: PurchaseOrderCommercialUi | null) => {
+    if (!logisticsCatalogsEnabled) return renderPage(commercialUi, null);
+    return (
+      <PurchaseOrderLogisticsController
+        commercialFormOpen={commercialUi?.isFormOpen ?? false}
+        onModalOpenChange={setLogisticsModalOpen}
+      >
+        {(logisticsUi) => renderPage(commercialUi, logisticsUi)}
+      </PurchaseOrderLogisticsController>
+    );
+  };
 
   if (access.commercialCatalogsEnabled) {
     return (
@@ -841,11 +968,12 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
         projection={projection}
         commercialHook={commercialHook}
         operationalHook={operationalHook}
+        logisticsModalOpen={logisticsModalOpen}
       >
-        {renderPage}
+        {renderWithLogistics}
       </PurchaseOrderCommercialController>
     );
   }
 
-  return renderPage(null);
+  return renderWithLogistics(null);
 }

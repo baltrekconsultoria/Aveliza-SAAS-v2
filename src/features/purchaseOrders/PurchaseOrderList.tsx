@@ -1,6 +1,7 @@
 import { Eye, Pencil } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
+  OperationalPurchaseOrder,
   PurchaseOrderOperationalStatus,
 } from "../../types/purchaseOrdersCloud";
 import {
@@ -18,6 +19,7 @@ interface PurchaseOrderListProps {
   projection: Exclude<PurchaseOrderProjection, "none">;
   onViewDetail: (orderId: string) => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
+  onEditLogistics?: (order: OperationalPurchaseOrder) => void;
 }
 
 function statusClasses(status: PurchaseOrderOperationalStatus): string {
@@ -41,6 +43,7 @@ export function PurchaseOrderList({
   projection,
   onViewDetail,
   onEdit,
+  onEditLogistics,
 }: PurchaseOrderListProps) {
   const showLogistics = projection === "operational";
 
@@ -161,6 +164,12 @@ export function PurchaseOrderList({
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                     Editar
                   </button>
+                )}
+                {showLogistics && onEditLogistics && operationalOrder && (
+                  <LogisticsEditAction
+                    order={operationalOrder}
+                    onEditLogistics={onEditLogistics}
+                  />
                 )}
               </div>
             </article>
@@ -284,6 +293,13 @@ export function PurchaseOrderList({
                           Editar
                         </button>
                       )}
+                      {showLogistics && onEditLogistics && operationalOrder && (
+                        <LogisticsEditAction
+                          order={operationalOrder}
+                          onEditLogistics={onEditLogistics}
+                          compact
+                        />
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -292,6 +308,41 @@ export function PurchaseOrderList({
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+function LogisticsEditAction({
+  order,
+  onEditLogistics,
+  compact = false,
+}: {
+  order: OperationalPurchaseOrder;
+  onEditLogistics: (order: OperationalPurchaseOrder) => void;
+  compact?: boolean;
+}) {
+  const isTerminal =
+    order.operationalStatus === "completed" ||
+    order.operationalStatus === "cancelled";
+  const reasonId = `purchase-order-logistics-terminal-${order.supabaseId}`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onEditLogistics(order)}
+        disabled={isTerminal}
+        aria-describedby={isTerminal ? reasonId : undefined}
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 ${compact ? "px-3 text-[11px]" : "w-full justify-center px-4 text-xs"} font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50`}
+      >
+        <Pencil className="h-4 w-4" aria-hidden="true" />
+        Editar logística
+      </button>
+      {isTerminal && (
+        <span id={reasonId} className="sr-only">
+          Los pedidos completados o cancelados no permiten editar su logística.
+        </span>
+      )}
     </>
   );
 }

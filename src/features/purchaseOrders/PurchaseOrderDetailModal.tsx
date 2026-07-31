@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Pencil, X } from "lucide-react";
-import type { CommercialPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import type {
+  CommercialPurchaseOrder,
+  OperationalPurchaseOrder,
+} from "../../types/purchaseOrdersCloud";
 import {
   formatPen,
   formatPurchaseOrderDate,
@@ -16,6 +19,7 @@ interface PurchaseOrderDetailModalProps {
   projection: Exclude<PurchaseOrderProjection, "none">;
   onClose: () => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
+  onEditLogistics?: (order: OperationalPurchaseOrder) => void;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -32,6 +36,7 @@ export function PurchaseOrderDetailModal({
   projection,
   onClose,
   onEdit,
+  onEditLogistics,
 }: PurchaseOrderDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -143,6 +148,12 @@ export function PurchaseOrderDetailModal({
                 <Pencil className="h-4 w-4" aria-hidden="true" />
                 Editar
               </button>
+            )}
+            {onEditLogistics && operationalOrder && (
+              <LogisticsEditAction
+                order={operationalOrder}
+                onEditLogistics={onEditLogistics}
+              />
             )}
             <button
               ref={closeButtonRef}
@@ -311,5 +322,37 @@ export function PurchaseOrderDetailModal({
         </div>
       </section>
     </div>
+  );
+}
+
+function LogisticsEditAction({
+  order,
+  onEditLogistics,
+}: {
+  order: OperationalPurchaseOrder;
+  onEditLogistics: (order: OperationalPurchaseOrder) => void;
+}) {
+  const isTerminal =
+    order.operationalStatus === "completed" ||
+    order.operationalStatus === "cancelled";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onEditLogistics(order)}
+        disabled={isTerminal}
+        aria-describedby={isTerminal ? "purchase-order-detail-logistics-terminal" : undefined}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Pencil className="h-4 w-4" aria-hidden="true" />
+        Editar logística
+      </button>
+      {isTerminal && (
+        <span id="purchase-order-detail-logistics-terminal" className="sr-only">
+          Los pedidos completados o cancelados no permiten editar su logística.
+        </span>
+      )}
+    </>
   );
 }

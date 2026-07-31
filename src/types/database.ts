@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -348,6 +348,218 @@ export type Database = {
         }
         Relationships: []
       }
+      purchase_order_items: {
+        Row: {
+          birds_per_crate: number
+          configured_max_weight_snapshot: number
+          configured_min_weight_snapshot: number
+          crates: number
+          created_at: string
+          display_order: number
+          id: string
+          price_per_kg: number
+          product_code_snapshot: string
+          product_id: string
+          product_name_snapshot: string
+          purchase_order_id: string
+          reference_amount: number | null
+          requested_max_weight: number
+          requested_min_weight: number
+          updated_at: string
+        }
+        Insert: {
+          birds_per_crate: number
+          configured_max_weight_snapshot: number
+          configured_min_weight_snapshot: number
+          crates: number
+          created_at?: string
+          display_order: number
+          id?: string
+          price_per_kg: number
+          product_code_snapshot: string
+          product_id: string
+          product_name_snapshot: string
+          purchase_order_id: string
+          reference_amount?: number | null
+          requested_max_weight: number
+          requested_min_weight: number
+          updated_at?: string
+        }
+        Update: {
+          birds_per_crate?: number
+          configured_max_weight_snapshot?: number
+          configured_min_weight_snapshot?: number
+          crates?: number
+          created_at?: string
+          display_order?: number
+          id?: string
+          price_per_kg?: number
+          product_code_snapshot?: string
+          product_id?: string
+          product_name_snapshot?: string
+          purchase_order_id?: string
+          reference_amount?: number | null
+          requested_max_weight?: number
+          requested_min_weight?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_items_order_id_fkey"
+            columns: ["purchase_order_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_orders: {
+        Row: {
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          carrier_code_snapshot: string | null
+          carrier_id: string | null
+          carrier_name_snapshot: string | null
+          code: string
+          commercial_version: number
+          created_at: string
+          created_by: string | null
+          currency_code: string
+          destination: string | null
+          dispatch_date: string
+          farm_code_snapshot: string | null
+          farm_id: string | null
+          farm_name_snapshot: string | null
+          farm_zone_snapshot: string | null
+          id: string
+          operational_status: string
+          supplier_code_snapshot: string
+          supplier_id: string
+          supplier_name_snapshot: string
+          synced_commercial_version: number
+          synchronized_at: string | null
+          synchronized_by: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          carrier_code_snapshot?: string | null
+          carrier_id?: string | null
+          carrier_name_snapshot?: string | null
+          code?: string
+          commercial_version?: number
+          created_at?: string
+          created_by?: string | null
+          currency_code?: string
+          destination?: string | null
+          dispatch_date: string
+          farm_code_snapshot?: string | null
+          farm_id?: string | null
+          farm_name_snapshot?: string | null
+          farm_zone_snapshot?: string | null
+          id?: string
+          operational_status?: string
+          supplier_code_snapshot: string
+          supplier_id: string
+          supplier_name_snapshot: string
+          synced_commercial_version?: number
+          synchronized_at?: string | null
+          synchronized_by?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          carrier_code_snapshot?: string | null
+          carrier_id?: string | null
+          carrier_name_snapshot?: string | null
+          code?: string
+          commercial_version?: number
+          created_at?: string
+          created_by?: string | null
+          currency_code?: string
+          destination?: string | null
+          dispatch_date?: string
+          farm_code_snapshot?: string | null
+          farm_id?: string | null
+          farm_name_snapshot?: string | null
+          farm_zone_snapshot?: string | null
+          id?: string
+          operational_status?: string
+          supplier_code_snapshot?: string
+          supplier_id?: string
+          supplier_name_snapshot?: string
+          synced_commercial_version?: number
+          synchronized_at?: string | null
+          synchronized_by?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_orders_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_synchronized_by_fkey"
+            columns: ["synchronized_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           code: string
@@ -466,15 +678,82 @@ export type Database = {
         }
         Returns: undefined
       }
+      assert_purchase_order_payload: {
+        Args: { p_allowed: string[]; p_payload: Json; p_required: string[] }
+        Returns: undefined
+      }
+      create_purchase_order_commercial: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
+      create_purchase_order_commercial_internal: {
+        Args: {
+          p_currency_code: string
+          p_dispatch_date: string
+          p_items: Json
+          p_supplier_id: string
+        }
+        Returns: Json
+      }
       current_user_role: {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
       is_active_user: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
+      parse_purchase_order_date: { Args: { p_value: string }; Returns: string }
+      parse_purchase_order_uuid: {
+        Args: { p_error: string; p_value: string }
+        Returns: string
+      }
+      purchase_order_commercial_detail: {
+        Args: { p_purchase_order_id: string }
+        Returns: Json
+      }
+      purchase_order_commercial_list: { Args: never; Returns: Json[] }
+      purchase_order_operational_detail: {
+        Args: { p_purchase_order_id: string }
+        Returns: Json
+      }
+      purchase_order_operational_list: { Args: never; Returns: Json[] }
       set_display_name: {
         Args: { new_display_name: string }
         Returns: undefined
+      }
+      update_purchase_order_commercial: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
+      update_purchase_order_commercial_internal: {
+        Args: {
+          p_dispatch_date: string
+          p_expected_commercial_version: number
+          p_items: Json
+          p_purchase_order_id: string
+          p_supplier_id: string
+        }
+        Returns: Json
+      }
+      update_purchase_order_logistics: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
+      update_purchase_order_logistics_internal: {
+        Args: {
+          p_carrier_id: string
+          p_destination: string
+          p_expected_commercial_version: number
+          p_farm_id: string
+          p_purchase_order_id: string
+        }
+        Returns: Json
+      }
+      validate_purchase_order_items: {
+        Args: { p_items: Json }
+        Returns: {
+          item: Json
+          ordinal: number
+        }[]
       }
     }
     Enums: {

@@ -53,6 +53,16 @@ interface PurchaseOrderCommercialFormCommonProps {
   onCancel: () => void;
   isSubmitting: boolean;
   submitError?: string | null;
+  sessionRevision?: number;
+  submitBlocked?: boolean;
+  supplierCatalogAvailable?: boolean;
+  productCatalogAvailable?: boolean;
+  catalogAvailabilityNotice?: string | null;
+  conflict?: {
+    isReloading: boolean;
+    reloadError: string | null;
+    onDiscardAndReload: () => Promise<void>;
+  } | null;
 }
 
 interface PurchaseOrderCommercialCreateFormProps
@@ -97,8 +107,8 @@ export function PurchaseOrderCommercialFormModal(
 ) {
   const operationKey =
     props.mode === "create"
-      ? "create"
-      : `edit:${props.editingOrder.supabaseId}`;
+      ? `create:${props.sessionRevision ?? 0}`
+      : `edit:${props.editingOrder.supabaseId}:${props.sessionRevision ?? 0}`;
 
   return (
     <Fragment key={operationKey}>
@@ -120,9 +130,17 @@ function PurchaseOrderCommercialFormSession(
   >(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
   const submissionLockRef = useRef(false);
+  const mountedRef = useRef(false);
   const interactionDisabledRef = useRef(props.isSubmitting);
   const onCancelRef = useRef(props.onCancel);
   onCancelRef.current = props.onCancel;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const nextDraftKey = () => {
     lineSequenceRef.current += 1;
@@ -164,7 +182,10 @@ function PurchaseOrderCommercialFormSession(
   const [localSubmitError, setLocalSubmitError] = useState<string | null>(null);
   const [isAwaitingSubmit, setIsAwaitingSubmit] = useState(false);
   const editBase = initialStateRef.current.editBase;
-  const controlsDisabled = props.isSubmitting || isAwaitingSubmit;
+  const supplierCatalogAvailable = props.supplierCatalogAvailable ?? true;
+  const productCatalogAvailable = props.productCatalogAvailable ?? true;
+  const controlsDisabled =
+    props.isSubmitting || isAwaitingSubmit || props.conflict?.isReloading === true;
   interactionDisabledRef.current = controlsDisabled;
 
   const selectableSuppliers = useMemo(
@@ -406,7 +427,11 @@ function PurchaseOrderCommercialFormSession(
   };
 
   const submit = async () => {
-    if (controlsDisabled || submissionLockRef.current) return;
+    if (
+      controlsDisabled ||
+      props.submitBlocked ||
+      submissionLockRef.current
+    ) return;
     const catalogs = {
       suppliers: props.suppliers,
       products: props.products,
@@ -424,12 +449,14 @@ function PurchaseOrderCommercialFormSession(
       try {
         await props.onSubmit(result.input);
       } catch {
-        setLocalSubmitError(
-          "No se pudo completar la operación. Revise el estado e inténtelo nuevamente.",
-        );
+        if (mountedRef.current) {
+          setLocalSubmitError(
+            "No se pudo completar la operación. Revise el estado e inténtelo nuevamente.",
+          );
+        }
       } finally {
         submissionLockRef.current = false;
-        setIsAwaitingSubmit(false);
+        if (mountedRef.current) setIsAwaitingSubmit(false);
       }
       return;
     }
@@ -457,12 +484,14 @@ function PurchaseOrderCommercialFormSession(
     try {
       await props.onSubmit(result.input);
     } catch {
-      setLocalSubmitError(
-        "No se pudo completar la operación. Revise el estado e inténtelo nuevamente.",
-      );
+      if (mountedRef.current) {
+        setLocalSubmitError(
+          "No se pudo completar la operación. Revise el estado e inténtelo nuevamente.",
+        );
+      }
     } finally {
       submissionLockRef.current = false;
-      setIsAwaitingSubmit(false);
+      if (mountedRef.current) setIsAwaitingSubmit(false);
     }
   };
 
@@ -523,6 +552,43 @@ function PurchaseOrderCommercialFormSession(
               </div>
             )}
 
+            {props.conflict && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                <p>
+                  Para continuar, descarte este borrador y cargue la versión
+                  confirmada más reciente.
+                </p>
+                {props.conflict.reloadError && (
+                  <p className="mt-2 text-rose-200" role="alert">
+                    {props.conflict.reloadError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    void props.conflict
+                      ?.onDiscardAndReload()
+                      .catch(() => undefined);
+                  }}
+                  disabled={props.conflict.isReloading}
+                  className="mt-3 min-h-11 rounded-xl border border-amber-400/40 px-4 text-xs font-bold text-amber-100 transition-colors hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {props.conflict.isReloading
+                    ? "Recargando…"
+                    : "Descartar mis cambios y recargar"}
+                </button>
+              </div>
+            )}
+
+            {props.catalogAvailabilityNotice && (
+              <p
+                role="status"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+              >
+                {props.catalogAvailabilityNotice}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label
@@ -546,7 +612,11 @@ function PurchaseOrderCommercialFormSession(
                       form: undefined,
                     }));
                   }}
-                  disabled={controlsDisabled || supplierOptions.length === 0}
+                  disabled={
+                    controlsDisabled ||
+                    !supplierCatalogAvailable ||
+                    supplierOptions.length === 0
+                  }
                   aria-invalid={Boolean(errors.supplierId)}
                   aria-describedby={fieldErrorId(
                     errors.supplierId,
@@ -713,7 +783,10 @@ function PurchaseOrderCommercialFormSession(
                               lineErrors.productId,
                               errorDescriptionId(line.draftKey, "productId"),
                             )}
-                            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                            disabled={
+                              controlsDisabled || !productCatalogAvailable
+                            }
+                            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <option value="">Seleccione un producto</option>
                             {selectableProducts.map((product) => (
@@ -833,13 +906,13 @@ function PurchaseOrderCommercialFormSession(
             </section>
 
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-right">
-              <p className="text-xs uppercase tracking-wider text-emerald-200">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-950">
                 Total estimado
               </p>
-              <p className="mt-1 text-xl font-bold text-emerald-300">
+              <p className="mt-1 text-xl font-bold text-emerald-950">
                 {formatPen(totalPreview)}
               </p>
-              <p className="mt-1 text-xs text-emerald-100/70">
+              <p className="mt-1 text-xs text-emerald-950">
                 Estimado; PostgreSQL confirmará el importe.
               </p>
             </div>
@@ -856,7 +929,7 @@ function PurchaseOrderCommercialFormSession(
             </button>
             <button
               type="submit"
-              disabled={controlsDisabled}
+              disabled={controlsDisabled || props.submitBlocked}
               className="min-h-11 rounded-xl bg-[#971d75] px-6 text-sm font-bold text-white shadow-lg shadow-[#971d75]/20 transition-colors hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {controlsDisabled
@@ -899,7 +972,7 @@ function DraftNumberField({
     <div className="lg:col-span-1">
       <label
         htmlFor={inputId}
-        className="mb-1 block text-xs font-semibold text-slate-300"
+        className="mb-1 block text-xs font-semibold text-slate-300 lg:flex lg:min-h-10 lg:items-end"
       >
         {label}
       </label>

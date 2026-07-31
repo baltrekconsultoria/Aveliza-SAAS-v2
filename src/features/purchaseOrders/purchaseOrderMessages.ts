@@ -1,3 +1,5 @@
+import type { CatalogRepositoryError } from "../catalog/catalogRepositorySupport";
+import type { ProductRepositoryError } from "../products/productsRepository";
 import type { PurchaseOrderRepositoryError } from "./purchaseOrderRepositorySupport";
 
 export function purchaseOrderLoadErrorMessage(
@@ -21,3 +23,93 @@ export function purchaseOrderLoadErrorMessage(
       return "No se pudo cargar Pedidos. Inténtelo nuevamente.";
   }
 }
+
+export function purchaseOrderMutationErrorMessage(
+  error: PurchaseOrderRepositoryError | null,
+): string | null {
+  if (!error) return null;
+
+  switch (error.code) {
+    case "commercial_version_conflict":
+      return "Este pedido fue modificado por otra persona.";
+    case "unavailable":
+      return "La operación comercial no está disponible en este momento.";
+    case "connection":
+      return "No se pudo conectar con Pedidos. Revise su conexión e inténtelo nuevamente.";
+    case "unauthenticated":
+      return "Su sesión ya no es válida. Inicie sesión nuevamente sin cerrar este formulario.";
+    case "forbidden":
+      return "No tiene permisos para modificar este pedido.";
+    case "invalid_supplier":
+      return "El proveedor seleccionado ya no está disponible.";
+    case "invalid_product":
+      return "Uno de los productos seleccionados ya no existe.";
+    case "inactive_product":
+      return "Uno de los productos seleccionados ya no está activo.";
+    case "duplicate_product":
+      return "Un producto no puede repetirse dentro del pedido.";
+    case "requested_weight_out_of_range":
+      return "Uno de los rangos de peso ya no es válido para el producto seleccionado.";
+    case "already_completed":
+      return "Un pedido completado ya no puede modificarse comercialmente.";
+    case "already_cancelled":
+      return "Un pedido cancelado ya no puede modificarse comercialmente.";
+    case "invalid_response":
+      return "Pedidos confirmó una respuesta que no pudo validarse.";
+    case "invalid_id":
+    case "invalid_dispatch_date":
+    case "invalid_items":
+    case "empty_items":
+    case "missing_product_weight_range":
+    case "invalid_crates":
+    case "invalid_birds_per_crate":
+    case "invalid_requested_weight":
+    case "invalid_price_per_kg":
+    case "invalid_commercial_version":
+      return "Revise los datos comerciales del pedido e inténtelo nuevamente.";
+    case "code_sequence_exhausted":
+      return "No hay más códigos de pedido disponibles. Se requiere atención administrativa.";
+    case "no_result":
+      return "El pedido ya no está disponible.";
+    case "invalid_farm":
+    case "farm_supplier_mismatch":
+    case "invalid_carrier":
+    case "invalid_destination":
+    case "invalid_currency":
+    case "invalid_operational_status":
+    case "logistics_version_conflict":
+    case "unknown":
+    default:
+      return "No se pudo guardar el pedido. Inténtelo nuevamente.";
+  }
+}
+
+type CommercialCatalogError =
+  | CatalogRepositoryError
+  | ProductRepositoryError
+  | null;
+
+export function purchaseOrderCatalogErrorMessage(
+  catalogLabel: "Proveedores" | "Productos",
+  error: CommercialCatalogError,
+): string | null {
+  if (!error) return null;
+  switch (error.code) {
+    case "unauthenticated":
+      return `No se pudo cargar ${catalogLabel}: su sesión ya no es válida.`;
+    case "forbidden":
+      return `No tiene permisos para consultar ${catalogLabel}.`;
+    case "connection":
+      return `No se pudo conectar con el catálogo de ${catalogLabel}.`;
+    case "unavailable":
+      return `El catálogo de ${catalogLabel} no está disponible.`;
+    default:
+      return `No se pudo cargar el catálogo de ${catalogLabel}.`;
+  }
+}
+
+export const PURCHASE_ORDER_REFRESH_WARNING =
+  "El pedido se guardó, pero no se pudo actualizar el listado.";
+
+export const PURCHASE_ORDER_CONFLICT_RELOAD_ERROR =
+  "No se pudo recargar la versión actual del pedido. Sus cambios continúan en el formulario.";

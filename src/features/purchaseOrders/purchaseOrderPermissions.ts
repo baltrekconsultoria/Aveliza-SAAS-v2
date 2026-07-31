@@ -10,6 +10,14 @@ export type PurchaseOrderProjection =
   | "operational"
   | "none";
 
+export interface PurchaseOrderAccess {
+  projection: PurchaseOrderProjection;
+  commercialReadEnabled: boolean;
+  operationalReadEnabled: boolean;
+  commercialMutationsEnabled: boolean;
+  commercialCatalogsEnabled: boolean;
+}
+
 export function purchaseOrderProjectionForUser(
   currentUser: AuthUser | null,
 ): PurchaseOrderProjection {
@@ -30,8 +38,25 @@ export function canViewPurchaseOrderLogistics(
   return purchaseOrderProjectionForUser(currentUser) === "operational";
 }
 
-export function canUsePurchaseOrderCommercialActions(): boolean {
-  return false;
+export function canUsePurchaseOrderCommercialActions(
+  currentUser: AuthUser | null,
+): boolean {
+  return isAdmin(currentUser?.role) || isBuyer(currentUser?.role);
+}
+
+export function purchaseOrderAccessForUser(
+  currentUser: AuthUser | null,
+): PurchaseOrderAccess {
+  const projection = purchaseOrderProjectionForUser(currentUser);
+  const commercialMutationsEnabled =
+    canUsePurchaseOrderCommercialActions(currentUser);
+  return {
+    projection,
+    commercialReadEnabled: projection === "commercial",
+    operationalReadEnabled: projection === "operational",
+    commercialMutationsEnabled,
+    commercialCatalogsEnabled: commercialMutationsEnabled,
+  };
 }
 
 export function canUsePurchaseOrderLogisticsActions(): boolean {

@@ -1,4 +1,4 @@
-import { Eye } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
   PurchaseOrderOperationalStatus,
@@ -17,6 +17,7 @@ interface PurchaseOrderListProps {
   orders: readonly CommercialPurchaseOrder[];
   projection: Exclude<PurchaseOrderProjection, "none">;
   onViewDetail: (orderId: string) => void;
+  onEdit?: (order: CommercialPurchaseOrder) => void;
 }
 
 function statusClasses(status: PurchaseOrderOperationalStatus): string {
@@ -39,6 +40,7 @@ export function PurchaseOrderList({
   orders,
   projection,
   onViewDetail,
+  onEdit,
 }: PurchaseOrderListProps) {
   const showLogistics = projection === "operational";
 
@@ -141,14 +143,26 @@ export function PurchaseOrderList({
                 )}
               </dl>
 
-              <button
-                type="button"
-                onClick={() => onViewDetail(order.supabaseId)}
-                className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-              >
-                <Eye className="h-4 w-4" aria-hidden="true" />
-                Ver detalle
-              </button>
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => onViewDetail(order.supabaseId)}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                >
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  Ver detalle
+                </button>
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(order)}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    Editar
+                  </button>
+                )}
+              </div>
             </article>
           );
         })}
@@ -251,14 +265,26 @@ export function PurchaseOrderList({
                     </>
                   )}
                   <td className="px-5 py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(order.supabaseId)}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                    >
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                      Ver detalle
-                    </button>
+                    <div className="inline-flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onViewDetail(order.supabaseId)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        Ver detalle
+                      </button>
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(order)}
+                          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          Editar
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );

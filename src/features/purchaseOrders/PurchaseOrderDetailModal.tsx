@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import type { CommercialPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import {
   formatPen,
@@ -15,6 +15,7 @@ interface PurchaseOrderDetailModalProps {
   order: CommercialPurchaseOrder | null;
   projection: Exclude<PurchaseOrderProjection, "none">;
   onClose: () => void;
+  onEdit?: (order: CommercialPurchaseOrder) => void;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -30,6 +31,7 @@ export function PurchaseOrderDetailModal({
   order,
   projection,
   onClose,
+  onEdit,
 }: PurchaseOrderDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -131,15 +133,27 @@ export function PurchaseOrderDetailModal({
               Información confirmada por PostgreSQL · Solo lectura
             </p>
           </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar detalle"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(order)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Editar
+              </button>
+            )}
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar detalle"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         <div className="overflow-y-auto px-4 py-5 sm:px-6">

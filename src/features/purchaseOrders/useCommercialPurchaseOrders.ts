@@ -43,6 +43,11 @@ export interface UseCommercialPurchaseOrdersResult {
   ) => Promise<CommercialPurchaseOrder>;
 }
 
+export interface UseCommercialPurchaseOrdersOptions
+  extends PurchaseOrderHookOptions {
+  mutationsEnabled?: boolean;
+}
+
 interface ActiveListRequest {
   generation: number;
   lifecycleEpoch: number;
@@ -55,7 +60,10 @@ interface DetailBarrier {
 }
 
 export function useCommercialPurchaseOrders(
-  { enabled = true }: PurchaseOrderHookOptions = {},
+  {
+    enabled = true,
+    mutationsEnabled = enabled,
+  }: UseCommercialPurchaseOrdersOptions = {},
 ): UseCommercialPurchaseOrdersResult {
   const [orders, setOrders] = useState<CommercialPurchaseOrder[]>([]);
   const [status, setStatus] = useState<PurchaseOrderLoadStatus>("idle");
@@ -67,6 +75,7 @@ export function useCommercialPurchaseOrders(
     useState<PurchaseOrderRepositoryError | null>(null);
   const mountedRef = useRef(false);
   const enabledRef = useRef(enabled);
+  const mutationsEnabledRef = useRef(mutationsEnabled);
   const ordersRef = useRef<CommercialPurchaseOrder[]>([]);
   const listGenerationRef = useRef(0);
   const detailGenerationByIdRef = useRef(new Map<string, number>());
@@ -86,6 +95,7 @@ export function useCommercialPurchaseOrders(
     useRef<Promise<CommercialPurchaseOrder> | null>(null);
 
   enabledRef.current = enabled;
+  mutationsEnabledRef.current = mutationsEnabled;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -281,7 +291,7 @@ export function useCommercialPurchaseOrders(
     applyConfirmedOrder: (confirmedOrder: CommercialPurchaseOrder) => void,
     refreshAfterSuccess = false,
   ): Promise<CommercialPurchaseOrder> => {
-    if (!enabledRef.current) {
+    if (!mutationsEnabledRef.current) {
       const nextError = purchaseOrderHookUnavailableError();
       if (mountedRef.current) {
         setMutationError(nextError);

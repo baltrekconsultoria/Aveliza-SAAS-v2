@@ -1,32 +1,65 @@
-import { useCallback, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AlertTriangle,
+  CheckCircle,
   FileSearch,
   Layers,
   Package,
+  Plus,
   RefreshCw,
   Search,
   TrendingUp,
+  X,
 } from "lucide-react";
 import type { AuthUser } from "../../types";
 import type {
   CommercialPurchaseOrder,
+  CreatePurchaseOrderCommercialInput,
   PurchaseOrderOperationalStatus,
+  UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
+import { useProducts } from "../products/useProducts";
+import { useSuppliers } from "../suppliers/useSuppliers";
+import { PurchaseOrderCommercialFormModal } from "./PurchaseOrderCommercialFormModal";
+import {
+  isSelectablePurchaseOrderProduct,
+  isSelectablePurchaseOrderSupplier,
+} from "./purchaseOrderCommercialForm";
 import { PurchaseOrderDetailModal } from "./PurchaseOrderDetailModal";
 import { PurchaseOrderList } from "./PurchaseOrderList";
 import {
   canViewPurchaseOrders,
-  purchaseOrderProjectionForUser,
+  purchaseOrderAccessForUser,
+  type PurchaseOrderProjection,
 } from "./purchaseOrderPermissions";
-import { purchaseOrderLoadErrorMessage } from "./purchaseOrderMessages";
+import {
+  PURCHASE_ORDER_CONFLICT_RELOAD_ERROR,
+  PURCHASE_ORDER_REFRESH_WARNING,
+  purchaseOrderCatalogErrorMessage,
+  purchaseOrderLoadErrorMessage,
+  purchaseOrderMutationErrorMessage,
+} from "./purchaseOrderMessages";
+import { PurchaseOrderRepositoryError } from "./purchaseOrderRepositorySupport";
 import {
   formatPen,
   normalizedPurchaseOrderSearch,
   purchaseOrderMatchesSearch,
 } from "./purchaseOrderUiAdapters";
-import { useCommercialPurchaseOrders } from "./useCommercialPurchaseOrders";
-import { useOperationalPurchaseOrders } from "./useOperationalPurchaseOrders";
+import {
+  useCommercialPurchaseOrders,
+  type UseCommercialPurchaseOrdersResult,
+} from "./useCommercialPurchaseOrders";
+import {
+  useOperationalPurchaseOrders,
+  type UseOperationalPurchaseOrdersResult,
+} from "./useOperationalPurchaseOrders";
 
 interface PurchaseOrderPageProps {
   currentUser: AuthUser | null;
@@ -45,13 +78,431 @@ function isStatusFilter(value: string): value is StatusFilter {
   ].includes(value);
 }
 
+interface PurchaseOrderCommercialUi {
+  createDisabled: boolean;
+  createUnavailableReason: string | null;
+  onCreate: () => void;
+  onEdit?: (order: CommercialPurchaseOrder) => void;
+  notices: ReactNode;
+}
+
+interface PurchaseOrderCommercialControllerProps {
+  projection: Exclude<PurchaseOrderProjection, "none">;
+  commercialHook: UseCommercialPurchaseOrdersResult;
+  operationalHook: UseOperationalPurchaseOrdersResult;
+  children: (ui: PurchaseOrderCommercialUi) => ReactNode;
+}
+
+type CommercialFormMode = "create" | "edit" | null;
+
+function PurchaseOrderCommercialController({
+  projection,
+  commercialHook,
+  operationalHook,
+  children,
+}: PurchaseOrderCommercialControllerProps) {
+  const supplierCatalog = useSuppliers();
+  const productCatalog = useProducts();
+  const mountedRef = useRef(false);
+  const operationEpochRef = useRef(0);
+  const projectionRef = useRef(projection);
+  const [catalogsStarted, setCatalogsStarted] = useState(false);
+  const [formMode, setFormMode] = useState<CommercialFormMode>(null);
+  const [editingOrder, setEditingOrder] =
+    useState<CommercialPurchaseOrder | null>(null);
+  const [formSessionRevision, setFormSessionRevision] = useState(0);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [refreshWarning, setRefreshWarning] = useState<string | null>(null);
+  const [hasConflict, setHasConflict] = useState(false);
+  const [isConflictReloading, setIsConflictReloading] = useState(false);
+  const [conflictReloadError, setConflictReloadError] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    setCatalogsStarted(true);
+    return () => {
+      mountedRef.current = false;
+      operationEpochRef.current += 1;
+    };
+  }, []);
+
+  if (projectionRef.current !== projection) {
+    projectionRef.current = projection;
+    operationEpochRef.current += 1;
+  }
+
+  const isCurrentOperation = (operationEpoch: number): boolean =>
+    mountedRef.current && operationEpoch === operationEpochRef.current;
+
+  const supplierError = purchaseOrderCatalogErrorMessage(
+    "Proveedores",
+    supplierCatalog.error,
+  );
+  const productError = purchaseOrderCatalogErrorMessage(
+    "Productos",
+    productCatalog.error,
+  );
+  const catalogsLoading =
+    !catalogsStarted || supplierCatalog.isLoading || productCatalog.isLoading;
+  const catalogsHaveError = supplierError !== null || productError !== null;
+  const activeSupplierCount = supplierCatalog.suppliers.filter(
+    isSelectablePurchaseOrderSupplier,
+  ).length;
+  const activeProductCount = productCatalog.products.filter(
+    isSelectablePurchaseOrderProduct,
+  ).length;
+  const catalogsReady = catalogsStarted && !catalogsLoading && !catalogsHaveError;
+  const supplierCatalogAvailable =
+    catalogsStarted && !supplierCatalog.isLoading && supplierError === null;
+  const productCatalogAvailable =
+    catalogsStarted && !productCatalog.isLoading && productError === null;
+  const canOpenCreate =
+    catalogsReady && activeSupplierCount > 0 && activeProductCount > 0;
+  const canOpenEdit = !commercialHook.isMutating && formMode === null;
+  const createUnavailableReason = canOpenCreate && !commercialHook.isMutating && formMode === null
+    ? null
+    : !catalogsReady
+      ? "Los catálogos comerciales deben terminar de cargar correctamente antes de crear un pedido."
+      : activeSupplierCount === 0 || activeProductCount === 0
+        ? "Se requiere al menos un proveedor y un producto activos para crear un pedido."
+        : commercialHook.isMutating
+          ? "Hay una operación comercial en curso."
+          : "Cierre el formulario comercial actual antes de crear otro pedido.";
+  const mutationErrorMessage = purchaseOrderMutationErrorMessage(
+    commercialHook.mutationError,
+  );
+
+  const resetOperationError = () => {
+    commercialHook.clearMutationError();
+    setHasConflict(false);
+    setConflictReloadError(null);
+  };
+
+  const openCreate = () => {
+    if (!canOpenCreate || commercialHook.isMutating || formMode !== null) return;
+    operationEpochRef.current += 1;
+    resetOperationError();
+    setSuccessNotice(null);
+    setEditingOrder(null);
+    setFormMode("create");
+  };
+
+  const openEdit = (order: CommercialPurchaseOrder) => {
+    if (!canOpenEdit || commercialHook.isMutating || formMode !== null) return;
+    operationEpochRef.current += 1;
+    resetOperationError();
+    setSuccessNotice(null);
+    setEditingOrder(order);
+    setFormMode("edit");
+  };
+
+  const closeForm = () => {
+    if (commercialHook.isMutating || isConflictReloading) return;
+    operationEpochRef.current += 1;
+    commercialHook.clearMutationError();
+    setFormMode(null);
+    setEditingOrder(null);
+    setHasConflict(false);
+    setConflictReloadError(null);
+  };
+
+  const finishSuccessfulMutation = (
+    operationEpoch: number,
+    message: string,
+  ): number | null => {
+    if (!isCurrentOperation(operationEpoch)) return null;
+    setFormMode(null);
+    setEditingOrder(null);
+    setHasConflict(false);
+    setConflictReloadError(null);
+    setSuccessNotice(message);
+    setRefreshWarning(null);
+    return ++operationEpochRef.current;
+  };
+
+  const refreshOperationalAfterCreate = async (operationEpoch: number) => {
+    if (!isCurrentOperation(operationEpoch)) return;
+    try {
+      await operationalHook.refresh();
+    } catch {
+      if (isCurrentOperation(operationEpoch)) {
+        setRefreshWarning(PURCHASE_ORDER_REFRESH_WARNING);
+      }
+    }
+  };
+
+  const refreshOperationalAfterUpdate = async (
+    operationEpoch: number,
+    purchaseOrderId: string,
+  ) => {
+    if (!isCurrentOperation(operationEpoch)) return;
+    try {
+      await operationalHook.getById(purchaseOrderId);
+    } catch {
+      if (isCurrentOperation(operationEpoch)) {
+        setRefreshWarning(PURCHASE_ORDER_REFRESH_WARNING);
+      }
+    }
+  };
+
+  const submitCreate = async (
+    input: CreatePurchaseOrderCommercialInput,
+  ): Promise<void> => {
+    const operationEpoch = operationEpochRef.current;
+    await commercialHook.createPurchaseOrder(input);
+    const refreshEpoch = finishSuccessfulMutation(
+      operationEpoch,
+      "Pedido creado correctamente.",
+    );
+    if (refreshEpoch === null) {
+      return;
+    }
+    if (projection === "operational") {
+      await refreshOperationalAfterCreate(refreshEpoch);
+    }
+  };
+
+  const submitUpdate = async (
+    input: UpdatePurchaseOrderCommercialInput,
+  ): Promise<void> => {
+    const operationEpoch = operationEpochRef.current;
+    try {
+      const confirmedOrder = await commercialHook.updatePurchaseOrder(input);
+      const refreshEpoch = finishSuccessfulMutation(
+        operationEpoch,
+        "Pedido actualizado correctamente.",
+      );
+      if (refreshEpoch === null) {
+        return;
+      }
+      if (projection === "operational") {
+        await refreshOperationalAfterUpdate(
+          refreshEpoch,
+          confirmedOrder.supabaseId,
+        );
+      }
+    } catch (caughtError) {
+      if (
+        caughtError instanceof PurchaseOrderRepositoryError &&
+        caughtError.code === "commercial_version_conflict" &&
+        isCurrentOperation(operationEpoch)
+      ) {
+        setHasConflict(true);
+        setConflictReloadError(null);
+      }
+      throw caughtError;
+    }
+  };
+
+  const discardChangesAndReload = async (): Promise<void> => {
+    if (!editingOrder || isConflictReloading) return;
+    const operationEpoch = ++operationEpochRef.current;
+    setIsConflictReloading(true);
+    setConflictReloadError(null);
+    try {
+      const refreshedOrder = projection === "commercial"
+        ? await commercialHook.getById(editingOrder.supabaseId)
+        : await operationalHook.getById(editingOrder.supabaseId);
+      if (!isCurrentOperation(operationEpoch)) return;
+      setEditingOrder(refreshedOrder);
+      setFormSessionRevision((current) => current + 1);
+      setHasConflict(false);
+      commercialHook.clearMutationError();
+    } catch {
+      if (isCurrentOperation(operationEpoch)) {
+        setConflictReloadError(PURCHASE_ORDER_CONFLICT_RELOAD_ERROR);
+      }
+    } finally {
+      if (isCurrentOperation(operationEpoch)) {
+        setIsConflictReloading(false);
+      }
+    }
+  };
+
+  const retryVisibleRefresh = () => {
+    const operationEpoch = operationEpochRef.current;
+    const refresh = projection === "commercial"
+      ? commercialHook.refresh
+      : operationalHook.refresh;
+    void refresh()
+      .then(() => {
+        if (isCurrentOperation(operationEpoch)) setRefreshWarning(null);
+      })
+      .catch(() => undefined);
+  };
+
+  const refreshCatalogs = () => {
+    void Promise.allSettled([
+      supplierCatalog.refresh(),
+      productCatalog.refresh(),
+    ]);
+  };
+
+  const notices = (
+    <div className="space-y-3">
+      {successNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-100"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {successNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSuccessNotice(null)}
+            aria-label="Descartar confirmación"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {refreshWarning && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>{refreshWarning}</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={retryVisibleRefresh}
+              disabled={
+                projection === "commercial"
+                  ? commercialHook.isLoading
+                  : operationalHook.isLoading
+              }
+              className="min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60"
+            >
+              Actualizar listado
+            </button>
+            <button
+              type="button"
+              onClick={() => setRefreshWarning(null)}
+              className="min-h-11 rounded-lg px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            >
+              Descartar aviso
+            </button>
+          </div>
+        </div>
+      )}
+
+      {catalogsLoading && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-300"
+        >
+          <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Cargando catálogos comerciales…
+        </div>
+      )}
+
+      {!catalogsLoading && catalogsHaveError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100"
+        >
+          {supplierError && <p>{supplierError}</p>}
+          {productError && <p className={supplierError ? "mt-1" : ""}>{productError}</p>}
+          <button
+            type="button"
+            onClick={refreshCatalogs}
+            className="mt-3 min-h-11 rounded-lg border border-red-400/40 px-3 text-xs font-bold hover:bg-red-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+          >
+            Reintentar catálogos
+          </button>
+        </div>
+      )}
+
+      {catalogsReady &&
+        (activeSupplierCount === 0 || activeProductCount === 0) && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+            {activeSupplierCount === 0 && (
+              <p>No hay proveedores activos disponibles para pedidos nuevos.</p>
+            )}
+            {activeProductCount === 0 && (
+              <p className={activeSupplierCount === 0 ? "mt-1" : ""}>
+                No hay productos activos disponibles para pedidos nuevos.
+              </p>
+            )}
+            <p className="mt-2 text-xs text-amber-100/80">
+              Las relaciones históricas existentes pueden conservarse al editar.
+            </p>
+          </div>
+        )}
+    </div>
+  );
+
+  return (
+    <>
+      {children({
+        createDisabled:
+          !canOpenCreate || commercialHook.isMutating || formMode !== null,
+        createUnavailableReason,
+        onCreate: openCreate,
+        onEdit: canOpenEdit ? openEdit : undefined,
+        notices,
+      })}
+
+      {formMode === "create" && (
+        <PurchaseOrderCommercialFormModal
+          mode="create"
+          suppliers={supplierCatalog.suppliers}
+          products={productCatalog.products}
+          onCancel={closeForm}
+          onSubmit={submitCreate}
+          isSubmitting={commercialHook.isMutating}
+          submitError={mutationErrorMessage}
+          sessionRevision={formSessionRevision}
+          supplierCatalogAvailable={supplierCatalogAvailable}
+          productCatalogAvailable={productCatalogAvailable}
+        />
+      )}
+
+      {formMode === "edit" && editingOrder && (
+        <PurchaseOrderCommercialFormModal
+          mode="edit"
+          editingOrder={editingOrder}
+          suppliers={supplierCatalog.suppliers}
+          products={productCatalog.products}
+          onCancel={closeForm}
+          onSubmit={submitUpdate}
+          isSubmitting={commercialHook.isMutating}
+          submitError={mutationErrorMessage}
+          sessionRevision={formSessionRevision}
+          supplierCatalogAvailable={supplierCatalogAvailable}
+          productCatalogAvailable={productCatalogAvailable}
+          submitBlocked={hasConflict}
+          catalogAvailabilityNotice={
+            supplierCatalogAvailable && productCatalogAvailable
+              ? null
+              : "Algunas opciones del catálogo no están disponibles. Puede conservar las relaciones actuales, pero no seleccionar nuevas opciones hasta actualizar el catálogo."
+          }
+          conflict={hasConflict ? {
+            isReloading: isConflictReloading,
+            reloadError: conflictReloadError,
+            onDiscardAndReload: discardChangesAndReload,
+          } : null}
+        />
+      )}
+    </>
+  );
+}
+
 export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
-  const projection = purchaseOrderProjectionForUser(currentUser);
+  const access = purchaseOrderAccessForUser(currentUser);
+  const projection = access.projection;
   const commercialHook = useCommercialPurchaseOrders({
-    enabled: projection === "commercial",
+    enabled: access.commercialReadEnabled,
+    mutationsEnabled: access.commercialMutationsEnabled,
   });
   const operationalHook = useOperationalPurchaseOrders({
-    enabled: projection === "operational",
+    enabled: access.operationalReadEnabled,
   });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -135,12 +586,12 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     );
   }
 
-  return (
+  const renderPage = (commercialUi: PurchaseOrderCommercialUi | null) => (
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
-            Supabase Cloud · Solo lectura
+            Supabase Cloud · {commercialUi ? "Gestión comercial" : "Solo lectura"}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
             Pedidos de compra
@@ -151,21 +602,48 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
               : "Vista operativa con información comercial y logística."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={activeHook.isLoading}
-          className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:self-auto"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${activeHook.isLoading ? "animate-spin" : ""}`}
-            aria-hidden="true"
-          />
-          {activeHook.isLoading && activeHook.hasLoaded
-            ? "Actualizando"
-            : "Actualizar"}
-        </button>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          {commercialUi && (
+            <>
+              <button
+                type="button"
+                onClick={commercialUi.onCreate}
+                disabled={commercialUi.createDisabled}
+                aria-describedby={
+                  commercialUi.createUnavailableReason
+                    ? "purchase-order-create-unavailable"
+                    : undefined
+                }
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#b1288d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Nuevo pedido
+              </button>
+              {commercialUi.createUnavailableReason && (
+                <span id="purchase-order-create-unavailable" className="sr-only">
+                  {commercialUi.createUnavailableReason}
+                </span>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={activeHook.isLoading}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${activeHook.isLoading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {activeHook.isLoading && activeHook.hasLoaded
+              ? "Actualizando"
+              : "Actualizar"}
+          </button>
+        </div>
       </div>
+
+      {commercialUi?.notices}
 
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div
@@ -277,6 +755,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
               orders={filteredOrders}
               projection={projection}
               onViewDetail={setSelectedOrderId}
+              onEdit={commercialUi?.onEdit}
             />
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-8 text-center">
@@ -348,7 +827,25 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
         order={selectedOrder}
         projection={projection}
         onClose={closeDetail}
+        onEdit={commercialUi?.onEdit ? (order) => {
+          closeDetail();
+          commercialUi.onEdit?.(order);
+        } : undefined}
       />
     </div>
   );
+
+  if (access.commercialCatalogsEnabled) {
+    return (
+      <PurchaseOrderCommercialController
+        projection={projection}
+        commercialHook={commercialHook}
+        operationalHook={operationalHook}
+      >
+        {renderPage}
+      </PurchaseOrderCommercialController>
+    );
+  }
+
+  return renderPage(null);
 }

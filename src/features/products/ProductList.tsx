@@ -28,7 +28,7 @@ export interface ProductListProps {
   onCreateProduct: () => void;
   onEditProduct: (product: ProductMaster) => void;
   onToggleProductStatus: (id: string) => void;
-  onDeleteProduct: (id: string) => void;
+  onDeleteProduct?: (id: string) => void;
 }
 
 export const ProductList: React.FC<ProductListProps> = ({
@@ -250,7 +250,7 @@ export const ProductList: React.FC<ProductListProps> = ({
                           >
                             <RefreshCw className="w-4 h-4" />
                           </button>
-                          {!isSupabaseMode && (
+                          {!isSupabaseMode && onDeleteProduct && (
                             <button
                               onClick={() => onDeleteProduct(p.id_producto)}
                               disabled={isUsed || isMutating}

@@ -27,6 +27,7 @@ import {
 import { AppShell, AppHeader, AppSidebar } from "./components/layout";
 import { PowerBIDashboard } from "./features/power-bi";
 import { ProductList, ProductFormModal, canManageProducts } from "./features/products";
+import { ProductsModuleController } from "./features/products/ProductsModuleController";
 import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DriversPage } from "./features/drivers/DriversPage";
@@ -34,8 +35,6 @@ import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
 import { TrailersPage } from "./features/trailers/TrailersPage";
 import { PurchaseOrderPage } from "./features/purchaseOrders/PurchaseOrderPage";
 import { isPurchaseOrdersSupabaseMode } from "./features/purchaseOrders/purchaseOrderRepositorySupport";
-import { useProducts } from "./features/products/useProducts";
-import { ProductRepositoryError } from "./features/products/productsRepository";
 import { useAuth } from "./features/auth";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
@@ -174,34 +173,6 @@ interface ProductMaster {
   pesoMin: number;
   pesoMax: number;
   activo: boolean;
-}
-
-function getProductErrorMessage(error: ProductRepositoryError | null): string | null {
-  if (!error) return null;
-
-  switch (error.code) {
-    case "duplicate_code":
-      return "El código generado ya está en uso. Intente guardar nuevamente.";
-    case "duplicate_active_name":
-      return "Ya existe un producto activo con este mismo nombre.";
-    case "unauthenticated":
-      return "Su sesión expiró. Inicie sesión nuevamente.";
-    case "forbidden":
-      return "No tiene permisos para realizar esta operación.";
-    case "connection":
-      return "No fue posible conectar o sincronizar el catálogo de productos.";
-    case "invalid_id":
-      return "El identificador técnico del producto no es válido.";
-    case "no_result":
-      return "La operación no devolvió un producto visible.";
-    case "unavailable":
-      return "El catálogo remoto no está disponible en este modo.";
-    case "code_sequence_exhausted":
-      return "No hay más códigos de producto disponibles. Contacte al administrador.";
-    case "unknown":
-    default:
-      return "No fue posible completar la operación de productos.";
-  }
 }
 
 interface Carrier {
@@ -615,24 +586,13 @@ export default function App() {
   const isSupabaseDriverCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseFleetUnitCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const { loading, mode, user: currentUser, status, error: authError, demoUsers, signIn, signOut } = useAuth();
-  const {
-    products: remoteProductCatalog,
-    isLoading: isProductCatalogLoading,
-    isMutating: isProductCatalogMutating,
-    error: productRepositoryError,
-    isSupabaseAvailable: isProductsSupabaseMode,
-    createProduct: createRemoteProduct,
-    updateProduct: updateRemoteProduct,
-    setProductActive: setRemoteProductActive,
-    refresh: refreshRemoteProducts,
-  } = useProducts();
+  const isProductsSupabaseMode = import.meta.env.VITE_AUTH_MODE === "supabase";
   const location = useLocation();
   const navigate = useNavigate();
   const isAuthenticated = status === "authenticated" && currentUser !== null;
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
-  const productMutationInFlightRef = useRef(false);
   const productFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -640,11 +600,6 @@ export default function App() {
       clearTimeout(productFeedbackTimeoutRef.current);
     }
   }, []);
-
-  useEffect(() => {
-    if (!isProductsSupabaseMode || !isAuthenticated) return;
-    void refreshRemoteProducts().catch(() => undefined);
-  }, [isAuthenticated, isProductsSupabaseMode, refreshRemoteProducts]);
 
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
@@ -791,9 +746,7 @@ export default function App() {
     }
   }, [isProductsSupabaseMode, legacyProductCatalog]);
 
-  const productCatalog = isProductsSupabaseMode
-    ? remoteProductCatalog
-    : legacyProductCatalog;
+  const productCatalog = legacyProductCatalog;
 
   const getActiveProducts = (): ProductMaster[] => {
     return productCatalog.filter((p) => p.activo);
@@ -1684,12 +1637,7 @@ export default function App() {
   const [productSearch, setProductSearch] = useState<string>("");
   const [productStatusFilter, setProductStatusFilter] = useState<"Todos" | "Activos" | "Inactivos">("Todos");
   const [productFeedback, setProductFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const productRepositoryErrorMessage = getProductErrorMessage(productRepositoryError);
-  const visibleProductFeedback = productFeedback ?? (
-    isProductsSupabaseMode && !showProductModal && productRepositoryErrorMessage
-      ? { type: "error" as const, message: productRepositoryErrorMessage }
-      : null
-  );
+  const visibleProductFeedback = productFeedback;
 
   const showProductFeedback = (type: "success" | "error", message: string) => {
     if (productFeedbackTimeoutRef.current !== null) {
@@ -1712,7 +1660,7 @@ export default function App() {
 
   const openCreateProductModal = () => {
     setEditingProduct(null);
-    setProductFormId(isProductsSupabaseMode ? "" : generateProductId());
+    setProductFormId(generateProductId());
     setProductFormName("");
     setProductFormDescription("");
     setProductFormPesoMin("");
@@ -1736,8 +1684,8 @@ export default function App() {
     setShowProductModal(true);
   };
 
-  const handleSaveProduct = async () => {
-    if (!canManageProducts(currentUser?.role) || isProductCatalogMutating) return;
+  const handleSaveProduct = () => {
+    if (!canManageProducts(currentUser?.role)) return;
 
     setProductFormError(null);
     const trimmedName = productFormName.trim();
@@ -1792,37 +1740,7 @@ export default function App() {
       activo: productFormActive,
     };
 
-    if (isProductsSupabaseMode) {
-      if (productMutationInFlightRef.current) return;
-      productMutationInFlightRef.current = true;
-
-      try {
-        if (editingProduct) {
-          if (!editingProduct.supabaseId) {
-            setProductFormError("No se encontró el identificador técnico del producto.");
-            return;
-          }
-          await updateRemoteProduct(editingProduct.supabaseId, input);
-          showProductFeedback("success", `Producto "${trimmedName}" actualizado exitosamente.`);
-        } else {
-          const createdProduct = await createRemoteProduct(input);
-          showProductFeedback(
-            "success",
-            `Producto "${createdProduct.producto}" creado con código ${createdProduct.id_producto}.`,
-          );
-        }
-      } catch (error) {
-        const repositoryError = error instanceof ProductRepositoryError
-          ? error
-          : productRepositoryError;
-        setProductFormError(
-          getProductErrorMessage(repositoryError) ?? "No fue posible guardar el producto.",
-        );
-        return;
-      } finally {
-        productMutationInFlightRef.current = false;
-      }
-    } else if (editingProduct) {
+    if (editingProduct) {
       const updated = productCatalog.map((p) =>
         p.id_producto === editingProduct.id_producto ? { ...p, ...input } : p
       );
@@ -1846,8 +1764,8 @@ export default function App() {
     setEditingProduct(null);
   };
 
-  const handleToggleProductStatus = async (id: string) => {
-    if (!canManageProducts(currentUser?.role) || isProductCatalogMutating) return;
+  const handleToggleProductStatus = (id: string) => {
+    if (!canManageProducts(currentUser?.role)) return;
 
     const prod = productCatalog.find((p) => p.id_producto === id);
     if (!prod) return;
@@ -1863,34 +1781,10 @@ export default function App() {
       }
     }
 
-    if (isProductsSupabaseMode) {
-      if (!prod.supabaseId) {
-        showProductFeedback("error", "No se encontró el identificador técnico del producto.");
-        return;
-      }
-      if (productMutationInFlightRef.current) return;
-      productMutationInFlightRef.current = true;
-
-      try {
-        await setRemoteProductActive(prod.supabaseId, !prod.activo);
-      } catch (error) {
-        const repositoryError = error instanceof ProductRepositoryError
-          ? error
-          : productRepositoryError;
-        showProductFeedback(
-          "error",
-          getProductErrorMessage(repositoryError) ?? "No fue posible cambiar el estado del producto.",
-        );
-        return;
-      } finally {
-        productMutationInFlightRef.current = false;
-      }
-    } else {
-      const updated = productCatalog.map((p) =>
-        p.id_producto === id ? { ...p, activo: !p.activo } : p
-      );
-      setLegacyProductCatalog(updated);
-    }
+    const updated = productCatalog.map((p) =>
+      p.id_producto === id ? { ...p, activo: !p.activo } : p
+    );
+    setLegacyProductCatalog(updated);
 
     const newStatus = !prod.activo ? "activado" : "desactivado";
     showProductFeedback("success", `Producto "${prod.producto}" ${newStatus} exitosamente.`);
@@ -1898,11 +1792,6 @@ export default function App() {
 
   const handleDeleteProduct = (id: string) => {
     if (!canManageProducts(currentUser?.role)) return;
-    if (isProductsSupabaseMode) {
-      showProductFeedback("error", "En Supabase los productos se desactivan; no se eliminan permanentemente.");
-      return;
-    }
-
     const prod = productCatalog.find((p) => p.id_producto === id);
     if (!prod) return;
 
@@ -5345,24 +5234,32 @@ export default function App() {
 
           {/* ================================== TAB: MAESTRO DE PRODUCTOS ================================== */}
           {currentTab === "productos" && (
-            <ProductList
-              productCatalog={productCatalog}
-              currentUser={currentUser}
-              productSearch={productSearch}
-              productStatusFilter={productStatusFilter}
-              productFeedback={visibleProductFeedback}
-              isLoading={isProductsSupabaseMode && isProductCatalogLoading}
-              isMutating={isProductsSupabaseMode && isProductCatalogMutating}
-              isSupabaseMode={isProductsSupabaseMode}
-              isProductUsed={isProductUsed}
-              orders={orders}
-              onSearchChange={setProductSearch}
-              onFilterChange={setProductStatusFilter}
-              onCreateProduct={openCreateProductModal}
-              onEditProduct={openEditProductModal}
-              onToggleProductStatus={handleToggleProductStatus}
-              onDeleteProduct={handleDeleteProduct}
-            />
+            isProductsSupabaseMode ? (
+              <ProductsModuleController
+                currentUser={currentUser}
+                orders={orders}
+                routes={routes}
+              />
+            ) : (
+              <ProductList
+                productCatalog={productCatalog}
+                currentUser={currentUser}
+                productSearch={productSearch}
+                productStatusFilter={productStatusFilter}
+                productFeedback={visibleProductFeedback}
+                isLoading={false}
+                isMutating={false}
+                isSupabaseMode={false}
+                isProductUsed={isProductUsed}
+                orders={orders}
+                onSearchChange={setProductSearch}
+                onFilterChange={setProductStatusFilter}
+                onCreateProduct={openCreateProductModal}
+                onEditProduct={openEditProductModal}
+                onToggleProductStatus={handleToggleProductStatus}
+                onDeleteProduct={handleDeleteProduct}
+              />
+            )
           )}
 
           {/* ================================== TAB: MI CARGA (CHOFER) ================================== */}
@@ -8223,7 +8120,7 @@ export default function App() {
         </div>
       )}
       {/* ================================== MODAL: AGREGAR / EDITAR PRODUCTO ================================== */}
-      <ProductFormModal
+      {!isProductsSupabaseMode && <ProductFormModal
         isOpen={showProductModal}
         editingProduct={editingProduct}
         productFormId={productFormId}
@@ -8233,8 +8130,8 @@ export default function App() {
         productFormPesoMax={productFormPesoMax}
         productFormActive={productFormActive}
         productFormError={productFormError}
-        isSaving={isProductsSupabaseMode && isProductCatalogMutating}
-        isSupabaseMode={isProductsSupabaseMode}
+        isSaving={false}
+        isSupabaseMode={false}
         currentUser={currentUser}
         isProductUsed={isProductUsed}
         onNameChange={setProductFormName}
@@ -8247,7 +8144,7 @@ export default function App() {
           setShowProductModal(false);
           setEditingProduct(null);
         }}
-      />
+      />}
     </>
   );
 }

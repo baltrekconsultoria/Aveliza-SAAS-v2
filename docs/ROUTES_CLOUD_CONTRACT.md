@@ -10,9 +10,10 @@ La coexistencia con mock permanece: no se importan datos de `localStorage`, no
 se convierten códigos legacy `RT-*` en UUID y no se habilita UI Cloud por este
 documento.
 
-**Última actualización:** 7A.4 — 2026-08-05. Decisiones de las observaciones
-del cliente integradas. Ver `docs/CLIENT_OBSERVATIONS_DECISIONS.md` para el
-registro completo y la trazabilidad de cada decisión.
+**Última actualización:** 7A.5 — 2026-08-05. Frontera 7B.1/7B.2 aclarada: 7B.1
+es únicamente fundación física, integridad, seguridad y helpers internos; ninguna
+RPC pública de Rutas pertenece a 7B.1. Ver 7A.4 para decisiones de observaciones
+del cliente y `docs/CLIENT_OBSERVATIONS_DECISIONS.md` para trazabilidad completa.
 
 ---
 
@@ -244,6 +245,19 @@ transacción de cada mutación; nunca desde frontend directo.
   su proyección de detalle.
 - Driver accede solo a los eventos relevantes de sus propias Rutas activas.
 - Buyer no accede a `route_events`.
+
+### Distribución por checkpoint
+
+**En 7B.1** se crea la tabla, se define el helper interno de inserción (no
+ejecutable por `authenticated` ni por roles de cliente), y se aplican RLS, ACL
+y la restricción append-only. No se producen eventos automáticamente mediante
+triggers genéricos en `routes`; un trigger genérico no conoce la semántica de
+la operación ni el `request_id`. El helper existe pero ninguna RPC fundacional
+lo invoca desde 7B.1.
+
+**En 7B.2** cada RPC pública invoca el helper exactamente una vez dentro de su
+transacción. Retries idempotentes no duplican eventos; rechazos no producen
+eventos.
 
 ### Eventos mínimos que deben registrarse
 
@@ -551,7 +565,18 @@ genera este warning.
 
 ## 12. Idempotencia persistente
 
-7B.1 crea `public.route_operation_requests`:
+**En 7B.1** se crea la tabla `public.route_operation_requests`, sus constraints,
+índices, RLS y ACL. La tabla permanece inaccesible directamente para
+`authenticated`. 7B.1 no implementa hash operativo, reserva concurrente,
+procesamiento de `payload_hash` ni completado de `result_payload`. No se crea
+ningún helper de hash en 7B.1 porque ningún objeto fundacional lo requiere.
+
+**En 7B.2** se implementa la lógica completa: reserva concurrente, validación
+de `request_id`, canonicalización y cálculo del hash SHA-256 vía
+`extensions.digest`, detección de mismo/diferente payload, serialización de
+retries, completado de `result_payload` y expiración/retención.
+
+El contrato físico de la tabla es:
 
 | Columna | Tipo / contrato |
 |---|---|
@@ -597,8 +622,8 @@ payload_hash = encode(
 ```
 
 El contrato usa exclusivamente `extensions.digest`; no existe fallback a
-`public.digest` ni una llamada no calificada. Antes de crear cualquier función
-dependiente, 7B.1 garantiza esta precondición:
+`public.digest` ni una llamada no calificada. Como precondición para las
+funciones de 7B.2 que dependen de `extensions.digest`, 7B.1 garantiza:
 
 ```sql
 create schema if not exists extensions;
@@ -838,38 +863,134 @@ de su Pedido; nunca un listado operativo completo ni datos de recursos.
 
 ## 19. Traducción obligatoria
 
+**7B.1 es únicamente fundación física, integridad, seguridad y helpers internos.
+7B.1 no crea ninguna RPC pública de Rutas.**
+
 ### 7B.1
 
-1. `ALTER TABLE public.trailers ADD COLUMN capacity_crates integer NULL` con
-   check `> 0`.
-2. Tabla `public.routes` con todos los campos, checks, índices y `UNIQUE
+1. Prechecks de extensiones: `create schema if not exists extensions;
+   create extension if not exists pgcrypto with schema extensions;`
+   y verificación de que `extensions.digest(bytea, text)` es resoluble; la
+   migración se detiene con error claro si `pgcrypto` ya pertenece a otro
+   esquema.
+2. `ALTER TABLE public.trailers ADD COLUMN capacity_crates integer NULL` con
+   check `> 0`, comentario y grants por columna compatibles con el RLS
+   existente.
+3. Tabla `public.routes` con todos los campos, checks, índices y `UNIQUE
    (route_date, departure_order)` descritos.
-3. Índices únicos parciales de recursos activos (`driver_id`, `fleet_unit_id`,
+4. Índices únicos parciales de recursos activos (`driver_id`, `fleet_unit_id`,
    `trailer_id` donde status activo).
-4. Tabla `public.route_lines` con campo `price_category smallint NOT NULL`.
-5. Tabla `public.route_events` append-only con índices, RLS y ACL.
-6. Tabla `public.route_operation_requests` con operación `annul` incluida.
-7. Triggers de código (`RT-*`), auditoría/inmutabilidad, coherencia de
+5. Tabla `public.route_lines` con campo `price_category smallint NOT NULL`.
+6. Tabla `public.route_events` append-only con índices, RLS y ACL.
+7. Tabla `public.route_operation_requests` con todos sus constraints e índices,
+   RLS y ACL; la tabla permanece inaccesible directamente para `authenticated`.
+8. Triggers de código (`RT-*`), auditoría/inmutabilidad, coherencia de
    snapshots, timestamps de estados, protección de items referenciados y
    snapshot de `trailer_capacity_crates`.
-8. Helpers internos de Lima (fecha operativa), relación Pedido-item-producto,
-   asignación/exceso con exclusión de `annulled`, recomputación transaccional
-   del Pedido, escritura de `route_events` dentro de cada mutación.
-9. RPC `annul_route` con sus precondiciones y efectos.
-10. Guardias de exclusividad de recursos en `start_route`.
-11. Warning `route.trailer_capacity_exceeded` en `create_route` y
-    `update_route`.
-12. RLS, ACL, owners, revocaciones y privilegios mínimos para las cuatro
-    tablas.
+9. Helpers internos:
+   - fecha civil de `America/Lima`;
+   - integridad Ruta–Pedido–ítem–Producto;
+   - cálculo de asignación/exceso con exclusión de `annulled`;
+   - evaluación de capacidad del tráiler (helper fundacional para el warning
+     `route.trailer_capacity_exceeded` que retornarán `create_route` y
+     `update_route` en 7B.2);
+   - comprobación de exclusividad de recursos activos y normalización de errores
+     de índices parciales (helpers fundacionales para la futura validación de
+     `start_route` en 7B.2);
+   - recomputación transaccional del Pedido;
+   - inserción transaccional de `route_events` (no ejecutable por clientes).
+10. Integración con Pedidos: protección de `purchase_order_items` referenciados
+    vía `CREATE OR REPLACE` de la función comercial existente; prohibición de
+    borrar línea referenciada (`route.line_referenced_delete_forbidden`);
+    prohibición de cambiar `product_id` referenciado
+    (`route.item_product_immutable`); preservación de firma, grants, seguridad
+    y atomicidad.
+11. RLS sin `FORCE ROW LEVEL SECURITY`, ACL, owners, revocaciones y privilegios
+    mínimos para las cuatro tablas. `authenticated` no recibe DML directo sobre
+    ninguna tabla de Rutas. Helpers internos no reciben `EXECUTE` para
+    `authenticated`.
+
+**7B.1 no crea RPC públicas de Rutas y no concede `EXECUTE` público sobre
+helpers internos.**
+
+#### Objetos expresamente excluidos de 7B.1
+
+7B.1 **no** implementa:
+
+- `create_route`
+- `update_route`
+- `cancel_route`
+- `annul_route`
+- `start_route`
+- `arrive_at_farm`
+- `start_loading`
+- `finish_loading_and_depart`
+- `complete_route`
+- `preview_route_allocation`
+- `list_routes_operational`
+- `route_detail`
+- proyección Buyer de Rutas
+- proyección Driver de Rutas
+- canonicalización por operación
+- `payload_hash` operativo
+- reserva/retry de `request_id`
+- consumo operativo de `route_operation_requests`
+- eventos producidos por mutaciones públicas
+- warning retornado al frontend
+- mensajes de confirmación al frontend
+
+Las tablas y helpers necesarios existen desde 7B.1, pero no exponen una API
+operacional ni parcial.
 
 ### 7B.2
 
-1. Lecturas operativas T1 y detalle con proyección actualizada.
-2. Preview, creación y edición con `route_date`, `departure_order`,
-   `default_price_category`, `price_category` por línea.
-3. Todas las transiciones definidas, incluyendo `annul_route`.
-4. Canonización/hash/idempotencia, versiones, warnings normales y proyecciones.
-5. Resumen Buyer limitado. Contrato Driver completo después de `profile_id`.
+7B.2 implementa la API operacional completa de Rutas. No habrá versiones
+parciales ni temporalmente no idempotentes de ninguna RPC; la primera versión
+pública de cada mutación es la implementación completa.
+
+**Lecturas:**
+
+1. `list_routes_operational` — proyección T1/Administrator.
+2. `route_detail` — detalle con historial de `route_events`.
+3. `preview_route_allocation` — cálculo de asignación y exceso sin escritura.
+4. Proyección Buyer limitada dentro del detalle de su Pedido.
+5. Proyección Driver cuando su identidad esté disponible o su contrato lo
+   permita.
+
+**Mutaciones públicas:**
+
+6. `create_route`
+7. `update_route`
+8. `cancel_route`
+9. `annul_route`
+10. `start_route`
+11. `arrive_at_farm`
+12. `start_loading`
+13. `finish_loading_and_depart`
+14. `complete_route`
+
+Cada mutación incluye desde su primera versión: autenticación y autorización,
+`expected_version`, locks globales en el orden definido (sección 13),
+canonicalización, SHA-256 vía `extensions.digest`, `request_id`, idempotencia
+completa, retry, evento en `route_events`, recomputación operacional del
+Pedido, códigos de dominio seguros, atomicidad, warnings aplicables y
+confirmación de sobreasignación cuando corresponda.
+
+**Canonicalización e idempotencia:**
+
+15. Implementación completa de hash canónico y reserva concurrente de
+    `route_operation_requests`.
+16. Validación global de `request_id`; serialización de retries.
+17. Expiración y retención de filas de `route_operation_requests`.
+
+**Declaraciones explícitas:**
+
+- `annul_route` pertenece íntegramente a 7B.2; no habrá una versión no
+  idempotente de `annul_route`.
+- La canonicalización, el hash, la reserva idempotente y el retry pertenecen
+  íntegramente a 7B.2.
+- No habrá RPC parciales creadas en 7B.1.
+- La primera versión pública de cada mutación es la implementación completa.
 
 ---
 

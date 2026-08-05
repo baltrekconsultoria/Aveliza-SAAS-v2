@@ -2,9 +2,19 @@
 
 ## Estado y alcance
 
-Este documento fija el contrato funcional y físico del puente Pedido de compra → Traslado T1/Rutas para 7B.1 y 7B.2. No crea ni aplica objetos SQL, RPC, tipos TypeScript o componentes.
+Este documento fija el contrato funcional y físico del puente Pedido de compra
+→ Traslado T1/Rutas para 7B.1 y 7B.2. No crea ni aplica objetos SQL, RPC,
+tipos TypeScript o componentes.
 
-La coexistencia con mock permanece: no se importan datos de `localStorage`, no se convierten códigos legacy `RT-*` en UUID y no se habilita UI Cloud por este documento.
+La coexistencia con mock permanece: no se importan datos de `localStorage`, no
+se convierten códigos legacy `RT-*` en UUID y no se habilita UI Cloud por este
+documento.
+
+**Última actualización:** 7A.4 — 2026-08-05. Decisiones de las observaciones
+del cliente integradas. Ver `docs/CLIENT_OBSERVATIONS_DECISIONS.md` para el
+registro completo y la trazabilidad de cada decisión.
+
+---
 
 ## 1. Glosario
 
@@ -21,7 +31,12 @@ La coexistencia con mock permanece: no se importan datos de `localStorage`, no s
 | Peso promedio planificado/real | Kilogramos por ave (`numeric(8,3)`). |
 | Peso total planificado/real | Cálculo de proyección, no columna: jabas × aves/jaba × peso promedio correspondiente. |
 | Exceso | Parte de jabas propuestas por encima de la asignación disponible; warning confirmable. |
-| Retraso | Proyección temporal SQL; nunca valor de `status`. |
+| ETA | Estimación temporal derivada en SQL a partir de la salida real y los minutos estimados del tramo; nunca se persiste. |
+| Retraso | `(hora actual Lima) > ETA del tramo activo`; proyección SQL; nunca valor de `status`. |
+| Jornada | Día civil en `America/Lima` definido por `route_date`. |
+| Recurso activo | Chofer, unidad o tráiler asignado a una Ruta con `status IN ('moving','at_farm','loading')`; no disponible para nuevas Rutas iniciadas en paralelo. |
+
+---
 
 ## 2. Cardinalidad y autoridad
 
@@ -30,17 +45,31 @@ purchase_orders       1 ─── N routes
 routes                1 ─── N route_lines
 purchase_order_items  1 ─── N route_lines
 products              1 ─── N route_lines
+routes                1 ─── N route_events
+route_operation_requests  (solicitudes idempotentes, ver sección 12)
 ```
 
-`routes.purchase_order_id` es `NOT NULL`. No hay tabla many-to-many: una Ruta y cada una de sus líneas pertenecen al mismo y único Pedido. Las FKs conservan integridad; los snapshots conservan el hecho histórico.
+`routes.purchase_order_id` es `NOT NULL`. No hay tabla many-to-many: una Ruta y
+cada una de sus líneas pertenecen al mismo y único Pedido. Las FKs conservan
+integridad; los snapshots conservan el hecho histórico. `route_events` es
+append-only y se escribe en la misma transacción de cada mutación.
+
+---
 
 ## 3. Decisiones físicas generales
 
-- Estados se implementan como `text + CHECK`, no enum. Es coherente con los estados `text` ya existentes en `purchase_orders` y evita acoplar un enum nuevo al despliegue de funciones.
-- Todas las tablas nuevas se crean en `public`, con RLS habilitado —sin `FORCE ROW LEVEL SECURITY` durante esta primera fundación—, owner `postgres`, grants mínimos explícitos y sin DML directo para `authenticated`.
+- Estados se implementan como `text + CHECK`, no enum. Es coherente con los
+  estados `text` ya existentes en `purchase_orders`.
+- Todas las tablas nuevas se crean en `public`, con RLS habilitado —sin `FORCE
+  ROW LEVEL SECURITY`—, owner `postgres`, grants mínimos explícitos y sin DML
+  directo para `authenticated`.
 - Todas las FKs usadas para join/filtro reciben índice explícito.
-- Los códigos visibles se generan por secuencia no cíclica y trigger `BEFORE INSERT`; nunca por frontend, `MAX` o `COUNT`.
-- Todas las operaciones públicas usan RPC; los helpers internos no reciben `EXECUTE` para `authenticated`.
+- Los códigos visibles se generan por secuencia no cíclica y trigger `BEFORE
+  INSERT`; nunca por frontend, `MAX` o `COUNT`.
+- Todas las operaciones públicas usan RPC; los helpers internos no reciben
+  `EXECUTE` para `authenticated`.
+
+---
 
 ## 4. Contrato físico de `public.routes`
 
@@ -70,39 +99,73 @@ products              1 ─── N route_lines
 | `fleet_unit_code_snapshot` | `text` | Sí | nulo sii `fleet_unit_id` nulo; longitud 1..64 | Snapshot al asignar; editable solo en `scheduled`. |
 | `fleet_unit_plate_snapshot` | `text` | Sí | nulo sii `fleet_unit_id` nulo; longitud 1..40 | Snapshot al asignar; editable solo en `scheduled`. |
 | `trailer_id` | `uuid` | Sí | FK → `trailers.id ON DELETE RESTRICT`; índice | Opcional; editable solo en `scheduled`. |
-| `trailer_code_snapshot` | `text` | Sí | nulo sii `trailer_id` nulo; longitud 1..64 | Snapshot de carreta. |
-| `trailer_plate_snapshot` | `text` | Sí | nulo sii `trailer_id` nulo; longitud 1..40 si no nulo | Snapshot de placa, compatible con trailer sin placa. |
-| `scheduled_departure_at` | `timestamptz DEFAULT NULL` | Sí | — | Programación civil convertida a UTC; editable en `scheduled`. |
-| `estimated_farm_arrival_at` | `timestamptz DEFAULT NULL` | Sí | — | Estimación de primer tramo; editable en `scheduled`. |
-| `estimated_destination_arrival_at` | `timestamptz DEFAULT NULL` | Sí | — | Estimación de segundo tramo; editable en `scheduled`. |
-| `distance_km` | `numeric(10,2) DEFAULT NULL` | Sí | check `>= 0` | Estimación manual; sin GPS. |
-| `status` | `text DEFAULT 'scheduled'` | No | check en `scheduled,moving,at_farm,loading,completed,cancelled`; índice compuesto operativo `(status, scheduled_departure_at)` | Estado de la única máquina. |
-| `price_category` | `smallint DEFAULT NULL` | Sí | check `BETWEEN 1 AND 4` | Categoría opcional; editable hasta iniciar. |
+| `trailer_code_snapshot` | `text` | Sí | nulo sii `trailer_id` nulo; longitud 1..64 | Snapshot de carreta; editable solo en `scheduled`. |
+| `trailer_plate_snapshot` | `text` | Sí | nulo sii `trailer_id` nulo; longitud 1..40 si no nulo | Snapshot de placa; editable solo en `scheduled`. |
+| `trailer_capacity_crates_snapshot` | `integer` | Sí | check `> 0` cuando no nulo; nulo si tráiler nulo o sin capacidad registrada | Snapshot de `trailers.capacity_crates` al asignar; editable solo en `scheduled`. |
+| `route_date` | `date` | No | índice; parte de `UNIQUE(route_date, departure_order)` | Fecha civil del traslado. La UI propone la fecha mínima válida: `greatest(fecha_civil_actual_lima, purchase_orders.dispatch_date)`. El usuario puede seleccionar esa fecha o una fecha futura. La RPC es la autoridad; editable solo en `scheduled` con `expected_route_version`. |
+| `departure_order` | `integer` | No | check `>= 1`; parte de `UNIQUE(route_date, departure_order)` | Número ordinal de salida dentro de la jornada; global entre todas las Rutas del día; no se reutiliza tras `cancelled` o `annulled`; editable solo en `scheduled` con `expected_route_version`. |
+| `estimated_to_farm_minutes` | `integer` | Sí | check `>= 0` | Minutos estimados del tramo origen→granja; editable en `scheduled`; base para ETA y retraso del primer tramo. |
+| `estimated_to_destination_minutes` | `integer` | Sí | check `>= 0` | Minutos estimados del tramo granja→destino; editable en `scheduled`; base para ETA y retraso del segundo tramo. |
+| `distance_km` | `numeric(10,2)` | Sí | check `>= 0` | Estimación manual de distancia total; sin GPS. |
+| `status` | `text DEFAULT 'scheduled'` | No | check en `('scheduled','moving','at_farm','loading','completed','cancelled','annulled')`; índice `(status, route_date, departure_order)` | Estado de la única máquina; ver sección 7. |
+| `default_price_category` | `smallint` | No | check `BETWEEN 1 AND 4` | Categoría por defecto del viaje; editable solo en `scheduled`; cada línea hereda este valor al crearse y puede sobrescribirlo de forma independiente. |
 | `version` | `integer DEFAULT 1` | No | check `> 0` | Concurrencia de Ruta; trigger/RPC incrementa exactamente una vez por mutación. |
-| `observations` | `text DEFAULT NULL` | Sí | longitud máxima 2000 | Editable solo en `scheduled`. |
-| `departed_origin_at` | `timestamptz DEFAULT NULL` | Sí | requerido desde `moving` inicial; no cambia | Salida base. |
-| `started_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de salida; requerido con `departed_origin_at`. |
-| `arrived_farm_at` | `timestamptz DEFAULT NULL` | Sí | requerido desde `at_farm` | Llegada a granja. |
-| `arrived_farm_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de llegada. |
-| `loading_started_at` | `timestamptz DEFAULT NULL` | Sí | requerido desde `loading` | Inicio de carga. |
-| `loading_started_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de inicio de carga. |
-| `loading_completed_at` | `timestamptz DEFAULT NULL` | Sí | requerido desde segundo `moving` | Confirmación de carga. |
-| `departed_farm_at` | `timestamptz DEFAULT NULL` | Sí | requerido en segundo `moving` y `completed` | Salida de granja. |
-| `departed_farm_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de salida de granja. |
-| `arrived_destination_at` | `timestamptz DEFAULT NULL` | Sí | requerido solo en `completed` | Llegada al destino. |
-| `completed_at` | `timestamptz DEFAULT NULL` | Sí | igual a `arrived_destination_at`; requerido solo en `completed` | Cierre de Ruta. |
-| `completed_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de cierre. |
-| `cancelled_at` | `timestamptz DEFAULT NULL` | Sí | requerido solo en `cancelled` | Auditoría de cancelación. |
-| `cancelled_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de cancelación. |
-| `cancel_reason` | `text DEFAULT NULL` | Sí | trim; longitud 1..500 solo en `cancelled` | Motivo; inmutable tras cancelar. |
+| `observations` | `text` | Sí | trim; longitud máxima 2000 | Editable solo en `scheduled`. |
+| `departed_origin_at` | `timestamptz` | Sí | requerido desde `moving` inicial; no cambia | Salida base. |
+| `started_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de salida; requerido con `departed_origin_at`. |
+| `arrived_farm_at` | `timestamptz` | Sí | requerido desde `at_farm` | Llegada a granja. |
+| `arrived_farm_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de llegada a granja. |
+| `loading_started_at` | `timestamptz` | Sí | requerido desde `loading` | Inicio de carga. |
+| `loading_started_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de inicio de carga. |
+| `loading_completed_at` | `timestamptz` | Sí | requerido desde segundo `moving` | Confirmación de carga. |
+| `departed_farm_at` | `timestamptz` | Sí | requerido en segundo `moving` y `completed` | Salida de granja. |
+| `departed_farm_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de salida de granja. |
+| `arrived_destination_at` | `timestamptz` | Sí | requerido solo en `completed` | Llegada al destino. |
+| `completed_at` | `timestamptz` | Sí | igual a `arrived_destination_at`; requerido solo en `completed` | Cierre de Ruta. |
+| `completed_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de cierre. |
+| `cancelled_at` | `timestamptz` | Sí | requerido solo en `cancelled` | Auditoría de cancelación. |
+| `cancelled_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de cancelación. |
+| `cancel_reason` | `text` | Sí | trim; longitud 1..500 solo en `cancelled` | Motivo; inmutable tras cancelar. |
+| `annulled_at` | `timestamptz` | Sí | requerido solo en `annulled` | Auditoría de anulación. |
+| `annulled_by` | `uuid` | Sí | FK → `profiles.id ON DELETE RESTRICT`; índice | Actor de anulación. |
+| `annul_reason` | `text` | Sí | trim; longitud 1..500 solo en `annulled` | Motivo obligatorio; inmutable tras anular. |
 | `created_at` | `timestamptz DEFAULT now()` | No | — | Auditoría servidor; inmutable. |
-| `created_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE SET NULL`; índice | Actor de creación. |
+| `created_by` | `uuid` | Sí | FK → `profiles.id ON DELETE SET NULL`; índice | Actor de creación. |
 | `updated_at` | `timestamptz DEFAULT now()` | No | — | Trigger de auditoría. |
-| `updated_by` | `uuid DEFAULT NULL` | Sí | FK → `profiles.id ON DELETE SET NULL`; índice | Último actor. |
+| `updated_by` | `uuid` | Sí | FK → `profiles.id ON DELETE SET NULL`; índice | Último actor. |
 
-El trigger de invariantes preserva UUID, código, Pedido y snapshots inmutables. La tabla usa una CHECK global —complementada por el helper de transición— con las formas válidas descritas en la sección 6; no basta una comprobación genérica de que el estado sea conocido.
+### Índices únicos parciales de recursos activos
 
-No existe `percentComplete`, GPS ni `load_point` textual independiente.
+```sql
+CREATE UNIQUE INDEX routes_driver_active_excl
+  ON public.routes (driver_id)
+  WHERE driver_id IS NOT NULL
+    AND status IN ('moving','at_farm','loading');
+
+CREATE UNIQUE INDEX routes_fleet_unit_active_excl
+  ON public.routes (fleet_unit_id)
+  WHERE fleet_unit_id IS NOT NULL
+    AND status IN ('moving','at_farm','loading');
+
+CREATE UNIQUE INDEX routes_trailer_active_excl
+  ON public.routes (trailer_id)
+  WHERE trailer_id IS NOT NULL
+    AND status IN ('moving','at_farm','loading');
+```
+
+Estos índices son la defensa final frente a condiciones de carrera concurrentes.
+Las RPCs validan la disponibilidad del recurso antes de escribir; los índices
+garantizan que dos transacciones simultáneas no asignen el mismo recurso activo.
+
+El trigger de invariantes preserva UUID, código, Pedido y snapshots inmutables.
+La tabla usa un CHECK global —complementado por el helper de transición— con
+las formas válidas descritas en la sección 7; no basta una comprobación genérica
+de que el estado sea conocido.
+
+No existe `percentComplete`, GPS ni `load_point` textual independiente. No
+existe `scheduled_departure_at` como campo de input.
+
+---
 
 ## 5. Contrato físico de `public.route_lines`
 
@@ -116,19 +179,23 @@ No existe `percentComplete`, GPS ni `load_point` textual independiente.
 | `product_name_snapshot` | `text` | No | longitud 1..160 | Inmutable. |
 | `ordered_crates_snapshot` | `integer` | No | check `>= 0` | Inmutable. |
 | `assigned_crates` | `integer` | No | check `>= 0` | Editable solo en Ruta `scheduled`. |
-| `actual_crates` | `integer DEFAULT 0` | No | check `>= 0` | Actualizable al cargar; se congela al completar. |
+| `actual_crates` | `integer DEFAULT 0` | No | check `>= 0` | Actualizable al cargar; se congela al completar o anular. |
 | `birds_per_crate_snapshot` | `numeric(8,3)` | No | check `> 0` | Inmutable. |
 | `minimum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= 0` | Inmutable. |
 | `maximum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= minimum_weight_kg_snapshot` | Inmutable. |
-| `planned_average_weight_kg` | `numeric(8,3) DEFAULT NULL` | Sí | check `>= 0` y dentro del rango snapshot cuando no nulo | Editable solo en `scheduled`. |
-| `actual_average_weight_kg` | `numeric(8,3) DEFAULT NULL` | Sí | check `>= 0` | Actualizable en carga; se congela al completar. |
-| `price_per_kg_snapshot` | `numeric(14,4)` | No | check `>= 0` | Inmutable. |
-| `observations` | `text DEFAULT NULL` | Sí | longitud máxima 2000 | Actualizable antes de completar. |
+| `price_per_kg_snapshot` | `numeric(14,4)` | No | check `>= 0` | Inmutable; no se entrega en la proyección Driver. |
+| `price_category` | `smallint` | No | check `BETWEEN 1 AND 4` | Categoría efectiva de la línea; hereda `default_price_category` al crear; editable en `scheduled`; no se entrega en la proyección Driver. |
+| `planned_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` y dentro del rango snapshot cuando no nulo | Editable solo en `scheduled`. |
+| `actual_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` | Actualizable en carga; se congela al completar o anular. |
+| `observations` | `text` | Sí | trim; longitud máxima 2000 | Actualizable antes de completar o anular. |
 | `display_order` | `integer` | No | check `>= 0`; unique `(route_id, display_order)` | Inmutable. |
 | `created_at` | `timestamptz DEFAULT now()` | No | — | Inmutable. |
 | `updated_at` | `timestamptz DEFAULT now()` | No | — | Auditoría servidor. |
 
-Además de la PK, existe `unique(route_id, purchase_order_item_id)`. Un helper/trigger interno, antes de insertar o cambiar una línea, verifica que el item pertenece al `purchase_order_id` de la Ruta y que su `product_id` coincide. No acepta snapshots del cliente: los resuelve desde Pedido/Producto.
+Además de la PK, existe `unique(route_id, purchase_order_item_id)`. Un
+helper/trigger interno, antes de insertar o cambiar una línea, verifica que el
+item pertenece al `purchase_order_id` de la Ruta y que su `product_id`
+coincide. No acepta snapshots del cliente: los resuelve desde Pedido/Producto.
 
 No se almacena `derived_total_weight_kg`. Las proyecciones/RPC devuelven:
 
@@ -140,9 +207,64 @@ actual_total_weight_kg =
   actual_crates * birds_per_crate_snapshot * actual_average_weight_kg
 ```
 
-Si el promedio correspondiente es nulo, el total respectivo es nulo. Se entrega como `numeric(16,3)`; frontend no lo envía ni una RPC lo actualiza.
+Si el promedio correspondiente es nulo, el total respectivo es nulo. Se entrega
+como `numeric(16,3)`; el frontend no lo envía ni una RPC lo actualiza.
 
-## 6. Máquina de estados definitiva
+---
+
+## 6. Contrato físico de `public.route_events`
+
+Tabla append-only de historial de Ruta. Se escribe dentro de la misma
+transacción de cada mutación; nunca desde frontend directo.
+
+| Columna | Tipo / contrato |
+|---|---|
+| `id` | `uuid PRIMARY KEY DEFAULT gen_random_uuid()` |
+| `route_id` | `uuid NOT NULL REFERENCES routes(id) ON DELETE RESTRICT`; índice. |
+| `event_type` | `text NOT NULL`; check: `created`, `updated`, `started`, `arrived_at_farm`, `loading_started`, `loading_finished_and_departed`, `completed`, `cancelled`, `annulled`; índice. |
+| `from_status` | `text NULL`; estado anterior de la Ruta; nulo en `created`. |
+| `to_status` | `text NULL`; estado posterior; nulo en `updated` sin transición. |
+| `actor_profile_id` | `uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT`; índice. |
+| `occurred_at` | `timestamptz NOT NULL`; índice. |
+| `route_version` | `integer NOT NULL`; versión de la Ruta después del evento. |
+| `payload` | `jsonb NOT NULL DEFAULT '{}'::jsonb`; datos del evento sin redundancia de campos indexados. |
+| `created_at` | `timestamptz NOT NULL DEFAULT now()` |
+
+### Reglas
+
+- `route_events` habilita RLS sin `FORCE ROW LEVEL SECURITY`.
+- `authenticated` no recibe DML directo (`REVOKE INSERT, UPDATE, DELETE`).
+- No existe `UPDATE` ni `DELETE` operativo sobre filas existentes.
+- La inserción ocurre solo desde helpers internos autorizados, en la misma
+  transacción de la mutación; nunca como operación posterior.
+- Índices: por `route_id`, por `(route_id, occurred_at)` y por `event_type`.
+- No sustituye los timestamps de `routes`; es el registro secuencial de quién
+  hizo qué, cuándo y con qué resultado.
+- T1 y Administrator pueden leer el historial de eventos de una Ruta dentro de
+  su proyección de detalle.
+- Driver accede solo a los eventos relevantes de sus propias Rutas activas.
+- Buyer no accede a `route_events`.
+
+### Eventos mínimos que deben registrarse
+
+| Evento | Cuándo se genera |
+|---|---|
+| `created` | Al crear la Ruta con `create_route`. |
+| `updated` | Al editar datos de `scheduled` con `update_route`. |
+| `started` | Al ejecutar `start_route` (`scheduled → moving`). |
+| `arrived_at_farm` | Al ejecutar `arrive_at_farm`. |
+| `loading_started` | Al ejecutar `start_loading`. |
+| `loading_finished_and_departed` | Al ejecutar `finish_loading_and_depart`. |
+| `completed` | Al ejecutar `complete_route`. |
+| `cancelled` | Al ejecutar `cancel_route`. |
+| `annulled` | Al ejecutar `annul_route`. |
+
+La finalidad incluye trazabilidad operativa, soporte para pagos del chofer y
+auditoría de incidentes.
+
+---
+
+## 7. Máquina de estados definitiva
 
 ```text
 scheduled
@@ -153,94 +275,235 @@ scheduled
   → completed
 
 scheduled → cancelled
+
+moving (to_farm) → annulled
+at_farm          → annulled
+loading          → annulled
 ```
 
-`moving` se reutiliza sin una segunda máquina persistida. Las proyecciones derivan fase:
+`moving` se reutiliza sin una segunda columna de fase persistida. Las
+proyecciones derivan la fase mediante timestamps:
 
-- `to_farm`: `status = 'moving'`, `departed_origin_at IS NOT NULL`, `arrived_farm_at IS NULL`, `loading_started_at IS NULL`, `loading_completed_at IS NULL`, `departed_farm_at IS NULL` y `completed_at IS NULL`.
-- `to_destination`: `status = 'moving'`, `arrived_farm_at IS NOT NULL`, `loading_started_at IS NOT NULL`, `loading_completed_at IS NOT NULL`, `departed_farm_at IS NOT NULL`, `arrived_destination_at IS NULL` y `completed_at IS NULL`.
+- `to_farm`: `status = 'moving'`, `departed_origin_at IS NOT NULL`,
+  `arrived_farm_at IS NULL`, `loading_started_at IS NULL`,
+  `loading_completed_at IS NULL`, `departed_farm_at IS NULL` y
+  `completed_at IS NULL`.
+- `to_destination`: `status = 'moving'`, `arrived_farm_at IS NOT NULL`,
+  `loading_started_at IS NOT NULL`, `loading_completed_at IS NOT NULL`,
+  `departed_farm_at IS NOT NULL`, `arrived_destination_at IS NULL` y
+  `completed_at IS NULL`.
 
 | RPC / acción | Origen → destino | Precondiciones y efectos autoritativos |
 |---|---|---|
-| `update_route` | `scheduled → scheduled` | Requiere `expected_route_version`; Administrator/T1; bloquea Ruta, verifica versión y conserva la fase. Actualiza solo datos permitidos, incrementa versión una vez. |
-| `start_route` | `scheduled → moving(to_farm)` | Requiere `expected_route_version`; Administrator/T1; chofer y unidad activos/compatibles. Fija `departed_origin_at`, `started_by`; incrementa versión. |
+| `update_route` | `scheduled → scheduled` | Requiere `expected_route_version`; Administrator/T1; bloquea Ruta, verifica versión. Actualiza solo datos permitidos, incrementa versión una vez. |
+| `start_route` | `scheduled → moving(to_farm)` | Requiere `expected_route_version`; Administrator/T1; chofer y unidad activos/compatibles; chofer, unidad y tráiler (si asignado) no en otra Ruta activa. Fija `departed_origin_at`, `started_by`; incrementa versión. |
 | `arrive_at_farm` | `moving(to_farm) → at_farm` | Requiere `expected_route_version`; Administrator/T1, o Driver tras `profile_id`; `departed_farm_at IS NULL`. Fija `arrived_farm_at/by`; incrementa versión. |
 | `start_loading` | `at_farm → loading` | Requiere `expected_route_version`; rol operativo. Fija `loading_started_at/by`; incrementa versión. |
 | `finish_loading_and_depart` | `loading → moving(to_destination)` | Requiere `expected_route_version`; cantidades reales válidas. Fija `loading_completed_at`, `departed_farm_at/by`; incrementa versión. No completa Ruta ni Pedido. |
-| `complete_route` | `moving(to_destination) → completed` | Requiere `expected_route_version` y `departed_farm_at`. Fija `arrived_destination_at`, `completed_at` al mismo instante y `completed_by`; incrementa versión. Significa llegada/finalización en destino. |
-| `cancel_route` | `scheduled → cancelled` | Requiere `expected_route_version`; Administrator/T1; motivo válido. Fija `cancelled_at/by/reason`; incrementa versión. |
+| `complete_route` | `moving(to_destination) → completed` | Requiere `expected_route_version` y `departed_farm_at`. Fija `arrived_destination_at`, `completed_at` al mismo instante y `completed_by`; incrementa versión. |
+| `cancel_route` | `scheduled → cancelled` | Requiere `expected_route_version`; Administrator/T1; motivo válido. Fija `cancelled_at/by/reason`; incrementa versión. Representa cancelación antes de salir. |
+| `annul_route` | `moving(to_farm) \| at_farm \| loading → annulled` | Requiere `expected_route_version`; Administrator/T1; `departed_farm_at IS NULL`; todas las `route_lines.actual_crates = 0`; motivo no vacío. Fija `annulled_at/by/reason`; incrementa versión. Libera chofer, unidad y tráiler inmediatamente. Representa "fue a granja pero no cargó". |
 
-No hay saltos, retornos ni cancelación tras iniciar. `completed` y `cancelled` son terminales. Una transición repetida con un nuevo request ID falla con `route.invalid_transition`; no sobrescribe timestamps.
+`completed`, `cancelled` y `annulled` son terminales. No hay saltos ni
+retornos. `annul_route` no está disponible desde `moving(to_destination)`
+porque `departed_farm_at IS NOT NULL` en ese estado.
+
+Cualquier RPC mutante ejecutada sobre una Ruta cuyo `status` ya es `annulled`
+devuelve `route.already_annulled` sin modificar la Ruta, sin incrementar
+`version` y sin insertar evento en `route_events`.
 
 ### Invariantes de timestamps, actores y versiones
 
-Cada timestamp de transición se valida junto con su actor: `departed_origin_at` con `started_by`, `arrived_farm_at` con `arrived_farm_by`, `loading_started_at` con `loading_started_by`, `departed_farm_at` con `departed_farm_by`, `completed_at` con `completed_by` y `cancelled_at` con `cancelled_by`. En cada par, ambos valores son nulos o ambos no nulos. No existe `loading_completed_by`: `finish_loading_and_depart` registra el mismo actor de salida en `departed_farm_by` y fija tanto `loading_completed_at` como `departed_farm_at`.
+Cada timestamp de transición se valida junto con su actor. En cada par, ambos
+valores son nulos o ambos no nulos. No existe `loading_completed_by`:
+`finish_loading_and_depart` registra el mismo actor en `departed_farm_by` y
+fija tanto `loading_completed_at` como `departed_farm_at`.
 
 Las únicas formas persistidas válidas son:
 
-- `scheduled`: todos los timestamps y actores de viaje, y los tres campos de cancelación, son nulos.
-- `moving(to_farm)`: `departed_origin_at` y `started_by` no nulos; llegada, carga, salida de granja, destino, completado y cancelación nulos.
-- `at_farm`: salida de origen/inicio y llegada a granja/con su actor no nulos; carga, salida de granja, destino, completado y cancelación nulos.
-- `loading`: los pares anteriores más `loading_started_at/loading_started_by` no nulos; final de carga, salida de granja, destino, completado y cancelación nulos.
-- `moving(to_destination)`: salida origen, llegada granja, inicio carga, `loading_completed_at`, salida de granja y `departed_farm_by` no nulos; llegada a destino, completado y cancelación nulos.
-- `completed`: todos los campos del recorrido anteriores más `arrived_destination_at`, `completed_at` y `completed_by` no nulos; `arrived_destination_at = completed_at`; cancelación nula.
-- `cancelled`: todos los timestamps y actores de viaje nulos; `cancelled_at`, `cancelled_by` y `cancel_reason` no nulos, con motivo normalizado no vacío.
+- `scheduled`: todos los timestamps y actores de viaje nulos; cancelación y
+  anulación nulas.
+- `moving(to_farm)`: `departed_origin_at` y `started_by` no nulos; llegada,
+  carga, salida de granja, destino, completado, cancelación y anulación nulos.
+- `at_farm`: salida de origen/actor no nulos; `arrived_farm_at/by` no nulos;
+  carga, salida de granja, destino, completado, cancelación y anulación nulos.
+- `loading`: los pares anteriores más `loading_started_at/loading_started_by`
+  no nulos; fin de carga, salida de granja, destino, completado, cancelación
+  y anulación nulos.
+- `moving(to_destination)`: salida origen, llegada granja, inicio carga,
+  `loading_completed_at`, salida de granja y `departed_farm_by` no nulos;
+  llegada a destino, completado, cancelación y anulación nulos.
+- `completed`: todos los campos del recorrido anteriores más
+  `arrived_destination_at`, `completed_at` y `completed_by` no nulos;
+  `arrived_destination_at = completed_at`; cancelación y anulación nulas.
+- `cancelled`: todos los timestamps y actores de viaje nulos;
+  `cancelled_at`, `cancelled_by` y `cancel_reason` no nulos, motivo
+  normalizado no vacío; anulación nula.
+- `annulled`: `departed_origin_at` y `started_by` no nulos; `departed_farm_at`
+  nulo (la Ruta no salió de granja); `completed_at`, `completed_by`,
+  `arrived_destination_at` nulos; cancelación nula; `annulled_at`, `annulled_by`
+  y `annul_reason` no nulos, motivo normalizado no vacío; `arrived_farm_at`,
+  `arrived_farm_by`, `loading_started_at`, `loading_started_by` pueden ser
+  nulos o no nulos según el estado origen de la anulación.
 
-Cuando ambos extremos existen, la cronología obligatoria es `departed_origin_at <= arrived_farm_at <= loading_started_at <= loading_completed_at <= departed_farm_at <= arrived_destination_at <= completed_at`. Un check global y el helper de transición rechazan cualquier combinación fuera de estas formas; nunca la corrigen silenciosamente.
+Cuando los timestamps de viaje existen, la cronología obligatoria es:
+`departed_origin_at ≤ arrived_farm_at ≤ loading_started_at ≤
+loading_completed_at ≤ departed_farm_at ≤ arrived_destination_at ≤
+completed_at`. En rutas `annulled`, la cronología se aplica sobre los
+timestamps presentes, sin incluir los que son nulos por anulación antes de ese
+tramo.
 
-Toda mutación sobre una Ruta existente (`update_route`, `cancel_route`, `start_route`, `arrive_at_farm`, `start_loading`, `finish_loading_and_depart`, `complete_route`) recibe `expected_route_version`. Bajo lock de la Ruta compara primero esa versión, luego valida la transición y, si procede, incrementa `route_version` exactamente una vez antes de devolver la proyección. Una versión obsoleta falla `route.version_conflict` sin escribir timestamps ni resultado idempotente.
+Toda mutación sobre una Ruta existente recibe `expected_route_version`. Bajo
+lock de la Ruta compara primero esa versión, luego valida la transición y, si
+procede, incrementa `version` exactamente una vez antes de devolver la
+proyección. Una versión obsoleta falla `route.version_conflict` sin escribir
+timestamps ni resultado idempotente.
 
-## 7. Retraso derivado
+---
 
-Retraso se calcula en PostgreSQL, nunca desde `Date` del navegador y nunca se persiste como status.
+## 8. ETA derivada y retraso
 
-- En `scheduled`, se compara `scheduled_departure_at` con el reloj actual de `America/Lima`.
-- En `moving(to_farm)`, se compara `estimated_farm_arrival_at`.
-- En `moving(to_destination)`, se compara `estimated_destination_arrival_at`.
-- No aplica a `at_farm`, `loading`, `completed` ni `cancelled`.
-- Si la estimación aplicable es nula, el retraso es falso.
+Las ETA no se persisten. Se calculan en PostgreSQL a partir de los timestamps
+reales de salida y los minutos estimados del tramo; nunca desde el reloj del
+navegador.
 
-Los instantes se guardan como `timestamptz`; la comparación usa `current_timestamp` del servidor. La zona Lima solo determina su presentación y la fecha civil de elegibilidad.
+```text
+ETA a granja      = departed_origin_at
+                    + estimated_to_farm_minutes * interval '1 minute'
 
-## 8. Estado operacional del Pedido
+ETA a destino     = departed_farm_at
+                    + estimated_to_destination_minutes * interval '1 minute'
+```
 
-Una función interna recalcula y persiste `purchase_orders.operational_status` en la misma transacción de cada transición y creación/cancelación de Ruta:
+Si el número de minutos correspondiente es `NULL`, la ETA de ese tramo es
+incalculable y no se entrega.
+
+El retraso se deriva en `moving(to_farm)` comparando la ETA a granja con
+`current_timestamp`; en `moving(to_destination)`, comparando la ETA a destino.
+No aplica a `scheduled`, `at_farm`, `loading`, `completed`, `cancelled` ni
+`annulled`. Si la ETA del tramo activo es nula, el retraso es incalculable
+(falso, no error).
+
+La UI puede mostrar distancia (`distance_km`) y tiempo estimado por tramo
+(`estimated_to_farm_minutes`, `estimated_to_destination_minutes`) sin derivar
+ETA en el navegador. La zona Lima determina solo la presentación civil.
+
+---
+
+## 9. Estado operacional del Pedido
+
+Una función interna recalcula y persiste `purchase_orders.operational_status`
+en la misma transacción de cada transición y creación/cancelación/anulación
+de Ruta.
+
+Se define como **Ruta vigente** aquella cuyo `status` no es `cancelled` ni
+`annulled`. Canceladas y anuladas no aportan cobertura real ni cuentan en
+ningún paso de la siguiente lógica.
 
 1. Pedido ya `cancelled` conserva `cancelled`.
-2. Cero Rutas no canceladas: `unrouted`.
-3. Todas las Rutas no canceladas `completed` y la suma de `actual_crates` cubre o supera `purchase_order_items.crates` para cada item: `completed`.
-4. Existe alguna Ruta no cancelada fuera de `scheduled`: `partial`.
-5. En cualquier otro caso: `scheduled`.
+2. Sin Rutas vigentes: `unrouted`.
+3. Todas las Rutas vigentes en `scheduled`: `scheduled`.
+4. Todas las Rutas vigentes en `completed` y la suma de `actual_crates` cubre
+   o supera `purchase_order_items.crates` para cada item: `completed`.
+5. En cualquier otro caso con al menos una Ruta vigente: `partial`.
 
-Rutas canceladas no cuentan. `loading` y ambos tramos `moving` dejan el Pedido `partial`; acabar carga no lo completa. Si todas las Rutas llegan a destino pero falta cantidad real, queda `partial`.
+El paso 5 (`partial`) abarca expresamente:
 
-## 9. Elegibilidad y edición comercial
+- alguna Ruta vigente en `moving` (cualquier tramo), `at_farm` o `loading`;
+- mezcla de Rutas vigentes en distintos estados;
+- todas las Rutas vigentes `completed` con cobertura real insuficiente.
+
+Un Pedido con Rutas completadas nunca vuelve a `scheduled` por cobertura
+insuficiente. Las líneas de una Ruta `annulled` permanecen solo como historial;
+sus `actual_crates` (obligatoriamente cero) no se suman a la cobertura real.
+
+### Asignación en `assigned_elsewhere`
+
+```text
+assigned_elsewhere = suma de assigned_crates de Rutas vigentes
+                     (status NOT IN ('cancelled','annulled')),
+                     excluyendo la Ruta que se está editando o creando.
+```
+
+Rutas `cancelled` y `annulled` no cuentan en este cálculo; sus jabas
+programadas quedan liberadas para nuevas Rutas.
+
+---
+
+## 10. Elegibilidad y edición comercial
 
 Crear Ruta exige, bajo lock:
 
-- `dispatch_date >= (current_timestamp AT TIME ZONE 'America/Lima')::date`;
+- `purchase_orders.dispatch_date >= (current_timestamp AT TIME ZONE
+  'America/Lima')::date` — Pedido no pasado; error `route.purchase_order_in_past`.
+- `route_date >= (current_timestamp AT TIME ZONE 'America/Lima')::date` —
+  fecha de Ruta no pasada; error `route.route_date_in_past`.
+- `route_date >= purchase_orders.dispatch_date` — Ruta no anterior al despacho
+  acordado; error `route.route_date_before_dispatch_date`.
 - Pedido `unrouted`, `scheduled` o `partial`;
-- granja, carrier y destino no nulos;
-- al menos un item;
+- granja, carrier y destino no nulos en el Pedido;
+- al menos un item en el payload;
 - `expectedCommercialVersion` coincidente.
 
-En estados editables del Pedido se permite ajustar jabas, densidad, pesos, precio y añadir líneas para futuras Rutas. `update_purchase_order_commercial_internal` llama, en la misma transacción, a un helper interno que rechaza borrar un item referenciado o cambiar su `product_id`. Los errores son `route.line_referenced_delete_forbidden` y `route.item_product_immutable`. Rutas existentes no se reescriben; nuevas Rutas usan la revisión vigente.
+La fecha mínima válida para `route_date` resulta de:
 
-## 10. Asignación y exceso
+```sql
+greatest(
+  (current_timestamp at time zone 'America/Lima')::date,
+  purchase_orders.dispatch_date
+)
+```
+
+La RPC calcula este valor bajo lock, leyendo `dispatch_date` de la fila
+bloqueada del Pedido. La UI puede proponer la fecha mínima y anticipar la
+validación, pero no es autoridad; no usa el reloj del navegador para conceder
+o denegar acceso.
+
+`update_route` aplica la misma validación cuando el payload incluye una nueva
+`route_date`: bloquea el Pedido primero, lee `dispatch_date` autoritativamente
+y compara antes de bloquear la Ruta.
+
+Ejemplos de aplicación:
+
+- Hoy Lima = 2026-08-05, `dispatch_date = 2026-08-05`, `route_date = 2026-08-05`:
+  permitido.
+- Hoy Lima = 2026-08-05, `dispatch_date = 2026-08-10`, `route_date = 2026-08-05`:
+  falla `route.route_date_before_dispatch_date`.
+- Hoy Lima = 2026-08-05, `dispatch_date = 2026-08-10`, `route_date = 2026-08-09`:
+  falla `route.route_date_before_dispatch_date`.
+- Hoy Lima = 2026-08-05, `dispatch_date = 2026-08-10`, `route_date = 2026-08-10`:
+  permitido.
+- Hoy Lima = 2026-08-05, `dispatch_date = 2026-08-04`: Pedido inelegible —
+  `route.purchase_order_in_past`; no se evalúa `route_date`.
+- `route_date` anterior a hoy Lima con `dispatch_date` válida:
+  falla `route.route_date_in_past`.
+
+En estados editables del Pedido se permite ajustar jabas, densidad, pesos,
+precio y añadir líneas para futuras Rutas. `update_purchase_order_commercial_
+internal` llama, en la misma transacción, a un helper interno que rechaza
+borrar un item referenciado o cambiar su `product_id`. Los errores son
+`route.line_referenced_delete_forbidden` y `route.item_product_immutable`.
+Rutas existentes no se reescriben; nuevas Rutas usan la revisión vigente.
+
+---
+
+## 11. Asignación, exceso y capacidad del tráiler
 
 Por item, bajo lock:
 
 ```text
 ordered            = purchase_order_items.crates
-assigned_elsewhere = suma assigned_crates de Rutas no canceladas,
-                     excluyendo la Ruta editada
+assigned_elsewhere = suma assigned_crates de Rutas vigentes,
+                     excluyendo la Ruta editada (ver sección 9)
 proposed           = assigned_crates solicitado, en jabas
 remaining          = ordered - assigned_elsewhere
 excess             = max(proposed - remaining, 0)
-actual             = suma actual_crates de Rutas no canceladas
+actual             = suma actual_crates de Rutas vigentes
 ```
 
-Completadas cuentan; canceladas no. `remaining` puede ser negativo. Cantidad real no sustituye cantidad programada al decidir nuevas asignaciones.
+Rutas `cancelled` y `annulled` no cuentan. `remaining` puede ser negativo.
+La cantidad real no sustituye la cantidad programada al decidir nuevas
+asignaciones.
 
 ### Exceso como resultado normal
 
@@ -250,15 +513,43 @@ Completadas cuentan; canceladas no. `remaining` puede ser negativo. Cantidad rea
 { "outcome": "ready" | "requires_confirmation", "lines": [], "warnings": [] }
 ```
 
-`create_route` y `update_route` siempre recalculan bajo lock. Con exceso y `confirm_overallocation = false`, devuelven sin escritura:
+`create_route` y `update_route` recalculan bajo lock. Con exceso y
+`confirm_overallocation = false`, devuelven sin escritura:
 
 ```json
-{ "outcome": "requires_confirmation", "preview": {}, "warnings": [{ "code": "route.overallocation" }] }
+{
+  "outcome": "requires_confirmation",
+  "preview": {},
+  "warnings": [{ "code": "route.overallocation" }]
+}
 ```
 
-Con confirmación devuelven `outcome: "created" | "updated"`, la Ruta y el mismo warning. `route.overallocation` es exclusivamente warning/result code, nunca excepción SQL. Confirmar exceso no permite saltar versión, elegibilidad, permisos, catálogos, líneas o transiciones.
+Con confirmación devuelven `outcome: "created" | "updated"`, la Ruta y el
+mismo warning. `route.overallocation` es exclusivamente warning/result code,
+nunca excepción SQL. Confirmar exceso no permite saltar versión, elegibilidad,
+permisos, catálogos, líneas o transiciones.
 
-## 11. Idempotencia persistente
+### Capacidad del tráiler
+
+Si el tráiler asignado tiene `capacity_crates IS NOT NULL`, la RPC compara el
+total de jabas programadas de todas las líneas con esa capacidad. Si el total
+supera la capacidad, devuelve adicionalmente:
+
+```json
+{ "code": "route.trailer_capacity_exceeded",
+  "capacity_crates": <snapshot>,
+  "proposed_total_crates": <total> }
+```
+
+Este warning coexiste con `route.overallocation` cuando ambas condiciones se
+dan simultáneamente. No requiere confirmación independiente: el flujo de
+`confirm_overallocation` no cubre la capacidad del tráiler; el operador decide
+en la UI con la información visible. Un tráiler con `capacity_crates NULL` no
+genera este warning.
+
+---
+
+## 12. Idempotencia persistente
 
 7B.1 crea `public.route_operation_requests`:
 
@@ -266,10 +557,10 @@ Con confirmación devuelven `outcome: "created" | "updated"`, la Ruta y el mismo
 |---|---|
 | `request_id` | `uuid PRIMARY KEY`; UUID generado una vez por el cliente por intención de usuario. |
 | `actor_profile_id` | `uuid NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT`; índice. |
-| `operation` | `text NOT NULL`, check: create, update, cancel, start, arrive_at_farm, start_loading, finish_loading_and_depart, complete; índice con actor. |
+| `operation` | `text NOT NULL`; check: `create, update, cancel, annul, start, arrive_at_farm, start_loading, finish_loading_and_depart, complete`; índice con actor. |
 | `purchase_order_id` | `uuid NULL REFERENCES purchase_orders(id) ON DELETE RESTRICT`; índice. |
 | `route_id` | `uuid NULL REFERENCES routes(id) ON DELETE RESTRICT`; índice. |
-| `payload_hash` | `text NOT NULL`, check SHA-256 hexadecimal de 64 caracteres. |
+| `payload_hash` | `text NOT NULL`; check SHA-256 hexadecimal de 64 caracteres. |
 | `status` | `text NOT NULL DEFAULT 'pending'`; check `IN ('pending','completed')`. |
 | `result_payload` | `jsonb NULL`; nulo si `pending`, no nulo si `completed`. |
 | `created_at` | `timestamptz NOT NULL DEFAULT current_timestamp`. |
@@ -277,13 +568,23 @@ Con confirmación devuelven `outcome: "created" | "updated"`, la Ruta y el mismo
 | `completed_at` | `timestamptz NULL`; nulo si `pending`, no nulo si `completed`. |
 | `expires_at` | `timestamptz NOT NULL DEFAULT (current_timestamp + interval '30 days')`; índice; debe ser mayor que `created_at`. |
 
-La PK global de `request_id` es deliberada. Checks adicionales obligan: `pending` implica `result_payload` y `completed_at` nulos; `completed` implica ambos no nulos. Existen índices de `actor_profile_id`, `operation`, y parciales no nulos de `purchase_order_id` y `route_id`.
+La PK global de `request_id` es deliberada. Checks adicionales obligan:
+`pending` implica `result_payload` y `completed_at` nulos; `completed` implica
+ambos no nulos. Existen índices de `actor_profile_id`, `operation`, y parciales
+no nulos de `purchase_order_id` y `route_id`.
 
 ### Payload canónico y hash
 
-El hash no se calcula sobre HTTP/RPC crudo. El servidor construye un `jsonb` canónico con nombres físicos `snake_case`, null explícito cuando sea semántico, UUID convertidos a su texto PostgreSQL, observaciones con `btrim` y cadena vacía convertida a null, y numéricos convertidos a la escala contractual. Excluye `request_id`, `actor_profile_id`, timestamps servidor, códigos, snapshots, pesos totales, warnings, respuestas y versiones resultantes.
+El hash no se calcula sobre HTTP/RPC crudo. El servidor construye un `jsonb`
+canónico con nombres físicos `snake_case`, null explícito cuando sea semántico,
+UUID convertidos a su texto PostgreSQL, observaciones con `btrim` y cadena
+vacía convertida a null, y numéricos convertidos a la escala contractual.
+Excluye `request_id`, `actor_profile_id`, timestamps servidor, códigos,
+snapshots, pesos totales, warnings, respuestas y versiones resultantes.
 
-Las propiedades JSON no dependen de su orden de transporte. Antes de serializar, el objeto se convierte a `jsonb`; se usa su texto estable UTF-8 y se calcula:
+Las propiedades JSON no dependen de su orden de transporte. Antes de
+serializar, el objeto se convierte a `jsonb`; se usa su texto estable UTF-8 y
+se calcula:
 
 ```text
 payload_hash = encode(
@@ -295,34 +596,53 @@ payload_hash = encode(
 )
 ```
 
-El contrato usa exclusivamente `extensions.digest`; no existe fallback a `public.digest` ni una llamada no calificada. Antes de crear cualquier función dependiente, 7B.1 garantiza esta precondición conceptual:
+El contrato usa exclusivamente `extensions.digest`; no existe fallback a
+`public.digest` ni una llamada no calificada. Antes de crear cualquier función
+dependiente, 7B.1 garantiza esta precondición:
 
 ```sql
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 ```
 
-Después verifica que `pgcrypto` existe en el namespace `extensions` y que `extensions.digest(bytea, text)` es resoluble. Si `pgcrypto` ya existe en otro esquema, la migración se detiene con un error claro de precondición: no mueve la extensión automáticamente, no crea funciones inválidas y no usa otro `digest`. Con ello, `canonical_payload` es `jsonb`, `convert_to` entrega `bytea`, el algoritmo es `sha256`, el resultado es hexadecimal lowercase de 64 caracteres y el check es `payload_hash ~ '^[0-9a-f]{64}$'`.
+Después verifica que `pgcrypto` existe en el namespace `extensions` y que
+`extensions.digest(bytea, text)` es resoluble. Si `pgcrypto` ya existe en otro
+esquema, la migración se detiene con un error claro de precondición.
 
 | Operación | Campos exactos del payload canónico |
 |---|---|
-| `create_route` | `purchase_order_id`, `expected_commercial_version`, `origin`, `scheduled_departure_at`, `estimated_farm_arrival_at`, `estimated_destination_arrival_at`, `distance_km`, `price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. |
-| `update_route` | `route_id`, `expected_route_version`, `scheduled_departure_at`, `estimated_farm_arrival_at`, `estimated_destination_arrival_at`, `distance_km`, `price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation` y `lines` editables. |
+| `create_route` | `purchase_order_id`, `expected_commercial_version`, `origin`, `route_date`, `departure_order`, `estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km`, `default_price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. |
+| `update_route` | `route_id`, `expected_route_version`, `route_date`, `departure_order`, `estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km`, `default_price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. |
 | `cancel_route` | `route_id`, `expected_route_version`, `cancel_reason`. |
+| `annul_route` | `route_id`, `expected_route_version`, `annul_reason`. |
 | `start_route`, `arrive_at_farm`, `start_loading`, `complete_route` | `route_id`, `expected_route_version`. |
 | `finish_loading_and_depart` | `route_id`, `expected_route_version`, `lines` reales. |
 
-No hay otros campos semánticos. `create_route` obtiene autoritativamente del Pedido `supplier_id`, `farm_id`, `carrier_id`, `destination_snapshot`, los códigos/nombres de snapshot, `purchase_order_code_snapshot` y `source_commercial_version`; el frontend no los envía ni el hash incluye esos valores derivados. Las líneas de create/update se reducen a `purchase_order_item_id`, `assigned_crates`, `planned_average_weight_kg`, `observations` y `display_order`; las de fin de carga a `purchase_order_item_id`, `actual_crates`, `actual_average_weight_kg` y observación cuando se modifica.
+No hay otros campos semánticos. `create_route` obtiene autoritativamente del
+Pedido: `supplier_id`, `farm_id`, `carrier_id`, `destination_snapshot`, los
+códigos/nombres de snapshot, `purchase_order_code_snapshot` y
+`source_commercial_version`; el frontend no los envía ni el hash incluye esos
+valores derivados.
 
-Todos los arreglos de líneas se ordenan por `purchase_order_item_id ASC`, no por el orden recibido ni por `display_order`; este último se conserva como valor semántico, por lo que cambiarlo cambia el hash.
+Las líneas de `create_route` y `update_route` se reducen a:
+`purchase_order_item_id`, `assigned_crates`, `planned_average_weight_kg`,
+`price_category`, `observations` y `display_order`.
 
-La logística heredada (`supplier`, `farm`, `carrier` y destino) se valida al crear Ruta, se guarda mediante FKs y snapshots, y es inmutable en Ruta. Una edición posterior del Pedido no reescribe Rutas existentes; las futuras Rutas usan la logística y `commercial_version` vigentes. `update_route` no acepta `supplier_id`, `farm_id`, `carrier_id`, `destination`, snapshots ni `origin`; los rechaza antes de canonizar como `route.immutable_source_logistics`, sin cambiar Ruta, líneas, versión ni resultado idempotente exitoso. No existe operación de reasignación logística en 7B.1.
+Las líneas de `finish_loading_and_depart` se reducen a:
+`purchase_order_item_id`, `actual_crates`, `actual_average_weight_kg` y
+`observations` cuando se modifica.
 
-Para una actualización válida, el wrapper reserva/verifica `request_id`, bloquea Pedido y Ruta, compara `expected_route_version`, exige `status = 'scheduled'`, modifica solo los campos operativos listados, recalcula exceso si cambian líneas y aumenta la versión exactamente una vez.
+Todos los arreglos de líneas se ordenan por `purchase_order_item_id ASC` para
+el hash, no por el orden recibido ni por `display_order`.
+
+La logística heredada (`supplier`, `farm`, `carrier` y destino) es inmutable en
+Ruta. `update_route` no acepta `supplier_id`, `farm_id`, `carrier_id`,
+`destination`, snapshots ni `origin`; los rechaza como
+`route.immutable_source_logistics` sin cambiar versión ni resultado idempotente.
 
 ### Reserva concurrente y retry
 
-Dentro de la misma transacción de mutación, el wrapper intenta primero:
+Dentro de la misma transacción de mutación, el wrapper intenta:
 
 ```sql
 insert into public.route_operation_requests (..., status, result_payload)
@@ -331,120 +651,357 @@ on conflict (request_id) do nothing
 returning request_id;
 ```
 
-Si retorna fila, la transacción posee la intención, adquiere los locks de negocio y, solo al confirmar la mutación, actualiza la misma fila a `completed` con `result_payload`, `completed_at` y `updated_at`. No hay commit intermedio de `pending`.
+Si retorna fila, la transacción posee la intención, adquiere los locks de
+negocio y, solo al confirmar la mutación, actualiza la misma fila a `completed`
+con `result_payload`, `completed_at` y `updated_at`. No hay commit intermedio
+de `pending`.
 
-Si no retorna fila, PostgreSQL espera al conflicto no confirmado. Tras commit del ganador, la segunda transacción lee la fila con `SELECT ... FOR UPDATE`, compara actor, operación y hash, y devuelve exactamente el resultado si está `completed`; no ejecuta la mutación. Si el ganador hizo rollback, se reintenta una sola vez la reserva. Una fila `pending` visible después de esperar es inconsistencia interna segura, no resultado normal ni polling.
+Si no retorna fila, PostgreSQL espera al conflicto no confirmado. Tras commit
+del ganador, la segunda transacción lee la fila con `SELECT ... FOR UPDATE`,
+compara actor, operación y hash, y devuelve exactamente el resultado si está
+`completed`; no ejecuta la mutación. Si el ganador hizo rollback, se reintenta
+una sola vez la reserva. Una fila `pending` visible después de esperar es
+inconsistencia interna segura.
 
-Mismo request ID con actor, operación o hash distintos falla `route.request_id_reused`. Preview/list/detail no usan request ID. La garantía mínima es 30 días; tras eliminar una fila vencida deja de existir garantía idempotente para ese ID. La limpieza solo puede borrar expiradas y queda fuera de 7B.1.
+Mismo request ID con actor, operación o hash distintos falla
+`route.request_id_reused`. Preview/list/detail no usan request ID.
 
-Con exceso sin confirmar, `requires_confirmation` no escribe Ruta, líneas ni resultado idempotente: la reserva `pending` revierte con la transacción. La confirmación posterior es una intención nueva, con request ID nuevo porque cambia `confirm_overallocation`. Con exceso confirmado, mutación y resultado `completed` se confirman juntos.
+Con exceso sin confirmar, `requires_confirmation` no escribe Ruta, líneas ni
+resultado idempotente: la reserva `pending` revierte con la transacción. La
+confirmación posterior requiere request ID nuevo porque cambia
+`confirm_overallocation`.
 
-## 12. Orden global de locks
+---
+
+## 13. Orden global de locks
 
 Todas las RPC mutantes siguen este orden único:
 
-1. fila idempotente/request, si existe o se reserva;
-2. `purchase_orders`;
-3. `routes`, si existe;
-4. `purchase_order_items` ordenados por UUID;
+1. Fila idempotente/request, si existe o se reserva.
+2. `purchase_orders`.
+3. `routes`, si existe.
+4. `purchase_order_items` ordenados por UUID.
 5. `route_lines` ordenadas por UUID.
 
-Creación: reserva request, bloquea Pedido, valida versión comercial, bloquea/lee items, recalcula asignación, crea Ruta/líneas, recalcula Pedido y almacena resultado.
+Creación: reserva request, bloquea Pedido, valida versión comercial,
+bloquea/lee items, recalcula asignación, crea Ruta/líneas, escribe evento
+`created`, recalcula Pedido y almacena resultado.
 
-Edición/transición: reserva request, bloquea Pedido, bloquea Ruta, comprueba versión, bloquea líneas necesarias, muta, recalcula Pedido y almacena resultado.
+Edición/transición: reserva request, bloquea Pedido, bloquea Ruta, comprueba
+versión, bloquea líneas necesarias, muta, escribe evento correspondiente,
+recalcula Pedido y almacena resultado.
 
-No se realizan llamadas externas dentro de la transacción. Los locks solo cubren validación y escritura.
+No se realizan llamadas externas dentro de la transacción.
 
-## 13. Seguridad y catálogo
+---
+
+## 14. Seguridad y catálogo
 
 | Rol | Lectura | Escritura |
 |---|---|---|
-| Administrator | Proyección T1 completa | Todas las mutaciones válidas. |
-| T1 | Proyección T1 completa | Crear, editar `scheduled`, transiciones y cancelación programada. |
-| Buyer | Solo resumen limitado dentro de su Pedido | Ninguna operación de Ruta. |
-| Driver | Sin acceso Cloud hasta la fase de vínculo | Luego solo Rutas asignadas, sin precios/proveedor. |
+| Administrator | Proyección T1 completa; historial de eventos | Todas las mutaciones válidas. |
+| T1 | Proyección T1 completa; historial de eventos | Crear, editar `scheduled`, todas las transiciones y cancelación/anulación programadas. |
+| Buyer | Solo resumen limitado dentro del detalle de su Pedido | Ninguna operación de Ruta. |
+| Driver | Rutas asignadas (proyección sin precios); eventos propios de sus rutas activas | Solo transiciones que correspondan al rol: `arrive_at_farm`, `start_loading`, `finish_loading_and_depart`, `complete_route`. |
 | Anon/inactivo | Ninguna | Ninguna. |
 
-Granjas y carriers nuevos deben estar activos y la granja pertenecer al supplier del Pedido. Chofer, unidad y carreta deben estar activos al seleccionarse; antes de inicio, chofer/unidad son obligatorios. La compatibilidad carrier se valida solo si ambos registros tienen `carrier_id`; el modelo actual no aporta exclusividad operacional por asignación.
+Granjas y carriers nuevos deben estar activos y la granja pertenecer al
+supplier del Pedido. Chofer, unidad y carreta deben estar activos al
+seleccionarse; antes de inicio, chofer y unidad son obligatorios.
 
-La fase Mi Carga añade `drivers.profile_id uuid UNIQUE NULL REFERENCES profiles(id) ON DELETE RESTRICT`. Administrator asigna o retira el vínculo solo a perfiles activos con rol `driver`; no hay fallback por nombre/correo/documento. Un perfil inactivado no autoriza nuevas acciones; las rutas históricas preservan snapshots.
+**Exclusividad de recursos activos:** Al ejecutar `start_route`, la RPC
+verifica que `driver_id`, `fleet_unit_id` (si asignado) y `trailer_id` (si
+asignado) no estén en otra Ruta con `status IN ('moving','at_farm','loading')`.
+La comprobación ocurre bajo lock, antes de escribir. Los índices únicos
+parciales (sección 4) constituyen la defensa final contra condiciones de
+carrera. Varias Rutas `scheduled` futuras pueden compartir el mismo recurso;
+la exclusividad aplica solo en estados activos. Cambiar recursos solo está
+permitido en `scheduled`.
 
-`routes` y `route_lines` habilitan RLS sin `FORCE ROW LEVEL SECURITY`; `anon` no accede y `authenticated` no recibe DML directo. Sus escrituras son exclusivamente RPC y sus lecturas usan proyecciones/RPC autorizadas. Una política `SELECT` directa futura debe ser explícita y limitada al rol correspondiente; 7B.1 no crea políticas permisivas genéricas para `authenticated`.
+La fase Mi Carga añade `drivers.profile_id uuid UNIQUE NULL REFERENCES
+profiles(id) ON DELETE RESTRICT`. Administrator asigna o retira el vínculo
+solo a perfiles activos con rol `driver`. Un perfil inactivado no autoriza
+nuevas acciones; las rutas históricas preservan snapshots.
 
-Las funciones públicas son wrappers mínimos; los helpers internos no se otorgan a `authenticated`. Toda función `SECURITY DEFINER` necesaria tiene propietario técnico controlado, fija `search_path = ''`, califica referencias y verifica `auth.uid()`, usuario activo, perfil, rol y permiso antes de llamar al helper. `EXECUTE` se revoca de `PUBLIC` y `anon`; los helpers también de `authenticated`, y únicamente wrappers públicos concretos reciben el grant mínimo para `authenticated`. El actor se obtiene desde `auth.uid()` y la relación de perfiles: `actor_profile_id` recibido nunca es autoridad.
+`routes`, `route_lines` y `route_events` habilitan RLS sin `FORCE ROW LEVEL
+SECURITY`; `anon` no accede y `authenticated` no recibe DML directo. Sus
+escrituras son exclusivamente RPC y sus lecturas usan proyecciones/RPC
+autorizadas.
 
 ### ACL de solicitudes idempotentes
 
-`route_operation_requests` habilita RLS y **no usa** `FORCE ROW LEVEL SECURITY`. No se crean políticas de acceso directo para `anon` ni `authenticated`. Se ejecutan `REVOKE ALL ON TABLE public.route_operation_requests FROM PUBLIC`, `anon` y `authenticated`; no se concede `SELECT`, `INSERT`, `UPDATE` ni `DELETE` directo, ni existe una vista pública sobre resultados. RLS permanece como defensa adicional, mientras que los `REVOKE` y la ausencia de políticas bloquean el acceso directo del cliente.
+`route_operation_requests` habilita RLS y no usa `FORCE ROW LEVEL SECURITY`.
+No se crean políticas de acceso directo para `anon` ni `authenticated`. Se
+ejecutan `REVOKE ALL` de `PUBLIC`, `anon` y `authenticated`; no se concede
+`SELECT`, `INSERT`, `UPDATE` ni `DELETE` directo. RLS permanece como defensa
+adicional.
 
-Los helpers y wrappers de mutación usan `SECURITY DEFINER` con el propietario técnico controlado y las restricciones de funciones anteriores. Así, ese propietario puede acceder de forma controlada sin que sus privilegios sustituyan la autenticación y autorización del wrapper. No se usa `FORCE RLS`: interferiría con esta estrategia propietaria y no protege frente a superuser/`BYPASSRLS`. La fila, incluido `result_payload`, solo se lee/escribe dentro de helpers y wrappers autorizados. En un retry, el wrapper vuelve a autenticar y autorizar, obtiene el actor desde `auth.uid()`, y compara actor, operación y hash con la fila almacenada; conocer `request_id` no concede acceso y otro actor recibe un error seguro, nunca `result_payload`. `service_role` no es un actor de frontend ni una excepción al contrato.
+---
 
-## 14. Códigos de dominio
+## 15. Códigos de dominio
 
-**Errores:** `route.unauthenticated`, `route.forbidden`, `route.not_found`, `route.purchase_order_not_found`, `route.purchase_order_in_past`, `route.purchase_order_not_eligible`, `route.purchase_order_changed`, `route.logistics_incomplete`, `route.immutable_source_logistics`, `route.version_conflict`, `route.invalid_transition`, `route.already_cancelled`, `route.already_completed`, `route.request_id_reused`, `route.line_mismatch`, `route.catalog_not_found`, `route.catalog_inactive`, `route.line_referenced_delete_forbidden`, `route.item_product_immutable`.
+**Errores:**
+`route.unauthenticated`, `route.forbidden`, `route.not_found`,
+`route.purchase_order_not_found`,
+`route.purchase_order_not_eligible`, `route.purchase_order_changed`,
+`route.logistics_incomplete`, `route.immutable_source_logistics`,
+`route.version_conflict`, `route.invalid_transition`,
+`route.already_cancelled`, `route.already_completed`, `route.already_annulled`,
+`route.cannot_annul_after_loading`, `route.cannot_annul_with_actual_load`,
+`route.departure_order_conflict`,
+`route.driver_in_active_route`, `route.fleet_unit_in_active_route`,
+`route.trailer_in_active_route`,
+`route.request_id_reused`, `route.line_mismatch`, `route.catalog_not_found`,
+`route.catalog_inactive`, `route.line_referenced_delete_forbidden`,
+`route.item_product_immutable`.
 
-**Resultados/warnings:** `outcome = requires_confirmation`; `route.overallocation`.
+Códigos de fecha y elegibilidad — uso exclusivo de cada uno:
 
-Los repositorios futuros nunca exponen detail, hint, constraint names ni SQL crudo.
+| Código | Condición exclusiva |
+|---|---|
+| `route.purchase_order_in_past` | `purchase_orders.dispatch_date` anterior a la fecha civil actual de Lima. |
+| `route.route_date_in_past` | `route_date` anterior a la fecha civil actual de Lima. |
+| `route.route_date_before_dispatch_date` | `route_date` es igual o posterior a hoy Lima pero anterior al `dispatch_date` del Pedido. |
 
-## 15. Proyecciones
+No reutilizar `route.purchase_order_in_past` para los tres casos.
 
-**T1:** Ruta, Pedido, versiones, snapshots, recursos, ambos tramos de horarios, estado/fase, líneas, cantidades, pesos totales calculados, precios, warnings, auditoría y retraso.
+Código de estado terminal anulado:
 
-**Driver:** solo Ruta asignada, origen, granja, destino, unidad/carreta, estado/fase, jabas, densidad y pesos necesarios. Excluye precio, supplier, versión comercial y auditoría sensible.
+| Código | Condición |
+|---|---|
+| `route.already_annulled` | Cualquier RPC mutante sobre una Ruta cuyo `status` ya es `annulled`. Sin modificación, sin incremento de versión, sin evento. |
 
-**Buyer:** solo conteo y estado agregado dentro del detalle comercial de su Pedido; nunca un listado operativo ni recursos.
+**Resultados/warnings:**
+`outcome = requires_confirmation`;
+`route.overallocation`;
+`route.trailer_capacity_exceeded`.
 
-## 16. Traducción obligatoria
+Los repositorios futuros nunca exponen `detail`, `hint`, `constraint names`
+ni SQL crudo.
+
+---
+
+## 16. Proyecciones
+
+**T1 / Administrator:**
+Ruta completa con: código, Pedido/snapshots, versiones, recursos,
+`route_date`, `departure_order`, distancia, duraciones estimadas por tramo,
+estado/fase derivada, `default_price_category`, líneas (incluyendo
+`price_category` y `price_per_kg_snapshot` por línea), cantidades
+planificadas/reales, pesos totales calculados, warnings, auditoría completa,
+ETA derivada por tramo, retraso derivado e historial de `route_events`.
+
+**Driver:**
+Solo la Ruta asignada con: código, origen, granja, destino, unidad/carreta,
+estado/fase derivada, jabas asignadas (`assigned_crates`) por línea, nombre del
+producto, `birds_per_crate_snapshot`, pesos por línea, distancia, duraciones
+estimadas por tramo. Excluye explícitamente: `price_per_kg_snapshot`,
+`default_price_category`, `route_lines.price_category`, importes, auditoría
+sensible, `supplier_id`, `purchase_order_code_snapshot` y versión comercial.
+
+**Buyer:**
+Solo conteo de Rutas y estado operacional agregado dentro del detalle comercial
+de su Pedido; nunca un listado operativo completo ni datos de recursos.
+
+---
+
+## 17. Creación de Ruta desde Pedido
+
+- T1 y Administrator pueden abrir el formulario de creación de Ruta desde la
+  fila de un Pedido en la lista de Compras o desde el modal de detalle del
+  Pedido.
+- El modal recibe `purchase_order_id` y precarga automáticamente: nombre del
+  proveedor, granja, carrier, destino, líneas del Pedido con sus cantidades
+  ordenadas disponibles, y `source_commercial_version`.
+- El usuario selecciona `route_date`, `departure_order`, recursos (chofer,
+  unidad, tráiler), `default_price_category`, puede ajustar `price_category`
+  por línea, asignar jabas y el resto de campos operativos.
+- El usuario no vuelve a seleccionar el Pedido dentro del modal.
+- No se requiere navegación a una página separada de Rutas para crear.
+- Se pueden crear varias Rutas para el mismo Pedido.
+- Buyer no tiene acceso a este flujo.
+
+---
+
+## 18. Ordenamiento de listas
+
+| Lista | Orden |
+|---|---|
+| Pedidos (comercial/operativa) | `dispatch_date DESC, created_at DESC, code DESC` |
+| Rutas operativas (T1/Admin) | `route_date DESC, departure_order ASC, created_at DESC` |
+| Historial de eventos (`route_events`) | `occurred_at DESC, id DESC` |
+| Mi Carga — activas | `moving`, `at_farm`, `loading` primero |
+| Mi Carga — futuras | `scheduled`: `route_date ASC, departure_order ASC` |
+| Mi Carga — historial | `completed`, `annulled`: `route_date DESC, departure_order ASC` |
+
+---
+
+## 19. Traducción obligatoria
 
 ### 7B.1
 
-1. Tablas `routes`, `route_lines` y `route_operation_requests`, secuencias y todos los checks/FKs/índices descritos.
-2. Triggers de código, auditoría/inmutabilidad, coherencia de snapshots, timestamps de estados y protección de items referenciados.
-3. Helpers internos de Lima, relación Pedido-item-producto, asignación/exceso y recomputación transaccional del Pedido.
-4. RLS, ACL, owners, revocaciones y privilegios mínimos.
+1. `ALTER TABLE public.trailers ADD COLUMN capacity_crates integer NULL` con
+   check `> 0`.
+2. Tabla `public.routes` con todos los campos, checks, índices y `UNIQUE
+   (route_date, departure_order)` descritos.
+3. Índices únicos parciales de recursos activos (`driver_id`, `fleet_unit_id`,
+   `trailer_id` donde status activo).
+4. Tabla `public.route_lines` con campo `price_category smallint NOT NULL`.
+5. Tabla `public.route_events` append-only con índices, RLS y ACL.
+6. Tabla `public.route_operation_requests` con operación `annul` incluida.
+7. Triggers de código (`RT-*`), auditoría/inmutabilidad, coherencia de
+   snapshots, timestamps de estados, protección de items referenciados y
+   snapshot de `trailer_capacity_crates`.
+8. Helpers internos de Lima (fecha operativa), relación Pedido-item-producto,
+   asignación/exceso con exclusión de `annulled`, recomputación transaccional
+   del Pedido, escritura de `route_events` dentro de cada mutación.
+9. RPC `annul_route` con sus precondiciones y efectos.
+10. Guardias de exclusividad de recursos en `start_route`.
+11. Warning `route.trailer_capacity_exceeded` en `create_route` y
+    `update_route`.
+12. RLS, ACL, owners, revocaciones y privilegios mínimos para las cuatro
+    tablas.
 
 ### 7B.2
 
-1. Lecturas operativas T1 y detalle.
-2. Preview, creación, edición y todas las transiciones definidas.
-3. Canonización/hash/idempotencia, versiones, warnings normales y proyecciones.
-4. Resumen Buyer limitado. Contrato Driver solo después de `profile_id`.
+1. Lecturas operativas T1 y detalle con proyección actualizada.
+2. Preview, creación y edición con `route_date`, `departure_order`,
+   `default_price_category`, `price_category` por línea.
+3. Todas las transiciones definidas, incluyendo `annul_route`.
+4. Canonización/hash/idempotencia, versiones, warnings normales y proyecciones.
+5. Resumen Buyer limitado. Contrato Driver completo después de `profile_id`.
 
-## 17. Casos SQL de aceptación
+---
+
+## 20. Casos SQL de aceptación
 
 1. Relación 1:N: varias Rutas del mismo Pedido; ninguna Ruta mezcla Pedidos.
-2. Pedido de hoy/futuro Lima con logística completa crea `scheduled`; uno pasado falla `route.purchase_order_in_past`.
-3. Ciclo completo: `scheduled → moving(to_farm) → at_farm → loading → moving(to_destination) → completed`; verifica actores, timestamps y una sola versión por transición.
-4. Finalizar carga no completa Ruta/Pedido; llegar al destino sí puede completar.
-5. Cancelar `scheduled` con motivo; cancelar iniciada falla.
-6. Sin chofer/unidad no inicia; con ambos activos válidos inicia.
-7. Dos creaciones concurrentes serializan asignación y la segunda recibe exceso actualizado.
-8. Exceso sin confirmar devuelve `requires_confirmation` y cero escritura; confirmado persiste con warning `route.overallocation`.
-9. `expectedCommercialVersion` obsoleto falla `route.purchase_order_changed`, sin Ruta/líneas/resultado exitoso.
-10. `expectedRouteVersion` obsoleto falla sin sobrescribir.
-11. Mismo request ID/actor/operación/payload devuelve el resultado original sin duplicar; payload distinto falla `route.request_id_reused`.
-12. Estado Pedido: scheduled antes de salir, partial durante ambos tramos/carga, completed solo con todas Rutas en destino y cobertura real; insuficiente queda partial.
-13. Rutas canceladas no cuentan; una cancelada sin otras deja `unrouted`.
-14. Item referenciado no se borra ni cambia producto; cambios comerciales permitidos preservan snapshots y sirven solo nuevas Rutas.
-15. Buyer no lee T1 ni muta; Driver sin `profile_id` no lee ni muta; anon no accede.
-16. Retraso se calcula en SQL por tramo y nunca aparece como status.
-17. Dos payloads con la misma semántica, pero orden de propiedades JSON o de líneas de entrada distinto, producen el mismo `payload_hash`; cambiar `display_order`, una cantidad, una versión esperada o cualquier otro valor semántico produce otro hash.
-18. Dos conexiones usan el mismo request ID: la perdedora espera el conflicto, lee con `FOR UPDATE` el resultado `completed` del ganador y no ejecuta una segunda mutación.
-19. Si el ganador de la reserva revierte, la segunda conexión reintenta una sola vez `INSERT ... ON CONFLICT DO NOTHING`; puede convertirse en ganadora y no deja una fila `pending` confirmada.
-20. `requires_confirmation` revierte la reserva pendiente; reenviar con la confirmación aceptada exige un request ID nuevo y puede completar solo una mutación.
-21. Un request ID reutilizado con actor, operación o hash incompatibles falla `route.request_id_reused`; request IDs distintos no cambian el hash de una misma intención.
-22. Acceso SQL directo de `authenticated` a `route_operation_requests` falla por ACL/RLS y no expone `result_payload`.
-23. Cada forma temporal inválida —actor sin timestamp, timestamp sin actor, fase `moving` ambigua, orden cronológico inverso, cancelación mezclada con viaje o llegada distinta de completado— falla antes de persistir.
-24. Las siete mutaciones de Ruta existente aceptan `expected_route_version`; una versión obsoleta falla sin cambio y una operación exitosa incrementa la versión exactamente una vez.
-25. `route_operation_requests` tiene RLS habilitado sin `FORCE ROW LEVEL SECURITY`; `authenticated` no puede hacer `SELECT` ni DML directo, el helper no tiene `EXECUTE` público y un wrapper autorizado puede completar la operación para su propio actor.
-26. Un request ID conocido por otro actor no devuelve `result_payload`: el wrapper vuelve a autorizar y exige coincidencia de actor, operación y hash.
-27. Con esquema `extensions`, `pgcrypto` instalado allí y `extensions.digest(bytea, text)` resoluble, el hash SHA-256 se calcula correctamente. Si falta `pgcrypto`, 7B.1 lo crea en `extensions` antes de crear funciones dependientes.
-28. Si `pgcrypto` ya pertenece a otro esquema, la precondición falla explícitamente; no hay fallback, movimiento automático ni función creada contra un `digest` distinto.
-29. `update_route` válido cambia horarios, recursos operativos, observaciones o líneas, conserva supplier/granja/carrier/destino heredados y aumenta la versión una sola vez.
-30. Un intento de `update_route` con `farm_id`, `carrier_id`, supplier, destino, snapshot u `origin` falla `route.immutable_source_logistics`; no modifica Ruta/líneas, no aumenta versión ni guarda resultado idempotente exitoso.
-31. Tras cambiar la logística del Pedido, la Ruta existente conserva sus snapshots; una Ruta nueva usa la versión/logística vigente y `update_route` no sincroniza la histórica.
+2. Pedido con `dispatch_date` hoy Lima y logística completa; `route_date` hoy
+   Lima; crea Ruta en `scheduled`.
+3. `route_date` anterior a la fecha Lima actual: falla `route.route_date_in_past`.
+4. `departure_order` duplicado en la misma `route_date`: falla con
+   `route.departure_order_conflict`.
+5. Mismo `departure_order` en `route_date` distinta: permitido.
+6. Cambio de `route_date` u `departure_order` con `expected_route_version`
+   correcto: éxito; versión incrementa.
+7. Ciclo completo: `scheduled → moving(to_farm) → at_farm → loading →
+   moving(to_destination) → completed`; verifica actores, timestamps,
+   una sola versión por transición y evento en `route_events`.
+8. Finalizar carga no completa Ruta ni Pedido; llegar al destino sí puede
+   completar.
+9. `cancel_route` desde `scheduled` con motivo válido: éxito.
+10. `cancel_route` desde `moving`, `at_farm` o `loading`: falla
+    `route.invalid_transition`.
+11. `annul_route` desde `moving(to_farm)` con todas las líneas en
+    `actual_crates = 0`: éxito; Ruta queda `annulled`; recursos liberados.
+12. `annul_route` desde `at_farm` con todas las líneas en `actual_crates = 0`:
+    éxito.
+13. `annul_route` desde `loading` con todas las líneas en `actual_crates = 0`:
+    éxito.
+14. `annul_route` con alguna línea con `actual_crates > 0`: falla
+    `route.cannot_annul_with_actual_load`.
+15. `annul_route` desde `moving(to_destination)` (post `departed_farm_at`):
+    falla `route.cannot_annul_after_loading`.
+16. `annul_route` desde `scheduled`, `completed`, `cancelled` o `annulled`:
+    falla `route.invalid_transition`.
+17. Ruta `annulled` no cuenta en `assigned_elsewhere` ni en cobertura real
+    del Pedido; si no quedan Rutas vigentes, el Pedido vuelve a `unrouted`.
+18. Ruta `cancelled` no cuenta; comportamiento idéntico al caso anterior.
+19. `default_price_category` replicado a todas las líneas al crear Ruta;
+    `price_category` por línea hereda el valor.
+20. `price_category` de una línea sobrescrito independientemente: el override
+    persiste; `default_price_category` de la Ruta no cambia.
+21. `price_category = 0` o `price_category = 5`: falla (CHECK 1..4).
+22. Sin chofer/unidad no inicia (`start_route` falla); con ambos activos válidos
+    inicia.
+23. Recurso (`driver_id`, `fleet_unit_id` o `trailer_id`) ya en Ruta activa
+    (`moving`, `at_farm`, `loading`): `start_route` falla con
+    `route.driver_in_active_route`, `route.fleet_unit_in_active_route` o
+    `route.trailer_in_active_route` según corresponda.
+24. Recurso con Ruta en estado `scheduled` futuro: `start_route` permitido
+    (no hay exclusividad sobre `scheduled`).
+25. Recurso liberado después de `annulled`: puede asignarse en nueva Ruta y
+    `start_route` tiene éxito.
+26. Dos creaciones concurrentes serializan asignación; la segunda recibe exceso
+    actualizado.
+27. Exceso sin confirmar devuelve `requires_confirmation` y cero escritura;
+    confirmado persiste con warning `route.overallocation`.
+28. Tráiler con `capacity_crates = 100` y `proposed_total_crates = 120`:
+    devuelve warning `route.trailer_capacity_exceeded`; creación/edición
+    procede sin bloquear.
+29. Tráiler con `capacity_crates NULL`: no genera warning de capacidad.
+30. Exceso de Pedido y exceso de capacidad coexisten: ambos warnings en la
+    respuesta; `confirm_overallocation` cubre solo el exceso de Pedido.
+31. `expectedCommercialVersion` obsoleto falla `route.purchase_order_changed`,
+    sin Ruta/líneas/resultado exitoso.
+32. `expectedRouteVersion` obsoleto falla `route.version_conflict` sin
+    sobrescribir.
+33. Mismo request ID/actor/operación/payload devuelve el resultado original sin
+    duplicar; payload distinto falla `route.request_id_reused`.
+34. Estado Pedido: `unrouted` sin Rutas vigentes; `scheduled` con todas las
+    Rutas vigentes en `scheduled`; `partial` con alguna Ruta vigente en
+    tránsito, carga o completada con cobertura insuficiente; `completed` solo
+    con todas las Rutas vigentes en `completed` y cobertura real suficiente.
+    Un Pedido con Rutas completadas nunca regresa a `scheduled` por cobertura
+    insuficiente.
+35. Buyer no lee T1 ni muta; Driver sin `profile_id` no lee ni muta; anon no
+    accede.
+36. ETA derivada: con `departed_origin_at` y `estimated_to_farm_minutes` no
+    nulos se calcula la ETA a granja; sin esos datos la ETA es nula.
+37. Retraso derivado en SQL por tramo activo; nunca aparece como status.
+38. Dos payloads con la misma semántica pero orden de propiedades JSON distinto
+    producen el mismo `payload_hash`; cambiar `display_order`, `price_category`,
+    una cantidad o cualquier otro valor semántico produce hash distinto.
+39. Dos conexiones con el mismo request ID: la perdedora espera el conflicto,
+    lee el resultado `completed` del ganador y no ejecuta segunda mutación.
+40. Si el ganador revierte, la segunda conexión reintenta una sola vez.
+41. `requires_confirmation` revierte la reserva pendiente; confirmación exige
+    request ID nuevo.
+42. Acceso SQL directo de `authenticated` a `route_operation_requests` falla
+    por ACL/RLS.
+43. Cada forma temporal inválida —actor sin timestamp, timestamp sin actor,
+    fase `moving` ambigua, orden cronológico inverso, cancelación mezclada con
+    viaje, anulación con `departed_farm_at` no nulo— falla antes de persistir.
+44. Cada transición de Ruta existente acepta `expected_route_version`; versión
+    obsoleta falla sin cambio; operación exitosa incrementa una vez.
+45. `route_events` es append-only: `authenticated` no puede insertar, actualizar
+    ni borrar filas directamente; cada mutación autorizada genera exactamente
+    un evento en la misma transacción.
+46. Resultado de proyección Driver para Ruta asignada no contiene
+    `price_per_kg_snapshot`, `default_price_category` ni `price_category` de
+    línea.
+47. Con `pgcrypto` en `extensions` y `extensions.digest` resoluble, el hash
+    SHA-256 se calcula correctamente. Si `pgcrypto` ya pertenece a otro
+    esquema, la precondición falla explícitamente.
+48. `update_route` válido cambia `route_date`, `departure_order`, duraciones
+    estimadas, recursos operativos, `default_price_category`, observaciones o
+    líneas; no acepta logística heredada; aumenta versión una sola vez.
+49. Pedido con `dispatch_date = 2026-08-10` (futura) y `route_date =
+    2026-08-05` (hoy Lima): falla `route.route_date_before_dispatch_date`; no
+    crea Ruta; no almacena resultado idempotente exitoso.
+50. Pedido con `dispatch_date = 2026-08-10` y `route_date = 2026-08-10`:
+    permitido; Ruta creada en `scheduled`.
+51. Pedido con `dispatch_date = 2026-08-10` y `route_date = 2026-08-12`
+    (posterior): permitido; Ruta creada en `scheduled`.
+52. `update_route` intenta cambiar `route_date` a fecha anterior al
+    `dispatch_date` del Pedido: falla `route.route_date_before_dispatch_date`;
+    no incrementa versión; no modifica `departure_order`; no crea evento; no
+    almacena resultado idempotente exitoso.
+53. Pedido con 100 jabas ordenadas; única Ruta vigente en `completed` con
+    `actual_crates = 80` (cobertura insuficiente); ninguna Ruta en
+    `moving`, `at_farm` ni `loading`: `operational_status = 'partial'`; nunca
+    `scheduled`; permite crear nueva Ruta para completar la cobertura.
+54. Ruta en `annulled`; se ejecuta cualquier RPC mutante (`update_route`,
+    `start_route`, `arrive_at_farm`, `start_loading`,
+    `finish_loading_and_depart`, `complete_route`, `cancel_route`,
+    `annul_route`): devuelve `route.already_annulled`; versión sin cambio; sin
+    evento en `route_events`; Pedido sin cambio de estado.
 
-## 18. No alcance
+---
 
-Sin GPS, realtime, hard delete operativo, importación legacy, asignación por nombre, conversión automática de IDs legacy o edición directa de farm/carrier/destination desde Ruta.
+## 21. No alcance
+
+Sin GPS, realtime, hard delete operativo, importación legacy, asignación por
+nombre, conversión automática de IDs legacy, edición directa de
+farm/carrier/destination desde Ruta, hora exacta de salida editable por
+usuario, o detección de solapamientos futuros entre Rutas `scheduled`.

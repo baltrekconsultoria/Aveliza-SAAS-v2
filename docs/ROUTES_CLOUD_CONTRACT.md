@@ -10,7 +10,7 @@ La coexistencia con mock permanece: no se importan datos de `localStorage`, no
 se convierten códigos legacy `RT-*` en UUID y no se habilita UI Cloud por este
 documento.
 
-**Última actualización:** 7A.5 — 2026-08-05. Frontera 7B.1/7B.2 aclarada: 7B.1
+**Última actualización:** 7B.2A-0 — 2026-08-07. Frontera 7B.1/7B.2 aclarada: 7B.1
 es únicamente fundación física, integridad, seguridad y helpers internos; ninguna
 RPC pública de Rutas pertenece a 7B.1. Ver 7A.4 para decisiones de observaciones
 del cliente y `docs/CLIENT_OBSERVATIONS_DECISIONS.md` para trazabilidad completa.
@@ -243,7 +243,8 @@ transacción de cada mutación; nunca desde frontend directo.
   hizo qué, cuándo y con qué resultado.
 - T1 y Administrator pueden leer el historial de eventos de una Ruta dentro de
   su proyección de detalle.
-- Driver accede solo a los eventos relevantes de sus propias Rutas activas.
+- Driver accede solo a los eventos relevantes de sus propias Rutas activas en
+  Etapa 8 — Mi Carga, no durante 7B.2.
 - Buyer no accede a `route_events`.
 
 ### Distribución por checkpoint
@@ -311,7 +312,7 @@ proyecciones derivan la fase mediante timestamps:
 |---|---|---|
 | `update_route` | `scheduled → scheduled` | Requiere `expected_route_version`; Administrator/T1; bloquea Ruta, verifica versión. Actualiza solo datos permitidos, incrementa versión una vez. |
 | `start_route` | `scheduled → moving(to_farm)` | Requiere `expected_route_version`; Administrator/T1; chofer y unidad activos/compatibles; chofer, unidad y tráiler (si asignado) no en otra Ruta activa. Fija `departed_origin_at`, `started_by`; incrementa versión. |
-| `arrive_at_farm` | `moving(to_farm) → at_farm` | Requiere `expected_route_version`; Administrator/T1, o Driver tras `profile_id`; `departed_farm_at IS NULL`. Fija `arrived_farm_at/by`; incrementa versión. |
+| `arrive_at_farm` | `moving(to_farm) → at_farm` | Requiere `expected_route_version`; Administrator/T1 durante 7B.2, o Driver tras `profile_id` en Etapa 8 — Mi Carga; `departed_farm_at IS NULL`. Fija `arrived_farm_at/by`; incrementa versión. |
 | `start_loading` | `at_farm → loading` | Requiere `expected_route_version`; rol operativo. Fija `loading_started_at/by`; incrementa versión. |
 | `finish_loading_and_depart` | `loading → moving(to_destination)` | Requiere `expected_route_version`; cantidades reales válidas. Fija `loading_completed_at`, `departed_farm_at/by`; incrementa versión. No completa Ruta ni Pedido. |
 | `complete_route` | `moving(to_destination) → completed` | Requiere `expected_route_version` y `departed_farm_at`. Fija `arrived_destination_at`, `completed_at` al mismo instante y `completed_by`; incrementa versión. |
@@ -696,6 +697,70 @@ resultado idempotente: la reserva `pending` revierte con la transacción. La
 confirmación posterior requiere request ID nuevo porque cambia
 `confirm_overallocation`.
 
+### Contrato de API pública 7B.2
+
+Las mutaciones públicas `create_route`, `update_route`, `cancel_route`,
+`annul_route`, `start_route`, `arrive_at_farm`, `start_loading`,
+`finish_loading_and_depart` y `complete_route` usarán de forma uniforme la
+firma `public.<rpc_name>(p_payload jsonb) returns jsonb`. Las lecturas usarán
+una interfaz JSONB coherente cuando necesiten parámetros, salvo justificación
+contractual posterior explícita. No se crean funciones por esta declaración.
+
+El envelope público estable de una mutación es:
+
+```json
+{ "status": "ok", "data": {}, "warnings": [] }
+```
+
+Los warnings informativos conservan `status: "ok"` y siempre se devuelven como
+arreglo. `route.trailer_capacity_exceeded` no exige confirmación. Cuando existe
+`route.overallocation` sin `confirm_overallocation`, la respuesta es:
+
+```json
+{
+  "status": "requires_confirmation",
+  "data": {},
+  "warnings": [{ "code": "route.overallocation" }]
+}
+```
+
+`requires_confirmation` no persiste la mutación, no crea `route_events`, no
+deja una reserva durable de `request_id` y la confirmación requiere otro
+`request_id`. Los errores de dominio se comunican como excepciones controladas
+con su código, por ejemplo `route.version_conflict`; no se devuelven mediante
+un envelope `status: "error"` ni exponen SQL, `DETAIL` o `HINT` sensibles. La
+traducción HTTP/PostgREST queda fuera del contrato SQL actual.
+
+`route_operation_requests.result_payload` almacena el envelope JSONB completo
+de toda mutación exitosa. Un retry con el mismo `request_id`, actor, operación
+y `payload_hash` de una solicitud `completed` devuelve exactamente ese
+`result_payload`: no reejecuta la mutación, no incrementa versión, no crea otro
+evento, no recompone el Pedido ni recalcula una respuesta. Si alguno de actor,
+operación o hash difiere, falla `route.request_id_reused`. Mientras la fila
+exista, el `request_id` no se reutiliza aunque `expires_at` haya vencido.
+
+`expires_at` conserva su default físico de `created_at + interval '30 days'`.
+7B.2 no implementa job de limpieza, borrado automático ni reutilización de
+`request_id` expirado; la retención queda preparada para una política operativa
+posterior que primero deberá definir sus garantías.
+
+La canonicalización excluye `request_id`, actor, timestamps generados por el
+servidor, snapshots y campos derivados. Incluye
+`expected_commercial_version` o `expected_route_version` cuando corresponda;
+las líneas se ordenan por `purchase_order_item_id ASC`, las observaciones usan
+`btrim` y vacío equivale a `null`, y el resultado es SHA-256 hexadecimal
+minúsculo de 64 caracteres. Esta aclaración no amplía el algoritmo definido
+arriba.
+
+Durante 7B.2, Administrator y T1 ejecutan las mutaciones operativas que les
+autoriza este contrato. Driver no recibe `EXECUTE` para `arrive_at_farm`,
+`start_loading`, `finish_loading_and_depart`, `complete_route` ni otra
+mutación de Rutas: 7B.1 no contiene el vínculo seguro `drivers.profile_id` que
+demuestre que la identidad autenticada es el chofer asignado. Esa habilitación,
+la proyección Driver, la autorización por Ruta y la exclusión de datos
+financieros pertenecen a Etapa 8 — Mi Carga. B15 queda cubierto inicialmente
+por Administrator/T1 y B16 permanece pendiente hasta esa etapa.
+
 ---
 
 ## 13. Orden global de locks
@@ -727,7 +792,7 @@ No se realizan llamadas externas dentro de la transacción.
 | Administrator | Proyección T1 completa; historial de eventos | Todas las mutaciones válidas. |
 | T1 | Proyección T1 completa; historial de eventos | Crear, editar `scheduled`, todas las transiciones y cancelación/anulación programadas. |
 | Buyer | Solo resumen limitado dentro del detalle de su Pedido | Ninguna operación de Ruta. |
-| Driver | Rutas asignadas (proyección sin precios); eventos propios de sus rutas activas | Solo transiciones que correspondan al rol: `arrive_at_farm`, `start_loading`, `finish_loading_and_depart`, `complete_route`. |
+| Driver | Etapa 8 — Mi Carga: Rutas asignadas (proyección sin precios) y eventos propios de sus Rutas activas. No disponible durante 7B.2. | Etapa 8 — Mi Carga: `arrive_at_farm`, `start_loading`, `finish_loading_and_depart`, `complete_route`; ninguna durante 7B.2. |
 | Anon/inactivo | Ninguna | Ninguna. |
 
 Granjas y carriers nuevos deben estar activos y la granja pertenecer al
@@ -743,10 +808,10 @@ carrera. Varias Rutas `scheduled` futuras pueden compartir el mismo recurso;
 la exclusividad aplica solo en estados activos. Cambiar recursos solo está
 permitido en `scheduled`.
 
-La fase Mi Carga añade `drivers.profile_id uuid UNIQUE NULL REFERENCES
-profiles(id) ON DELETE RESTRICT`. Administrator asigna o retira el vínculo
-solo a perfiles activos con rol `driver`. Un perfil inactivado no autoriza
-nuevas acciones; las rutas históricas preservan snapshots.
+La fase Mi Carga —posterior a 7B.2— añade `drivers.profile_id uuid UNIQUE NULL
+REFERENCES profiles(id) ON DELETE RESTRICT`. Administrator asigna o retira el
+vínculo solo a perfiles activos con rol `driver`. Un perfil inactivado no
+autoriza nuevas acciones; las rutas históricas preservan snapshots.
 
 `routes`, `route_lines` y `route_events` habilitan RLS sin `FORCE ROW LEVEL
 SECURITY`; `anon` no accede y `authenticated` no recibe DML directo. Sus

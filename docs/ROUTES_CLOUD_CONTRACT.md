@@ -504,63 +504,161 @@ Rutas existentes no se reescriben; nuevas Rutas usan la revisión vigente.
 
 ## 11. Asignación, exceso y capacidad del tráiler
 
-Por item, bajo lock:
+### `preview_route_allocation`
 
-```text
-ordered            = purchase_order_items.crates
-assigned_elsewhere = suma assigned_crates de Rutas vigentes,
-                     excluyendo la Ruta editada (ver sección 9)
-proposed           = assigned_crates solicitado, en jabas
-remaining          = ordered - assigned_elsewhere
-excess             = max(proposed - remaining, 0)
-actual             = suma actual_crates de Rutas vigentes
-```
+`public.preview_route_allocation(p_payload jsonb) returns jsonb` es una RPC
+estrictamente read-only. No recibe `request_id`,
+`expected_commercial_version`, `expected_route_version` ni
+`confirm_overallocation`; no escribe ni reserva solicitudes, no genera eventos
+y no modifica versiones. Solo los roles `administrator` y `t1_programmer`
+pueden ejecutarla; Buyer, Driver, anon y perfiles inactivos no tienen acceso
+efectivo.
 
-Rutas `cancelled` y `annulled` no cuentan. `remaining` puede ser negativo.
-La cantidad real no sustituye la cantidad programada al decidir nuevas
-asignaciones.
-
-### Exceso como resultado normal
-
-`preview_route_allocation` no escribe ni usa `request_id`:
-
-```json
-{ "outcome": "ready" | "requires_confirmation", "lines": [], "warnings": [] }
-```
-
-`create_route` y `update_route` recalculan bajo lock. Con exceso y
-`confirm_overallocation = false`, devuelven sin escritura:
+Su payload completo es:
 
 ```json
 {
-  "outcome": "requires_confirmation",
-  "preview": {},
-  "warnings": [{ "code": "route.overallocation" }]
+  "purchase_order_id": "<uuid>",
+  "route_id": "<uuid|null>",
+  "trailer_id": "<uuid|null>",
+  "lines": [
+    {
+      "purchase_order_item_id": "<uuid>",
+      "assigned_crates": 0
+    }
+  ]
 }
 ```
 
-Con confirmación devuelven `outcome: "created" | "updated"`, la Ruta y el
-mismo warning. `route.overallocation` es exclusivamente warning/result code,
-nunca excepción SQL. Confirmar exceso no permite saltar versión, elegibilidad,
-permisos, catálogos, líneas o transiciones.
+`purchase_order_id` y `lines` son obligatorios. `route_id` es opcional:
+omitido y `null` son equivalentes y representan creación; un UUID representa
+edición. En edición la Ruta debe existir, pertenecer al Pedido y estar
+`scheduled`; en caso contrario se devuelve `route.not_found` o
+`route.invalid_transition`, respectivamente. `route_id` solo identifica ese
+contexto y excluye esa misma Ruta de `assigned_elsewhere`; no rellena tráiler,
+líneas, cantidades ni otro campo omitido.
 
-### Capacidad del tráiler
+`trailer_id` forma parte de la propuesta completa y puede ser `null`. Cuando
+es UUID, la capacidad se evalúa desde `public.trailers.capacity_crates` del
+tráiler propuesto actualmente, incluso al editar. No se usa
+`routes.trailer_capacity_crates_snapshot`: ese campo es histórico de una Ruta
+persistida. El cliente reenvía el `trailer_id` actual aunque no lo cambie.
 
-Si el tráiler asignado tiene `capacity_crates IS NOT NULL`, la RPC compara el
-total de jabas programadas de todas las líneas con esa capacidad. Si el total
-supera la capacidad, devuelve adicionalmente:
+Cada elemento de `lines` contiene exclusivamente
+`purchase_order_item_id` y `assigned_crates`. Los IDs no se repiten, cada item
+debe existir y pertenecer al Pedido, y `assigned_crates` usa el mismo dominio
+físico de `route_lines.assigned_crates`: entero mayor o igual a cero. Los
+campos derivados, snapshots y warnings nunca llegan desde cliente. El orden
+de entrada no tiene significado: cálculo y respuesta se ordenan por
+`purchase_order_item_id ASC`.
+
+Por cada línea, la RPC reutiliza
+`public.route_assigned_coverage(purchase_order_item_id, route_id)`: en
+creación el segundo argumento es `null`, y en edición es el UUID de la Ruta.
+La línea devuelta tiene este schema:
 
 ```json
-{ "code": "route.trailer_capacity_exceeded",
-  "capacity_crates": <snapshot>,
-  "proposed_total_crates": <total> }
+{
+  "purchase_order_item_id": "<uuid>",
+  "ordered_crates": 0,
+  "assigned_elsewhere": 0,
+  "actual_covered": 0,
+  "proposed_assigned_crates": 0,
+  "remaining_crates": 0,
+  "excess_crates": 0,
+  "overallocated": false
+}
 ```
 
-Este warning coexiste con `route.overallocation` cuando ambas condiciones se
-dan simultáneamente. No requiere confirmación independiente: el flujo de
-`confirm_overallocation` no cubre la capacidad del tráiler; el operador decide
-en la UI con la información visible. Un tráiler con `capacity_crates NULL` no
-genera este warning.
+Por línea:
+
+```text
+v_total_after_proposal = assigned_elsewhere + proposed_assigned_crates
+remaining_crates       = greatest(ordered_crates - v_total_after_proposal, 0)
+excess_crates          = greatest(v_total_after_proposal - ordered_crates, 0)
+overallocated          = excess_crates > 0
+```
+
+`actual_covered` es exclusivamente informativo; no se suma al cálculo de
+sobreasignación. Rutas `cancelled` y `annulled` no cuentan, conforme al helper
+fundacional. `proposed_total_crates` es la suma segura en `bigint` de las
+cantidades propuestas del payload.
+
+La capacidad reutiliza
+`public.route_capacity_evaluation(p_trailer_capacity, p_proposed_total)`. Con
+`trailer_id = null`, `p_trailer_capacity` es `null`; si hay tráiler, es su
+capacidad master actual. El resultado conserva los nombres del helper:
+
+```json
+{
+  "evaluated": false,
+  "capacity_crates": null,
+  "proposed_total_crates": 0,
+  "exceeded": false
+}
+```
+
+El envelope público definitivo del preview reemplaza la forma histórica con
+`outcome`; no existe un segundo top-level que exprese el mismo resultado:
+
+```json
+{
+  "status": "ok | requires_confirmation",
+  "data": {
+    "purchase_order_id": "<uuid>",
+    "route_id": "<uuid|null>",
+    "trailer_id": "<uuid|null>",
+    "proposed_total_crates": 0,
+    "capacity": {
+      "evaluated": false,
+      "capacity_crates": null,
+      "proposed_total_crates": 0,
+      "exceeded": false
+    },
+    "lines": []
+  },
+  "warnings": []
+}
+```
+
+`warnings` y `data.lines` siempre existen y nunca son `null`. Un warning se
+emite por cada línea sobreasignada:
+
+```json
+{
+  "code": "route.overallocation",
+  "purchase_order_item_id": "<uuid>",
+  "ordered_crates": 0,
+  "assigned_elsewhere": 0,
+  "proposed_assigned_crates": 0,
+  "excess_crates": 0
+}
+```
+
+Si el total supera una capacidad no nula, se añade exactamente un warning:
+
+```json
+{
+  "code": "route.trailer_capacity_exceeded",
+  "trailer_id": "<uuid>",
+  "capacity_crates": 0,
+  "proposed_total_crates": 0,
+  "excess_crates": 0
+}
+```
+
+En este último, `excess_crates = proposed_total_crates - capacity_crates`. No
+hay warning de capacidad si la capacidad es `null`. El orden es contractual y
+determinista: primero todos los `route.overallocation` por
+`purchase_order_item_id ASC`; al final, si aplica, el único
+`route.trailer_capacity_exceeded`.
+
+`status` es `requires_confirmation` si existe al menos un
+`route.overallocation`; de otro modo es `ok`. El warning de capacidad solo no
+cambia el status. Preview no consume confirmación: informa el resultado sin
+crear una reserva durable. Las futuras `create_route` y `update_route` deben
+reutilizar exactamente estas reglas, schemas de warning y fórmulas bajo sus
+locks; pueden extraer helpers privados, pero no adoptar reglas distintas.
 
 ---
 
@@ -862,7 +960,7 @@ Código de estado terminal anulado:
 | `route.already_annulled` | Cualquier RPC mutante sobre una Ruta cuyo `status` ya es `annulled`. Sin modificación, sin incremento de versión, sin evento. |
 
 **Resultados/warnings:**
-`outcome = requires_confirmation`;
+`status = requires_confirmation`;
 `route.overallocation`;
 `route.trailer_capacity_exceeded`.
 

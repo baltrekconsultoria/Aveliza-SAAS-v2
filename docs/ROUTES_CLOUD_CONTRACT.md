@@ -796,6 +796,43 @@ o `null`, `distance_km` es `numeric(10,2)` no negativo o `null`, y
 `btrim` y debe quedar entre 1 y 240 caracteres. `observations` se normaliza
 con `btrim`; omitido, `null`, vacío o sólo espacios equivalen a `null`.
 
+### Validación estructural del payload raíz
+
+`route.invalid_payload` es un error de dominio (`SQLSTATE P0001`) para un
+payload público estructuralmente inválido antes de poder evaluar la intención
+de negocio. No expone `DETAIL` ni `HINT` sensibles. Esta regla es reutilizable
+por futuras RPCs de Rutas, sin reabrir contratos ya implementados que tengan
+una semántica específica distinta.
+
+Para `create_route`, la matriz raíz es:
+
+| Campo | Entrada | Resultado |
+|---|---|---|
+| `request_id` | omitido, `null`, tipo distinto de string o UUID malformado | `route.invalid_payload` |
+| `request_id` | UUID válido | continúa a idempotencia; sólo una identidad existente distinta usa `route.request_id_reused` |
+| `purchase_order_id` | omitido, `null`, tipo distinto de string o UUID malformado | `route.invalid_payload` |
+| `purchase_order_id` | UUID válido inexistente | `route.purchase_order_not_found` |
+| `expected_commercial_version` | omitido, `null` o tipo inválido | `route.invalid_payload` |
+| `expected_commercial_version` | correctamente tipada pero obsoleta | `route.purchase_order_changed` |
+| `confirm_overallocation` | omitido | `false` efectivo |
+| `confirm_overallocation` | `null` o tipo distinto de boolean | `route.invalid_payload` |
+| `lines` | omitido, `null` o tipo distinto de array | `route.invalid_payload` |
+
+La misma distinción aplica a cualquier campo raíz requerido: falta, `null`
+no permitido, tipo incorrecto o formato imposible de parsear producen
+`route.invalid_payload`, salvo que exista un código contractual más específico.
+Por ejemplo, `route_date` malformada es estructural; una fecha bien formada que
+viola una regla temporal conserva su código de negocio específico.
+
+`route.request_id_reused` se utiliza exclusivamente cuando un `request_id`
+UUID válido ya existe y actor, operación o `payload_hash` no coinciden. No se
+usa para input inválido. `route.line_mismatch` permanece limitado a líneas
+propuestas e invariantes del conjunto: item inválido, inexistente o ajeno al
+Pedido, duplicados, `assigned_crates`, peso, `display_order` o categoría de
+línea inválidos. Por tanto, F7/F8/F10/F11/F12 esperan
+`P0001 route.invalid_payload`; F13–F17 esperan `route.line_mismatch`; F9 y
+F18 continúan válidos según sus reglas ya definidas.
+
 Cada línea de `create_route` tiene este schema público:
 
 ```json
@@ -1058,7 +1095,7 @@ adicional.
 `route.departure_order_conflict`,
 `route.driver_in_active_route`, `route.fleet_unit_in_active_route`,
 `route.trailer_in_active_route`,
-`route.request_id_reused`, `route.line_mismatch`, `route.catalog_not_found`,
+`route.invalid_payload`, `route.request_id_reused`, `route.line_mismatch`, `route.catalog_not_found`,
 `route.catalog_inactive`, `route.line_referenced_delete_forbidden`,
 `route.item_product_immutable`.
 

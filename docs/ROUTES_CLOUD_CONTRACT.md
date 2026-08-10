@@ -189,7 +189,7 @@ existe `scheduled_departure_at` como campo de input.
 | `planned_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` y dentro del rango snapshot cuando no nulo | Editable solo en `scheduled`. |
 | `actual_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` | Actualizable en carga; se congela al completar o anular. |
 | `observations` | `text` | Sí | trim; longitud máxima 2000 | Actualizable antes de completar o anular. |
-| `display_order` | `integer` | No | check `>= 0`; unique `(route_id, display_order)` | Inmutable. |
+| `display_order` | `integer` | No | check `>= 0`; unique `(route_id, display_order)` | Operativo editable solo mientras la Ruta está `scheduled`; unique dentro de la Ruta. |
 | `created_at` | `timestamptz DEFAULT now()` | No | — | Inmutable. |
 | `updated_at` | `timestamptz DEFAULT now()` | No | — | Auditoría servidor. |
 
@@ -310,7 +310,7 @@ proyecciones derivan la fase mediante timestamps:
 
 | RPC / acción | Origen → destino | Precondiciones y efectos autoritativos |
 |---|---|---|
-| `update_route` | `scheduled → scheduled` | Requiere `expected_route_version`; Administrator/T1; bloquea Ruta, verifica versión. Actualiza solo datos permitidos, incrementa versión una vez. |
+| `update_route` | `scheduled → scheduled` | Requiere `expected_route_version`; Administrator/T1; resuelve el Pedido y lo bloquea antes de bloquear/releer la Ruta y verificar versión. Actualiza solo datos permitidos, incrementa versión una vez. |
 | `start_route` | `scheduled → moving(to_farm)` | Requiere `expected_route_version`; Administrator/T1; chofer y unidad activos/compatibles; chofer, unidad y tráiler (si asignado) no en otra Ruta activa. Fija `departed_origin_at`, `started_by`; incrementa versión. |
 | `arrive_at_farm` | `moving(to_farm) → at_farm` | Requiere `expected_route_version`; Administrator/T1 durante 7B.2, o Driver tras `profile_id` en Etapa 8 — Mi Carga; `departed_farm_at IS NULL`. Fija `arrived_farm_at/by`; incrementa versión. |
 | `start_loading` | `at_farm → loading` | Requiere `expected_route_version`; rol operativo. Fija `loading_started_at/by`; incrementa versión. |
@@ -474,9 +474,9 @@ bloqueada del Pedido. La UI puede proponer la fecha mínima y anticipar la
 validación, pero no es autoridad; no usa el reloj del navegador para conceder
 o denegar acceso.
 
-`update_route` aplica la misma validación cuando el payload incluye una nueva
-`route_date`: bloquea el Pedido primero, lee `dispatch_date` autoritativamente
-y compara antes de bloquear la Ruta.
+`update_route` es full replacement y valida siempre la `route_date` propuesta:
+bloquea el Pedido primero, lee `dispatch_date` autoritativamente y compara antes
+de bloquear la Ruta.
 
 Ejemplos de aplicación:
 
@@ -1445,3 +1445,64 @@ Sin GPS, realtime, hard delete operativo, importación legacy, asignación por
 nombre, conversión automática de IDs legacy, edición directa de
 farm/carrier/destination desde Ruta, hora exacta de salida editable por
 usuario, o detección de solapamientos futuros entre Rutas `scheduled`.
+
+---
+
+## 22. Lock normativo 7B.2B-3B — `update_route`
+
+`public.update_route(p_payload jsonb) returns jsonb` es una mutation RPC sólo
+para Administrator/T1 activo. `update_route` es **full replacement** del estado
+editable de una Ruta `scheduled`, nunca PATCH: omitted no significa conservar.
+El root contiene `request_id`, `route_id`, `expected_route_version`,
+`route_date`, `departure_order`, `estimated_to_farm_minutes`,
+`estimated_to_destination_minutes`, `distance_km`, `default_price_category`,
+`driver_id`, `fleet_unit_id`, `trailer_id`, `observations`,
+`confirm_overallocation` y `lines`. Los campos nullable requieren key presente
+con JSON null permitido; confirm omitido equivale a false, null/no boolean es
+`route.invalid_payload`.
+
+`route_id` es UUID requerido y determina el Pedido, que es inmutable.
+`purchase_order_id`, `expected_commercial_version`, `origin`, código, status,
+logística/source y snapshots comerciales no son editables; source conocido
+suministrado falla `P0001 route.immutable_source_logistics`. Commercial version
+es N/A: no está en payload/hash, no se revalida ni se modifica. La versión
+esperada es integer requerido `>=1`, se compara bajo lock y stale falla
+`route.version_conflict`. Ruta inexistente falla `route.not_found`; no
+scheduled, `route.invalid_transition`.
+
+`lines` reemplaza el conjunto completo: ausente elimina, nuevo captura snapshots
+actuales una vez, retenido conserva snapshots producto/comerciales y se valida
+contra sus min/max persistidos. `assigned_crates=0` conserva la línea.
+`display_order` es editable, `>=1`, unique y participa del hash. Categoría
+omitida/null hereda el nuevo default antes de persistir; observations aplica
+btrim/vacío→null. Snapshots source de Ruta se preservan; recursos operativos
+propuestos activos refrescan sus snapshots y trailer capacity snapshot.
+
+Coverage excluye todas las líneas actuales de la propia Ruta: `assigned_elsewhere
++ proposed`. Overalloc no confirmado devuelve `requires_confirmation` con
+`data.route=null` y `data.allocation.route_id=<route_id existente>`; no persiste
+route/lines/version/event/recompute/request. Create mantiene route_id null en
+esa respuesta. Confirmed retry usa request_id nuevo; warning se conserva.
+
+La fecha propuesta debe cumplir primero `>= dispatch_date`
+(`route.route_date_before_dispatch_date`) y luego `>= CURRENT_DATE` Lima
+(`route.route_date_in_past`). Una Ruta scheduled antigua debe moverse a fecha
+válida. `departure_order>=1`, excluye la propia Ruta y conflicto ajeno falla
+`route.departure_order_conflict`.
+
+Success incrementa version exactamente una vez, incluso replacement idéntico, y
+devuelve `{id,code,status:'scheduled',version:new_version}`. Replay no cambia
+version. Inserta exactamente un evento `updated` con from/to null, nueva versión,
+actor y `{}`; recomputa el mismo Pedido. Write scope: operation requests,
+routes, route_lines, route_events y recompute operacional; nunca code/sequence,
+masters, PO items, commercial_version ni snapshots source.
+
+Idempotencia usa operation `update`; request_id se excluye, route_id/version y
+replacement normalizado se incluyen; lines se ordenan por item UUID ASC y
+display_order sigue siendo dato. Mismo request/identidad replay exacto; distinto
+falla `route.request_id_reused`.
+
+Lock order: reserve request → lookup no bloqueante de Ruta para resolver PO →
+lock PO → lock/relectura Ruta → validar PO/status/version → items UUID ASC →
+route_lines relevantes UUID ASC → coverage/persistencia. El lookup inicial no
+es validación final; futuras mutaciones Ruta+PO no deben invertir este orden.

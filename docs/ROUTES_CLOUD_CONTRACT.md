@@ -759,6 +759,125 @@ Las líneas de `finish_loading_and_depart` se reducen a:
 Todos los arreglos de líneas se ordenan por `purchase_order_item_id ASC` para
 el hash, no por el orden recibido ni por `display_order`.
 
+### Contrato bloqueado de `create_route`
+
+`public.create_route(p_payload jsonb) returns jsonb` recibe exclusivamente
+este payload de intención:
+
+```json
+{
+  "request_id": "<uuid>",
+  "purchase_order_id": "<uuid>",
+  "expected_commercial_version": 1,
+  "origin": "<text>",
+  "route_date": "<date>",
+  "departure_order": 1,
+  "estimated_to_farm_minutes": 0,
+  "estimated_to_destination_minutes": 0,
+  "distance_km": 0,
+  "default_price_category": 1,
+  "driver_id": "<uuid|null>",
+  "fleet_unit_id": "<uuid|null>",
+  "trailer_id": "<uuid|null>",
+  "observations": "<text|null>",
+  "confirm_overallocation": false,
+  "lines": []
+}
+```
+
+Todos los campos anteriores salvo los recursos opcionales, `observations` y
+`confirm_overallocation` son requeridos. `driver_id`, `fleet_unit_id`,
+`trailer_id` y `observations` admiten `null`; `confirm_overallocation` es
+opcional, omitido equivale a `false`, y `null` o cualquier valor que no sea
+booleano son inválidos. Los UUID son strings UUID, `route_date` es una fecha
+ISO, `departure_order` es entero `>= 1`, las estimaciones son enteros `>= 0`
+o `null`, `distance_km` es `numeric(10,2)` no negativo o `null`, y
+`default_price_category` es entero entre 1 y 4. `origin` se normaliza con
+`btrim` y debe quedar entre 1 y 240 caracteres. `observations` se normaliza
+con `btrim`; omitido, `null`, vacío o sólo espacios equivalen a `null`.
+
+Cada línea de `create_route` tiene este schema público:
+
+```json
+{
+  "purchase_order_item_id": "<uuid>",
+  "assigned_crates": 0,
+  "planned_average_weight_kg": 0.000,
+  "price_category": 1,
+  "observations": "<text|null>",
+  "display_order": 1
+}
+```
+
+`purchase_order_item_id`, `assigned_crates`, `planned_average_weight_kg` y
+`display_order` son requeridos y no nulos. El item debe existir, pertenecer al
+Pedido y no repetirse. `assigned_crates` es entero `>= 0`.
+`planned_average_weight_kg` es número positivo `numeric(8,3)`, dentro de los
+rangos snapshot del item. `display_order` es entero `>= 1`, único dentro de
+las líneas del payload y expresa el orden funcional/UI; nunca se deriva del
+orden del array. Errores estructurales de línea, incluidos campos faltantes,
+tipos inválidos, UUID inválidos, pesos inválidos y `display_order` inválido o
+duplicado, usan `route.line_mismatch`.
+
+`price_category` es opcional: omitido o `null` heredan
+`default_price_category`; un entero explícito entre 1 y 4 es el override de
+esa línea. La categoría efectiva es siempre no nula y se persiste en
+`route_lines.price_category`; no se persiste una semántica de herencia futura.
+Así, un cambio posterior del default de la Ruta no cambia líneas ya creadas.
+Las observaciones de línea siguen la misma normalización que las de Ruta.
+
+El array recibido no es identidad. Para el hash se ordena por
+`purchase_order_item_id ASC`, conservando `display_order`. Cada línea
+canónica contiene explícitamente `purchase_order_item_id`,
+`assigned_crates`, `planned_average_weight_kg` a escala `numeric(8,3)`,
+`price_category` efectiva, `observations` normalizada o `null`, y
+`display_order`. Por ello omitido, `null` o el valor explícito igual al default
+producen la misma categoría canónica. `confirm_overallocation` siempre se
+incluye canónicamente como `false` o `true`; forma parte del hash, por lo que
+la confirmación es una intención idempotente distinta.
+
+Las respuestas de `create_route` reutilizan exactamente el schema de `data`
+de `preview_route_allocation` como `data.allocation`. Sin confirmación y con
+alguna sobreasignación, responde:
+
+```json
+{
+  "status": "requires_confirmation",
+  "data": { "route": null, "allocation": { "route_id": null } },
+  "warnings": []
+}
+```
+
+`data.allocation` contiene todos los campos contractuales de preview para una
+creación: `purchase_order_id`, `route_id`, `trailer_id`,
+`proposed_total_crates`, `capacity` y `lines`. No se crea Ruta, código,
+evento, línea, reserva durable ni se consume secuencia. La confirmación usa
+un `request_id` nuevo con `confirm_overallocation: true`.
+
+En éxito, responde:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "route": { "id": "<uuid>", "code": "<RT-*>", "status": "scheduled" },
+    "allocation": { "route_id": "<same uuid>" }
+  },
+  "warnings": []
+}
+```
+
+`data.allocation` conserva el schema completo indicado arriba. Si la creación
+confirmada tuvo sobreasignación, su warning permanece en `warnings` aunque el
+status sea `ok`; el warning de capacidad también permanece informativo. El
+envelope completo exitoso se persiste exactamente en `result_payload` y un
+replay devuelve ese mismo JSONB sin reconstruirlo.
+
+Una creación exitosa genera exactamente un `route_events` con `event_type =
+'created'`, `from_status = null`, `to_status = 'scheduled'`, actor, timestamp
+servidor y versión 1. Su `payload` es exactamente `{}`: snapshots, warnings,
+asignación, recursos, Pedido, actor y timestamps no se duplican allí.
+
 La logística heredada (`supplier`, `farm`, `carrier` y destino) es inmutable en
 Ruta. `update_route` no acepta `supplier_id`, `farm_id`, `carrier_id`,
 `destination`, snapshots ni `origin`; los rechaza como

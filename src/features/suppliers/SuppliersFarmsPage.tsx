@@ -395,12 +395,12 @@ export function SuppliersFarmsPage({ canManage }: Props) {
   return (
     <div className="space-y-6 animate-fadeIn">
       {successMessage && (
-        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100">
+        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
           {successMessage}
         </div>
       )}
       {(feedback || warning) && (
-        <div className={`rounded-xl border p-3 text-sm ${feedback ? "border-rose-500/30 bg-rose-500/10 text-rose-200" : "border-amber-500/30 bg-amber-500/10 text-amber-100"}`}>
+        <div className={`rounded-xl border p-3 text-sm ${feedback ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
           {feedback ?? `Guardado confirmado; no se pudo resincronizar: ${warning}`}
         </div>
       )}

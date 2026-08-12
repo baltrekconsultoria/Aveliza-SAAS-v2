@@ -169,15 +169,15 @@ export function DriversPage({ currentUser }: DriversPageProps) {
   };
   const refreshDrivers = () => { setErrorSource("load"); setLoadError(null); setActionError(null); void refresh().then(() => { if (isMountedRef.current) setLoadError(null); }).catch((caughtError) => { if (isMountedRef.current) setLoadError(driverErrorMessage(normalizeCatalogRepositoryError(caughtError))); }); };
 
-  if (!isSupabaseAvailable) return <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">El catálogo Cloud de choferes no está disponible.</div>;
+  if (!isSupabaseAvailable) return <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">El catálogo Cloud de choferes no está disponible.</div>;
   const carrierWarning = carrierErrorMessage(carriersError);
   const synchronizationWarning = driverErrorMessage(syncError);
   return <div className="min-w-0 space-y-4 animate-fadeIn">
-    {loadError && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{loadError}</div>}
-    {successMessage && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100">{successMessage}</div>}
-    {carrierWarning && !formMode && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">{carrierWarning}</div>}
-    {actionError && !formMode && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{actionError}</div>}
-    {synchronizationWarning && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">Guardado confirmado; no se pudo resincronizar: {synchronizationWarning}</div>}
+    {loadError && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{loadError}</div>}
+    {successMessage && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{successMessage}</div>}
+    {carrierWarning && !formMode && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">{carrierWarning}</div>}
+    {actionError && !formMode && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{actionError}</div>}
+    {synchronizationWarning && <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">Guardado confirmado; no se pudo resincronizar: {synchronizationWarning}</div>}
     <DriverList drivers={filteredDrivers} totalDrivers={drivers.length} hasActiveFilters={hasActiveFilters} search={search} statusFilter={statusFilter} carrierFilter={carrierFilter} carrierFilterOptions={carrierFilterOptions} hasUnavailableCarrier={hasUnavailableCarrier} carrierDirectory={carrierDirectory} canManage={canManage} isLoading={isLoading} isMutating={isBusy} hasLoadError={Boolean(loadError)} onSearchChange={setSearch} onStatusFilterChange={setStatusFilter} onCarrierFilterChange={setCarrierFilter} onCreate={openCreateForm} onEdit={openEditForm} onChangeStatus={(driver, status) => void changeDriverStatus(driver, status)} onRefresh={refreshDrivers} />
     <DriverFormModal mode={formMode ?? "create"} open={formMode !== null} values={formValues} errors={formErrors} activeCarriers={activeCarriers} currentCarrierOption={currentCarrierOption} isLoadingCarriers={isLoadingCarriers} carrierWarning={carrierWarning} isSaving={isBusy} onValueChange={changeFormValue} onSave={() => void submitDriver()} onCancel={closeForm} />
   </div>;

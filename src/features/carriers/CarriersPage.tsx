@@ -305,7 +305,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     return (
       <div
         role="alert"
-        className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
+        className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
         El catálogo Cloud de transportistas no está disponible.
       </div>
@@ -321,7 +321,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       {loadError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
         >
           {loadError}
         </div>
@@ -329,7 +329,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       {actionError && carrierFormMode === null && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
         >
           {actionError}
         </div>
@@ -337,7 +337,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       {successMessage && (
         <div
           role="status"
-          className="min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100"
+          className="min-w-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300"
         >
           {successMessage}
         </div>
@@ -345,7 +345,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
       {synchronizationWarning && (
         <div
           role="status"
-          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300"
         >
           Guardado confirmado; no se pudo resincronizar:{" "}
           {synchronizationWarning}

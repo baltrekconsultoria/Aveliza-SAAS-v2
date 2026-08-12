@@ -41,7 +41,7 @@ export function SupplierFormModal({ open, mode, supplier, value, error, isSaving
           placeholder="Nombre del proveedor"
           className="min-w-0 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
         />
-        {error && <p className="text-sm text-rose-200">{error}</p>}
+        {error && <p className="text-sm text-rose-300">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancel} disabled={isSaving} className="min-h-11 rounded-lg px-3 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50">Cancelar</button>
           <button type="button" onClick={onSave} disabled={isSaving} className="min-h-11 rounded-lg bg-[#971d75] px-3 text-sm text-white disabled:opacity-50">

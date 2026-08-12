@@ -570,7 +570,7 @@ export function FleetUnitsPage({
     return (
       <div
         role="alert"
-        className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200"
+        className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
         El catálogo Cloud de unidades no está disponible.
       </div>
@@ -586,7 +586,7 @@ export function FleetUnitsPage({
       {loadError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
         >
           {loadError}
         </div>
@@ -594,7 +594,7 @@ export function FleetUnitsPage({
       {successMessage && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300"
         >
           {successMessage}
         </div>
@@ -602,7 +602,7 @@ export function FleetUnitsPage({
       {carrierWarning && !formMode && (
         <div
           role="status"
-          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300"
         >
           {carrierWarning}
         </div>
@@ -610,7 +610,7 @@ export function FleetUnitsPage({
       {actionError && !formMode && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+          className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
         >
           {actionError}
         </div>
@@ -618,7 +618,7 @@ export function FleetUnitsPage({
       {synchronizationWarning && (
         <div
           role="status"
-          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300"
         >
           Guardado confirmado; no se pudo resincronizar:{" "}
           {synchronizationWarning}

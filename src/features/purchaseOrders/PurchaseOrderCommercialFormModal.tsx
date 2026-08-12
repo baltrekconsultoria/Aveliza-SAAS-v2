@@ -546,20 +546,20 @@ function PurchaseOrderCommercialFormSession(
             {(props.submitError || localSubmitError || errors.form) && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+                className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
               >
                 {props.submitError ?? localSubmitError ?? errors.form}
               </div>
             )}
 
             {props.conflict && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
                 <p>
                   Para continuar, descarte este borrador y cargue la versión
                   confirmada más reciente.
                 </p>
                 {props.conflict.reloadError && (
-                  <p className="mt-2 text-rose-200" role="alert">
+                  <p className="mt-2 text-rose-300" role="alert">
                     {props.conflict.reloadError}
                   </p>
                 )}
@@ -571,7 +571,7 @@ function PurchaseOrderCommercialFormSession(
                       .catch(() => undefined);
                   }}
                   disabled={props.conflict.isReloading}
-                  className="mt-3 min-h-11 rounded-xl border border-amber-400/40 px-4 text-xs font-bold text-amber-100 transition-colors hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60"
+                  className="mt-3 min-h-11 rounded-xl border border-amber-400/40 px-4 text-xs font-bold text-amber-300 transition-colors hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60"
                 >
                   {props.conflict.isReloading
                     ? "Recargando…"
@@ -583,7 +583,7 @@ function PurchaseOrderCommercialFormSession(
             {props.catalogAvailabilityNotice && (
               <p
                 role="status"
-                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300"
               >
                 {props.catalogAvailabilityNotice}
               </p>
@@ -719,7 +719,7 @@ function PurchaseOrderCommercialFormSession(
                 </p>
               )}
               {selectableProducts.length === 0 && (
-                <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
                   No hay productos activos con identidad Cloud disponibles.
                 </p>
               )}

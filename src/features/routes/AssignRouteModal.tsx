@@ -460,7 +460,7 @@ export function AssignRouteModal({
             {logisticsIncomplete && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"
+                className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -763,7 +763,7 @@ export function AssignRouteModal({
                       {preview.warnings.map((warning, index) => (
                         <li
                           key={`${warning.code}-${index}`}
-                          className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
+                          className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
                         >
                           <AlertTriangle
                             className="mt-0.5 h-3.5 w-3.5 shrink-0"
@@ -775,7 +775,7 @@ export function AssignRouteModal({
                     </ul>
                   )}
                   {requiresConfirmation && (
-                    <label className="flex items-start gap-2 text-sm text-amber-100">
+                    <label className="flex items-start gap-2 text-sm text-amber-300">
                       <input
                         type="checkbox"
                         checked={confirmOverallocation}
@@ -795,7 +795,7 @@ export function AssignRouteModal({
             {submitError && (
               <div
                 role="alert"
-                className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
               >
                 {submitError}
               </div>

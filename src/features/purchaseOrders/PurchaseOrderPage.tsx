@@ -364,7 +364,7 @@ function PurchaseOrderCommercialController({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-100"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300"
         >
           <span className="flex items-center gap-2">
             <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -384,7 +384,7 @@ function PurchaseOrderCommercialController({
       {refreshWarning && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>{refreshWarning}</span>
           <div className="flex flex-wrap gap-2">
@@ -424,7 +424,7 @@ function PurchaseOrderCommercialController({
       {!catalogsLoading && catalogsHaveError && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
         >
           {supplierError && <p>{supplierError}</p>}
           {productError && <p className={supplierError ? "mt-1" : ""}>{productError}</p>}
@@ -440,7 +440,7 @@ function PurchaseOrderCommercialController({
 
       {catalogsReady &&
         (activeSupplierCount === 0 || activeProductCount === 0) && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
             {activeSupplierCount === 0 && (
               <p>No hay proveedores activos disponibles para pedidos nuevos.</p>
             )}
@@ -449,7 +449,7 @@ function PurchaseOrderCommercialController({
                 No hay productos activos disponibles para pedidos nuevos.
               </p>
             )}
-            <p className="mt-2 text-xs text-amber-100/80">
+            <p className="mt-2 text-xs text-amber-300/80">
               Las relaciones históricas existentes pueden conservarse al editar.
             </p>
           </div>
@@ -731,13 +731,13 @@ function PurchaseOrderLogisticsController({
   const notices = (
     <div className="space-y-3">
       {logisticsSuccessNotice && (
-        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-100">
+        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
           <span>{logisticsSuccessNotice}</span>
           <button type="button" onClick={() => setLogisticsSuccessNotice(null)} aria-label="Descartar confirmación logística" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><X className="h-4 w-4" aria-hidden="true" /></button>
         </div>
       )}
       {logisticsRefreshWarning && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between">
+        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between">
           <span>{logisticsRefreshWarning}</span>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={retryLogisticsRefresh} disabled={operationalHook.isLoading} className="min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">Actualizar listado</button>
@@ -970,7 +970,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-100"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300"
         >
           <span className="flex items-center gap-2">
             <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -999,7 +999,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>{loadError} Se conserva la última lista disponible.</span>
           <button

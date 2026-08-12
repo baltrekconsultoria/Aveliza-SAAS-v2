@@ -407,7 +407,7 @@ export function DriverFormModal({
             {errors.general && (
               <p
                 role="alert"
-                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200"
+                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
               >
                 {errors.general}
               </p>

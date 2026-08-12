@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       carriers: {
@@ -560,6 +585,514 @@ export type Database = {
           },
         ]
       }
+      route_events: {
+        Row: {
+          actor_profile_id: string
+          created_at: string
+          event_type: string
+          from_status: string | null
+          id: string
+          occurred_at: string
+          payload: Json
+          route_id: string
+          route_version: number
+          to_status: string | null
+        }
+        Insert: {
+          actor_profile_id: string
+          created_at?: string
+          event_type: string
+          from_status?: string | null
+          id?: string
+          occurred_at: string
+          payload?: Json
+          route_id: string
+          route_version: number
+          to_status?: string | null
+        }
+        Update: {
+          actor_profile_id?: string
+          created_at?: string
+          event_type?: string
+          from_status?: string | null
+          id?: string
+          occurred_at?: string
+          payload?: Json
+          route_id?: string
+          route_version?: number
+          to_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "route_events_actor_profile_id_fkey"
+            columns: ["actor_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_events_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      route_lines: {
+        Row: {
+          actual_average_weight_kg: number | null
+          actual_crates: number
+          assigned_crates: number
+          birds_per_crate_snapshot: number
+          created_at: string
+          display_order: number
+          id: string
+          maximum_weight_kg_snapshot: number
+          minimum_weight_kg_snapshot: number
+          observations: string | null
+          ordered_crates_snapshot: number
+          planned_average_weight_kg: number | null
+          price_category: number
+          price_per_kg_snapshot: number
+          product_code_snapshot: string
+          product_id: string
+          product_name_snapshot: string
+          purchase_order_item_id: string
+          route_id: string
+          updated_at: string
+        }
+        Insert: {
+          actual_average_weight_kg?: number | null
+          actual_crates?: number
+          assigned_crates: number
+          birds_per_crate_snapshot: number
+          created_at?: string
+          display_order: number
+          id?: string
+          maximum_weight_kg_snapshot: number
+          minimum_weight_kg_snapshot: number
+          observations?: string | null
+          ordered_crates_snapshot: number
+          planned_average_weight_kg?: number | null
+          price_category: number
+          price_per_kg_snapshot: number
+          product_code_snapshot: string
+          product_id: string
+          product_name_snapshot: string
+          purchase_order_item_id: string
+          route_id: string
+          updated_at?: string
+        }
+        Update: {
+          actual_average_weight_kg?: number | null
+          actual_crates?: number
+          assigned_crates?: number
+          birds_per_crate_snapshot?: number
+          created_at?: string
+          display_order?: number
+          id?: string
+          maximum_weight_kg_snapshot?: number
+          minimum_weight_kg_snapshot?: number
+          observations?: string | null
+          ordered_crates_snapshot?: number
+          planned_average_weight_kg?: number | null
+          price_category?: number
+          price_per_kg_snapshot?: number
+          product_code_snapshot?: string
+          product_id?: string
+          product_name_snapshot?: string
+          purchase_order_item_id?: string
+          route_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "route_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_lines_purchase_order_item_id_fkey"
+            columns: ["purchase_order_item_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_lines_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      route_operation_requests: {
+        Row: {
+          actor_profile_id: string
+          completed_at: string | null
+          created_at: string
+          expires_at: string
+          operation: string
+          payload_hash: string
+          purchase_order_id: string | null
+          request_id: string
+          result_payload: Json | null
+          route_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          actor_profile_id: string
+          completed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          operation: string
+          payload_hash: string
+          purchase_order_id?: string | null
+          request_id: string
+          result_payload?: Json | null
+          route_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          actor_profile_id?: string
+          completed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          operation?: string
+          payload_hash?: string
+          purchase_order_id?: string | null
+          request_id?: string
+          result_payload?: Json | null
+          route_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "route_operation_requests_actor_profile_id_fkey"
+            columns: ["actor_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_operation_requests_purchase_order_id_fkey"
+            columns: ["purchase_order_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "route_operation_requests_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      routes: {
+        Row: {
+          annul_reason: string | null
+          annulled_at: string | null
+          annulled_by: string | null
+          arrived_destination_at: string | null
+          arrived_farm_at: string | null
+          arrived_farm_by: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          carrier_code_snapshot: string
+          carrier_id: string
+          carrier_name_snapshot: string
+          code: string
+          completed_at: string | null
+          completed_by: string | null
+          created_at: string
+          created_by: string | null
+          default_price_category: number
+          departed_farm_at: string | null
+          departed_farm_by: string | null
+          departed_origin_at: string | null
+          departure_order: number
+          destination_snapshot: string
+          distance_km: number | null
+          driver_code_snapshot: string | null
+          driver_id: string | null
+          driver_name_snapshot: string | null
+          estimated_to_destination_minutes: number | null
+          estimated_to_farm_minutes: number | null
+          farm_code_snapshot: string
+          farm_id: string
+          farm_name_snapshot: string
+          farm_zone_snapshot: string
+          fleet_unit_code_snapshot: string | null
+          fleet_unit_id: string | null
+          fleet_unit_plate_snapshot: string | null
+          id: string
+          loading_completed_at: string | null
+          loading_started_at: string | null
+          loading_started_by: string | null
+          observations: string | null
+          origin: string
+          purchase_order_code_snapshot: string
+          purchase_order_id: string
+          route_date: string
+          source_commercial_version: number
+          started_by: string | null
+          status: string
+          supplier_code_snapshot: string
+          supplier_id: string
+          supplier_name_snapshot: string
+          trailer_capacity_crates_snapshot: number | null
+          trailer_code_snapshot: string | null
+          trailer_id: string | null
+          trailer_plate_snapshot: string | null
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        Insert: {
+          annul_reason?: string | null
+          annulled_at?: string | null
+          annulled_by?: string | null
+          arrived_destination_at?: string | null
+          arrived_farm_at?: string | null
+          arrived_farm_by?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          carrier_code_snapshot: string
+          carrier_id: string
+          carrier_name_snapshot: string
+          code?: string
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_price_category: number
+          departed_farm_at?: string | null
+          departed_farm_by?: string | null
+          departed_origin_at?: string | null
+          departure_order: number
+          destination_snapshot: string
+          distance_km?: number | null
+          driver_code_snapshot?: string | null
+          driver_id?: string | null
+          driver_name_snapshot?: string | null
+          estimated_to_destination_minutes?: number | null
+          estimated_to_farm_minutes?: number | null
+          farm_code_snapshot: string
+          farm_id: string
+          farm_name_snapshot: string
+          farm_zone_snapshot: string
+          fleet_unit_code_snapshot?: string | null
+          fleet_unit_id?: string | null
+          fleet_unit_plate_snapshot?: string | null
+          id?: string
+          loading_completed_at?: string | null
+          loading_started_at?: string | null
+          loading_started_by?: string | null
+          observations?: string | null
+          origin: string
+          purchase_order_code_snapshot: string
+          purchase_order_id: string
+          route_date: string
+          source_commercial_version: number
+          started_by?: string | null
+          status?: string
+          supplier_code_snapshot: string
+          supplier_id: string
+          supplier_name_snapshot: string
+          trailer_capacity_crates_snapshot?: number | null
+          trailer_code_snapshot?: string | null
+          trailer_id?: string | null
+          trailer_plate_snapshot?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          annul_reason?: string | null
+          annulled_at?: string | null
+          annulled_by?: string | null
+          arrived_destination_at?: string | null
+          arrived_farm_at?: string | null
+          arrived_farm_by?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          carrier_code_snapshot?: string
+          carrier_id?: string
+          carrier_name_snapshot?: string
+          code?: string
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_price_category?: number
+          departed_farm_at?: string | null
+          departed_farm_by?: string | null
+          departed_origin_at?: string | null
+          departure_order?: number
+          destination_snapshot?: string
+          distance_km?: number | null
+          driver_code_snapshot?: string | null
+          driver_id?: string | null
+          driver_name_snapshot?: string | null
+          estimated_to_destination_minutes?: number | null
+          estimated_to_farm_minutes?: number | null
+          farm_code_snapshot?: string
+          farm_id?: string
+          farm_name_snapshot?: string
+          farm_zone_snapshot?: string
+          fleet_unit_code_snapshot?: string | null
+          fleet_unit_id?: string | null
+          fleet_unit_plate_snapshot?: string | null
+          id?: string
+          loading_completed_at?: string | null
+          loading_started_at?: string | null
+          loading_started_by?: string | null
+          observations?: string | null
+          origin?: string
+          purchase_order_code_snapshot?: string
+          purchase_order_id?: string
+          route_date?: string
+          source_commercial_version?: number
+          started_by?: string | null
+          status?: string
+          supplier_code_snapshot?: string
+          supplier_id?: string
+          supplier_name_snapshot?: string
+          trailer_capacity_crates_snapshot?: number | null
+          trailer_code_snapshot?: string | null
+          trailer_id?: string | null
+          trailer_plate_snapshot?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "routes_annulled_by_fkey"
+            columns: ["annulled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_arrived_farm_by_fkey"
+            columns: ["arrived_farm_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_completed_by_fkey"
+            columns: ["completed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_departed_farm_by_fkey"
+            columns: ["departed_farm_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_fleet_unit_id_fkey"
+            columns: ["fleet_unit_id"]
+            isOneToOne: false
+            referencedRelation: "fleet_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_loading_started_by_fkey"
+            columns: ["loading_started_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_purchase_order_id_fkey"
+            columns: ["purchase_order_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_started_by_fkey"
+            columns: ["started_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_trailer_id_fkey"
+            columns: ["trailer_id"]
+            isOneToOne: false
+            referencedRelation: "trailers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           code: string
@@ -596,6 +1129,7 @@ export type Database = {
       trailers: {
         Row: {
           asset_type: string
+          capacity_crates: number | null
           carrier_id: string | null
           code: string
           created_at: string
@@ -609,6 +1143,7 @@ export type Database = {
         }
         Insert: {
           asset_type: string
+          capacity_crates?: number | null
           carrier_id?: string | null
           code?: string
           created_at?: string
@@ -622,6 +1157,7 @@ export type Database = {
         }
         Update: {
           asset_type?: string
+          capacity_crates?: number | null
           carrier_id?: string | null
           code?: string
           created_at?: string
@@ -695,17 +1231,33 @@ export type Database = {
         }
         Returns: Json
       }
+      create_route: { Args: { p_payload: Json }; Returns: Json }
       current_user_role: {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      insert_route_event: {
+        Args: {
+          p_actor_profile_id: string
+          p_event_type: string
+          p_from_status: string
+          p_occurred_at: string
+          p_payload?: Json
+          p_route_id: string
+          p_route_version: number
+          p_to_status: string
+        }
+        Returns: string
+      }
       is_active_user: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
+      list_routes_operational: { Args: { p_payload: Json }; Returns: Json }
       parse_purchase_order_date: { Args: { p_value: string }; Returns: string }
       parse_purchase_order_uuid: {
         Args: { p_error: string; p_value: string }
         Returns: string
       }
+      preview_route_allocation: { Args: { p_payload: Json }; Returns: Json }
       purchase_order_commercial_detail: {
         Args: { p_purchase_order_id: string }
         Returns: Json
@@ -716,6 +1268,83 @@ export type Database = {
         Returns: Json
       }
       purchase_order_operational_list: { Args: never; Returns: Json[] }
+      recompute_purchase_order_operational_status: {
+        Args: { p_purchase_order_id: string }
+        Returns: undefined
+      }
+      route_active_resource_conflict: {
+        Args: {
+          p_driver_id: string
+          p_exclude_route_id?: string
+          p_fleet_unit_id: string
+          p_trailer_id: string
+        }
+        Returns: string
+      }
+      route_assigned_coverage: {
+        Args: { p_exclude_route_id?: string; p_purchase_order_item_id: string }
+        Returns: {
+          actual_covered: number
+          assigned_elsewhere: number
+          ordered_crates: number
+        }[]
+      }
+      route_capacity_evaluation: {
+        Args: { p_proposed_total: number; p_trailer_capacity: number }
+        Returns: Json
+      }
+      route_complete_operation_request: {
+        Args: {
+          p_actor_profile_id: string
+          p_operation: string
+          p_payload_hash: string
+          p_request_id: string
+          p_result_payload: Json
+          p_route_id?: string
+        }
+        Returns: Json
+      }
+      route_detail: { Args: { p_payload: Json }; Returns: Json }
+      route_hash_canonical_payload: {
+        Args: { p_canonical_payload: Json }
+        Returns: string
+      }
+      route_lima_date: { Args: never; Returns: string }
+      route_normalize_optional_text: {
+        Args: { p_value: string }
+        Returns: string
+      }
+      route_release_operation_request: {
+        Args: {
+          p_actor_profile_id: string
+          p_operation: string
+          p_payload_hash: string
+          p_request_id: string
+        }
+        Returns: undefined
+      }
+      route_reserve_operation_request: {
+        Args: {
+          p_actor_profile_id: string
+          p_operation: string
+          p_payload_hash: string
+          p_purchase_order_id: string
+          p_request_id: string
+          p_route_id: string
+        }
+        Returns: {
+          reservation_state: string
+          result_payload: Json
+        }[]
+      }
+      route_resource_conflict_code: {
+        Args: { p_constraint_name: string }
+        Returns: string
+      }
+      route_state_shape_is_valid: {
+        Args: { p_route: Database["public"]["Tables"]["routes"]["Row"] }
+        Returns: boolean
+      }
       set_display_name: {
         Args: { new_display_name: string }
         Returns: undefined
@@ -748,6 +1377,7 @@ export type Database = {
         }
         Returns: Json
       }
+      update_route: { Args: { p_payload: Json }; Returns: Json }
       validate_purchase_order_items: {
         Args: { p_items: Json }
         Returns: {
@@ -883,6 +1513,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["administrator", "buyer", "t1_programmer", "driver"],

@@ -1,0 +1,81 @@
+import type { RouteOperationalStatus } from "../../types/routesCloud";
+
+const STATUS_LABELS: Record<RouteOperationalStatus, string> = {
+  scheduled: "Programada",
+  moving: "En traslado",
+  at_farm: "En granja",
+  loading: "Cargando",
+  completed: "Completada",
+  cancelled: "Cancelada",
+  annulled: "Anulada",
+};
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  created: "Creación",
+  updated: "Actualización",
+  started: "Salida de origen",
+  arrived_at_farm: "Llegada a granja",
+  loading_started: "Inicio de carga",
+  loading_finished_and_departed: "Salida de granja",
+  completed: "Llegada a destino",
+  cancelled: "Cancelación",
+  annulled: "Anulación",
+};
+
+export function routeStatusLabel(status: RouteOperationalStatus): string {
+  return STATUS_LABELS[status];
+}
+
+export function routeEventTypeLabel(eventType: string): string {
+  return EVENT_TYPE_LABELS[eventType] ?? eventType;
+}
+
+export function formatRouteDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+export function formatRouteTimestamp(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("es-PE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function formatCrateCapacity(
+  assignedTotal: number,
+  capacity: number | null,
+): string {
+  if (capacity === null) return `${assignedTotal} jabas`;
+  return `${assignedTotal} / ${capacity} jabas`;
+}
+
+export function formatWeightKg(value: number | null): string {
+  if (value === null) return "—";
+  return `${value.toFixed(3)} kg`;
+}
+
+export function formatPricePerKg(value: number): string {
+  return `S/ ${value.toFixed(4)}`;
+}
+
+export function formatDistanceKm(value: number | null): string {
+  if (value === null) return "—";
+  return `${value.toFixed(2)} km`;
+}
+
+export function formatMinutes(value: number | null): string {
+  if (value === null) return "—";
+  return `${value} min`;
+}
+
+export function displayOrDash(value: string | null): string {
+  return value && value.trim().length > 0 ? value : "—";
+}

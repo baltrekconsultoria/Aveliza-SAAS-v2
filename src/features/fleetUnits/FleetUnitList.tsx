@@ -55,6 +55,17 @@ const STATUS_CLASSES: Record<FleetAssetStatus, string> = {
   inactive: "border-rose-500/30 bg-rose-500/10 text-rose-300",
 };
 
+function capacitySummary(fleetUnit: FleetUnitMaster): string[] {
+  const lines: string[] = [];
+  if (fleetUnit.capacidadJabas !== null) {
+    lines.push(`${fleetUnit.capacidadJabas} jabas`);
+  }
+  if (fleetUnit.capacidadMaximaKg !== null) {
+    lines.push(`${fleetUnit.capacidadMaximaKg.toLocaleString("es-PE")} kg`);
+  }
+  return lines;
+}
+
 function carrierLabel(
   carrierId: string | null,
   carrierDirectory: ReadonlyMap<string, CarrierMaster>,
@@ -244,13 +255,14 @@ export function FleetUnitList({
       </div>
 
       <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[820px] border-collapse text-left">
+        <table className="w-full min-w-[920px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               <th className="px-4 py-4">Código</th>
               <th className="px-4 py-4">Placa</th>
               <th className="px-4 py-4">Descripción</th>
               <th className="px-4 py-4">Transportista</th>
+              <th className="px-4 py-4">Capacidad</th>
               <th className="px-4 py-4">Estado</th>
               {canManage && (
                 <th className="px-4 py-4 text-right">Acciones</th>
@@ -276,6 +288,17 @@ export function FleetUnitList({
                   {carrierLabel(
                     fleetUnit.carrierId,
                     carrierDirectory,
+                  )}
+                </td>
+                <td className="px-4 py-4 text-xs text-slate-300">
+                  {capacitySummary(fleetUnit).length > 0 ? (
+                    <div className="space-y-0.5">
+                      {capacitySummary(fleetUnit).map((line) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-slate-500">Sin definir</span>
                   )}
                 </td>
                 <td className="px-4 py-4">
@@ -372,7 +395,7 @@ export function FleetUnitList({
             {isLoading && totalFleetUnits === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 6 : 5}
+                  colSpan={canManage ? 7 : 6}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   Cargando unidades…
@@ -381,7 +404,7 @@ export function FleetUnitList({
             ) : hasLoadError && fleetUnits.length === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 6 : 5}
+                  colSpan={canManage ? 7 : 6}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   No se pudo cargar el catálogo de unidades.
@@ -390,7 +413,7 @@ export function FleetUnitList({
             ) : fleetUnits.length === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 6 : 5}
+                  colSpan={canManage ? 7 : 6}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   {totalFleetUnits === 0

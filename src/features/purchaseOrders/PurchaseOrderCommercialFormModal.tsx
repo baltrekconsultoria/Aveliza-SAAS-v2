@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Plus, Trash2, X } from "lucide-react";
 import type { ProductMaster } from "../../types/products";
 import type {
@@ -139,6 +140,14 @@ function PurchaseOrderCommercialFormSession(
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
     };
   }, []);
 
@@ -495,20 +504,21 @@ function PurchaseOrderCommercialFormSession(
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
     >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
       <section
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="purchase-order-commercial-form-title"
-        className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <h2
               id="purchase-order-commercial-form-title"
@@ -918,7 +928,7 @@ function PurchaseOrderCommercialFormSession(
             </div>
           </div>
 
-          <footer className="flex flex-col-reverse gap-3 border-t border-slate-800 bg-slate-950 px-4 py-4 sm:flex-row sm:justify-end sm:px-6">
+          <footer className="flex shrink-0 flex-col-reverse gap-3 border-t border-slate-800 bg-slate-950 px-4 py-4 sm:flex-row sm:justify-end sm:px-6">
             <button
               type="button"
               onClick={props.onCancel}
@@ -941,7 +951,9 @@ function PurchaseOrderCommercialFormSession(
           </footer>
         </form>
       </section>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

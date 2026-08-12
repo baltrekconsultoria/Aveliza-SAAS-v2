@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle, RefreshCw, X } from "lucide-react";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import { useDrivers } from "../drivers/useDrivers";
@@ -9,7 +10,10 @@ import {
   RouteRepositoryError,
   normalizeRouteRepositoryError,
 } from "./routesRepositorySupport";
-import { allocationWarningMessage, formatCrateCapacity } from "./routeUiAdapters";
+import {
+  allocationWarningMessage,
+  formatMaxPayloadKg,
+} from "./routeUiAdapters";
 import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
 
 interface AssignRouteModalProps {
@@ -23,6 +27,7 @@ interface AssignRouteLineState {
   productCode: string;
   productName: string;
   orderedCrates: number;
+  birdsPerCrate: number;
   requestedMinWeight: number;
   requestedMaxWeight: number;
   assignedCrates: string;
@@ -68,6 +73,7 @@ function initialLines(order: OperationalPurchaseOrder): AssignRouteLineState[] {
     productCode: item.productCode,
     productName: item.productName,
     orderedCrates: item.crates,
+    birdsPerCrate: item.birdsPerCrate,
     requestedMinWeight: item.requestedMinWeight,
     requestedMaxWeight: item.requestedMaxWeight,
     assignedCrates: String(item.crates),
@@ -176,6 +182,9 @@ export function AssignRouteModal({
   const selectedTrailer = trailersCatalog.trailers.find(
     (trailer) => trailer.supabaseId === trailerId,
   );
+  const selectedFleetUnit = fleetUnitsCatalog.fleetUnits.find(
+    (unit) => unit.supabaseId === fleetUnitId,
+  );
 
   const availableDrivers = useMemo(
     () =>
@@ -204,6 +213,14 @@ export function AssignRouteModal({
       ),
     [trailersCatalog.trailers, order.carrierId],
   );
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     const activeElement = document.activeElement;
@@ -268,6 +285,15 @@ export function AssignRouteModal({
     priceCategoryOverride: parseIntOrNull(line.priceCategoryOverride),
     observations: line.observations,
   }));
+
+  // planned_total_weight_kg = assigned_crates * birds_per_crate_snapshot * planned_average_weight_kg,
+  // per the Routes Cloud contract (section 5) — purely informational here, not a blocking rule.
+  const plannedTotalWeightKg = lines.reduce((total, line) => {
+    const assignedCrates = parseIntOrNull(line.assignedCrates);
+    const averageWeightKg = parseFloatOrNull(line.plannedAverageWeightKg);
+    if (assignedCrates === null || averageWeightKg === null) return total;
+    return total + assignedCrates * line.birdsPerCrate * averageWeightKg;
+  }, 0);
 
   const linesAreValid = parsedLines.every(
     (line) =>
@@ -386,22 +412,23 @@ export function AssignRouteModal({
 
   const logisticsIncomplete = !order.farmId || !order.carrierId;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isSubmitting) onClose();
       }}
     >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
       <section
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="assign-route-title"
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <p className="font-mono text-xs font-bold text-[#d455a9]">
               {order.code}
@@ -428,7 +455,7 @@ export function AssignRouteModal({
           </button>
         </header>
 
-        <div className="overflow-y-auto px-4 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           <div className="space-y-5">
             <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-4">
               <div>
@@ -546,6 +573,26 @@ export function AssignRouteModal({
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {fleetUnitId
+                    ? selectedFleetUnit &&
+                      (selectedFleetUnit.capacidadJabas !== null ||
+                        selectedFleetUnit.capacidadMaximaKg !== null)
+                      ? `Capacidad: ${[
+                          selectedFleetUnit.capacidadJabas !== null
+                            ? `${selectedFleetUnit.capacidadJabas} jabas`
+                            : null,
+                          selectedFleetUnit.capacidadMaximaKg !== null
+                            ? formatMaxPayloadKg(
+                                selectedFleetUnit.capacidadMaximaKg,
+                              )
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}`
+                      : "Capacidad no definida"
+                    : "Seleccione una unidad para ver su capacidad"}
+                </p>
               </label>
               <label>
                 <span className={LABEL_CLASS}>Trailer</span>
@@ -744,14 +791,55 @@ export function AssignRouteModal({
 
               {preview && (
                 <div className="mt-4 space-y-3">
-                  <p className="text-sm text-slate-300">
-                    Total propuesto:{" "}
-                    <span className="font-semibold text-slate-100">
-                      {formatCrateCapacity(
-                        preview.allocation.proposedTotalCrates,
-                        preview.allocation.capacity.capacityCrates,
-                      )}
+                  <dl className="grid grid-cols-1 gap-2 text-sm text-slate-300 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Asignadas
+                      </dt>
+                      <dd className="font-semibold text-slate-100">
+                        {preview.allocation.proposedTotalCrates} jabas
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Capacidad Unidad
+                      </dt>
+                      <dd className="font-semibold text-slate-100">
+                        {selectedFleetUnit?.capacidadJabas != null
+                          ? `${selectedFleetUnit.capacidadJabas} jabas`
+                          : "No definida"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Capacidad Trailer
+                      </dt>
+                      <dd className="font-semibold text-slate-100">
+                        {preview.allocation.capacity.capacityCrates !== null
+                          ? `${preview.allocation.capacity.capacityCrates} jabas`
+                          : "No definida"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="text-xs text-slate-400">
+                    Peso planificado estimado:{" "}
+                    <span className="font-semibold text-slate-200">
+                      {formatMaxPayloadKg(plannedTotalWeightKg)}
                     </span>
+                    {selectedFleetUnit?.capacidadMaximaKg != null && (
+                      <>
+                        {" "}
+                        · Capacidad Unidad:{" "}
+                        {formatMaxPayloadKg(selectedFleetUnit.capacidadMaximaKg)}
+                        {plannedTotalWeightKg >
+                          selectedFleetUnit.capacidadMaximaKg && (
+                          <span className="ml-1 text-amber-300">
+                            (supera la capacidad registrada de la unidad — solo
+                            informativo)
+                          </span>
+                        )}
+                      </>
+                    )}
                   </p>
                   {preview.warnings.length === 0 ? (
                     <p className="flex items-center gap-2 text-sm text-emerald-400">
@@ -803,7 +891,7 @@ export function AssignRouteModal({
           </div>
         </div>
 
-        <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
           <button
             type="button"
             onClick={onClose}
@@ -825,6 +913,8 @@ export function AssignRouteModal({
           </button>
         </footer>
       </section>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

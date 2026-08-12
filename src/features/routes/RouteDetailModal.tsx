@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import type { RouteDetail } from "../../types/routesCloud";
 import { getRouteDetail } from "./routesRepository";
@@ -74,6 +75,15 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!routeId) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [routeId]);
 
   useEffect(() => {
     if (!routeId) {
@@ -161,22 +171,23 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
 
   if (!routeId) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="route-detail-title"
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <section
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="route-detail-title"
+          className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        >
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <p className="font-mono text-xs font-bold text-[#d455a9]">
               {route?.code ?? "—"}
@@ -202,7 +213,7 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
           </button>
         </header>
 
-        <div className="overflow-y-auto px-4 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {isLoading && (
             <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-400">
               <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -445,7 +456,9 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
             </div>
           )}
         </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </div>,
+    document.body,
   );
 }

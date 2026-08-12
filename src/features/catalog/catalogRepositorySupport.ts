@@ -23,6 +23,8 @@ export type CatalogRepositoryErrorCode =
   | "invalid_description"
   | "invalid_asset_type"
   | "invalid_status"
+  | "invalid_capacity_crates"
+  | "invalid_max_payload_kg"
   | "unauthenticated"
   | "forbidden"
   | "connection"

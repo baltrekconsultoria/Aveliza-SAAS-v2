@@ -34,6 +34,8 @@ const EMPTY_FORM: FleetUnitFormValues = {
   placa: "",
   descripcion: "",
   carrierId: "",
+  capacidadJabas: "",
+  capacidadMaximaKg: "",
 };
 
 function unicodeLength(value: string): number {
@@ -50,6 +52,10 @@ function fleetUnitErrorMessage(
     invalid_plate: "La placa no es válida.",
     invalid_description: "La descripción no es válida.",
     invalid_status: "El estado seleccionado no es válido.",
+    invalid_capacity_crates:
+      "La capacidad de jabas debe ser un número mayor a cero.",
+    invalid_max_payload_kg:
+      "La capacidad máxima de carga debe ser un número mayor a cero.",
     duplicate_fleet_unit_plate: "Ya existe una unidad con esa placa.",
     duplicate_fleet_unit_code:
       "No se pudo generar un código único para la unidad.",
@@ -93,9 +99,25 @@ function fleetUnitFormErrorField(
       return "descripcion";
     case "invalid_carrier":
       return "carrierId";
+    case "invalid_capacity_crates":
+      return "capacidadJabas";
+    case "invalid_max_payload_kg":
+      return "capacidadMaximaKg";
     default:
       return "general";
   }
+}
+
+function parsePositiveNumberField(
+  value: string,
+): { value: number | null; isValid: boolean } {
+  const trimmed = value.trim();
+  if (trimmed === "") return { value: null, isValid: true };
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return { value: null, isValid: false };
+  }
+  return { value: parsed, isValid: true };
 }
 
 function validateForm(
@@ -125,6 +147,19 @@ function validateForm(
       "Seleccione un transportista activo disponible o Sin transportista.";
   }
 
+  const capacidadJabas = parsePositiveNumberField(values.capacidadJabas);
+  if (!capacidadJabas.isValid) {
+    errors.capacidadJabas =
+      "La capacidad de jabas debe ser un número mayor a cero.";
+  }
+  const capacidadMaximaKg = parsePositiveNumberField(
+    values.capacidadMaximaKg,
+  );
+  if (!capacidadMaximaKg.isValid) {
+    errors.capacidadMaximaKg =
+      "La capacidad máxima de carga debe ser un número mayor a cero.";
+  }
+
   if (Object.keys(errors).length > 0) {
     return { errors, input: null };
   }
@@ -136,6 +171,8 @@ function validateForm(
       placa,
       descripcion: descripcion || null,
       estado: "active",
+      capacidadJabas: capacidadJabas.value,
+      capacidadMaximaKg: capacidadMaximaKg.value,
     },
   };
 }
@@ -377,6 +414,14 @@ export function FleetUnitsPage({
       placa: fleetUnit.placa,
       descripcion: fleetUnit.descripcion ?? "",
       carrierId: fleetUnit.carrierId ?? "",
+      capacidadJabas:
+        fleetUnit.capacidadJabas === null
+          ? ""
+          : String(fleetUnit.capacidadJabas),
+      capacidadMaximaKg:
+        fleetUnit.capacidadMaximaKg === null
+          ? ""
+          : String(fleetUnit.capacidadMaximaKg),
     });
     setFormMode("edit");
   };

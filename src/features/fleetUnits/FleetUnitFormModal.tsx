@@ -6,12 +6,16 @@ import type { CarrierMaster } from "../../types/carriers";
 export type FleetUnitFormField =
   | "placa"
   | "descripcion"
-  | "carrierId";
+  | "carrierId"
+  | "capacidadJabas"
+  | "capacidadMaximaKg";
 
 export interface FleetUnitFormValues {
   placa: string;
   descripcion: string;
   carrierId: string;
+  capacidadJabas: string;
+  capacidadMaximaKg: string;
 }
 
 export type FleetUnitFormErrors = Partial<
@@ -220,6 +224,82 @@ export function FleetUnitFormModal({
                   {errors.descripcion}
                 </p>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="fleet-unit-capacity-crates"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+                >
+                  Capacidad de jabas
+                </label>
+                <input
+                  id="fleet-unit-capacity-crates"
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={values.capacidadJabas}
+                  disabled={isSaving}
+                  aria-invalid={errors.capacidadJabas ? "true" : "false"}
+                  aria-describedby={
+                    errors.capacidadJabas
+                      ? "fleet-unit-capacity-crates-error"
+                      : undefined
+                  }
+                  onChange={(event) =>
+                    onValueChange("capacidadJabas", event.target.value)
+                  }
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                {errors.capacidadJabas && (
+                  <p
+                    id="fleet-unit-capacity-crates-error"
+                    role="alert"
+                    className="text-xs text-rose-300"
+                  >
+                    {errors.capacidadJabas}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="fleet-unit-max-payload"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+                >
+                  Capacidad máxima de carga (kg)
+                </label>
+                <input
+                  id="fleet-unit-max-payload"
+                  type="number"
+                  min={1}
+                  step={0.01}
+                  inputMode="decimal"
+                  value={values.capacidadMaximaKg}
+                  disabled={isSaving}
+                  aria-invalid={errors.capacidadMaximaKg ? "true" : "false"}
+                  aria-describedby={
+                    errors.capacidadMaximaKg
+                      ? "fleet-unit-max-payload-error"
+                      : undefined
+                  }
+                  onChange={(event) =>
+                    onValueChange("capacidadMaximaKg", event.target.value)
+                  }
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                {errors.capacidadMaximaKg && (
+                  <p
+                    id="fleet-unit-max-payload-error"
+                    role="alert"
+                    className="text-xs text-rose-300"
+                  >
+                    {errors.capacidadMaximaKg}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="space-y-1.5">

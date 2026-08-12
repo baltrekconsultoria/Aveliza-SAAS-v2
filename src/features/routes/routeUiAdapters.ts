@@ -87,6 +87,10 @@ export function priceCategoryLabel(value: number): string {
   return `Categoría ${value}`;
 }
 
+export function formatMaxPayloadKg(value: number): string {
+  return `${value.toLocaleString("es-PE")} kg`;
+}
+
 export function allocationWarningMessage(
   warning: RouteAllocationWarning,
 ): string {

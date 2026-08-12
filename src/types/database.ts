@@ -197,36 +197,42 @@ export type Database = {
       }
       fleet_units: {
         Row: {
+          capacity_crates: number | null
           carrier_id: string | null
           code: string
           created_at: string
           created_by: string | null
           description: string | null
           id: string
+          max_payload_kg: number | null
           plate: string
           status: string
           updated_at: string
           updated_by: string | null
         }
         Insert: {
+          capacity_crates?: number | null
           carrier_id?: string | null
           code?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           id?: string
+          max_payload_kg?: number | null
           plate: string
           status?: string
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          capacity_crates?: number | null
           carrier_id?: string | null
           code?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           id?: string
+          max_payload_kg?: number | null
           plate?: string
           status?: string
           updated_at?: string

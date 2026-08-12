@@ -50,6 +50,8 @@ export interface FleetUnitMaster {
   placa: string;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  capacidadJabas: number | null;
+  capacidadMaximaKg: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +61,8 @@ export interface CreateFleetUnitInput {
   placa: string;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  capacidadJabas: number | null;
+  capacidadMaximaKg: number | null;
 }
 
 export interface UpdateFleetUnitInput extends CreateFleetUnitInput {}

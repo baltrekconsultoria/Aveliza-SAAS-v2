@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Pencil, Route, X } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
@@ -43,6 +44,15 @@ export function PurchaseOrderDetailModal({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!order) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [order]);
 
   useEffect(() => {
     if (!order) return;
@@ -110,22 +120,23 @@ export function PurchaseOrderDetailModal({
   const showLogistics =
     projection === "operational" && operationalOrder !== null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
       <section
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="purchase-order-detail-title"
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <p className="font-mono text-xs font-bold text-[#d455a9]">
               {order.code}
@@ -175,7 +186,7 @@ export function PurchaseOrderDetailModal({
           </div>
         </header>
 
-        <div className="overflow-y-auto px-4 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           <dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -329,7 +340,9 @@ export function PurchaseOrderDetailModal({
           </div>
         </div>
       </section>
-    </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

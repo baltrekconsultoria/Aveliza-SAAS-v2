@@ -1518,3 +1518,244 @@ mismo Pedido/Ruta nunca retienen a la vez la membresía KEY SHARE que la
 reserva produce por FK antes de escalarla, lo que evita un deadlock de
 upgrade concurrente. Futuras mutaciones Ruta+Pedido no deben invertir este
 orden.
+
+---
+
+## 23. Contrato bloqueado — `list_routes_operational`
+
+### Rol de esta RPC
+
+`list_routes_operational` es el modelo de lectura RESUMEN para la pantalla
+operativa T1/Administrator de Rutas. No es `route_detail`: no devuelve
+`route_lines`, no devuelve `route_events`, no devuelve auditoría extensa ni
+proyección Driver. Ver "Límite lista/detalle" más abajo.
+
+### Firma
+
+```
+public.list_routes_operational(p_payload jsonb) returns jsonb
+language plpgsql stable security definer set search_path = ''
+```
+
+`stable`, no `volatile`: es lectura pura, sin reserva de idempotencia, sin
+`request_id`, sin eventos, sin recomputación de Pedido.
+
+### Autorización
+
+Mismo predicado exacto que `preview_route_allocation`/`create_route`/
+`update_route`, sin literales de rol nuevos:
+
+- `auth.uid() IS NULL` → `P0001 route.unauthenticated`.
+- `NOT is_active_user() OR current_user_role() NOT IN ('administrator',
+  't1_programmer')` → `P0001 route.forbidden`.
+
+Driver y Buyer no tienen acceso por esta RPC; sus proyecciones (sección 16)
+permanecen separadas y futuras.
+
+### Payload raíz
+
+`p_payload` debe ser un objeto JSON; `null` o no-objeto →
+`route.invalid_payload`. Claves raíz reconocidas (todas opcionales):
+`route_date_from`, `route_date_to`, `statuses`, `purchase_order_id`,
+`limit`, `offset`. Claves desconocidas se ignoran silenciosamente — mismo
+comportamiento permisivo que `create_route`/`update_route`/
+`preview_route_allocation`, ninguna de las cuales rechaza claves adicionales
+en el payload raíz; esta RPC no introduce una convención nueva más estricta.
+
+### Filtros
+
+- `route_date_from` / `route_date_to`: opcionales; `omitido`/`null` acepta
+  todo; de lo contrario string `YYYY-MM-DD` válido, si no
+  `route.invalid_payload`. Si ambos no-null y `from > to` →
+  `route.invalid_payload`. Semántica: `route_date >= route_date_from` y
+  `route_date <= route_date_to`, sobre `routes.route_date` (no
+  `created_at`).
+- `statuses`: opcional; `omitido`/`null` no filtra — el resultado incluye
+  `cancelled`/`annulled`; el historial operativo nunca desaparece
+  implícitamente. De lo contrario, array JSON no vacío de strings, cada uno
+  perteneciente al dominio exacto de `routes.status` (`scheduled`,
+  `moving`, `at_farm`, `loading`, `completed`, `cancelled`, `annulled`);
+  cualquier desviación → `route.invalid_payload`.
+- `purchase_order_id`: opcional; `omitido`/`null` no filtra; de lo
+  contrario UUID string válido, si no `route.invalid_payload`. Es un
+  filtro, no una búsqueda: sin coincidencias devuelve `items=[]`, nunca
+  `route.not_found`.
+
+No hay búsqueda de texto libre ni filtros por chofer/unidad/tráiler/
+proveedor/granja/carrier en v1; ningún requerimiento del cliente los exige
+todavía.
+
+### Paginación
+
+`limit`: opcional, default `50`, entero `1..200`. `offset`: opcional,
+default `0`, entero `>=0`. `null` explícito en cualquiera de los dos se
+trata igual que omitido (usa el default), consistente con el resto de
+filtros opcionales. Boolean/decimal/string/negativo/`limit=0`/`limit>200`
+→ `route.invalid_payload`. Paginación por `offset`, sin cursor en v1.
+
+Implementación: se leen `limit + 1` filas de la página solicitada;
+`returned` es como máximo `limit`; `has_more=true` si y solo si existe esa
+fila adicional. No se ejecuta `COUNT(*)` sobre el total de coincidencias;
+`pagination` no incluye `total_count`.
+
+### Orden
+
+Exacto y no negociable:
+
+```
+route_date DESC, departure_order ASC, created_at DESC, id DESC
+```
+
+Los primeros dos provienen de B10/B14; `created_at DESC, id DESC` son
+desempates deterministas finales. `UNIQUE(route_date, departure_order)` ya
+hace estos dos últimos redundantes en el estado físico actual, pero se
+mantienen explícitos para un comportamiento de API determinista
+independiente de esa restricción.
+
+### Proyección resumen (un ítem por Ruta)
+
+Cada ítem contiene exactamente estos campos, todos derivados sin cambio de
+esquema:
+
+`id`, `code`, `status`, `version`, `route_date`, `departure_order`,
+`origin` (columna propia, no snapshot), `destination` (=
+`destination_snapshot`), `purchase_order_id`, `purchase_order_code` (=
+`purchase_order_code_snapshot`), `supplier_id`, `supplier_code`/
+`supplier_name` (snapshots), `farm_id`, `farm_code`/`farm_name`/
+`farm_zone` (snapshots), `carrier_id`, `carrier_code`/`carrier_name`
+(snapshots), `driver_id`, `driver_code`/`driver_name` (snapshots,
+nullable), `fleet_unit_id`, `fleet_unit_plate` (snapshot, nullable),
+`trailer_id`, `trailer_plate`/`trailer_capacity_crates` (snapshots,
+nullable), `assigned_crates_total`, `capacity_exceeded`, `created_at`,
+`updated_at`.
+
+Todos los valores de exhibición (código/nombre de proveedor, granja,
+carrier, chofer, unidad, tráiler, destino, código de Pedido) provienen de
+los snapshots ya persistidos en `routes` — nunca de un join a la tabla
+maestra actual. Los IDs provienen de las columnas FK propias de `routes`.
+No se devuelve `route_lines[]` ni `route_events[]`.
+
+`assigned_crates_total = coalesce(sum(route_lines.assigned_crates), 0)`
+para la Ruta, calculado por Ruta (nunca multiplica filas del resultado).
+
+### Semántica de capacidad
+
+`capacity_exceeded`:
+- `trailer_capacity_crates IS NULL` → `null` (no hay valor de capacidad
+  contra el cual evaluar; mismo principio que B5: `NULL` no bloquea nada).
+- de lo contrario → `assigned_crates_total > trailer_capacity_crates`
+  (boolean).
+
+No se invoca `route_capacity_evaluation` (esa función responde "¿qué
+pasaría si esta propuesta se persistiera?"; esta lista representa estado
+actual durable, no una propuesta).
+
+### Warnings
+
+`warnings` es siempre `[]`. No se recalculan `route.overallocation` ni
+`route.trailer_capacity_exceeded` — son warnings de mutación propuesta, no
+entidades durables. El indicador durable de capacidad es el campo
+`capacity_exceeded` descrito arriba, no un objeto de warning.
+
+### Límite financiero
+
+No se exponen `price_per_kg`, totales comerciales ni ningún campo
+financiero de línea: la lista es resumen, excluye líneas, y
+`route_detail` será dueño del detalle financiero. Ningún requerimiento
+T1/Admin vigente exige un resumen financiero a nivel de Ruta en esta
+lista.
+
+### Límite lista/detalle
+
+`list_routes_operational`: un ítem resumen por Ruta, campos según arriba.
+`route_detail` (futura, fuera de alcance aquí): Ruta completa,
+`route_lines` con sus snapshots por línea, historial de `route_events`/
+auditoría, y cualquier detalle de ciclo de vida más rico necesario para
+edición/inspección. Sin ambigüedad de solapamiento entre ambas.
+
+### Resultado vacío
+
+Sin coincidencias es éxito, no error:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "items": [],
+    "pagination": { "limit": 50, "offset": 0, "returned": 0, "has_more": false }
+  },
+  "warnings": []
+}
+```
+
+### Ejemplo contractual
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "items": [
+      {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "code": "RT-000123",
+        "status": "scheduled",
+        "version": 2,
+        "route_date": "2026-08-15",
+        "departure_order": 1,
+        "origin": "Planta Norte",
+        "destination": "Camal Central",
+        "purchase_order_id": "22222222-2222-2222-2222-222222222222",
+        "purchase_order_code": "PED-000456",
+        "supplier_id": "33333333-3333-3333-3333-333333333333",
+        "supplier_code": "SUP-001",
+        "supplier_name": "Proveedor Ejemplo",
+        "farm_id": "44444444-4444-4444-4444-444444444444",
+        "farm_code": "FARM-001",
+        "farm_name": "Granja Ejemplo",
+        "farm_zone": "Zona Norte",
+        "carrier_id": "55555555-5555-5555-5555-555555555555",
+        "carrier_code": "TR-001",
+        "carrier_name": "Transportista Ejemplo",
+        "driver_id": null,
+        "driver_code": null,
+        "driver_name": null,
+        "fleet_unit_id": null,
+        "fleet_unit_plate": null,
+        "trailer_id": "66666666-6666-6666-6666-666666666666",
+        "trailer_plate": "ABC-123",
+        "trailer_capacity_crates": 500,
+        "assigned_crates_total": 320,
+        "capacity_exceeded": false,
+        "created_at": "2026-08-12T15:00:00+00:00",
+        "updated_at": "2026-08-12T15:00:00+00:00"
+      }
+    ],
+    "pagination": { "limit": 50, "offset": 0, "returned": 1, "has_more": false }
+  },
+  "warnings": []
+}
+```
+
+### Errores
+
+Únicamente: `route.invalid_payload`, `route.unauthenticated`,
+`route.forbidden`, todos vía `SQLSTATE P0001`, sin `DETAIL`/`HINT`. Nunca
+`route.not_found` por resultado vacío. Ningún código de mutación/
+idempotencia/versión/transición aplica: la lectura no tiene efectos
+secundarios.
+
+### Garantía de solo lectura
+
+Cero `INSERT`/`UPDATE`/`DELETE`/`MERGE` sobre tablas de negocio. Cero
+llamadas a `route_reserve_operation_request`,
+`route_complete_operation_request`, `route_release_operation_request`,
+`insert_route_event` o `recompute_purchase_order_operational_status`. Cero
+`FOR UPDATE`/`FOR NO KEY UPDATE`/`FOR SHARE`/`FOR KEY SHARE`. Semántica de
+snapshot `SELECT` estándar únicamente.
+
+### Seguridad / ACL
+
+`SECURITY DEFINER`, `SET search_path = ''`, todas las referencias
+persistentes calificadas por esquema. Owner `postgres`. `REVOKE EXECUTE`
+de `public, anon, service_role`; `GRANT EXECUTE` únicamente a
+`authenticated`. Misma arquitectura que `preview_route_allocation`.

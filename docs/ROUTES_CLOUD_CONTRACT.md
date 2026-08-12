@@ -1759,3 +1759,205 @@ snapshot `SELECT` estándar únicamente.
 persistentes calificadas por esquema. Owner `postgres`. `REVOKE EXECUTE`
 de `public, anon, service_role`; `GRANT EXECUTE` únicamente a
 `authenticated`. Misma arquitectura que `preview_route_allocation`.
+
+---
+
+## 24. Contrato bloqueado — `route_detail`
+
+### Rol de esta RPC
+
+`route_detail` es el modelo de lectura de UNA Ruta completa para
+Administrator/T1. Complementa a `list_routes_operational` (colección
+resumen): `route_detail` es el detalle íntegro de una sola Ruta —
+cabecera completa, todas sus `route_lines` y todo su historial de
+`route_events`. Sus responsabilidades principales en el frontend son:
+inspeccionar una Ruta, precargar el formulario de `update_route`, y
+mostrar snapshots históricos y el historial de eventos/auditoría. No es
+proyección Driver ni proyección Buyer.
+
+### Firma
+
+```
+public.route_detail(p_payload jsonb) returns jsonb
+language plpgsql stable security definer set search_path = ''
+```
+
+`stable`, sin efectos secundarios, igual que `list_routes_operational`.
+
+### Autorización
+
+Mismo predicado exacto que el resto de RPCs de Rutas:
+
+- `auth.uid() IS NULL` → `P0001 route.unauthenticated`.
+- `NOT is_active_user() OR current_user_role() NOT IN ('administrator',
+  't1_programmer')` → `P0001 route.forbidden`.
+
+Driver y Buyer no tienen acceso por esta RPC; sus proyecciones futuras
+permanecen separadas.
+
+### Payload raíz / `route_id`
+
+`p_payload` debe ser un objeto JSON; `null` o no-objeto →
+`route.invalid_payload`. Clave requerida: `route_id` (string UUID
+válido); ausente/`null`/tipo incorrecto/UUID malformado →
+`route.invalid_payload`. Claves raíz desconocidas se ignoran
+silenciosamente — mismo comportamiento permisivo que el resto de RPCs de
+Rutas.
+
+### Resultado no encontrado
+
+Un `route_id` sintácticamente válido que no identifica ninguna Ruta
+existente → `P0001 route.not_found`, igual que la convención ya
+establecida por el lookup inicial de `update_route`. No hay objeto de
+éxito vacío para una Ruta inexistente.
+
+### Envelope de respuesta
+
+```json
+{
+  "status": "ok",
+  "data": { "route": { "...": "...", "lines": [], "events": [] } },
+  "warnings": []
+}
+```
+
+`lines` y `events` viven dentro de `data.route`, no como hermanos de
+`data`.
+
+### Cabecera — proyección exacta
+
+`id`, `code`, `status`, `version`, `purchase_order_id`,
+`purchase_order_code` (= `purchase_order_code_snapshot`),
+`source_commercial_version`, `route_date`, `departure_order`, `origin`
+(columna propia), `destination` (= `destination_snapshot`),
+`supplier_id`, `supplier_code`/`supplier_name` (snapshots), `farm_id`,
+`farm_code`/`farm_name`/`farm_zone` (snapshots), `carrier_id`,
+`carrier_code`/`carrier_name` (snapshots), `default_price_category`,
+`estimated_to_farm_minutes`, `estimated_to_destination_minutes`,
+`distance_km`, `driver_id`, `driver_code`/`driver_name` (snapshots,
+nullable), `fleet_unit_id`, `fleet_unit_code`/`fleet_unit_plate`
+(snapshots, nullable), `trailer_id`,
+`trailer_code`/`trailer_plate`/`trailer_capacity_crates` (snapshots,
+nullable), `assigned_crates_total`, `capacity_exceeded`, `observations`,
+`departed_origin_at`/`started_by`, `arrived_farm_at`/`arrived_farm_by`,
+`loading_started_at`/`loading_started_by`, `loading_completed_at`,
+`departed_farm_at`/`departed_farm_by`, `arrived_destination_at`,
+`completed_at`/`completed_by`,
+`cancelled_at`/`cancelled_by`/`cancel_reason`,
+`annulled_at`/`annulled_by`/`annul_reason`, `created_at`, `updated_at`,
+más `lines` y `events`. Todos los valores de exhibición provienen de los
+snapshots ya persistidos en `routes` — nunca de un join a la tabla
+maestra actual. Los IDs provienen de las columnas FK propias de
+`routes`.
+
+### `lines` — colección y proyección
+
+`route.lines` contiene cada `route_lines` actual de la Ruta exactamente
+una vez, sin paginación. Una Ruta durablemente sin líneas devuelve
+`lines: []` — invariante confirmada: `update_route` (a diferencia de
+`create_route`) no rechaza un array `lines` vacío, por lo que un
+reemplazo completo con `lines: []` es un estado durable legítimo.
+
+Cada línea: `id`, `purchase_order_item_id`, `product_id`, `product_code`
+(= `product_code_snapshot`), `product_name` (= `product_name_snapshot`),
+`ordered_crates` (= `ordered_crates_snapshot`), `assigned_crates`,
+`actual_crates`, `birds_per_crate` (= `birds_per_crate_snapshot`),
+`minimum_weight_kg` (= `minimum_weight_kg_snapshot`),
+`maximum_weight_kg` (= `maximum_weight_kg_snapshot`),
+`planned_average_weight_kg`, `actual_average_weight_kg`, `price_per_kg`
+(= `price_per_kg_snapshot`), `price_category`, `observations`,
+`display_order`, `created_at`, `updated_at`. Nunca se exponen los
+nombres crudos `*_snapshot` en el JSON de la API.
+
+Orden: `display_order ASC, id ASC`.
+
+### Límite financiero
+
+Para esta RPC de detalle Administrator/T1 se incluyen `price_category` y
+`price_per_kg` por línea — la proyección T1/Admin completa (sección 16)
+lo permite, y `update_route` los requiere para precargar el formulario
+de edición. No se agregan totales/montos comerciales agregados
+(`subtotal`, `total_cost`, etc.). Driver no tiene acceso a esta RPC, por
+lo que B16 permanece intacto.
+
+### `events` — colección y proyección
+
+`route.events` contiene todo `route_events` existente de la Ruta, sin
+paginación en v1. Invariante confirmada: una Ruta durablemente sin
+eventos NO es alcanzable a través de las APIs actuales, porque
+`create_route` inserta el evento `created` atómicamente junto con la
+Ruta; aun así la implementación mapea defensivamente cero filas a `[]`
+sin imponer un nuevo invariante ni lanzar error.
+
+Cada evento: `id`, `event_type`, `from_status`, `to_status`,
+`actor_profile_id`, `occurred_at`, `route_version`, `payload` (el JSONB
+almacenado, sin reinterpretar ni aplanar), `created_at`. Sin join a
+`profiles` para nombres de actor.
+
+Orden: el ya bloqueado contractualmente `occurred_at DESC, id DESC`
+(sección 18) — evento más reciente primero.
+
+### Capacidad
+
+Misma semántica durable que `list_routes_operational`:
+`assigned_crates_total = coalesce(sum(route_lines.assigned_crates), 0)`.
+`capacity_exceeded`: `null` si `trailer_capacity_crates` es `null`; si
+no, `assigned_crates_total > trailer_capacity_crates`. Sin llamada a
+`route_capacity_evaluation`; sin recomputación de propuesta.
+
+### Warnings
+
+`warnings` es siempre `[]` en una lectura exitosa. No se recalculan
+`route.overallocation` ni `route.trailer_capacity_exceeded` — son
+semántica de propuesta de mutación, no de este detalle durable.
+
+### Visibilidad por estado
+
+`route_detail` devuelve la Ruta sin importar su estado de ciclo de vida
+actual (`scheduled`, `moving`, `at_farm`, `loading`, `completed`,
+`cancelled`, `annulled`). Sin filtro oculto de solo-activas; Rutas
+históricas canceladas/anuladas permanecen inspeccionables.
+
+### Errores
+
+Únicamente: `route.invalid_payload`, `route.unauthenticated`,
+`route.forbidden`, `route.not_found`, todos vía `SQLSTATE P0001`, sin
+`DETAIL`/`HINT`. Ningún código de mutación/idempotencia/versión/
+transición aplica.
+
+### Garantía de solo lectura
+
+Cero `INSERT`/`UPDATE`/`DELETE`/`MERGE`. Cero llamadas a
+`route_reserve_operation_request`, `route_complete_operation_request`,
+`route_release_operation_request`, `insert_route_event` o
+`recompute_purchase_order_operational_status`. Cero `FOR UPDATE`/`FOR NO
+KEY UPDATE`/`FOR SHARE`/`FOR KEY SHARE`. Sin `request_id`, sin mecanismo
+de idempotencia.
+
+### Límite lista/detalle
+
+`list_routes_operational`: colección resumen, un ítem por Ruta, campos
+mínimos operativos. `route_detail`: una sola Ruta completa —cabecera
+íntegra, todas las líneas con sus snapshots, e historial completo de
+eventos— para inspección y precarga de edición. Sin ambigüedad de
+solapamiento entre ambas.
+
+### Precarga de `update_route`
+
+`route_detail` provee todo el estado durable necesario para construir un
+payload válido de `update_route` sin otra lectura: `route.id` →
+`route_id`; `route.version` → `expected_route_version`; `route_date`,
+`departure_order`, `estimated_to_farm_minutes`,
+`estimated_to_destination_minutes`, `distance_km`,
+`default_price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`,
+`observations` se mapean directamente; cada línea aporta
+`purchase_order_item_id`, `assigned_crates`, `planned_average_weight_kg`,
+`price_category`, `observations`, `display_order`. `route_detail` nunca
+genera `request_id`; el frontend lo genera.
+
+### Seguridad / ACL
+
+`SECURITY DEFINER`, `SET search_path = ''`, todas las referencias
+persistentes calificadas por esquema. Owner `postgres`. `REVOKE EXECUTE`
+de `public, anon, service_role`; `GRANT EXECUTE` únicamente a
+`authenticated`. Misma arquitectura que `list_routes_operational`.

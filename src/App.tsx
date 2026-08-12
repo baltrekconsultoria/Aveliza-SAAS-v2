@@ -36,6 +36,7 @@ import { TrailersPage } from "./features/trailers/TrailersPage";
 import { PurchaseOrderPage } from "./features/purchaseOrders/PurchaseOrderPage";
 import { isPurchaseOrdersSupabaseMode } from "./features/purchaseOrders/purchaseOrderRepositorySupport";
 import { RoutesPage } from "./features/routes/RoutesPage";
+import { TrasladoT1Page } from "./features/routes/TrasladoT1Page";
 import { isRoutesSupabaseMode } from "./features/routes/routesRepositorySupport";
 import { useAuth } from "./features/auth";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
@@ -584,6 +585,7 @@ export function resolveDriverVehicle(
 export default function App() {
   const isPurchaseOrdersCloudMode = isPurchaseOrdersSupabaseMode();
   const isRoutesCloudMode = isRoutesSupabaseMode();
+  const isTrasladoCloudMode = isPurchaseOrdersCloudMode && isRoutesCloudMode;
   const isSupabaseSupplierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseCarrierCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
   const isSupabaseDriverCatalog = import.meta.env.VITE_AUTH_MODE === "supabase";
@@ -3949,6 +3951,9 @@ export default function App() {
 
           {/* ================================== TAB 4: TRASLADO T1 ================================== */}
           {currentTab === "traslado" && (
+            isTrasladoCloudMode ? (
+              <TrasladoT1Page currentUser={currentUser} />
+            ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}
               <div className="flex justify-between items-end">
@@ -4340,6 +4345,7 @@ export default function App() {
                 );
               })()}
             </div>
+            )
           )}
 
           {/* ================================== TAB 5: GESTION DE FLOTA ================================== */}

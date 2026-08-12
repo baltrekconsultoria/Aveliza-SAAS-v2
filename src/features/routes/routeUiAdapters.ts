@@ -1,4 +1,7 @@
-import type { RouteOperationalStatus } from "../../types/routesCloud";
+import type {
+  RouteAllocationWarning,
+  RouteOperationalStatus,
+} from "../../types/routesCloud";
 
 const STATUS_LABELS: Record<RouteOperationalStatus, string> = {
   scheduled: "Programada",
@@ -78,4 +81,22 @@ export function formatMinutes(value: number | null): string {
 
 export function displayOrDash(value: string | null): string {
   return value && value.trim().length > 0 ? value : "—";
+}
+
+export function priceCategoryLabel(value: number): string {
+  return `Categoría ${value}`;
+}
+
+export function allocationWarningMessage(
+  warning: RouteAllocationWarning,
+): string {
+  if (warning.code === "route.overallocation") {
+    const excess = warning.excess_crates;
+    return `Una línea supera lo pedido en ${typeof excess === "number" ? excess : "?"} jabas.`;
+  }
+  if (warning.code === "route.trailer_capacity_exceeded") {
+    const excess = warning.excess_crates;
+    return `Las jabas asignadas superan la capacidad del trailer en ${typeof excess === "number" ? excess : "?"} jabas.`;
+  }
+  return warning.code;
 }

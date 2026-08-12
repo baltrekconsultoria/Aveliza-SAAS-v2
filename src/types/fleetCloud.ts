@@ -71,6 +71,7 @@ export interface TrailerMaster {
   tipoActivo: TrailerAssetType;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  capacidadJabas: number | null;
   createdAt: string;
   updatedAt: string;
 }

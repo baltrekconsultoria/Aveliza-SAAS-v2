@@ -1,0 +1,830 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle, RefreshCw, X } from "lucide-react";
+import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import { useDrivers } from "../drivers/useDrivers";
+import { useFleetUnits } from "../fleetUnits/useFleetUnits";
+import { useTrailers } from "../trailers/useTrailers";
+import { createRoute, previewRouteAllocation } from "./routesRepository";
+import {
+  RouteRepositoryError,
+  normalizeRouteRepositoryError,
+} from "./routesRepositorySupport";
+import { allocationWarningMessage, formatCrateCapacity } from "./routeUiAdapters";
+import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
+
+interface AssignRouteModalProps {
+  order: OperationalPurchaseOrder;
+  onClose: () => void;
+  onCreated: (route: { supabaseId: string; code: string }) => void;
+}
+
+interface AssignRouteLineState {
+  purchaseOrderItemId: string;
+  productCode: string;
+  productName: string;
+  orderedCrates: number;
+  requestedMinWeight: number;
+  requestedMaxWeight: number;
+  assignedCrates: string;
+  plannedAverageWeightKg: string;
+  priceCategoryOverride: string;
+  observations: string;
+}
+
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "[href]",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+const INPUT_CLASS =
+  "min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]";
+const LABEL_CLASS =
+  "text-[10px] font-bold uppercase tracking-wider text-slate-500";
+
+function roundToThree(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function todayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function defaultRouteDate(dispatchDate: string): string {
+  const today = todayIsoDate();
+  return dispatchDate > today ? dispatchDate : today;
+}
+
+function initialLines(order: OperationalPurchaseOrder): AssignRouteLineState[] {
+  return order.items.map((item) => ({
+    purchaseOrderItemId: item.id,
+    productCode: item.productCode,
+    productName: item.productName,
+    orderedCrates: item.crates,
+    requestedMinWeight: item.requestedMinWeight,
+    requestedMaxWeight: item.requestedMaxWeight,
+    assignedCrates: String(item.crates),
+    plannedAverageWeightKg: String(
+      roundToThree((item.requestedMinWeight + item.requestedMaxWeight) / 2),
+    ),
+    priceCategoryOverride: "",
+    observations: "",
+  }));
+}
+
+function parseIntOrNull(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+function parseFloatOrNull(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function AssignRouteModal({
+  order,
+  onClose,
+  onCreated,
+}: AssignRouteModalProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const submitLockRef = useRef(false);
+  const isSubmittingRef = useRef(false);
+
+  const driversCatalog = useDrivers();
+  const fleetUnitsCatalog = useFleetUnits();
+  const trailersCatalog = useTrailers();
+
+  const [origin, setOrigin] = useState(order.farmName ?? "");
+  const [routeDate, setRouteDate] = useState(() =>
+    defaultRouteDate(order.dispatchDate),
+  );
+  const [departureOrder, setDepartureOrder] = useState("1");
+  const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
+  const [driverId, setDriverId] = useState("");
+  const [fleetUnitId, setFleetUnitId] = useState("");
+  const [trailerId, setTrailerId] = useState("");
+  const [estimatedToFarmMinutes, setEstimatedToFarmMinutes] = useState("");
+  const [estimatedToDestinationMinutes, setEstimatedToDestinationMinutes] =
+    useState("");
+  const [distanceKm, setDistanceKm] = useState("");
+  const [observations, setObservations] = useState("");
+  const [lines, setLines] = useState<AssignRouteLineState[]>(() =>
+    initialLines(order),
+  );
+
+  const [preview, setPreview] = useState<PreviewRouteAllocationResult | null>(
+    null,
+  );
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirmOverallocation, setConfirmOverallocation] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  isSubmittingRef.current = isSubmitting;
+
+  const invalidatePreview = () => {
+    setPreview(null);
+    setPreviewError(null);
+    setConfirmOverallocation(false);
+  };
+
+  const updateTrailerId = (value: string) => {
+    setTrailerId(value);
+    invalidatePreview();
+  };
+
+  const updateLineAssignedCrates = (
+    purchaseOrderItemId: string,
+    value: string,
+  ) => {
+    setLines((current) =>
+      current.map((line) =>
+        line.purchaseOrderItemId === purchaseOrderItemId
+          ? { ...line, assignedCrates: value }
+          : line,
+      ),
+    );
+    invalidatePreview();
+  };
+
+  const updateLineField = (
+    purchaseOrderItemId: string,
+    field: "plannedAverageWeightKg" | "priceCategoryOverride" | "observations",
+    value: string,
+  ) => {
+    setLines((current) =>
+      current.map((line) =>
+        line.purchaseOrderItemId === purchaseOrderItemId
+          ? { ...line, [field]: value }
+          : line,
+      ),
+    );
+  };
+
+  const selectedTrailer = trailersCatalog.trailers.find(
+    (trailer) => trailer.supabaseId === trailerId,
+  );
+
+  const availableDrivers = useMemo(
+    () =>
+      driversCatalog.drivers.filter(
+        (driver) =>
+          driver.estado === "active" &&
+          (driver.carrierId === null || driver.carrierId === order.carrierId),
+      ),
+    [driversCatalog.drivers, order.carrierId],
+  );
+  const availableFleetUnits = useMemo(
+    () =>
+      fleetUnitsCatalog.fleetUnits.filter(
+        (unit) =>
+          unit.estado === "active" &&
+          (unit.carrierId === null || unit.carrierId === order.carrierId),
+      ),
+    [fleetUnitsCatalog.fleetUnits, order.carrierId],
+  );
+  const availableTrailers = useMemo(
+    () =>
+      trailersCatalog.trailers.filter(
+        (trailer) =>
+          trailer.estado === "active" &&
+          (trailer.carrierId === null || trailer.carrierId === order.carrierId),
+      ),
+    [trailersCatalog.trailers, order.carrierId],
+  );
+
+  useEffect(() => {
+    const activeElement = document.activeElement;
+    previouslyFocusedElementRef.current =
+      activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
+    const focusableElements = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const elements: HTMLElement[] = [];
+      dialog.querySelectorAll(FOCUSABLE_SELECTOR).forEach((element) => {
+        if (
+          element instanceof HTMLElement &&
+          element.getClientRects().length > 0
+        ) {
+          elements.push(element);
+        }
+      });
+      return elements;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!isSubmittingRef.current) onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusableElements();
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+      if (!firstElement || !lastElement) return;
+      if (elements.length === 1 || !dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        firstElement.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      const previouslyFocusedElement = previouslyFocusedElementRef.current;
+      if (previouslyFocusedElement?.isConnected) {
+        previouslyFocusedElement.focus();
+      }
+    };
+  }, [onClose]);
+
+  const parsedLines = lines.map((line) => ({
+    purchaseOrderItemId: line.purchaseOrderItemId,
+    assignedCrates: parseIntOrNull(line.assignedCrates),
+    plannedAverageWeightKg: parseFloatOrNull(line.plannedAverageWeightKg),
+    priceCategoryOverride: parseIntOrNull(line.priceCategoryOverride),
+    observations: line.observations,
+  }));
+
+  const linesAreValid = parsedLines.every(
+    (line) =>
+      line.assignedCrates !== null &&
+      line.assignedCrates >= 0 &&
+      line.plannedAverageWeightKg !== null &&
+      line.plannedAverageWeightKg > 0,
+  );
+  const parsedDepartureOrder = parseIntOrNull(departureOrder);
+  const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
+  const formIsValid =
+    origin.trim().length > 0 &&
+    origin.trim().length <= 240 &&
+    routeDate.trim().length > 0 &&
+    parsedDepartureOrder !== null &&
+    parsedDepartureOrder >= 1 &&
+    parsedDefaultPriceCategory !== null &&
+    parsedDefaultPriceCategory >= 1 &&
+    parsedDefaultPriceCategory <= 4 &&
+    linesAreValid;
+
+  const runPreview = async () => {
+    if (!formIsValid || isPreviewing) return;
+    setIsPreviewing(true);
+    setPreviewError(null);
+    try {
+      const result = await previewRouteAllocation({
+        purchaseOrderId: order.supabaseId,
+        routeId: null,
+        trailerId: trailerId || null,
+        lines: parsedLines.map((line) => ({
+          purchaseOrderItemId: line.purchaseOrderItemId,
+          assignedCrates: line.assignedCrates ?? 0,
+        })),
+      });
+      setPreview(result);
+      setConfirmOverallocation(false);
+    } catch (error) {
+      const normalized =
+        error instanceof RouteRepositoryError
+          ? error
+          : normalizeRouteRepositoryError(error);
+      setPreviewError(normalized.message);
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
+  const requiresConfirmation = preview?.status === "requires_confirmation";
+  const canSubmit =
+    formIsValid &&
+    preview !== null &&
+    (!requiresConfirmation || confirmOverallocation) &&
+    !isSubmitting;
+
+  const handleCreate = async () => {
+    if (submitLockRef.current || !canSubmit) return;
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const requestId = crypto.randomUUID();
+      const result = await createRoute({
+        requestId,
+        purchaseOrderId: order.supabaseId,
+        expectedCommercialVersion: order.commercialVersion,
+        origin: origin.trim(),
+        routeDate,
+        departureOrder: parsedDepartureOrder ?? 1,
+        estimatedToFarmMinutes: parseIntOrNull(estimatedToFarmMinutes),
+        estimatedToDestinationMinutes: parseIntOrNull(
+          estimatedToDestinationMinutes,
+        ),
+        distanceKm: parseFloatOrNull(distanceKm),
+        defaultPriceCategory: parsedDefaultPriceCategory ?? 1,
+        driverId: driverId || null,
+        fleetUnitId: fleetUnitId || null,
+        trailerId: trailerId || null,
+        observations: observations.trim() || null,
+        confirmOverallocation,
+        lines: parsedLines.map((line, index) => ({
+          purchaseOrderItemId: line.purchaseOrderItemId,
+          assignedCrates: line.assignedCrates ?? 0,
+          plannedAverageWeightKg: line.plannedAverageWeightKg ?? 0,
+          priceCategory: line.priceCategoryOverride,
+          observations: line.observations.trim() || null,
+          displayOrder: index + 1,
+        })),
+      });
+      if (result.status === "requires_confirmation") {
+        setPreview({
+          status: result.status,
+          allocation: result.allocation,
+          warnings: result.warnings,
+        });
+        setConfirmOverallocation(false);
+        setSubmitError(
+          "El Pedido cambió y ahora hay exceso de asignación. Revise la vista previa y confirme nuevamente.",
+        );
+        return;
+      }
+      if (result.route) {
+        onCreated(result.route);
+      }
+    } catch (error) {
+      const normalized =
+        error instanceof RouteRepositoryError
+          ? error
+          : normalizeRouteRepositoryError(error);
+      setSubmitError(normalized.message);
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
+  const logisticsIncomplete = !order.farmId || !order.carrierId;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSubmitting) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="assign-route-title"
+        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="font-mono text-xs font-bold text-[#d455a9]">
+              {order.code}
+            </p>
+            <h2
+              id="assign-route-title"
+              className="mt-1 text-lg font-bold text-slate-100"
+            >
+              Asignar ruta
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {order.supplierName} · {order.farmName ?? "Sin granja"}
+            </p>
+          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Cerrar"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="space-y-5">
+            <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-4">
+              <div>
+                <dt className={LABEL_CLASS}>Proveedor</dt>
+                <dd className="mt-1 text-sm font-semibold text-slate-200">
+                  {order.supplierName}
+                </dd>
+              </div>
+              <div>
+                <dt className={LABEL_CLASS}>Granja</dt>
+                <dd className="mt-1 text-sm font-semibold text-slate-200">
+                  {order.farmName ?? "Sin asignar"}
+                </dd>
+              </div>
+              <div>
+                <dt className={LABEL_CLASS}>Transportista</dt>
+                <dd className="mt-1 text-sm font-semibold text-slate-200">
+                  {order.carrierName ?? "Sin asignar"}
+                </dd>
+              </div>
+              <div>
+                <dt className={LABEL_CLASS}>Destino</dt>
+                <dd className="mt-1 text-sm font-semibold text-slate-200">
+                  {order.destination ?? "Sin destino"}
+                </dd>
+              </div>
+            </dl>
+
+            {logisticsIncomplete && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Este Pedido aún no tiene Granja o Transportista asignados.
+                  Complete la logística del Pedido antes de crear la Ruta.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label>
+                <span className={LABEL_CLASS}>Origen</span>
+                <input
+                  type="text"
+                  value={origin}
+                  maxLength={240}
+                  onChange={(event) => setOrigin(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Fecha de la ruta</span>
+                <input
+                  type="date"
+                  value={routeDate}
+                  min={defaultRouteDate(order.dispatchDate)}
+                  onChange={(event) => setRouteDate(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Orden de salida</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={departureOrder}
+                  onChange={(event) => setDepartureOrder(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Categoría de precio por defecto</span>
+                <select
+                  value={defaultPriceCategory}
+                  onChange={(event) =>
+                    setDefaultPriceCategory(event.target.value)
+                  }
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="1">Categoría 1</option>
+                  <option value="2">Categoría 2</option>
+                  <option value="3">Categoría 3</option>
+                  <option value="4">Categoría 4</option>
+                </select>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Chofer</span>
+                <select
+                  value={driverId}
+                  onChange={(event) => setDriverId(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="">Sin asignar</option>
+                  {availableDrivers.map((driver) => (
+                    <option key={driver.supabaseId} value={driver.supabaseId}>
+                      {driver.nombreCompleto} ({driver.codigo})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Unidad</span>
+                <select
+                  value={fleetUnitId}
+                  onChange={(event) => setFleetUnitId(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="">Sin asignar</option>
+                  {availableFleetUnits.map((unit) => (
+                    <option key={unit.supabaseId} value={unit.supabaseId}>
+                      {unit.placa} ({unit.codigo})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Trailer</span>
+                <select
+                  value={trailerId}
+                  onChange={(event) => updateTrailerId(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="">Sin asignar</option>
+                  {availableTrailers.map((trailer) => (
+                    <option key={trailer.supabaseId} value={trailer.supabaseId}>
+                      {trailer.placa ?? trailer.codigo}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {trailerId
+                    ? selectedTrailer?.capacidadJabas !== null &&
+                      selectedTrailer?.capacidadJabas !== undefined
+                      ? `Capacidad: ${selectedTrailer.capacidadJabas} jabas`
+                      : "Capacidad no definida"
+                    : "Seleccione un trailer para ver su capacidad"}
+                </p>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>ETA a granja (min)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={estimatedToFarmMinutes}
+                  onChange={(event) =>
+                    setEstimatedToFarmMinutes(event.target.value)
+                  }
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>ETA a destino (min)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={estimatedToDestinationMinutes}
+                  onChange={(event) =>
+                    setEstimatedToDestinationMinutes(event.target.value)
+                  }
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Distancia (km)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={distanceKm}
+                  onChange={(event) => setDistanceKm(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+            </div>
+
+            <label className="block">
+              <span className={LABEL_CLASS}>Observaciones</span>
+              <textarea
+                value={observations}
+                onChange={(event) => setObservations(event.target.value)}
+                rows={2}
+                className={`mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]`}
+              />
+            </label>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3">Producto</th>
+                    <th className="px-4 py-3 text-right">Pedidas</th>
+                    <th className="px-4 py-3 text-right">Jabas a asignar</th>
+                    <th className="px-4 py-3 text-right">Peso promedio (kg)</th>
+                    <th className="px-4 py-3">Categoría</th>
+                    <th className="px-4 py-3">Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {lines.map((line) => (
+                    <tr key={line.purchaseOrderItemId}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-200">
+                          {line.productName}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          {line.productCode}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-600">
+                          Rango: {line.requestedMinWeight.toFixed(3)} –{" "}
+                          {line.requestedMaxWeight.toFixed(3)} kg
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {line.orderedCrates}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={line.assignedCrates}
+                          onChange={(event) =>
+                            updateLineAssignedCrates(
+                              line.purchaseOrderItemId,
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.001}
+                          value={line.plannedAverageWeightKg}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "plannedAverageWeightKg",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={line.priceCategoryOverride}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "priceCategoryOverride",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          <option value="">Heredar</option>
+                          <option value="1">Categoría 1</option>
+                          <option value="2">Categoría 2</option>
+                          <option value="3">Categoría 3</option>
+                          <option value="4">Categoría 4</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <input
+                          type="text"
+                          value={line.observations}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "observations",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Vista previa de asignación
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => void runPreview()}
+                  disabled={!formIsValid || isPreviewing}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${isPreviewing ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  Ver vista previa
+                </button>
+              </div>
+
+              {previewError && (
+                <p className="mt-3 text-sm text-red-300">{previewError}</p>
+              )}
+
+              {preview && (
+                <div className="mt-4 space-y-3">
+                  <p className="text-sm text-slate-300">
+                    Total propuesto:{" "}
+                    <span className="font-semibold text-slate-100">
+                      {formatCrateCapacity(
+                        preview.allocation.proposedTotalCrates,
+                        preview.allocation.capacity.capacityCrates,
+                      )}
+                    </span>
+                  </p>
+                  {preview.warnings.length === 0 ? (
+                    <p className="flex items-center gap-2 text-sm text-emerald-400">
+                      <CheckCircle className="h-4 w-4" aria-hidden="true" />
+                      Sin advertencias.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {preview.warnings.map((warning, index) => (
+                        <li
+                          key={`${warning.code}-${index}`}
+                          className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
+                        >
+                          <AlertTriangle
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {allocationWarningMessage(warning)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {requiresConfirmation && (
+                    <label className="flex items-start gap-2 text-sm text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={confirmOverallocation}
+                        onChange={(event) =>
+                          setConfirmOverallocation(event.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-950"
+                      />
+                      Entiendo el exceso de asignación y deseo continuar de todas
+                      formas.
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100"
+              >
+                {submitError}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCreate()}
+            disabled={!canSubmit}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#971d75] px-5 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            {isSubmitting && (
+              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            Crear Ruta
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}

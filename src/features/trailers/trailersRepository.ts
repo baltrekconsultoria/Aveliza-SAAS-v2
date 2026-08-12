@@ -26,13 +26,14 @@ type TrailerDomainRow = Pick<
   | "asset_type"
   | "description"
   | "status"
+  | "capacity_crates"
   | "created_at"
   | "updated_at"
 >;
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
 const TRAILER_COLUMNS =
-  "id, code, carrier_id, plate, asset_type, description, status, created_at, updated_at";
+  "id, code, carrier_id, plate, asset_type, description, status, capacity_crates, created_at, updated_at";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FLEET_ASSET_STATUSES: ReadonlySet<string> = new Set([
@@ -182,6 +183,7 @@ export function mapTrailerRowToDomain(
     tipoActivo: row.asset_type,
     descripcion: row.description,
     estado: row.status,
+    capacidadJabas: row.capacity_crates,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

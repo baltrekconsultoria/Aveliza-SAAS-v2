@@ -1,4 +1,10 @@
 import type {
+  CreateRouteResult,
+  PreviewRouteAllocationResult,
+  RouteAllocationCapacity,
+  RouteAllocationData,
+  RouteAllocationLine,
+  RouteAllocationWarning,
   RouteDetail,
   RouteDetailEvent,
   RouteDetailLine,
@@ -15,7 +21,32 @@ export type RouteRepositoryErrorCode =
   | "forbidden"
   | "connection"
   | "unavailable"
-  | "unknown";
+  | "unknown"
+  | "purchase_order_not_found"
+  | "purchase_order_not_eligible"
+  | "purchase_order_changed"
+  | "logistics_incomplete"
+  | "immutable_source_logistics"
+  | "version_conflict"
+  | "invalid_transition"
+  | "already_cancelled"
+  | "already_completed"
+  | "already_annulled"
+  | "cannot_annul_after_loading"
+  | "cannot_annul_with_actual_load"
+  | "departure_order_conflict"
+  | "driver_in_active_route"
+  | "fleet_unit_in_active_route"
+  | "trailer_in_active_route"
+  | "request_id_reused"
+  | "line_mismatch"
+  | "catalog_not_found"
+  | "catalog_inactive"
+  | "line_referenced_delete_forbidden"
+  | "item_product_immutable"
+  | "purchase_order_in_past"
+  | "route_date_in_past"
+  | "route_date_before_dispatch_date";
 
 export class RouteRepositoryError extends Error {
   constructor(
@@ -27,12 +58,54 @@ export class RouteRepositoryError extends Error {
   }
 }
 
-const DOMAIN_CODES: ReadonlySet<string> = new Set<RouteRepositoryErrorCode>([
-  "invalid_payload",
-  "not_found",
-  "unauthenticated",
-  "forbidden",
-]);
+const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> = {
+  invalid_payload: "Los datos enviados no tienen un formato válido.",
+  not_found: "La Ruta indicada no existe.",
+  unauthenticated: "Tu sesión no es válida o ha expirado.",
+  forbidden: "No tienes permisos para realizar esta operación.",
+  purchase_order_not_found: "El Pedido de Compra indicado no existe.",
+  purchase_order_not_eligible:
+    "Este Pedido no admite crear una Ruta en su estado actual.",
+  purchase_order_changed:
+    "El Pedido cambió desde que se cargó. Actualice la lista e inténtelo de nuevo.",
+  logistics_incomplete:
+    "El Pedido debe tener Granja y Transportista asignados antes de crear una Ruta.",
+  immutable_source_logistics:
+    "El origen, la granja, el transportista y el destino de una Ruta no se pueden modificar.",
+  version_conflict:
+    "La Ruta cambió desde que se cargó. Actualice y vuelva a intentarlo.",
+  invalid_transition: "La Ruta no admite esta operación en su estado actual.",
+  already_cancelled: "La Ruta ya está cancelada.",
+  already_completed: "La Ruta ya está completada.",
+  already_annulled: "La Ruta ya está anulada.",
+  cannot_annul_after_loading:
+    "No se puede anular una Ruta que ya inició carga.",
+  cannot_annul_with_actual_load:
+    "No se puede anular una Ruta con carga real registrada.",
+  departure_order_conflict:
+    "Ya existe una Ruta con esa fecha y orden de salida.",
+  driver_in_active_route: "El chofer seleccionado ya está en una Ruta activa.",
+  fleet_unit_in_active_route:
+    "La unidad seleccionada ya está en una Ruta activa.",
+  trailer_in_active_route: "El trailer seleccionado ya está en una Ruta activa.",
+  request_id_reused:
+    "La operación ya fue procesada con datos distintos. Vuelva a intentarlo.",
+  line_mismatch:
+    "Alguna línea de la Ruta tiene datos inválidos o no corresponde al Pedido.",
+  catalog_not_found: "Alguno de los recursos seleccionados no existe.",
+  catalog_inactive: "Alguno de los recursos seleccionados no está activo.",
+  line_referenced_delete_forbidden:
+    "No se puede eliminar una línea que ya está referenciada.",
+  item_product_immutable: "El producto de una línea no se puede modificar.",
+  purchase_order_in_past: "La fecha de despacho del Pedido ya pasó.",
+  route_date_in_past: "La fecha de la Ruta no puede ser anterior a hoy.",
+  route_date_before_dispatch_date:
+    "La fecha de la Ruta no puede ser anterior a la fecha de despacho del Pedido.",
+};
+
+const DOMAIN_CODES: ReadonlySet<string> = new Set<RouteRepositoryErrorCode>(
+  Object.keys(DOMAIN_ERROR_MESSAGES) as RouteRepositoryErrorCode[],
+);
 
 const ROUTE_STATUSES: ReadonlySet<string> = new Set([
   "scheduled",
@@ -290,6 +363,110 @@ export function parseRouteDetail(value: unknown): RouteDetail {
   };
 }
 
+function parseRouteAllocationLine(value: unknown): RouteAllocationLine {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    purchaseOrderItemId: stringValue(value, "purchase_order_item_id"),
+    orderedCrates: numberValue(value, "ordered_crates"),
+    assignedElsewhere: numberValue(value, "assigned_elsewhere"),
+    actualCovered: numberValue(value, "actual_covered"),
+    proposedAssignedCrates: numberValue(value, "proposed_assigned_crates"),
+    remainingCrates: numberValue(value, "remaining_crates"),
+    excessCrates: numberValue(value, "excess_crates"),
+    overallocated: (() => {
+      const flag = value.overallocated;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
+  };
+}
+
+function parseRouteAllocationCapacity(value: unknown): RouteAllocationCapacity {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    evaluated: (() => {
+      const flag = value.evaluated;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
+    capacityCrates: nullableNumber(value, "capacity_crates"),
+    proposedTotalCrates: numberValue(value, "proposed_total_crates"),
+    exceeded: (() => {
+      const flag = value.exceeded;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
+  };
+}
+
+function parseRouteAllocationWarning(value: unknown): RouteAllocationWarning {
+  if (!isRecord(value)) invalidResponse();
+  const code = value.code;
+  if (typeof code !== "string") invalidResponse();
+  return { ...value, code };
+}
+
+function parseRouteAllocationData(value: unknown): RouteAllocationData {
+  if (!isRecord(value)) invalidResponse();
+  const capacity = value.capacity;
+  const lines = value.lines;
+  if (!Array.isArray(lines)) invalidResponse();
+  return {
+    purchaseOrderId: stringValue(value, "purchase_order_id"),
+    routeId: nullableString(value, "route_id"),
+    trailerId: nullableString(value, "trailer_id"),
+    proposedTotalCrates: numberValue(value, "proposed_total_crates"),
+    capacity: parseRouteAllocationCapacity(capacity),
+    lines: lines.map(parseRouteAllocationLine),
+  };
+}
+
+function parseAllocationStatus(
+  value: unknown,
+): "ok" | "requires_confirmation" {
+  if (value !== "ok" && value !== "requires_confirmation") invalidResponse();
+  return value;
+}
+
+function parseAllocationWarnings(value: unknown): RouteAllocationWarning[] {
+  if (!Array.isArray(value)) invalidResponse();
+  return value.map(parseRouteAllocationWarning);
+}
+
+export function parsePreviewRouteAllocationResult(
+  value: unknown,
+): PreviewRouteAllocationResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  return {
+    status: parseAllocationStatus(value.status),
+    allocation: parseRouteAllocationData(data),
+    warnings: parseAllocationWarnings(value.warnings),
+  };
+}
+
+export function parseCreateRouteResult(value: unknown): CreateRouteResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const routeValue = data.route;
+  return {
+    status: parseAllocationStatus(value.status),
+    route: routeValue === null
+      ? null
+      : (() => {
+          if (!isRecord(routeValue)) invalidResponse();
+          return {
+            supabaseId: stringValue(routeValue, "id"),
+            code: stringValue(routeValue, "code"),
+            status: routeStatus(routeValue.status),
+          };
+        })(),
+    allocation: parseRouteAllocationData(data.allocation),
+    warnings: parseAllocationWarnings(value.warnings),
+  };
+}
+
 export function normalizeRouteId(value: string): string {
   const normalized = value.trim();
   if (!UUID_PATTERN.test(normalized)) {
@@ -317,7 +494,8 @@ export function normalizeRouteRepositoryError(
     const code = match[1] as RouteRepositoryErrorCode;
     return new RouteRepositoryError(
       code,
-      "No fue posible completar la operación de Rutas.",
+      DOMAIN_ERROR_MESSAGES[code] ??
+        "No fue posible completar la operación de Rutas.",
     );
   }
   if (status === 401 || /^PGRST30[1-3]$/.test(databaseCode)) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Pencil, X } from "lucide-react";
+import { Pencil, Route, X } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
   OperationalPurchaseOrder,
@@ -20,6 +20,7 @@ interface PurchaseOrderDetailModalProps {
   onClose: () => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
   onEditLogistics?: (order: OperationalPurchaseOrder) => void;
+  onAssignRoute?: (order: OperationalPurchaseOrder) => void;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -37,6 +38,7 @@ export function PurchaseOrderDetailModal({
   onClose,
   onEdit,
   onEditLogistics,
+  onAssignRoute,
 }: PurchaseOrderDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -153,6 +155,12 @@ export function PurchaseOrderDetailModal({
               <LogisticsEditAction
                 order={operationalOrder}
                 onEditLogistics={onEditLogistics}
+              />
+            )}
+            {onAssignRoute && operationalOrder && (
+              <AssignRouteAction
+                order={operationalOrder}
+                onAssignRoute={onAssignRoute}
               />
             )}
             <button
@@ -351,6 +359,38 @@ function LogisticsEditAction({
       {isTerminal && (
         <span id="purchase-order-detail-logistics-terminal" className="sr-only">
           Los pedidos completados o cancelados no permiten editar su logística.
+        </span>
+      )}
+    </>
+  );
+}
+
+function AssignRouteAction({
+  order,
+  onAssignRoute,
+}: {
+  order: OperationalPurchaseOrder;
+  onAssignRoute: (order: OperationalPurchaseOrder) => void;
+}) {
+  const isTerminal =
+    order.operationalStatus === "completed" ||
+    order.operationalStatus === "cancelled";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onAssignRoute(order)}
+        disabled={isTerminal}
+        aria-describedby={isTerminal ? "purchase-order-detail-assign-route-terminal" : undefined}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-3 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Route className="h-4 w-4" aria-hidden="true" />
+        Asignar ruta
+      </button>
+      {isTerminal && (
+        <span id="purchase-order-detail-assign-route-terminal" className="sr-only">
+          Los pedidos completados o cancelados no permiten asignar una nueva Ruta.
         </span>
       )}
     </>

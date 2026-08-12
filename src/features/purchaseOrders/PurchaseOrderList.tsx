@@ -1,4 +1,4 @@
-import { Eye, Pencil } from "lucide-react";
+import { Eye, Pencil, Route } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
   OperationalPurchaseOrder,
@@ -20,6 +20,7 @@ interface PurchaseOrderListProps {
   onViewDetail: (orderId: string) => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
   onEditLogistics?: (order: OperationalPurchaseOrder) => void;
+  onAssignRoute?: (order: OperationalPurchaseOrder) => void;
 }
 
 function statusClasses(status: PurchaseOrderOperationalStatus): string {
@@ -44,6 +45,7 @@ export function PurchaseOrderList({
   onViewDetail,
   onEdit,
   onEditLogistics,
+  onAssignRoute,
 }: PurchaseOrderListProps) {
   const showLogistics = projection === "operational";
 
@@ -169,6 +171,12 @@ export function PurchaseOrderList({
                   <LogisticsEditAction
                     order={operationalOrder}
                     onEditLogistics={onEditLogistics}
+                  />
+                )}
+                {showLogistics && onAssignRoute && operationalOrder && (
+                  <AssignRouteAction
+                    order={operationalOrder}
+                    onAssignRoute={onAssignRoute}
                   />
                 )}
               </div>
@@ -300,6 +308,13 @@ export function PurchaseOrderList({
                           compact
                         />
                       )}
+                      {showLogistics && onAssignRoute && operationalOrder && (
+                        <AssignRouteAction
+                          order={operationalOrder}
+                          onAssignRoute={onAssignRoute}
+                          compact
+                        />
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -341,6 +356,41 @@ function LogisticsEditAction({
       {isTerminal && (
         <span id={reasonId} className="sr-only">
           Los pedidos completados o cancelados no permiten editar su logística.
+        </span>
+      )}
+    </>
+  );
+}
+
+function AssignRouteAction({
+  order,
+  onAssignRoute,
+  compact = false,
+}: {
+  order: OperationalPurchaseOrder;
+  onAssignRoute: (order: OperationalPurchaseOrder) => void;
+  compact?: boolean;
+}) {
+  const isTerminal =
+    order.operationalStatus === "completed" ||
+    order.operationalStatus === "cancelled";
+  const reasonId = `purchase-order-assign-route-terminal-${order.supabaseId}`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onAssignRoute(order)}
+        disabled={isTerminal}
+        aria-describedby={isTerminal ? reasonId : undefined}
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 ${compact ? "px-3 text-[11px]" : "w-full justify-center px-4 text-xs"} font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50`}
+      >
+        <Route className="h-4 w-4" aria-hidden="true" />
+        Asignar ruta
+      </button>
+      {isTerminal && (
+        <span id={reasonId} className="sr-only">
+          Los pedidos completados o cancelados no permiten asignar una nueva Ruta.
         </span>
       )}
     </>

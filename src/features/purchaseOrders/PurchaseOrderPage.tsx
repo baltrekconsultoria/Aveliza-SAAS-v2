@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle,
@@ -45,6 +46,8 @@ import {
   purchaseOrderAccessForUser,
   type PurchaseOrderProjection,
 } from "./purchaseOrderPermissions";
+import { AssignRouteModal } from "../routes/AssignRouteModal";
+import { canCreateRoutes } from "../routes/routePermissions";
 import {
   PURCHASE_ORDER_CONFLICT_RELOAD_ERROR,
   PURCHASE_ORDER_REFRESH_WARNING,
@@ -788,6 +791,7 @@ function PurchaseOrderLogisticsController({
 }
 
 export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
+  const navigate = useNavigate();
   const access = purchaseOrderAccessForUser(currentUser);
   const projection = access.projection;
   const commercialHook = useCommercialPurchaseOrders({
@@ -802,6 +806,24 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [logisticsModalOpen, setLogisticsModalOpen] = useState(false);
   const logisticsCatalogsEnabled = canLoadLogisticsPurchaseOrderCatalogs(currentUser);
+  const assignRoutesEnabled = canCreateRoutes(currentUser);
+  const [assigningRouteOrder, setAssigningRouteOrder] =
+    useState<OperationalPurchaseOrder | null>(null);
+  const [routeCreatedNotice, setRouteCreatedNotice] =
+    useState<{ code: string } | null>(null);
+
+  const openAssignRoute = (order: OperationalPurchaseOrder) => {
+    if (!assignRoutesEnabled) return;
+    setRouteCreatedNotice(null);
+    setAssigningRouteOrder(order);
+  };
+  const closeAssignRoute = () => setAssigningRouteOrder(null);
+  const handleRouteCreated = (route: { supabaseId: string; code: string }) => {
+    setAssigningRouteOrder(null);
+    setRouteCreatedNotice({ code: route.code });
+    void operationalHook.refresh().catch(() => undefined);
+  };
+  const goToRoutesModule = () => navigate("/programacion");
 
   const activeHook =
     projection === "commercial"
@@ -944,6 +966,36 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       {commercialUi?.notices}
       {logisticsUi?.notices}
 
+      {routeCreatedNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-100"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            Ruta {routeCreatedNotice.code} creada correctamente.
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={goToRoutesModule}
+              className="min-h-11 rounded-lg border border-emerald-400/40 px-3 text-xs font-bold hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            >
+              Ir a Programación T1
+            </button>
+            <button
+              type="button"
+              onClick={() => setRouteCreatedNotice(null)}
+              aria-label="Descartar confirmación de ruta"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div
           role="alert"
@@ -1056,6 +1108,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
               onViewDetail={setSelectedOrderId}
               onEdit={commercialUi?.onEdit}
               onEditLogistics={logisticsUi?.onEditLogistics}
+              onAssignRoute={assignRoutesEnabled ? openAssignRoute : undefined}
             />
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-8 text-center">
@@ -1135,7 +1188,19 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
           closeDetail();
           logisticsUi.onEditLogistics?.(order);
         } : undefined}
+        onAssignRoute={assignRoutesEnabled ? (order) => {
+          closeDetail();
+          openAssignRoute(order);
+        } : undefined}
       />
+
+      {assigningRouteOrder && (
+        <AssignRouteModal
+          order={assigningRouteOrder}
+          onClose={closeAssignRoute}
+          onCreated={handleRouteCreated}
+        />
+      )}
     </div>
   );
 

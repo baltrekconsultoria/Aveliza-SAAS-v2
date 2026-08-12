@@ -1,5 +1,9 @@
 import type { Json } from "../../types/database";
 import type {
+  CreateRouteParams,
+  CreateRouteResult,
+  PreviewRouteAllocationParams,
+  PreviewRouteAllocationResult,
   RouteDetail,
   RouteOperationalListResult,
 } from "../../types/routesCloud";
@@ -7,6 +11,8 @@ import {
   isRoutesSupabaseMode,
   normalizeRouteId,
   normalizeRouteRepositoryError,
+  parseCreateRouteResult,
+  parsePreviewRouteAllocationResult,
   parseRouteDetail,
   parseRouteOperationalListResult,
   RouteRepositoryError,
@@ -81,6 +87,82 @@ export async function getRouteDetail(routeId: string): Promise<RouteDetail> {
     });
     if (error) throw error;
     return parseRouteDetail(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+function allocationLinesPayload(
+  lines: PreviewRouteAllocationParams["lines"],
+): Json {
+  return lines.map((line) => ({
+    purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+    assigned_crates: line.assignedCrates,
+  }));
+}
+
+export async function previewRouteAllocation(
+  params: PreviewRouteAllocationParams,
+): Promise<PreviewRouteAllocationResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload: Json = {
+      purchase_order_id: normalizeRouteId(params.purchaseOrderId),
+      route_id: params.routeId ? normalizeRouteId(params.routeId) : null,
+      trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+      lines: allocationLinesPayload(params.lines),
+    };
+    const { data, error } = await supabase.rpc("preview_route_allocation", {
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return parsePreviewRouteAllocationResult(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+function createRouteLinesPayload(lines: CreateRouteParams["lines"]): Json {
+  return lines.map((line) => ({
+    purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+    assigned_crates: line.assignedCrates,
+    planned_average_weight_kg: line.plannedAverageWeightKg,
+    price_category: line.priceCategory,
+    observations: line.observations,
+    display_order: line.displayOrder,
+  }));
+}
+
+export async function createRoute(
+  params: CreateRouteParams,
+): Promise<CreateRouteResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload: Json = {
+      request_id: normalizeRouteId(params.requestId),
+      purchase_order_id: normalizeRouteId(params.purchaseOrderId),
+      expected_commercial_version: params.expectedCommercialVersion,
+      origin: params.origin,
+      route_date: params.routeDate,
+      departure_order: params.departureOrder,
+      estimated_to_farm_minutes: params.estimatedToFarmMinutes,
+      estimated_to_destination_minutes: params.estimatedToDestinationMinutes,
+      distance_km: params.distanceKm,
+      default_price_category: params.defaultPriceCategory,
+      driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
+      fleet_unit_id: params.fleetUnitId
+        ? normalizeRouteId(params.fleetUnitId)
+        : null,
+      trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+      observations: params.observations,
+      confirm_overallocation: params.confirmOverallocation,
+      lines: createRouteLinesPayload(params.lines),
+    };
+    const { data, error } = await supabase.rpc("create_route", {
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return parseCreateRouteResult(data);
   } catch (error) {
     throw normalizeRouteRepositoryError(error);
   }

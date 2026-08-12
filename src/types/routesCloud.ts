@@ -150,3 +150,88 @@ export interface RouteDetail {
   lines: RouteDetailLine[];
   events: RouteDetailEvent[];
 }
+
+export interface RouteAllocationLineInput {
+  purchaseOrderItemId: string;
+  assignedCrates: number;
+}
+
+export interface PreviewRouteAllocationParams {
+  purchaseOrderId: string;
+  routeId?: string | null;
+  trailerId?: string | null;
+  lines: RouteAllocationLineInput[];
+}
+
+export interface RouteAllocationLine {
+  purchaseOrderItemId: string;
+  orderedCrates: number;
+  assignedElsewhere: number;
+  actualCovered: number;
+  proposedAssignedCrates: number;
+  remainingCrates: number;
+  excessCrates: number;
+  overallocated: boolean;
+}
+
+export interface RouteAllocationCapacity {
+  evaluated: boolean;
+  capacityCrates: number | null;
+  proposedTotalCrates: number;
+  exceeded: boolean;
+}
+
+export interface RouteAllocationWarning {
+  code: string;
+  [key: string]: unknown;
+}
+
+export interface RouteAllocationData {
+  purchaseOrderId: string;
+  routeId: string | null;
+  trailerId: string | null;
+  proposedTotalCrates: number;
+  capacity: RouteAllocationCapacity;
+  lines: RouteAllocationLine[];
+}
+
+export interface PreviewRouteAllocationResult {
+  status: "ok" | "requires_confirmation";
+  allocation: RouteAllocationData;
+  warnings: RouteAllocationWarning[];
+}
+
+export interface CreateRouteLineInput {
+  purchaseOrderItemId: string;
+  assignedCrates: number;
+  plannedAverageWeightKg: number;
+  priceCategory: number | null;
+  observations: string | null;
+  displayOrder: number;
+}
+
+export interface CreateRouteParams {
+  requestId: string;
+  purchaseOrderId: string;
+  expectedCommercialVersion: number;
+  origin: string;
+  routeDate: string;
+  departureOrder: number;
+  estimatedToFarmMinutes: number | null;
+  estimatedToDestinationMinutes: number | null;
+  distanceKm: number | null;
+  defaultPriceCategory: number;
+  driverId: string | null;
+  fleetUnitId: string | null;
+  trailerId: string | null;
+  observations: string | null;
+  confirmOverallocation: boolean;
+  lines: CreateRouteLineInput[];
+}
+
+export interface CreateRouteResult {
+  status: "ok" | "requires_confirmation";
+  route: { supabaseId: string; code: string; status: RouteOperationalStatus } | null;
+  allocation: RouteAllocationData;
+  warnings: RouteAllocationWarning[];
+}

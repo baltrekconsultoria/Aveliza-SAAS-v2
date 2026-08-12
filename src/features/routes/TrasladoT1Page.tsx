@@ -299,24 +299,30 @@ function TrasladoOrderTable({
                 )}
               </div>
 
-              {routes.length === 0 ? (
+              <div className="mt-4 flex flex-col gap-2">
+                {routes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onGoToRoutes}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  >
+                    Ver rutas
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onAssignRoute(order)}
-                  disabled={!assignRoutesEnabled}
-                  className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  disabled={!assignRoutesEnabled || pending <= 0}
+                  title={
+                    pending <= 0
+                      ? "El Pedido ya está completamente programado."
+                      : undefined
+                  }
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                 >
-                  Asignar ruta
+                  {routes.length > 0 ? "+ Añadir ruta" : "Asignar ruta"}
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onGoToRoutes}
-                  className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                >
-                  Ver rutas
-                </button>
-              )}
+              </div>
             </article>
           );
         })}
@@ -403,24 +409,30 @@ function TrasladoOrderTable({
                   </span>
                 </td>
                 <td className="px-5 py-4 text-right">
-                  {routes.length === 0 ? (
+                  <div className="flex flex-col items-end gap-1.5">
+                    {routes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onGoToRoutes}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                      >
+                        Ver rutas
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onAssignRoute(order)}
-                      disabled={!assignRoutesEnabled}
+                      disabled={!assignRoutesEnabled || pending <= 0}
+                      title={
+                        pending <= 0
+                          ? "El Pedido ya está completamente programado."
+                          : undefined
+                      }
                       className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-3 text-[11px] font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                     >
-                      Asignar ruta
+                      {routes.length > 0 ? "+ Añadir ruta" : "Asignar ruta"}
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onGoToRoutes}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                    >
-                      Ver rutas
-                    </button>
-                  )}
+                  </div>
                 </td>
               </tr>
             );

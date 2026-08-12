@@ -107,6 +107,7 @@ export function AssignRouteModal({
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
   const submitLockRef = useRef(false);
   const isSubmittingRef = useRef(false);
+  const linesTouchedRef = useRef(false);
 
   const driversCatalog = useDrivers();
   const fleetUnitsCatalog = useFleetUnits();
@@ -140,6 +141,71 @@ export function AssignRouteModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   isSubmittingRef.current = isSubmitting;
 
+  // Probes remaining crates per line (route_id: null, all lines at 0) so a
+  // partially-programmed Pedido prefills only what's actually still
+  // available per PO item, per preview_route_allocation's own authoritative
+  // route_assigned_coverage() semantics — never a naive total-programmed
+  // subtraction distributed blindly across lines.
+  const [remainingProbe, setRemainingProbe] =
+    useState<PreviewRouteAllocationResult | null>(null);
+  const [isProbingRemaining, setIsProbingRemaining] = useState(true);
+  const [probeError, setProbeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsProbingRemaining(true);
+    setProbeError(null);
+    previewRouteAllocation({
+      purchaseOrderId: order.supabaseId,
+      routeId: null,
+      trailerId: null,
+      lines: order.items.map((item) => ({
+        purchaseOrderItemId: item.id,
+        assignedCrates: 0,
+      })),
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setRemainingProbe(result);
+        if (linesTouchedRef.current) return;
+        setLines((current) =>
+          current.map((line) => {
+            const allocationLine = result.allocation.lines.find(
+              (candidate) =>
+                candidate.purchaseOrderItemId === line.purchaseOrderItemId,
+            );
+            return allocationLine
+              ? { ...line, assignedCrates: String(allocationLine.remainingCrates) }
+              : line;
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const normalized =
+          error instanceof RouteRepositoryError
+            ? error
+            : normalizeRouteRepositoryError(error);
+        setProbeError(normalized.message);
+      })
+      .finally(() => {
+        if (!cancelled) setIsProbingRemaining(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally runs once per mount: the modal is remounted per Pedido
+    // (parent conditionally renders it), so `order` is stable for its
+    // lifetime.
+  }, []);
+
+  const pendingFromProbe = remainingProbe
+    ? remainingProbe.allocation.lines.reduce(
+        (total, line) => total + line.remainingCrates,
+        0,
+      )
+    : null;
+
   const invalidatePreview = () => {
     setPreview(null);
     setPreviewError(null);
@@ -155,6 +221,7 @@ export function AssignRouteModal({
     purchaseOrderItemId: string,
     value: string,
   ) => {
+    linesTouchedRef.current = true;
     setLines((current) =>
       current.map((line) =>
         line.purchaseOrderItemId === purchaseOrderItemId
@@ -495,6 +562,28 @@ export function AssignRouteModal({
                   Complete la logística del Pedido antes de crear la Ruta.
                 </span>
               </div>
+            )}
+
+            {isProbingRemaining && (
+              <p className="flex items-center gap-2 text-xs text-slate-500">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                Calculando jabas pendientes por programar…
+              </p>
+            )}
+            {!isProbingRemaining && pendingFromProbe !== null && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-sm text-slate-300">
+                Pendiente por programar:{" "}
+                <span className="font-semibold text-slate-100">
+                  {pendingFromProbe} jabas
+                </span>
+              </div>
+            )}
+            {!isProbingRemaining && probeError && (
+              <p className="text-xs text-amber-300">
+                No se pudo calcular el pendiente exacto ({probeError}). Los
+                valores prellenados usan el total pedido; revise la vista
+                previa antes de crear la Ruta.
+              </p>
             )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

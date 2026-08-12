@@ -475,8 +475,9 @@ validación, pero no es autoridad; no usa el reloj del navegador para conceder
 o denegar acceso.
 
 `update_route` es full replacement y valida siempre la `route_date` propuesta:
-bloquea el Pedido primero, lee `dispatch_date` autoritativamente y compara antes
-de bloquear la Ruta.
+bloquea el Pedido y luego la Ruta (ver orden de locks en la sección 13), y sólo
+después de ambos locks —y de resolver la reserva de idempotencia— lee
+`dispatch_date` autoritativamente y compara.
 
 Ejemplos de aplicación:
 
@@ -1021,17 +1022,22 @@ por Administrator/T1 y B16 permanece pendiente hasta esa etapa.
 
 Todas las RPC mutantes siguen este orden único:
 
-1. Fila idempotente/request, si existe o se reserva.
-2. `purchase_orders`.
-3. `routes`, si existe.
+1. `purchase_orders`.
+2. `routes`, si existe.
+3. Fila idempotente/request, se reserva.
 4. `purchase_order_items` ordenados por UUID.
 5. `route_lines` ordenadas por UUID.
 
-Creación: reserva request, bloquea Pedido, valida versión comercial,
+Los locks de Pedido y, si aplica, de Ruta preceden siempre a la reserva de
+la request: dos contenders sobre el mismo Pedido/Ruta nunca retienen a la
+vez la membresía KEY SHARE que la reserva produce por FK antes de que uno
+la escale a un lock más fuerte.
+
+Creación: bloquea Pedido, reserva request, valida versión comercial,
 bloquea/lee items, recalcula asignación, crea Ruta/líneas, escribe evento
 `created`, recalcula Pedido y almacena resultado.
 
-Edición/transición: reserva request, bloquea Pedido, bloquea Ruta, comprueba
+Edición/transición: bloquea Pedido, bloquea Ruta, reserva request, comprueba
 versión, bloquea líneas necesarias, muta, escribe evento correspondiente,
 recalcula Pedido y almacena resultado.
 
@@ -1502,7 +1508,13 @@ replacement normalizado se incluyen; lines se ordenan por item UUID ASC y
 display_order sigue siendo dato. Mismo request/identidad replay exacto; distinto
 falla `route.request_id_reused`.
 
-Lock order: reserve request → lookup no bloqueante de Ruta para resolver PO →
-lock PO → lock/relectura Ruta → validar PO/status/version → items UUID ASC →
-route_lines relevantes UUID ASC → coverage/persistencia. El lookup inicial no
-es validación final; futuras mutaciones Ruta+PO no deben invertir este orden.
+Lock order: validar/normalizar/canonicalizar/hash → lookup no bloqueante de
+Ruta para resolver Pedido → lock Pedido (`FOR NO KEY UPDATE`) →
+lock/relectura Ruta (`FOR NO KEY UPDATE`) → reserve request → replay/pending
+→ validar status/version → items UUID ASC → route_lines relevantes UUID ASC
+→ coverage/persistencia. El lookup inicial no es validación final. Los locks
+de Pedido y Ruta preceden siempre a la reserva: dos contenders sobre el
+mismo Pedido/Ruta nunca retienen a la vez la membresía KEY SHARE que la
+reserva produce por FK antes de escalarla, lo que evita un deadlock de
+upgrade concurrente. Futuras mutaciones Ruta+Pedido no deben invertir este
+orden.

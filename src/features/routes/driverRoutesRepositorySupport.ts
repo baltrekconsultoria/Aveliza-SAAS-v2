@@ -148,6 +148,7 @@ function parseDriverRouteLine(value: unknown): DriverRouteLine {
   if (!isRecord(value)) invalidResponse();
   return {
     supabaseId: stringValue(value, "id"),
+    purchaseOrderItemId: stringValue(value, "purchase_order_item_id"),
     productCode: stringValue(value, "product_code"),
     productName: stringValue(value, "product_name"),
     assignedCrates: numberValue(value, "assigned_crates"),

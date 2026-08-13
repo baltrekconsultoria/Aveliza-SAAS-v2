@@ -43,7 +43,7 @@ function parseOptionalNonNegativeWeight(input: string): number | null | undefine
 export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoadingModalProps) {
   const [lines, setLines] = useState<LineDraft[]>(() =>
     route.lines.map((line) => ({
-      purchaseOrderItemId: line.supabaseId,
+      purchaseOrderItemId: line.purchaseOrderItemId,
       productName: line.productName,
       productCode: line.productCode,
       assignedCrates: line.assignedCrates,

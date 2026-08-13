@@ -31,6 +31,7 @@ export interface DriverRouteSummary {
 
 export interface DriverRouteLine {
   supabaseId: string;
+  purchaseOrderItemId: string;
   productCode: string;
   productName: string;
   assignedCrates: number;

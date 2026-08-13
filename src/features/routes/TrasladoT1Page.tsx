@@ -16,7 +16,10 @@ import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPu
 import { AssignRouteModal } from "./AssignRouteModal";
 import { canCreateRoutes, canViewRoutes } from "./routePermissions";
 import type { RouteOperationalListItem } from "../../types/routesCloud";
-import { useRoutesOperationalList } from "./useRoutesOperationalList";
+import {
+  NO_ROUTE_FILTERS,
+  useRoutesOperationalList,
+} from "./useRoutesOperationalList";
 
 interface TrasladoT1PageProps {
   currentUser: AuthUser | null;
@@ -72,7 +75,7 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
   const ordersHook = useOperationalPurchaseOrders({
     enabled: allowed && access.operationalReadEnabled,
   });
-  const routesHook = useRoutesOperationalList(allowed);
+  const routesHook = useRoutesOperationalList(allowed, NO_ROUTE_FILTERS);
   const assignRoutesEnabled = canCreateRoutes(currentUser);
   const [assigningOrder, setAssigningOrder] =
     useState<OperationalPurchaseOrder | null>(null);
@@ -211,7 +214,9 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
           routesByOrderId={routesByOrderId}
           assignRoutesEnabled={assignRoutesEnabled}
           onAssignRoute={setAssigningOrder}
-          onGoToRoutes={() => navigate("/programacion")}
+          onGoToRoutes={(purchaseOrderId) =>
+            navigate(`/programacion?purchase_order_id=${purchaseOrderId}`)
+          }
         />
       )}
 
@@ -235,7 +240,7 @@ interface TrasladoOrderTableProps {
   routesByOrderId: ReadonlyMap<string, RouteOperationalListItem[]>;
   assignRoutesEnabled: boolean;
   onAssignRoute: (order: OperationalPurchaseOrder) => void;
-  onGoToRoutes: () => void;
+  onGoToRoutes: (purchaseOrderId: string) => void;
 }
 
 function TrasladoOrderTable({
@@ -330,7 +335,7 @@ function TrasladoOrderTable({
                       <button
                         key={route.supabaseId}
                         type="button"
-                        onClick={onGoToRoutes}
+                        onClick={() => onGoToRoutes(order.supabaseId)}
                         className="rounded border border-blue-500/20 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-400 transition-colors hover:bg-blue-500/20"
                       >
                         {route.code}
@@ -346,7 +351,7 @@ function TrasladoOrderTable({
                 {routes.length > 0 && (
                   <button
                     type="button"
-                    onClick={onGoToRoutes}
+                    onClick={() => onGoToRoutes(order.supabaseId)}
                     className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                   >
                     Ver rutas
@@ -451,7 +456,7 @@ function TrasladoOrderTable({
                         <button
                           key={route.supabaseId}
                           type="button"
-                          onClick={onGoToRoutes}
+                          onClick={() => onGoToRoutes(order.supabaseId)}
                           className="rounded border border-blue-500/20 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-400 transition-colors hover:bg-blue-500/20"
                           title="Ver en Programación T1"
                         >
@@ -475,7 +480,7 @@ function TrasladoOrderTable({
                     {routes.length > 0 && (
                       <button
                         type="button"
-                        onClick={onGoToRoutes}
+                        onClick={() => onGoToRoutes(order.supabaseId)}
                         className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                       >
                         Ver rutas

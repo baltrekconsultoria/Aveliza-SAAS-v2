@@ -13,6 +13,20 @@ const PAGE_SIZE = 50;
 
 export type RouteListStatus = "idle" | "loading" | "loading_more" | "success" | "error";
 
+export interface RoutesOperationalListFilters {
+  purchaseOrderId: string | null;
+  status: string | null;
+  routeDateFrom: string | null;
+  routeDateTo: string | null;
+}
+
+export const NO_ROUTE_FILTERS: RoutesOperationalListFilters = {
+  purchaseOrderId: null,
+  status: null,
+  routeDateFrom: null,
+  routeDateTo: null,
+};
+
 export interface UseRoutesOperationalListResult {
   items: RouteOperationalListItem[];
   pagination: RouteOperationalListPagination | null;
@@ -27,7 +41,14 @@ export interface UseRoutesOperationalListResult {
 
 export function useRoutesOperationalList(
   enabled: boolean,
+  filters: RoutesOperationalListFilters = NO_ROUTE_FILTERS,
 ): UseRoutesOperationalListResult {
+  const {
+    purchaseOrderId,
+    status: statusFilter,
+    routeDateFrom,
+    routeDateTo,
+  } = filters;
   const [items, setItems] = useState<RouteOperationalListItem[]>([]);
   const [pagination, setPagination] =
     useState<RouteOperationalListPagination | null>(null);
@@ -52,6 +73,10 @@ export function useRoutesOperationalList(
       const result = await listRoutesOperational({
         limit: PAGE_SIZE,
         offset: 0,
+        purchaseOrderId,
+        statuses: statusFilter ? [statusFilter] : null,
+        routeDateFrom,
+        routeDateTo,
       });
       if (!mountedRef.current || generation !== generationRef.current) return;
       setItems(result.items);
@@ -63,7 +88,7 @@ export function useRoutesOperationalList(
       setError(normalizeRouteRepositoryError(caughtError));
       setStatus("error");
     }
-  }, []);
+  }, [purchaseOrderId, statusFilter, routeDateFrom, routeDateTo]);
 
   const loadMore = useCallback(async () => {
     if (!pagination?.hasMore) return;
@@ -74,6 +99,10 @@ export function useRoutesOperationalList(
       const result = await listRoutesOperational({
         limit: PAGE_SIZE,
         offset: pagination.offset + pagination.returned,
+        purchaseOrderId,
+        statuses: statusFilter ? [statusFilter] : null,
+        routeDateFrom,
+        routeDateTo,
       });
       if (!mountedRef.current || generation !== generationRef.current) return;
       setItems((current) => [...current, ...result.items]);
@@ -84,7 +113,7 @@ export function useRoutesOperationalList(
       setError(normalizeRouteRepositoryError(caughtError));
       setStatus("error");
     }
-  }, [pagination]);
+  }, [pagination, purchaseOrderId, statusFilter, routeDateFrom, routeDateTo]);
 
   useEffect(() => {
     if (!enabled) {
@@ -97,8 +126,9 @@ export function useRoutesOperationalList(
       return;
     }
     void refresh();
-    // Intentionally re-runs only when `enabled` changes; `refresh` is stable across renders.
-  }, [enabled]);
+    // Re-runs on `enabled` or any filter primitive change; `refresh` always
+    // requests offset 0, so a filter change naturally resets pagination.
+  }, [enabled, purchaseOrderId, statusFilter, routeDateFrom, routeDateTo]);
 
   return {
     items,

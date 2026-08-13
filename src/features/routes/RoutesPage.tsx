@@ -1,17 +1,84 @@
-import { useState } from "react";
-import { AlertTriangle, ChevronDown, RefreshCw, Truck } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { AlertTriangle, ChevronDown, RefreshCw, Truck, X } from "lucide-react";
 import type { AuthUser } from "../../types";
+import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import type { RouteOperationalStatus } from "../../types/routesCloud";
+import { purchaseOrderAccessForUser } from "../purchaseOrders/purchaseOrderPermissions";
+import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPurchaseOrders";
 import { canViewRoutes } from "./routePermissions";
 import { RouteDetailModal } from "./RouteDetailModal";
 import { RouteList } from "./RouteList";
-import { useRoutesOperationalList } from "./useRoutesOperationalList";
+import { formatRouteDate, routeStatusLabel } from "./routeUiAdapters";
+import {
+  type RoutesOperationalListFilters,
+  useRoutesOperationalList,
+} from "./useRoutesOperationalList";
 
 interface RoutesPageProps {
   currentUser: AuthUser | null;
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const ROUTE_STATUSES: RouteOperationalStatus[] = [
+  "scheduled",
+  "moving",
+  "at_farm",
+  "loading",
+  "completed",
+  "cancelled",
+  "annulled",
+];
+const ROUTE_STATUS_SET: ReadonlySet<string> = new Set(ROUTE_STATUSES);
+
+function readUuidParam(
+  searchParams: URLSearchParams,
+  key: string,
+): string | null {
+  const value = searchParams.get(key);
+  if (!value || !UUID_PATTERN.test(value)) return null;
+  return value;
+}
+
+function readStatusParam(
+  searchParams: URLSearchParams,
+): RouteOperationalStatus | null {
+  const value = searchParams.get("status");
+  if (!value || !ROUTE_STATUS_SET.has(value)) return null;
+  return value as RouteOperationalStatus;
+}
+
+function readDateParam(
+  searchParams: URLSearchParams,
+  key: string,
+): string | null {
+  const value = searchParams.get(key);
+  if (!value || !DATE_PATTERN.test(value)) return null;
+  return value;
+}
+
 export function RoutesPage({ currentUser }: RoutesPageProps) {
   const allowed = canViewRoutes(currentUser);
+  const purchaseOrderAccess = purchaseOrderAccessForUser(currentUser);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const purchaseOrderId = readUuidParam(searchParams, "purchase_order_id");
+  const statusFilter = readStatusParam(searchParams);
+  const routeDateFrom = readDateParam(searchParams, "route_date_from");
+  const routeDateTo = readDateParam(searchParams, "route_date_to");
+  const hasActiveFilters = Boolean(
+    purchaseOrderId || statusFilter || routeDateFrom || routeDateTo,
+  );
+
+  const filters: RoutesOperationalListFilters = {
+    purchaseOrderId,
+    status: statusFilter,
+    routeDateFrom,
+    routeDateTo,
+  };
+
   const {
     items,
     pagination,
@@ -22,8 +89,34 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
     hasLoaded,
     refresh,
     loadMore,
-  } = useRoutesOperationalList(allowed);
+  } = useRoutesOperationalList(allowed, filters);
+
+  const ordersHook = useOperationalPurchaseOrders({
+    enabled: allowed && purchaseOrderAccess.operationalReadEnabled,
+  });
+
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+
+  const selectedOrder = useMemo(
+    () =>
+      purchaseOrderId
+        ? (ordersHook.orders.find(
+            (order) => order.supabaseId === purchaseOrderId,
+          ) ?? null)
+        : null,
+    [purchaseOrderId, ordersHook.orders],
+  );
+
+  const setParam = (key: string, value: string | null) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    });
+  };
+
+  const clearFilters = () => setSearchParams(new URLSearchParams());
 
   if (!allowed) {
     return (
@@ -43,7 +136,8 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
 
   const isInitialLoading = !hasLoaded && status === "loading";
   const isInitialError = status === "error" && !hasLoaded;
-  const isEmpty = hasLoaded && items.length === 0;
+  const isEmptyUnfiltered = hasLoaded && items.length === 0 && !hasActiveFilters;
+  const isEmptyFiltered = hasLoaded && items.length === 0 && hasActiveFilters;
   const refresh_ = () => {
     void refresh();
   };
@@ -59,7 +153,9 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
             Programación de rutas
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Listado operativo de Rutas confirmadas por PostgreSQL.
+            {selectedOrder
+              ? `Mostrando rutas de ${selectedOrder.code}`
+              : "Listado operativo de Rutas confirmadas por PostgreSQL."}
           </p>
         </div>
         <button
@@ -75,6 +171,21 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
           {isLoading && hasLoaded ? "Actualizando" : "Actualizar"}
         </button>
       </div>
+
+      <RouteFilterBar
+        purchaseOrders={ordersHook.orders}
+        selectedOrder={selectedOrder}
+        purchaseOrderId={purchaseOrderId}
+        status={statusFilter}
+        routeDateFrom={routeDateFrom}
+        routeDateTo={routeDateTo}
+        hasActiveFilters={hasActiveFilters}
+        onChangePurchaseOrder={(value) => setParam("purchase_order_id", value)}
+        onChangeStatus={(value) => setParam("status", value)}
+        onChangeDateFrom={(value) => setParam("route_date_from", value)}
+        onChangeDateTo={(value) => setParam("route_date_to", value)}
+        onClear={clearFilters}
+      />
 
       {status === "error" && hasLoaded && error && (
         <div
@@ -130,7 +241,7 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
         </div>
       )}
 
-      {isEmpty && (
+      {isEmptyUnfiltered && (
         <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-6 text-center">
           <div>
             <Truck className="mx-auto h-9 w-9 text-slate-500" aria-hidden="true" />
@@ -144,7 +255,25 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
         </div>
       )}
 
-      {!isInitialLoading && !isInitialError && !isEmpty && (
+      {isEmptyFiltered && (
+        <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-6 text-center">
+          <div>
+            <Truck className="mx-auto h-9 w-9 text-slate-500" aria-hidden="true" />
+            <h2 className="mt-4 text-lg font-bold text-slate-200">
+              No hay rutas que coincidan con los filtros seleccionados.
+            </h2>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-5 min-h-11 rounded-xl border border-slate-700 px-5 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              Limpiar filtros
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isInitialLoading && !isInitialError && items.length > 0 && (
         <>
           <RouteList items={items} onViewDetail={setSelectedRouteId} />
 
@@ -172,5 +301,158 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
         onClose={() => setSelectedRouteId(null)}
       />
     </div>
+  );
+}
+
+interface RouteFilterBarProps {
+  purchaseOrders: OperationalPurchaseOrder[];
+  selectedOrder: OperationalPurchaseOrder | null;
+  purchaseOrderId: string | null;
+  status: RouteOperationalStatus | null;
+  routeDateFrom: string | null;
+  routeDateTo: string | null;
+  hasActiveFilters: boolean;
+  onChangePurchaseOrder: (value: string | null) => void;
+  onChangeStatus: (value: string | null) => void;
+  onChangeDateFrom: (value: string | null) => void;
+  onChangeDateTo: (value: string | null) => void;
+  onClear: () => void;
+}
+
+function RouteFilterBar({
+  purchaseOrders,
+  selectedOrder,
+  purchaseOrderId,
+  status,
+  routeDateFrom,
+  routeDateTo,
+  hasActiveFilters,
+  onChangePurchaseOrder,
+  onChangeStatus,
+  onChangeDateFrom,
+  onChangeDateTo,
+  onClear,
+}: RouteFilterBarProps) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+        <label className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Pedido
+          </span>
+          <select
+            value={purchaseOrderId ?? ""}
+            onChange={(event) => onChangePurchaseOrder(event.target.value || null)}
+            className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            <option value="">Todos los pedidos</option>
+            {purchaseOrders.map((order) => (
+              <option key={order.supabaseId} value={order.supabaseId}>
+                {order.code} · {order.supplierName}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Estado
+          </span>
+          <select
+            value={status ?? ""}
+            onChange={(event) => onChangeStatus(event.target.value || null)}
+            className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            <option value="">Todos los estados</option>
+            {ROUTE_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {routeStatusLabel(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex min-w-[150px] flex-col gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Desde
+          </span>
+          <input
+            type="date"
+            value={routeDateFrom ?? ""}
+            onChange={(event) => onChangeDateFrom(event.target.value || null)}
+            className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          />
+        </label>
+
+        <label className="flex min-w-[150px] flex-col gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Hasta
+          </span>
+          <input
+            type="date"
+            value={routeDateTo ?? ""}
+            onChange={(event) => onChangeDateTo(event.target.value || null)}
+            className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          />
+        </label>
+
+        <button
+          type="button"
+          onClick={onClear}
+          disabled={!hasActiveFilters}
+          className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-400 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+        >
+          Limpiar filtros
+        </button>
+      </div>
+
+      {hasActiveFilters && (
+        <div className="flex flex-wrap gap-2">
+          {purchaseOrderId && (
+            <FilterChip
+              label={`Pedido: ${selectedOrder?.code ?? "cargando…"}`}
+              onRemove={() => onChangePurchaseOrder(null)}
+            />
+          )}
+          {status && (
+            <FilterChip
+              label={`Estado: ${routeStatusLabel(status)}`}
+              onRemove={() => onChangeStatus(null)}
+            />
+          )}
+          {routeDateFrom && (
+            <FilterChip
+              label={`Desde: ${formatRouteDate(routeDateFrom)}`}
+              onRemove={() => onChangeDateFrom(null)}
+            />
+          )}
+          {routeDateTo && (
+            <FilterChip
+              label={`Hasta: ${formatRouteDate(routeDateTo)}`}
+              onRemove={() => onChangeDateTo(null)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FilterChip({
+  label,
+  onRemove,
+}: {
+  label: string;
+  onRemove: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="inline-flex items-center gap-1.5 rounded-full border border-[#971d75]/30 bg-[#971d75]/10 px-3 py-1 text-[11px] font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+    >
+      {label}
+      <X className="h-3 w-3" aria-hidden="true" />
+    </button>
   );
 }

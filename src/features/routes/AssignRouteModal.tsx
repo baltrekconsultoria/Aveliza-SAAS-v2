@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, CheckCircle, RefreshCw, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertTriangle,
+  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
-import { useDrivers } from "../drivers/useDrivers";
-import { useFleetUnits } from "../fleetUnits/useFleetUnits";
-import { useTrailers } from "../trailers/useTrailers";
+import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
+import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
 import { createRoute, previewRouteAllocation } from "./routesRepository";
 import {
   RouteRepositoryError,
@@ -108,10 +115,9 @@ export function AssignRouteModal({
   const submitLockRef = useRef(false);
   const isSubmittingRef = useRef(false);
   const linesTouchedRef = useRef(false);
+  const navigate = useNavigate();
 
-  const driversCatalog = useDrivers();
-  const fleetUnitsCatalog = useFleetUnits();
-  const trailersCatalog = useTrailers();
+  const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
 
   const [origin, setOrigin] = useState(order.farmName ?? "");
   const [routeDate, setRouteDate] = useState(() =>
@@ -119,9 +125,8 @@ export function AssignRouteModal({
   );
   const [departureOrder, setDepartureOrder] = useState("1");
   const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
-  const [driverId, setDriverId] = useState("");
-  const [fleetUnitId, setFleetUnitId] = useState("");
-  const [trailerId, setTrailerId] = useState("");
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
+  const [isAssignmentDetailOpen, setIsAssignmentDetailOpen] = useState(false);
   const [estimatedToFarmMinutes, setEstimatedToFarmMinutes] = useState("");
   const [estimatedToDestinationMinutes, setEstimatedToDestinationMinutes] =
     useState("");
@@ -212,8 +217,9 @@ export function AssignRouteModal({
     setConfirmOverallocation(false);
   };
 
-  const updateTrailerId = (value: string) => {
-    setTrailerId(value);
+  const selectAssignment = (assignmentId: string) => {
+    setSelectedAssignmentId(assignmentId);
+    setIsAssignmentDetailOpen(false);
     invalidatePreview();
   };
 
@@ -246,39 +252,8 @@ export function AssignRouteModal({
     );
   };
 
-  const selectedTrailer = trailersCatalog.trailers.find(
-    (trailer) => trailer.supabaseId === trailerId,
-  );
-  const selectedFleetUnit = fleetUnitsCatalog.fleetUnits.find(
-    (unit) => unit.supabaseId === fleetUnitId,
-  );
-
-  const availableDrivers = useMemo(
-    () =>
-      driversCatalog.drivers.filter(
-        (driver) =>
-          driver.estado === "active" &&
-          (driver.carrierId === null || driver.carrierId === order.carrierId),
-      ),
-    [driversCatalog.drivers, order.carrierId],
-  );
-  const availableFleetUnits = useMemo(
-    () =>
-      fleetUnitsCatalog.fleetUnits.filter(
-        (unit) =>
-          unit.estado === "active" &&
-          (unit.carrierId === null || unit.carrierId === order.carrierId),
-      ),
-    [fleetUnitsCatalog.fleetUnits, order.carrierId],
-  );
-  const availableTrailers = useMemo(
-    () =>
-      trailersCatalog.trailers.filter(
-        (trailer) =>
-          trailer.estado === "active" &&
-          (trailer.carrierId === null || trailer.carrierId === order.carrierId),
-      ),
-    [trailersCatalog.trailers, order.carrierId],
+  const selectedAssignment = eligibleAssignmentsHook.assignments.find(
+    (assignment) => assignment.assignmentId === selectedAssignmentId,
   );
 
   useEffect(() => {
@@ -372,6 +347,7 @@ export function AssignRouteModal({
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
   const formIsValid =
+    Boolean(selectedAssignment) &&
     origin.trim().length > 0 &&
     origin.trim().length <= 240 &&
     routeDate.trim().length > 0 &&
@@ -390,7 +366,7 @@ export function AssignRouteModal({
       const result = await previewRouteAllocation({
         purchaseOrderId: order.supabaseId,
         routeId: null,
-        trailerId: trailerId || null,
+        trailerId: selectedAssignment?.trailerId ?? null,
         lines: parsedLines.map((line) => ({
           purchaseOrderItemId: line.purchaseOrderItemId,
           assignedCrates: line.assignedCrates ?? 0,
@@ -417,11 +393,32 @@ export function AssignRouteModal({
     !isSubmitting;
 
   const handleCreate = async () => {
-    if (submitLockRef.current || !canSubmit) return;
+    if (submitLockRef.current || !canSubmit || !selectedAssignment) return;
     submitLockRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
+      // Revalidate the driver's fleet assignment right before creating: if it
+      // was finalized or changed while this modal was open, never create the
+      // Route with stale driver/unit/trailer IDs (backend is still the final
+      // authority, but this avoids an obviously-wrong attempt).
+      const currentAssignments = await listDriverFleetAssignments();
+      const stillCurrent = currentAssignments.find(
+        (assignment) =>
+          assignment.supabaseId === selectedAssignment.assignmentId &&
+          assignment.endDate === null &&
+          assignment.fleetUnitId === selectedAssignment.fleetUnitId &&
+          assignment.trailerId === selectedAssignment.trailerId,
+      );
+      if (!stillCurrent) {
+        setSelectedAssignmentId("");
+        eligibleAssignmentsHook.refresh();
+        setSubmitError(
+          "La asignación de flota del chofer cambió. Seleccione nuevamente el chofer.",
+        );
+        return;
+      }
+
       const requestId = crypto.randomUUID();
       const result = await createRoute({
         requestId,
@@ -436,9 +433,9 @@ export function AssignRouteModal({
         ),
         distanceKm: parseFloatOrNull(distanceKm),
         defaultPriceCategory: parsedDefaultPriceCategory ?? 1,
-        driverId: driverId || null,
-        fleetUnitId: fleetUnitId || null,
-        trailerId: trailerId || null,
+        driverId: selectedAssignment.driverId,
+        fleetUnitId: selectedAssignment.fleetUnitId,
+        trailerId: selectedAssignment.trailerId,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -633,78 +630,56 @@ export function AssignRouteModal({
                   <option value="4">Categoría 4</option>
                 </select>
               </label>
-              <label>
+              <label className="sm:col-span-2 lg:col-span-1">
                 <span className={LABEL_CLASS}>Chofer</span>
-                <select
-                  value={driverId}
-                  onChange={(event) => setDriverId(event.target.value)}
-                  className={`mt-1 ${INPUT_CLASS}`}
-                >
-                  <option value="">Sin asignar</option>
-                  {availableDrivers.map((driver) => (
-                    <option key={driver.supabaseId} value={driver.supabaseId}>
-                      {driver.nombreCompleto} ({driver.codigo})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className={LABEL_CLASS}>Unidad</span>
-                <select
-                  value={fleetUnitId}
-                  onChange={(event) => setFleetUnitId(event.target.value)}
-                  className={`mt-1 ${INPUT_CLASS}`}
-                >
-                  <option value="">Sin asignar</option>
-                  {availableFleetUnits.map((unit) => (
-                    <option key={unit.supabaseId} value={unit.supabaseId}>
-                      {unit.placa} ({unit.codigo})
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {fleetUnitId
-                    ? selectedFleetUnit &&
-                      (selectedFleetUnit.capacidadJabas !== null ||
-                        selectedFleetUnit.capacidadMaximaKg !== null)
-                      ? `Capacidad: ${[
-                          selectedFleetUnit.capacidadJabas !== null
-                            ? `${selectedFleetUnit.capacidadJabas} jabas`
-                            : null,
-                          selectedFleetUnit.capacidadMaximaKg !== null
-                            ? formatMaxPayloadKg(
-                                selectedFleetUnit.capacidadMaximaKg,
-                              )
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}`
-                      : "Capacidad no definida"
-                    : "Seleccione una unidad para ver su capacidad"}
-                </p>
-              </label>
-              <label>
-                <span className={LABEL_CLASS}>Trailer</span>
-                <select
-                  value={trailerId}
-                  onChange={(event) => updateTrailerId(event.target.value)}
-                  className={`mt-1 ${INPUT_CLASS}`}
-                >
-                  <option value="">Sin asignar</option>
-                  {availableTrailers.map((trailer) => (
-                    <option key={trailer.supabaseId} value={trailer.supabaseId}>
-                      {trailer.placa ?? trailer.codigo}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {trailerId
-                    ? selectedTrailer?.capacidadJabas !== null &&
-                      selectedTrailer?.capacidadJabas !== undefined
-                      ? `Capacidad: ${selectedTrailer.capacidadJabas} jabas`
-                      : "Capacidad no definida"
-                    : "Seleccione un trailer para ver su capacidad"}
-                </p>
+                {eligibleAssignmentsHook.isLoading &&
+                !eligibleAssignmentsHook.hasLoaded ? (
+                  <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Cargando choferes con asignación de flota…
+                  </p>
+                ) : eligibleAssignmentsHook.assignments.length === 0 ? (
+                  <div className="mt-1 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-400">
+                    No hay choferes con unidad y trailer asignados disponibles.
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        navigate("/flota");
+                      }}
+                      className="ml-1 font-bold text-[#e17cbd] underline-offset-2 hover:underline"
+                    >
+                      Gestionar flota
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    value={selectedAssignmentId}
+                    onChange={(event) => selectAssignment(event.target.value)}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  >
+                    <option value="">Seleccionar chofer</option>
+                    {eligibleAssignmentsHook.assignments.map((assignment) => (
+                      <option key={assignment.assignmentId} value={assignment.assignmentId}>
+                        {assignment.driverName} ({assignment.driverCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {selectedAssignment && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAssignmentDetailOpen((current) => !current)}
+                    className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#e17cbd] hover:underline"
+                  >
+                    {isAssignmentDetailOpen ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Ver asignación
+                  </button>
+                )}
               </label>
               <label>
                 <span className={LABEL_CLASS}>ETA a granja (min)</span>
@@ -744,6 +719,72 @@ export function AssignRouteModal({
                 />
               </label>
             </div>
+
+            {selectedAssignment && isAssignmentDetailOpen && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Asignación de flota vigente
+                </h3>
+                <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <dt className={LABEL_CLASS}>Chofer</dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.driverName}
+                    </dd>
+                    <dd className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      {selectedAssignment.driverCode}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={LABEL_CLASS}>Transportista</dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.carrierName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={LABEL_CLASS}>Unidad</dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.fleetUnitCode} ·{" "}
+                      {selectedAssignment.fleetUnitPlate}
+                    </dd>
+                    <dd className="mt-0.5 text-[11px] text-slate-500">
+                      Capacidad:{" "}
+                      {[
+                        selectedAssignment.fleetUnitCapacityCrates !== null
+                          ? `${selectedAssignment.fleetUnitCapacityCrates} jabas`
+                          : null,
+                        selectedAssignment.fleetUnitMaxPayloadKg !== null
+                          ? formatMaxPayloadKg(
+                              selectedAssignment.fleetUnitMaxPayloadKg,
+                            )
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "No definida"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={LABEL_CLASS}>Trailer</dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.trailerCode} ·{" "}
+                      {selectedAssignment.trailerPlate ?? "—"}
+                    </dd>
+                    <dd className="mt-0.5 text-[11px] text-slate-500">
+                      Capacidad:{" "}
+                      {selectedAssignment.trailerCapacityCrates !== null
+                        ? `${selectedAssignment.trailerCapacityCrates} jabas`
+                        : "No definida"}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <dt className={LABEL_CLASS}>Fecha de inicio de asignación</dt>
+                    <dd className="mt-1 text-sm text-slate-300">
+                      {selectedAssignment.startDate}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
 
             <label className="block">
               <span className={LABEL_CLASS}>Observaciones</span>
@@ -894,8 +935,8 @@ export function AssignRouteModal({
                         Capacidad Unidad
                       </dt>
                       <dd className="font-semibold text-slate-100">
-                        {selectedFleetUnit?.capacidadJabas != null
-                          ? `${selectedFleetUnit.capacidadJabas} jabas`
+                        {selectedAssignment?.fleetUnitCapacityCrates != null
+                          ? `${selectedAssignment.fleetUnitCapacityCrates} jabas`
                           : "No definida"}
                       </dd>
                     </div>
@@ -915,13 +956,13 @@ export function AssignRouteModal({
                     <span className="font-semibold text-slate-200">
                       {formatMaxPayloadKg(plannedTotalWeightKg)}
                     </span>
-                    {selectedFleetUnit?.capacidadMaximaKg != null && (
+                    {selectedAssignment?.fleetUnitMaxPayloadKg != null && (
                       <>
                         {" "}
                         · Capacidad Unidad:{" "}
-                        {formatMaxPayloadKg(selectedFleetUnit.capacidadMaximaKg)}
+                        {formatMaxPayloadKg(selectedAssignment.fleetUnitMaxPayloadKg)}
                         {plannedTotalWeightKg >
-                          selectedFleetUnit.capacidadMaximaKg && (
+                          selectedAssignment.fleetUnitMaxPayloadKg && (
                           <span className="ml-1 text-amber-300">
                             (supera la capacidad registrada de la unidad — solo
                             informativo)

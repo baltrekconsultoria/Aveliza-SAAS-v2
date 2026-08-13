@@ -2,9 +2,16 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Package, RefreshCw } from "lucide-react";
 import type { AuthUser } from "../../types";
-import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import type {
+  OperationalPurchaseOrder,
+  PurchaseOrderItemCoverage,
+} from "../../types/purchaseOrdersCloud";
 import { purchaseOrderAccessForUser } from "../purchaseOrders/purchaseOrderPermissions";
-import { formatPurchaseOrderDate } from "../purchaseOrders/purchaseOrderUiAdapters";
+import {
+  formatPurchaseOrderDate,
+  purchaseOrderStatusClasses,
+  purchaseOrderStatusLabel,
+} from "../purchaseOrders/purchaseOrderUiAdapters";
 import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPurchaseOrders";
 import { AssignRouteModal } from "./AssignRouteModal";
 import { canCreateRoutes, canViewRoutes } from "./routePermissions";
@@ -19,19 +26,44 @@ interface TrasladoT1PageProps {
 // cancelled/annulled routes never count toward an order's assigned crates.
 const NON_ASSIGNING_ROUTE_STATUSES = new Set(["cancelled", "annulled"]);
 
-type RowStatus = "sin_rutas" | "parcial" | "programado";
+// "Real confirmado" only reflects Routes that have finished loading
+// (route.departed_farm_at set, i.e. finish_loading_and_depart already ran);
+// stillInProgress is the remainder of effective coverage still resting on
+// planned assignment for Routes not there yet.
+function stillInProgressCrates(order: OperationalPurchaseOrder): number {
+  return Math.max(
+    order.effectiveCoveredCratesTotal - order.confirmedActualCratesTotal,
+    0,
+  );
+}
 
-const ROW_STATUS_LABELS: Record<RowStatus, string> = {
-  sin_rutas: "Sin rutas",
-  parcial: "Parcialmente programado",
-  programado: "Programado",
-};
+function collectionVarianceLabel(varianceCrates: number): string {
+  if (varianceCrates < 0) return `Faltan ${Math.abs(varianceCrates)} jabas`;
+  if (varianceCrates > 0) return `Exceso ${varianceCrates} jabas`;
+  return "Sin diferencia";
+}
 
-const ROW_STATUS_CLASSES: Record<RowStatus, string> = {
-  sin_rutas: "border-slate-700 bg-slate-800 text-slate-300",
-  parcial: "border-amber-500/20 bg-amber-500/15 text-amber-400",
-  programado: "border-emerald-500/20 bg-emerald-500/15 text-emerald-400",
-};
+function collectionVarianceClasses(varianceCrates: number): string {
+  if (varianceCrates < 0) return "text-red-400";
+  if (varianceCrates > 0) return "text-amber-400";
+  return "text-slate-500";
+}
+
+function itemCoverageTooltip(
+  order: OperationalPurchaseOrder,
+): string | undefined {
+  const measured = order.itemCoverage.filter(
+    (coverage) => coverage.confirmedAssignedCrates > 0,
+  );
+  if (order.items.length <= 1 || measured.length === 0) return undefined;
+  const byId = new Map(order.items.map((item) => [item.id, item.productName]));
+  return measured
+    .map((coverage: PurchaseOrderItemCoverage) => {
+      const name = byId.get(coverage.purchaseOrderItemId) ?? "Producto";
+      return `${name}: ${collectionVarianceLabel(coverage.collectionVarianceCrates)}`;
+    })
+    .join(" · ");
+}
 
 export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
   const navigate = useNavigate();
@@ -198,14 +230,6 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
   );
 }
 
-function rowStatus(
-  routes: RouteOperationalListItem[],
-  pendingCrates: number,
-): RowStatus {
-  if (routes.length === 0) return "sin_rutas";
-  return pendingCrates > 0 ? "parcial" : "programado";
-}
-
 interface TrasladoOrderTableProps {
   orders: OperationalPurchaseOrder[];
   routesByOrderId: ReadonlyMap<string, RouteOperationalListItem[]>;
@@ -229,8 +253,9 @@ function TrasladoOrderTable({
           const assigned = routes
             .filter((route) => !NON_ASSIGNING_ROUTE_STATUSES.has(route.status))
             .reduce((total, route) => total + route.assignedCratesTotal, 0);
-          const pending = Math.max(order.totalCrates - assigned, 0);
-          const status = rowStatus(routes, pending);
+          const pending = order.pendingEffectiveCratesTotal;
+          const stillInProgress = stillInProgressCrates(order);
+          const tooltip = itemCoverageTooltip(order);
           return (
             <article
               key={order.supabaseId}
@@ -250,13 +275,13 @@ function TrasladoOrderTable({
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${ROW_STATUS_CLASSES[status]}`}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${purchaseOrderStatusClasses(order.operationalStatus)}`}
                 >
-                  {ROW_STATUS_LABELS[status]}
+                  {purchaseOrderStatusLabel(order.operationalStatus)}
                 </span>
               </div>
 
-              <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                 <div>
                   <dt className="text-slate-500">Total pedido</dt>
                   <dd className="mt-1 font-semibold text-slate-200">
@@ -266,6 +291,24 @@ function TrasladoOrderTable({
                 <div>
                   <dt className="text-slate-500">Ya programado</dt>
                   <dd className="mt-1 text-slate-300">{assigned}</dd>
+                </div>
+                <div title={tooltip}>
+                  <dt className="text-slate-500">Real confirmado</dt>
+                  <dd className="mt-1 text-slate-300">
+                    {order.confirmedActualCratesTotal}
+                    {order.confirmedAssignedCratesTotal > 0 && (
+                      <span
+                        className={`ml-1 font-bold ${collectionVarianceClasses(order.collectionVarianceCratesTotal)}`}
+                      >
+                        ({collectionVarianceLabel(order.collectionVarianceCratesTotal)})
+                      </span>
+                    )}
+                  </dd>
+                  {stillInProgress > 0 && (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      {stillInProgress} jabas aún en ejecución
+                    </p>
+                  )}
                 </div>
                 <div>
                   <dt className="text-slate-500">Pendiente</dt>
@@ -338,6 +381,7 @@ function TrasladoOrderTable({
             <th className="px-5 py-4">Destino</th>
             <th className="px-5 py-4 text-right">Total pedido</th>
             <th className="px-5 py-4 text-right">Ya programado</th>
+            <th className="px-5 py-4 text-right">Real confirmado</th>
             <th className="px-5 py-4 text-right">Pendiente</th>
             <th className="px-5 py-4">Rutas asignadas</th>
             <th className="px-5 py-4 text-center">Estado</th>
@@ -350,8 +394,9 @@ function TrasladoOrderTable({
             const assigned = routes
               .filter((route) => !NON_ASSIGNING_ROUTE_STATUSES.has(route.status))
               .reduce((total, route) => total + route.assignedCratesTotal, 0);
-            const pending = Math.max(order.totalCrates - assigned, 0);
-            const status = rowStatus(routes, pending);
+            const pending = order.pendingEffectiveCratesTotal;
+            const stillInProgress = stillInProgressCrates(order);
+            const tooltip = itemCoverageTooltip(order);
             return (
               <tr
                 key={order.supabaseId}
@@ -374,6 +419,23 @@ function TrasladoOrderTable({
                 </td>
                 <td className="px-5 py-4 text-right text-slate-300">
                   {assigned} Jabas
+                </td>
+                <td className="px-5 py-4 text-right" title={tooltip}>
+                  <span className="text-slate-300">
+                    {order.confirmedActualCratesTotal} Jabas
+                  </span>
+                  {order.confirmedAssignedCratesTotal > 0 && (
+                    <p
+                      className={`text-[10px] font-bold ${collectionVarianceClasses(order.collectionVarianceCratesTotal)}`}
+                    >
+                      {collectionVarianceLabel(order.collectionVarianceCratesTotal)}
+                    </p>
+                  )}
+                  {stillInProgress > 0 && (
+                    <p className="text-[10px] text-slate-500">
+                      {stillInProgress} en ejecución
+                    </p>
+                  )}
                 </td>
                 <td className="px-5 py-4 text-right">
                   <span
@@ -403,9 +465,9 @@ function TrasladoOrderTable({
                 </td>
                 <td className="px-5 py-4 text-center">
                   <span
-                    className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${ROW_STATUS_CLASSES[status]}`}
+                    className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${purchaseOrderStatusClasses(order.operationalStatus)}`}
                   >
-                    {ROW_STATUS_LABELS[status]}
+                    {purchaseOrderStatusLabel(order.operationalStatus)}
                   </span>
                 </td>
                 <td className="px-5 py-4 text-right">

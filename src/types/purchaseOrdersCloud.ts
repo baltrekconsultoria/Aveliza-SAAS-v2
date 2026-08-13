@@ -52,6 +52,16 @@ export interface CommercialPurchaseOrder {
   itemCount: number;
 }
 
+export interface PurchaseOrderItemCoverage {
+  purchaseOrderItemId: string;
+  orderedCrates: number;
+  effectiveCoveredCrates: number;
+  pendingEffectiveCrates: number;
+  confirmedAssignedCrates: number;
+  confirmedActualCrates: number;
+  collectionVarianceCrates: number;
+}
+
 export interface OperationalPurchaseOrder extends CommercialPurchaseOrder {
   farmId: string | null;
   farmCode: string | null;
@@ -64,6 +74,12 @@ export interface OperationalPurchaseOrder extends CommercialPurchaseOrder {
   synchronizedAt: string | null;
   synchronizedBy: string | null;
   cancelledBy: string | null;
+  itemCoverage: PurchaseOrderItemCoverage[];
+  effectiveCoveredCratesTotal: number;
+  pendingEffectiveCratesTotal: number;
+  confirmedAssignedCratesTotal: number;
+  confirmedActualCratesTotal: number;
+  collectionVarianceCratesTotal: number;
 }
 
 export interface CreatePurchaseOrderItemInput {

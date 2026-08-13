@@ -20,6 +20,14 @@ const statusLabels: Record<PurchaseOrderOperationalStatus, string> = {
   cancelled: "Cancelado",
 };
 
+const statusClasses: Record<PurchaseOrderOperationalStatus, string> = {
+  unrouted: "border-slate-700 bg-slate-800 text-slate-300",
+  scheduled: "border-emerald-500/20 bg-emerald-500/15 text-emerald-400",
+  partial: "border-amber-500/20 bg-amber-500/15 text-amber-400",
+  completed: "border-blue-500/20 bg-blue-500/15 text-blue-400",
+  cancelled: "border-red-500/20 bg-red-500/15 text-red-400",
+};
+
 const syncStatusLabels: Record<PurchaseOrderSyncStatus, string> = {
   pending: "Pendiente",
   synchronized: "Sincronizado",
@@ -46,6 +54,12 @@ export function purchaseOrderStatusLabel(
   status: PurchaseOrderOperationalStatus,
 ): string {
   return statusLabels[status];
+}
+
+export function purchaseOrderStatusClasses(
+  status: PurchaseOrderOperationalStatus,
+): string {
+  return statusClasses[status];
 }
 
 export function purchaseOrderSyncStatusLabel(

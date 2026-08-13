@@ -2,6 +2,7 @@ import type {
   CommercialPurchaseOrder,
   OperationalPurchaseOrder,
   PurchaseOrderItem,
+  PurchaseOrderItemCoverage,
   PurchaseOrderOperationalStatus,
   PurchaseOrderSyncStatus,
 } from "../../types/purchaseOrdersCloud";
@@ -283,6 +284,24 @@ export function parseCommercialPurchaseOrder(
   };
 }
 
+function parseItemCoverage(value: unknown): PurchaseOrderItemCoverage {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    purchaseOrderItemId: stringValue(value, "purchase_order_item_id"),
+    orderedCrates: nonNegativeInteger(value, "ordered_crates"),
+    effectiveCoveredCrates: nonNegativeInteger(value, "effective_covered_crates"),
+    pendingEffectiveCrates: nonNegativeInteger(value, "pending_effective_crates"),
+    confirmedAssignedCrates: nonNegativeInteger(value, "confirmed_assigned_crates"),
+    confirmedActualCrates: nonNegativeInteger(value, "confirmed_actual_crates"),
+    collectionVarianceCrates: integerValue(value, "collection_variance_crates"),
+  };
+}
+
+function parseItemCoverageList(value: unknown): PurchaseOrderItemCoverage[] {
+  if (!Array.isArray(value)) invalidResponse();
+  return value.map(parseItemCoverage);
+}
+
 export function parseOperationalPurchaseOrder(
   value: unknown,
 ): OperationalPurchaseOrder {
@@ -324,6 +343,12 @@ export function parseOperationalPurchaseOrder(
     synchronizedAt,
     synchronizedBy,
     cancelledBy,
+    itemCoverage: parseItemCoverageList(value.item_coverage),
+    effectiveCoveredCratesTotal: nonNegativeInteger(value, "effective_covered_crates_total"),
+    pendingEffectiveCratesTotal: nonNegativeInteger(value, "pending_effective_crates_total"),
+    confirmedAssignedCratesTotal: nonNegativeInteger(value, "confirmed_assigned_crates_total"),
+    confirmedActualCratesTotal: nonNegativeInteger(value, "confirmed_actual_crates_total"),
+    collectionVarianceCratesTotal: integerValue(value, "collection_variance_crates_total"),
   };
 }
 

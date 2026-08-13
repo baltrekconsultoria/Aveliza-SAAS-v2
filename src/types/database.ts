@@ -1318,6 +1318,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      arrive_at_farm: { Args: { p_payload: Json }; Returns: Json }
       assert_purchase_order_payload: {
         Args: { p_allowed: string[]; p_payload: Json; p_required: string[] }
         Returns: undefined
@@ -1335,6 +1336,7 @@ export type Database = {
         }
         Returns: Json
       }
+      complete_route: { Args: { p_payload: Json }; Returns: Json }
       create_route: { Args: { p_payload: Json }; Returns: Json }
       current_user_role: {
         Args: never
@@ -1342,6 +1344,7 @@ export type Database = {
       }
       driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
       driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
+      finish_loading_and_depart: { Args: { p_payload: Json }; Returns: Json }
       insert_route_event: {
         Args: {
           p_actor_profile_id: string
@@ -1455,6 +1458,8 @@ export type Database = {
         Args: { new_display_name: string }
         Returns: undefined
       }
+      start_loading: { Args: { p_payload: Json }; Returns: Json }
+      start_route: { Args: { p_payload: Json }; Returns: Json }
       update_purchase_order_commercial: {
         Args: { p_payload: Json }
         Returns: Json

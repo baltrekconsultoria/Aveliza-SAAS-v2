@@ -11,6 +11,8 @@ export interface DriverRouteSummary {
   supabaseId: string;
   code: string;
   status: DriverRouteStatus;
+  version: number;
+  departedFarmAt: string | null;
   routeDate: string;
   departureOrder: number;
   origin: string;
@@ -44,6 +46,7 @@ export interface DriverRouteDetail {
   supabaseId: string;
   code: string;
   status: DriverRouteStatus;
+  version: number;
   routeDate: string;
   departureOrder: number;
   origin: string;
@@ -73,4 +76,17 @@ export interface DriverRouteDetail {
   annulledAt: string | null;
   annulReason: string | null;
   lines: DriverRouteLine[];
+}
+
+export interface DriverRouteTransitionResult {
+  supabaseId: string;
+  code: string;
+  status: DriverRouteStatus;
+  version: number;
+}
+
+export interface DriverRouteActualLineInput {
+  purchaseOrderItemId: string;
+  actualCrates: number;
+  actualAverageWeightKg: number | null;
 }

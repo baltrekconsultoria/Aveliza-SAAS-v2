@@ -3,7 +3,12 @@ import { AlertTriangle, Eye, RefreshCw, Truck } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isDriver } from "../../config/roles";
 import { MyRouteDetailModal } from "./MyRouteDetailModal";
-import { displayOrDash, formatCrateCapacity, formatRouteDate, routeStatusLabel } from "./routeUiAdapters";
+import {
+  displayOrDash,
+  driverRouteStatusLabel,
+  formatCrateCapacity,
+  formatRouteDate,
+} from "./routeUiAdapters";
 import type { DriverRouteStatus } from "../../types/driverRoutesCloud";
 import { useMyRoutes } from "./useMyRoutes";
 
@@ -160,7 +165,7 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
                 <span
                   className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusClasses(item.status)}`}
                 >
-                  {routeStatusLabel(item.status)}
+                  {driverRouteStatusLabel(item.status, item.departedFarmAt)}
                 </span>
               </div>
 
@@ -200,7 +205,11 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
         </div>
       )}
 
-      <MyRouteDetailModal routeId={selectedRouteId} onClose={() => setSelectedRouteId(null)} />
+      <MyRouteDetailModal
+        routeId={selectedRouteId}
+        onClose={() => setSelectedRouteId(null)}
+        onRouteMutated={refresh_}
+      />
     </div>
   );
 }

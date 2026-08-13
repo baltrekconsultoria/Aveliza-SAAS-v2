@@ -29,6 +29,16 @@ export function routeStatusLabel(status: RouteOperationalStatus): string {
   return STATUS_LABELS[status];
 }
 
+export function driverRouteStatusLabel(
+  status: RouteOperationalStatus,
+  departedFarmAt: string | null,
+): string {
+  if (status === "moving") {
+    return departedFarmAt ? "En ruta a destino" : "En ruta a granja";
+  }
+  return routeStatusLabel(status);
+}
+
 export function routeEventTypeLabel(eventType: string): string {
   return EVENT_TYPE_LABELS[eventType] ?? eventType;
 }

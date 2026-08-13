@@ -1,10 +1,17 @@
-import type { DriverRouteDetail, DriverRouteSummary } from "../../types/driverRoutesCloud";
+import type { Json } from "../../types/database";
+import type {
+  DriverRouteActualLineInput,
+  DriverRouteDetail,
+  DriverRouteSummary,
+  DriverRouteTransitionResult,
+} from "../../types/driverRoutesCloud";
 import {
   DriverRouteRepositoryError,
   isDriverRoutesSupabaseMode,
   normalizeDriverRouteRepositoryError,
   parseDriverMyRoutesResult,
   parseDriverRouteDetail,
+  parseDriverRouteTransitionResult,
 } from "./driverRoutesRepositorySupport";
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
@@ -69,6 +76,86 @@ export async function getMyRouteDetail(
   } catch (error) {
     throw normalizeDriverRouteRepositoryError(error);
   }
+}
+
+async function callTransitionRpc(
+  rpcName:
+    | "start_route"
+    | "arrive_at_farm"
+    | "start_loading"
+    | "finish_loading_and_depart"
+    | "complete_route",
+  payload: Json,
+): Promise<DriverRouteTransitionResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase.rpc(rpcName, { p_payload: payload });
+    if (error) throw error;
+    return parseDriverRouteTransitionResult(data);
+  } catch (error) {
+    throw normalizeDriverRouteRepositoryError(error);
+  }
+}
+
+export async function startRoute(
+  routeId: string,
+  expectedRouteVersion: number,
+): Promise<DriverRouteTransitionResult> {
+  return callTransitionRpc("start_route", {
+    request_id: crypto.randomUUID(),
+    route_id: normalizeRouteId(routeId),
+    expected_route_version: expectedRouteVersion,
+  });
+}
+
+export async function arriveAtFarm(
+  routeId: string,
+  expectedRouteVersion: number,
+): Promise<DriverRouteTransitionResult> {
+  return callTransitionRpc("arrive_at_farm", {
+    request_id: crypto.randomUUID(),
+    route_id: normalizeRouteId(routeId),
+    expected_route_version: expectedRouteVersion,
+  });
+}
+
+export async function startLoading(
+  routeId: string,
+  expectedRouteVersion: number,
+): Promise<DriverRouteTransitionResult> {
+  return callTransitionRpc("start_loading", {
+    request_id: crypto.randomUUID(),
+    route_id: normalizeRouteId(routeId),
+    expected_route_version: expectedRouteVersion,
+  });
+}
+
+export async function finishLoadingAndDepart(
+  routeId: string,
+  expectedRouteVersion: number,
+  lines: DriverRouteActualLineInput[],
+): Promise<DriverRouteTransitionResult> {
+  return callTransitionRpc("finish_loading_and_depart", {
+    request_id: crypto.randomUUID(),
+    route_id: normalizeRouteId(routeId),
+    expected_route_version: expectedRouteVersion,
+    lines: lines.map((line) => ({
+      purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+      actual_crates: line.actualCrates,
+      actual_average_weight_kg: line.actualAverageWeightKg,
+    })),
+  });
+}
+
+export async function completeRoute(
+  routeId: string,
+  expectedRouteVersion: number,
+): Promise<DriverRouteTransitionResult> {
+  return callTransitionRpc("complete_route", {
+    request_id: crypto.randomUUID(),
+    route_id: normalizeRouteId(routeId),
+    expected_route_version: expectedRouteVersion,
+  });
 }
 
 export { isDriverRoutesSupabaseMode };

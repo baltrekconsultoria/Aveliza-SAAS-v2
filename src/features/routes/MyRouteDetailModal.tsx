@@ -1,26 +1,70 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
-import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
-import { getMyRouteDetail } from "./driverRoutesRepository";
+import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
+import {
+  arriveAtFarm,
+  completeRoute,
+  getMyRouteDetail,
+  startLoading,
+  startRoute,
+} from "./driverRoutesRepository";
 import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
+import { FinalizeLoadingModal } from "./FinalizeLoadingModal";
 import {
   displayOrDash,
+  driverRouteStatusLabel,
   formatCrateCapacity,
   formatDistanceKm,
   formatMinutes,
   formatRouteDate,
   formatRouteTimestamp,
   formatWeightKg,
-  routeStatusLabel,
 } from "./routeUiAdapters";
 
 interface MyRouteDetailModalProps {
   routeId: string | null;
   onClose: () => void;
+  onRouteMutated?: () => void;
+}
+
+type DriverActionKey = "start_route" | "arrive_at_farm" | "start_loading" | "complete_route";
+
+interface DriverAction {
+  key: DriverActionKey;
+  label: string;
+  confirmMessage: string | null;
+}
+
+function primaryDriverAction(route: DriverRouteDetail): DriverAction | null {
+  if (route.status === "scheduled") {
+    return { key: "start_route", label: "Iniciar ruta", confirmMessage: "¿Confirmas el inicio de esta Ruta?" };
+  }
+  if (route.status === "moving" && !route.departedFarmAt) {
+    return {
+      key: "arrive_at_farm",
+      label: "Llegué a granja",
+      confirmMessage: "¿Confirmas tu llegada a la granja?",
+    };
+  }
+  if (route.status === "at_farm") {
+    return {
+      key: "start_loading",
+      label: "Iniciar carga",
+      confirmMessage: "¿Confirmas el inicio de la carga?",
+    };
+  }
+  if (route.status === "moving" && route.departedFarmAt) {
+    return {
+      key: "complete_route",
+      label: "Finalizar ruta",
+      confirmMessage: "¿Confirmas que llegaste al destino y deseas cerrar la Ruta?",
+    };
+  }
+  return null;
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -53,10 +97,13 @@ function LifecycleRow({ label, timestamp }: { label: string; timestamp: string |
   );
 }
 
-export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps) {
+export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRouteDetailModalProps) {
   const [route, setRoute] = useState<DriverRouteDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<DriverRouteRepositoryError | null>(null);
+  const [isMutating, setIsMutating] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [showFinalizeLoading, setShowFinalizeLoading] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
@@ -78,36 +125,79 @@ export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps
     };
   }, [routeId]);
 
+  const reloadRoute = useCallback(async (targetRouteId: string) => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const detail = await getMyRouteDetail(targetRouteId);
+      if (!mountedRef.current) return;
+      setRoute(detail);
+    } catch (caughtError: unknown) {
+      if (!mountedRef.current) return;
+      setError(
+        caughtError instanceof DriverRouteRepositoryError
+          ? caughtError
+          : normalizeDriverRouteRepositoryError(caughtError),
+      );
+    } finally {
+      if (mountedRef.current) setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!routeId) {
       setRoute(null);
       setError(null);
+      setMutationError(null);
+      setShowFinalizeLoading(false);
       return;
     }
-    let cancelled = false;
-    setIsLoading(true);
-    setError(null);
-    getMyRouteDetail(routeId)
-      .then((detail) => {
-        if (cancelled || !mountedRef.current) return;
-        setRoute(detail);
-      })
-      .catch((caughtError: unknown) => {
-        if (cancelled || !mountedRef.current) return;
-        setError(
+    void reloadRoute(routeId);
+  }, [routeId, reloadRoute]);
+
+  const handleMutationSuccess = useCallback(
+    (_result: DriverRouteTransitionResult) => {
+      if (routeId) void reloadRoute(routeId);
+      onRouteMutated?.();
+    },
+    [routeId, reloadRoute, onRouteMutated],
+  );
+
+  const runAction = useCallback(
+    async (action: DriverAction) => {
+      if (!route) return;
+      if (action.confirmMessage && !window.confirm(action.confirmMessage)) return;
+      setMutationError(null);
+      setIsMutating(true);
+      try {
+        let result: DriverRouteTransitionResult;
+        switch (action.key) {
+          case "start_route":
+            result = await startRoute(route.supabaseId, route.version);
+            break;
+          case "arrive_at_farm":
+            result = await arriveAtFarm(route.supabaseId, route.version);
+            break;
+          case "start_loading":
+            result = await startLoading(route.supabaseId, route.version);
+            break;
+          case "complete_route":
+            result = await completeRoute(route.supabaseId, route.version);
+            break;
+        }
+        handleMutationSuccess(result);
+      } catch (caughtError) {
+        const normalized =
           caughtError instanceof DriverRouteRepositoryError
             ? caughtError
-            : normalizeDriverRouteRepositoryError(caughtError),
-        );
-      })
-      .finally(() => {
-        if (cancelled || !mountedRef.current) return;
-        setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [routeId]);
+            : normalizeDriverRouteRepositoryError(caughtError);
+        setMutationError(normalized.message);
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [route, handleMutationSuccess],
+  );
 
   useEffect(() => {
     if (!routeId) return;
@@ -165,8 +255,10 @@ export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps
 
   if (!routeId) return null;
 
-  return createPortal(
-    <div
+  return (
+    <>
+      {createPortal(
+        <div
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
@@ -220,7 +312,10 @@ export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps
               <div className="space-y-5">
                 <dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Código" value={route.code} />
-                  <Field label="Estado" value={routeStatusLabel(route.status)} />
+                  <Field
+                    label="Estado"
+                    value={driverRouteStatusLabel(route.status, route.departedFarmAt)}
+                  />
                   <Field label="Fecha" value={formatRouteDate(route.routeDate)} />
                   <Field label="Orden de salida" value={`#${route.departureOrder}`} />
                   <Field label="Origen" value={route.origin} />
@@ -228,6 +323,44 @@ export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps
                   <Field label="Proveedor" value={route.supplierName} />
                   <Field label="Granja" value={`${route.farmName} · ${route.farmZone}`} />
                 </dl>
+
+                {(() => {
+                  const action = primaryDriverAction(route);
+                  const showFinalizeLoadingButton = route.status === "loading";
+                  if (!action && !showFinalizeLoadingButton) return null;
+                  return (
+                    <div className="rounded-xl border border-[#971d75]/30 bg-[#971d75]/5 p-4">
+                      {mutationError && (
+                        <p
+                          role="alert"
+                          className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300"
+                        >
+                          {mutationError}
+                        </p>
+                      )}
+                      {showFinalizeLoadingButton ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowFinalizeLoading(true)}
+                          disabled={isMutating}
+                          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          Finalizar carga
+                        </button>
+                      ) : action ? (
+                        <button
+                          type="button"
+                          onClick={() => void runAction(action)}
+                          disabled={isMutating}
+                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          {isMutating && <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                          {action.label}
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -346,7 +479,19 @@ export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps
           </div>
         </section>
       </div>
-    </div>,
-    document.body,
+        </div>,
+        document.body,
+      )}
+      {showFinalizeLoading && route && (
+        <FinalizeLoadingModal
+          route={route}
+          onClose={() => setShowFinalizeLoading(false)}
+          onSuccess={(result) => {
+            setShowFinalizeLoading(false);
+            handleMutationSuccess(result);
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -3,6 +3,7 @@ import type {
   DriverRouteLine,
   DriverRouteStatus,
   DriverRouteSummary,
+  DriverRouteTransitionResult,
 } from "../../types/driverRoutesCloud";
 
 export type DriverRouteRepositoryErrorCode =
@@ -14,6 +15,11 @@ export type DriverRouteRepositoryErrorCode =
   | "profile_not_linked"
   | "connection"
   | "unavailable"
+  | "invalid_transition"
+  | "version_conflict"
+  | "line_mismatch"
+  | "already_annulled"
+  | "resource_conflict"
   | "unknown";
 
 export class DriverRouteRepositoryError extends Error {
@@ -33,6 +39,13 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<DriverRouteRepositoryErrorCode, stri
   forbidden: "No tienes permisos para ver esta información.",
   profile_not_linked:
     "Tu usuario todavía no está vinculado a un chofer. Contacte a un administrador.",
+  invalid_transition:
+    "Esta Ruta ya no está en el estado esperado para esta acción. Actualice la pantalla e intente nuevamente.",
+  version_conflict:
+    "La Ruta fue modificada por otra acción. Actualice la pantalla e intente nuevamente.",
+  line_mismatch:
+    "Los datos de recojo real no coinciden con las líneas de la Ruta.",
+  already_annulled: "Esta Ruta fue anulada y ya no admite acciones.",
 };
 
 const ROUTE_STATUSES: ReadonlySet<string> = new Set([
@@ -101,6 +114,8 @@ export function parseDriverRouteSummary(value: unknown): DriverRouteSummary {
     supabaseId: stringValue(value, "id"),
     code: stringValue(value, "code"),
     status: routeStatus(value.status),
+    version: numberValue(value, "version"),
+    departedFarmAt: nullableString(value, "departed_farm_at"),
     routeDate: stringValue(value, "route_date"),
     departureOrder: numberValue(value, "departure_order"),
     origin: stringValue(value, "origin"),
@@ -157,6 +172,7 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
     supabaseId: stringValue(route, "id"),
     code: stringValue(route, "code"),
     status: routeStatus(route.status),
+    version: numberValue(route, "version"),
     routeDate: stringValue(route, "route_date"),
     departureOrder: numberValue(route, "departure_order"),
     origin: stringValue(route, "origin"),
@@ -192,6 +208,22 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
   };
 }
 
+export function parseDriverRouteTransitionResult(
+  value: unknown,
+): DriverRouteTransitionResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const route = data.route;
+  if (!isRecord(route)) invalidResponse();
+  return {
+    supabaseId: stringValue(route, "id"),
+    code: stringValue(route, "code"),
+    status: routeStatus(route.status),
+    version: numberValue(route, "version"),
+  };
+}
+
 export function normalizeDriverRouteRepositoryError(
   error: unknown,
 ): DriverRouteRepositoryError {
@@ -210,14 +242,33 @@ export function normalizeDriverRouteRepositoryError(
       DOMAIN_ERROR_MESSAGES.profile_not_linked ?? "",
     );
   }
-  const routeMatch = /^route\.(unauthenticated|forbidden|not_found|invalid_payload)$/.exec(
-    message,
-  );
+  const routeMatch =
+    /^route\.(unauthenticated|forbidden|not_found|invalid_payload|invalid_transition|version_conflict|line_mismatch|already_annulled)$/.exec(
+      message,
+    );
   if (routeMatch) {
     const code = routeMatch[1] as DriverRouteRepositoryErrorCode;
     return new DriverRouteRepositoryError(
       code,
       DOMAIN_ERROR_MESSAGES[code] ?? "No fue posible completar la operación.",
+    );
+  }
+  if (message === "route.driver_in_active_route") {
+    return new DriverRouteRepositoryError(
+      "resource_conflict",
+      "Ya tienes otra Ruta activa en curso. Finalícela antes de iniciar esta.",
+    );
+  }
+  if (message === "route.fleet_unit_in_active_route") {
+    return new DriverRouteRepositoryError(
+      "resource_conflict",
+      "La unidad asignada ya está en otra Ruta activa.",
+    );
+  }
+  if (message === "route.trailer_in_active_route") {
+    return new DriverRouteRepositoryError(
+      "resource_conflict",
+      "El trailer asignado ya está en otra Ruta activa.",
     );
   }
   if (status === 401 || /^PGRST30[1-3]$/.test(databaseCode)) {

@@ -58,9 +58,11 @@ import {
 } from "./purchaseOrderMessages";
 import { PurchaseOrderRepositoryError } from "./purchaseOrderRepositorySupport";
 import {
+  addIsoDays,
   formatPen,
   normalizedPurchaseOrderSearch,
   purchaseOrderMatchesSearch,
+  purchaseOrderTodayIsoDate,
 } from "./purchaseOrderUiAdapters";
 import {
   useCommercialPurchaseOrders,
@@ -87,6 +89,14 @@ function isStatusFilter(value: string): value is StatusFilter {
     "cancelled",
   ].includes(value);
 }
+
+type DateFilterMode = "all" | "today" | "tomorrow" | "specific";
+
+const DATE_FILTER_LABELS: Record<Exclude<DateFilterMode, "specific">, string> = {
+  all: "Todos",
+  today: "Hoy",
+  tomorrow: "Mañana",
+};
 
 interface PurchaseOrderCommercialUi {
   createDisabled: boolean;
@@ -803,6 +813,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>("all");
+  const [specificDate, setSpecificDate] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [logisticsModalOpen, setLogisticsModalOpen] = useState(false);
   const logisticsCatalogsEnabled = canLoadLogisticsPurchaseOrderCatalogs(currentUser);
@@ -834,15 +846,30 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const orders: readonly CommercialPurchaseOrder[] =
     activeHook?.orders ?? [];
   const normalizedSearch = normalizedPurchaseOrderSearch(search);
+  const today = purchaseOrderTodayIsoDate();
+  const tomorrow = addIsoDays(today, 1);
+  const activeDateValue: string | null =
+    dateFilterMode === "today"
+      ? today
+      : dateFilterMode === "tomorrow"
+        ? tomorrow
+        : dateFilterMode === "specific" && specificDate
+          ? specificDate
+          : null;
+  // Single filtered dataset: the table AND all four KPI cards derive from
+  // this same array, so they can never diverge (search/estado/fecha all
+  // narrow both at once).
   const filteredOrders = useMemo(
     () =>
       orders.filter(
         (order) =>
           purchaseOrderMatchesSearch(order, normalizedSearch) &&
           (statusFilter === "all" ||
-            order.operationalStatus === statusFilter),
+            order.operationalStatus === statusFilter) &&
+          (activeDateValue === null ||
+            order.dispatchDate === activeDateValue),
       ),
-    [normalizedSearch, orders, statusFilter],
+    [normalizedSearch, orders, statusFilter, activeDateValue],
   );
   const selectedOrder =
     selectedOrderId === null
@@ -863,16 +890,18 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     activeHook.hasLoaded &&
     orders.length === 0;
   const hasActiveFilters =
-    normalizedSearch !== "" || statusFilter !== "all";
-  const totalCrates = orders.reduce(
+    normalizedSearch !== "" ||
+    statusFilter !== "all" ||
+    dateFilterMode !== "all";
+  const totalCrates = filteredOrders.reduce(
     (total, order) => total + order.totalCrates,
     0,
   );
-  const totalItems = orders.reduce(
+  const totalItems = filteredOrders.reduce(
     (total, order) => total + order.itemCount,
     0,
   );
-  const referenceTotal = orders.reduce(
+  const referenceTotal = filteredOrders.reduce(
     (total, order) => total + order.referenceTotal,
     0,
   );
@@ -885,6 +914,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const resetFilters = () => {
     setSearch("");
     setStatusFilter("all");
+    setDateFilterMode("all");
+    setSpecificDate("");
   };
 
   if (!canViewPurchaseOrders(currentUser) || projection === "none") {
@@ -1021,7 +1052,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
                 Pedidos
               </p>
               <p className="mt-1 text-2xl font-bold text-slate-100">
-                {orders.length}
+                {filteredOrders.length}
               </p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
@@ -1053,8 +1084,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm sm:flex-row sm:items-center">
-            <label className="relative min-w-0 flex-1">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+            <label className="relative min-w-0">
               <span className="sr-only">Buscar pedidos</span>
               <Search
                 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -1072,33 +1103,81 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
                 className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-10 pr-4 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
               />
             </label>
-            <label>
-              <span className="sr-only">Filtrar por estado</span>
-              <select
-                value={statusFilter}
-                onChange={(event) => {
-                  if (isStatusFilter(event.target.value)) {
-                    setStatusFilter(event.target.value);
-                  }
-                }}
-                className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:w-auto"
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filtrar por fecha de despacho"
+                className="flex flex-wrap gap-1.5"
               >
-                <option value="all">Todos los estados</option>
-                <option value="unrouted">Sin ruta</option>
-                <option value="scheduled">Programado</option>
-                <option value="partial">Parcial</option>
-                <option value="completed">Completado</option>
-                <option value="cancelled">Cancelado</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={resetFilters}
-              disabled={!hasActiveFilters}
-              className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-400 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-            >
-              Limpiar filtros
-            </button>
+                {(Object.keys(DATE_FILTER_LABELS) as (keyof typeof DATE_FILTER_LABELS)[]).map(
+                  (mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={dateFilterMode === mode}
+                      onClick={() => {
+                        setDateFilterMode(mode);
+                        setSpecificDate("");
+                      }}
+                      className={`min-h-11 rounded-xl border px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] ${
+                        dateFilterMode === mode
+                          ? "border-[#971d75]/60 bg-[#971d75]/15 text-[#e17cbd]"
+                          : "border-slate-700 text-slate-300 hover:border-[#971d75]/40 hover:text-[#e17cbd]"
+                      }`}
+                    >
+                      {DATE_FILTER_LABELS[mode]}
+                    </button>
+                  ),
+                )}
+                <label className="relative">
+                  <span className="sr-only">Fecha específica de despacho</span>
+                  <input
+                    type="date"
+                    value={dateFilterMode === "specific" ? specificDate : ""}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setSpecificDate(value);
+                      setDateFilterMode(value ? "specific" : "all");
+                    }}
+                    className={`min-h-11 rounded-xl border bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] ${
+                      dateFilterMode === "specific"
+                        ? "border-[#971d75]/60"
+                        : "border-slate-700"
+                    }`}
+                  />
+                </label>
+              </div>
+
+              <label>
+                <span className="sr-only">Filtrar por estado</span>
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    if (isStatusFilter(event.target.value)) {
+                      setStatusFilter(event.target.value);
+                    }
+                  }}
+                  className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:w-auto"
+                >
+                  <option value="all">Todos los estados</option>
+                  <option value="unrouted">Sin ruta</option>
+                  <option value="scheduled">Programado</option>
+                  <option value="partial">Parcial</option>
+                  <option value="completed">Completado</option>
+                  <option value="cancelled">Cancelado</option>
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={resetFilters}
+                disabled={!hasActiveFilters}
+                className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-400 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              >
+                Limpiar filtros
+              </button>
+            </div>
           </div>
 
           {filteredOrders.length > 0 ? (

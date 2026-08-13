@@ -40,6 +40,29 @@ export function isOperationalPurchaseOrder(
   return "farmId" in order;
 }
 
+// Local calendar date (not UTC), matching the pattern already used for
+// fleet assignment "vigente" comparisons (fleetAssignmentUiAdapters.ts).
+// Purchase Order dispatch_date is a plain date with no time component, so
+// comparing it against the browser's local calendar day (rather than a UTC
+// day, which can be off by one near midnight) is what "Hoy"/"Mañana" mean
+// operationally to a user in Peru.
+export function purchaseOrderTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function addIsoDays(isoDate: string, days: number): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const date = new Date(year, month - 1, day + days);
+  const nextYear = date.getFullYear();
+  const nextMonth = String(date.getMonth() + 1).padStart(2, "0");
+  const nextDay = String(date.getDate()).padStart(2, "0");
+  return `${nextYear}-${nextMonth}-${nextDay}`;
+}
+
 export function formatPurchaseOrderDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;

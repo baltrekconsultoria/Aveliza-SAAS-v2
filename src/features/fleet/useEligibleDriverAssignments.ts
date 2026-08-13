@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { CatalogRepositoryError } from "../catalog/catalogRepositorySupport";
+import type { FleetUnitVehicleType } from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
 import { useDrivers } from "../drivers/useDrivers";
 import { useFleetUnits } from "../fleetUnits/useFleetUnits";
@@ -16,12 +17,17 @@ export interface EligibleDriverAssignment {
   fleetUnitId: string;
   fleetUnitCode: string;
   fleetUnitPlate: string;
+  vehicleType: FleetUnitVehicleType;
   fleetUnitCapacityCrates: number | null;
   fleetUnitMaxPayloadKg: number | null;
-  trailerId: string;
-  trailerCode: string;
+  // Optional for a truck (may run without a trailer), always present for a
+  // tractor (a tractor without an active trailer never becomes eligible —
+  // see the filter below).
+  trailerId: string | null;
+  trailerCode: string | null;
   trailerPlate: string | null;
   trailerCapacityCrates: number | null;
+  trailerMaxPayloadKg: number | null;
   startDate: string;
 }
 
@@ -35,11 +41,16 @@ export interface UseEligibleDriverAssignmentsResult {
 
 // Resolves which Choferes are actually schedulable for a Route: active,
 // with a currently open (end_date IS NULL) driver_fleet_assignments row
-// whose Unidad and Trailer both exist and are active, optionally narrowed
-// to a given Transportista (the Purchase Order's carrier_id). This is the
-// same "vigente" semantics Gestión de Flota already uses; kept here as a
-// small composition of the existing catalog hooks so it can be reused when
-// update_route UI is built later, without any new backend.
+// whose Unidad is active, optionally narrowed to a given Transportista (the
+// Purchase Order's carrier_id). This is the same "vigente" semantics
+// Gestión de Flota already uses; kept here as a small composition of the
+// existing catalog hooks so it can be reused when update_route UI is built
+// later, without any new backend.
+//
+// Trailer requirement depends on vehicle_type (FLEET-CAPACITY-V2): a Camión
+// may run with or without a Trailer (optional, must be active when
+// present); a Tracto has no capacity of its own and is never eligible
+// without an active Trailer attached.
 //
 // Carrier match is checked against driver_fleet_assignments.carrier_id only
 // (never drivers.carrier_id): the assignment is the operational source of
@@ -106,9 +117,14 @@ export function useEligibleDriverAssignments(
       if (!driver || driver.estado !== "active") continue;
       if (!carrier) continue;
       if (!fleetUnit || fleetUnit.estado !== "active") continue;
-      if (!assignment.trailerId || !trailer || trailer.estado !== "active") {
+      // A Trailer is only required to be active when one is actually
+      // attached — a Camión may run without one. A Tracto has zero capacity
+      // of its own (see fleet_units_tractor_has_no_own_capacity_check) and
+      // is never eligible without an active Trailer to supply it.
+      if (assignment.trailerId && (!trailer || trailer.estado !== "active")) {
         continue;
       }
+      if (fleetUnit.tipoVehiculo === "tractor" && !trailer) continue;
       if (carrierId && assignment.carrierId !== carrierId) continue;
 
       eligible.push({
@@ -121,12 +137,14 @@ export function useEligibleDriverAssignments(
         fleetUnitId: fleetUnit.supabaseId,
         fleetUnitCode: fleetUnit.codigo,
         fleetUnitPlate: fleetUnit.placa,
+        vehicleType: fleetUnit.tipoVehiculo,
         fleetUnitCapacityCrates: fleetUnit.capacidadJabas,
         fleetUnitMaxPayloadKg: fleetUnit.capacidadMaximaKg,
-        trailerId: trailer.supabaseId,
-        trailerCode: trailer.codigo,
-        trailerPlate: trailer.placa,
-        trailerCapacityCrates: trailer.capacidadJabas,
+        trailerId: trailer?.supabaseId ?? null,
+        trailerCode: trailer?.codigo ?? null,
+        trailerPlate: trailer?.placa ?? null,
+        trailerCapacityCrates: trailer?.capacidadJabas ?? null,
+        trailerMaxPayloadKg: trailer?.capacidadMaximaKg ?? null,
         startDate: assignment.startDate,
       });
     }

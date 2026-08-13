@@ -98,6 +98,7 @@ function allocationLinesPayload(
   return lines.map((line) => ({
     purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
     assigned_crates: line.assignedCrates,
+    planned_average_weight_kg: line.plannedAverageWeightKg ?? null,
   }));
 }
 
@@ -109,6 +110,9 @@ export async function previewRouteAllocation(
     const payload: Json = {
       purchase_order_id: normalizeRouteId(params.purchaseOrderId),
       route_id: params.routeId ? normalizeRouteId(params.routeId) : null,
+      fleet_unit_id: params.fleetUnitId
+        ? normalizeRouteId(params.fleetUnitId)
+        : null,
       trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
       lines: allocationLinesPayload(params.lines),
     };

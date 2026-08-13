@@ -3,6 +3,7 @@ import type {
   CreateFleetUnitInput,
   FleetAssetStatus,
   FleetUnitMaster,
+  FleetUnitVehicleType,
   UpdateFleetUnitInput,
 } from "../../types/fleetCloud";
 import {
@@ -24,6 +25,7 @@ type FleetUnitDomainRow = Pick<
   | "plate"
   | "description"
   | "status"
+  | "vehicle_type"
   | "capacity_crates"
   | "max_payload_kg"
   | "created_at"
@@ -32,13 +34,17 @@ type FleetUnitDomainRow = Pick<
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
 const FLEET_UNIT_COLUMNS =
-  "id, code, carrier_id, plate, description, status, capacity_crates, max_payload_kg, created_at, updated_at";
+  "id, code, carrier_id, plate, description, status, vehicle_type, capacity_crates, max_payload_kg, created_at, updated_at";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FLEET_ASSET_STATUSES: ReadonlySet<string> = new Set([
   "active",
   "inactive",
   "maintenance",
+]);
+const FLEET_UNIT_VEHICLE_TYPES: ReadonlySet<string> = new Set([
+  "truck",
+  "tractor",
 ]);
 const FLEET_ASSET_STATUS_ORDER: Record<FleetAssetStatus, number> = {
   active: 0,
@@ -135,6 +141,20 @@ function assertFleetAssetStatus(
   }
 }
 
+function assertFleetUnitVehicleType(
+  value: unknown,
+): asserts value is FleetUnitVehicleType {
+  if (
+    typeof value !== "string" ||
+    !FLEET_UNIT_VEHICLE_TYPES.has(value)
+  ) {
+    throw new CatalogRepositoryError(
+      "invalid_vehicle_type",
+      "El tipo de vehículo no es válido.",
+    );
+  }
+}
+
 function normalizePositiveNumber(
   value: number | null,
   errorCode: "invalid_capacity_crates" | "invalid_max_payload_kg",
@@ -151,21 +171,31 @@ function normalizeFleetUnitInput(
   input: CreateFleetUnitInput | UpdateFleetUnitInput,
 ): FleetUnitInsert {
   assertFleetAssetStatus(input.estado);
+  assertFleetUnitVehicleType(input.tipoVehiculo);
+  // A tractor never has capacity of its own - forced to null here regardless
+  // of what the form state happened to hold, so switching an existing Unidad
+  // from Camión to Tracto can never silently keep a stale truck capacity.
+  const isTractor = input.tipoVehiculo === "tractor";
   return {
     carrier_id: normalizeCarrierId(input.carrierId),
     plate: normalizePlate(input.placa),
     description: normalizeDescription(input.descripcion),
     status: input.estado,
-    capacity_crates: normalizePositiveNumber(
-      input.capacidadJabas,
-      "invalid_capacity_crates",
-      "La capacidad de jabas debe ser un número mayor a cero.",
-    ),
-    max_payload_kg: normalizePositiveNumber(
-      input.capacidadMaximaKg,
-      "invalid_max_payload_kg",
-      "La capacidad máxima de carga debe ser un número mayor a cero.",
-    ),
+    vehicle_type: input.tipoVehiculo,
+    capacity_crates: isTractor
+      ? null
+      : normalizePositiveNumber(
+          input.capacidadJabas,
+          "invalid_capacity_crates",
+          "La capacidad de jabas debe ser un número mayor a cero.",
+        ),
+    max_payload_kg: isTractor
+      ? null
+      : normalizePositiveNumber(
+          input.capacidadMaximaKg,
+          "invalid_max_payload_kg",
+          "La capacidad máxima de carga debe ser un número mayor a cero.",
+        ),
   };
 }
 
@@ -173,6 +203,7 @@ export function mapFleetUnitRowToDomain(
   row: FleetUnitDomainRow,
 ): FleetUnitMaster {
   assertFleetAssetStatus(row.status);
+  assertFleetUnitVehicleType(row.vehicle_type);
   return {
     supabaseId: row.id,
     codigo: row.code,
@@ -180,6 +211,7 @@ export function mapFleetUnitRowToDomain(
     placa: row.plate,
     descripcion: row.description,
     estado: row.status,
+    tipoVehiculo: row.vehicle_type,
     capacidadJabas: row.capacity_crates,
     capacidadMaximaKg: row.max_payload_kg,
     createdAt: row.created_at,

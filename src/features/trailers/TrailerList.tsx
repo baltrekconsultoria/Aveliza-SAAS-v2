@@ -121,7 +121,7 @@ export function TrailerList({
     : totalTrailers === 1
       ? "1 activo registrado"
       : `${totalTrailers} activos registrados`;
-  const columnCount = canManage ? 7 : 6;
+  const columnCount = canManage ? 8 : 7;
 
   return (
     <section className="min-w-0 space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm sm:p-6">
@@ -281,12 +281,13 @@ export function TrailerList({
       </div>
 
       <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[980px] border-collapse text-left">
+        <table className="w-full min-w-[1080px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               <th className="px-4 py-4">Código</th>
               <th className="px-4 py-4">Tipo</th>
               <th className="px-4 py-4">Placa</th>
+              <th className="px-4 py-4">Capacidad</th>
               <th className="px-4 py-4">Descripción</th>
               <th className="px-4 py-4">Transportista</th>
               <th className="px-4 py-4">Estado</th>
@@ -309,6 +310,20 @@ export function TrailerList({
                 </td>
                 <td className="break-words px-4 py-4 font-mono text-xs text-slate-200">
                   {trailer.placa ?? "Sin placa"}
+                </td>
+                <td className="px-4 py-4 text-xs text-slate-300">
+                  {trailer.capacidadJabas !== null || trailer.capacidadMaximaKg !== null ? (
+                    <div className="space-y-0.5">
+                      {trailer.capacidadJabas !== null && (
+                        <p>{trailer.capacidadJabas} jabas</p>
+                      )}
+                      {trailer.capacidadMaximaKg !== null && (
+                        <p>{trailer.capacidadMaximaKg.toLocaleString("es-PE")} kg</p>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-slate-500">Sin definir</span>
+                  )}
                 </td>
                 <td className="max-w-xs break-words px-4 py-4 text-slate-300">
                   {trailer.descripcion ?? "Sin descripción"}

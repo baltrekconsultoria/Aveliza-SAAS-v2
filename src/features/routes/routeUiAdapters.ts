@@ -1,7 +1,22 @@
 import type {
   RouteAllocationWarning,
   RouteOperationalStatus,
+  RouteVehicleType,
 } from "../../types/routesCloud";
+
+const VEHICLE_TYPE_LABELS: Record<RouteVehicleType, string> = {
+  truck: "Camión",
+  tractor: "Tracto",
+};
+
+export function routeVehicleTypeLabel(
+  vehicleType: RouteVehicleType | string | null,
+): string {
+  if (!vehicleType) return "—";
+  return (
+    VEHICLE_TYPE_LABELS[vehicleType as RouteVehicleType] ?? vehicleType
+  );
+}
 
 const STATUS_LABELS: Record<RouteOperationalStatus, string> = {
   scheduled: "Programada",
@@ -111,6 +126,14 @@ export function allocationWarningMessage(
   if (warning.code === "route.trailer_capacity_exceeded") {
     const excess = warning.excess_crates;
     return `Las jabas asignadas superan la capacidad del trailer en ${typeof excess === "number" ? excess : "?"} jabas.`;
+  }
+  if (warning.code === "route.crate_capacity_exceeded") {
+    const excess = warning.excess_crates;
+    return `Las jabas asignadas superan la capacidad efectiva del vehículo en ${typeof excess === "number" ? excess : "?"} jabas.`;
+  }
+  if (warning.code === "route.weight_capacity_exceeded") {
+    const excess = warning.excess_kg;
+    return `El peso planificado supera la capacidad efectiva del vehículo en ${typeof excess === "number" ? excess.toFixed(2) : "?"} kg.`;
   }
   return warning.code;
 }

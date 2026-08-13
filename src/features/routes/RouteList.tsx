@@ -32,11 +32,22 @@ function statusClasses(status: RouteOperationalStatus): string {
 function CapacityBadge({ item }: { item: RouteOperationalListItem }) {
   const label = formatCrateCapacity(
     item.assignedCratesTotal,
-    item.trailerCapacityCrates,
+    item.effectiveCapacityCrates,
   );
   if (item.capacityExceeded === true) {
+    const dimensions = [
+      item.capacityCratesExceeded ? "jabas" : null,
+      item.capacityWeightExceeded ? "peso" : null,
+    ].filter(Boolean);
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-bold text-red-400">
+      <span
+        className="inline-flex items-center gap-1 text-xs font-bold text-red-400"
+        title={
+          dimensions.length > 0
+            ? `Excede capacidad de: ${dimensions.join(" y ")}`
+            : undefined
+        }
+      >
         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
         {label}
       </span>

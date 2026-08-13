@@ -13,6 +13,10 @@ export type TrailerAssetType =
   | "container"
   | "other";
 
+export type FleetUnitVehicleType =
+  | "truck"
+  | "tractor";
+
 export interface DriverMaster {
   supabaseId: string;
   codigo: string;
@@ -50,6 +54,7 @@ export interface FleetUnitMaster {
   placa: string;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  tipoVehiculo: FleetUnitVehicleType;
   capacidadJabas: number | null;
   capacidadMaximaKg: number | null;
   createdAt: string;
@@ -61,6 +66,7 @@ export interface CreateFleetUnitInput {
   placa: string;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  tipoVehiculo: FleetUnitVehicleType;
   capacidadJabas: number | null;
   capacidadMaximaKg: number | null;
 }
@@ -76,6 +82,7 @@ export interface TrailerMaster {
   descripcion: string | null;
   estado: FleetAssetStatus;
   capacidadJabas: number | null;
+  capacidadMaximaKg: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +93,8 @@ export interface CreateTrailerInput {
   tipoActivo: TrailerAssetType;
   descripcion: string | null;
   estado: FleetAssetStatus;
+  capacidadJabas: number | null;
+  capacidadMaximaKg: number | null;
 }
 
 export interface UpdateTrailerInput extends CreateTrailerInput {}

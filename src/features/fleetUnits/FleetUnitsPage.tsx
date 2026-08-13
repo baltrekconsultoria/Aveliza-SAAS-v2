@@ -34,6 +34,7 @@ const EMPTY_FORM: FleetUnitFormValues = {
   placa: "",
   descripcion: "",
   carrierId: "",
+  tipoVehiculo: "truck",
   capacidadJabas: "",
   capacidadMaximaKg: "",
 };
@@ -52,6 +53,7 @@ function fleetUnitErrorMessage(
     invalid_plate: "La placa no es válida.",
     invalid_description: "La descripción no es válida.",
     invalid_status: "El estado seleccionado no es válido.",
+    invalid_vehicle_type: "El tipo de vehículo seleccionado no es válido.",
     invalid_capacity_crates:
       "La capacidad de jabas debe ser un número mayor a cero.",
     invalid_max_payload_kg:
@@ -99,6 +101,8 @@ function fleetUnitFormErrorField(
       return "descripcion";
     case "invalid_carrier":
       return "carrierId";
+    case "invalid_vehicle_type":
+      return "tipoVehiculo";
     case "invalid_capacity_crates":
       return "capacidadJabas";
     case "invalid_max_payload_kg":
@@ -147,17 +151,31 @@ function validateForm(
       "Seleccione un transportista activo disponible o Sin transportista.";
   }
 
-  const capacidadJabas = parsePositiveNumberField(values.capacidadJabas);
-  if (!capacidadJabas.isValid) {
+  const tipoVehiculo =
+    values.tipoVehiculo === "tractor" ? "tractor" : "truck";
+  const isTractor = tipoVehiculo === "tractor";
+
+  // A truck must be able to register its own capacity (section 5/39 of the
+  // checkpoint); a tractor never has one of its own, so its capacity inputs
+  // are hidden and force-cleared here regardless of stale leftover values -
+  // switching an existing Unidad to Tracto can never silently keep a truck's
+  // old numbers.
+  const capacidadJabas = isTractor
+    ? { value: null, isValid: true }
+    : parsePositiveNumberField(values.capacidadJabas);
+  if (!isTractor && (!capacidadJabas.isValid || capacidadJabas.value === null)) {
     errors.capacidadJabas =
-      "La capacidad de jabas debe ser un número mayor a cero.";
+      "La capacidad de jabas es obligatoria para un Camión y debe ser un número mayor a cero.";
   }
-  const capacidadMaximaKg = parsePositiveNumberField(
-    values.capacidadMaximaKg,
-  );
-  if (!capacidadMaximaKg.isValid) {
+  const capacidadMaximaKg = isTractor
+    ? { value: null, isValid: true }
+    : parsePositiveNumberField(values.capacidadMaximaKg);
+  if (
+    !isTractor &&
+    (!capacidadMaximaKg.isValid || capacidadMaximaKg.value === null)
+  ) {
     errors.capacidadMaximaKg =
-      "La capacidad máxima de carga debe ser un número mayor a cero.";
+      "La capacidad máxima de carga es obligatoria para un Camión y debe ser un número mayor a cero.";
   }
 
   if (Object.keys(errors).length > 0) {
@@ -171,6 +189,7 @@ function validateForm(
       placa,
       descripcion: descripcion || null,
       estado: "active",
+      tipoVehiculo,
       capacidadJabas: capacidadJabas.value,
       capacidadMaximaKg: capacidadMaximaKg.value,
     },
@@ -414,6 +433,7 @@ export function FleetUnitsPage({
       placa: fleetUnit.placa,
       descripcion: fleetUnit.descripcion ?? "",
       carrierId: fleetUnit.carrierId ?? "",
+      tipoVehiculo: fleetUnit.tipoVehiculo,
       capacidadJabas:
         fleetUnit.capacidadJabas === null
           ? ""

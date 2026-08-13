@@ -19,9 +19,28 @@ import {
 } from "./routesRepositorySupport";
 import {
   allocationWarningMessage,
+  formatCrateCapacity,
   formatMaxPayloadKg,
+  formatWeightKg,
+  routeVehicleTypeLabel,
 } from "./routeUiAdapters";
 import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
+
+function computeEffectiveCapacity(
+  vehicleType: string,
+  unitCrates: number | null,
+  unitKg: number | null,
+  trailerCrates: number | null,
+  trailerKg: number | null,
+): { crates: number; kg: number } {
+  if (vehicleType === "tractor") {
+    return { crates: trailerCrates ?? 0, kg: trailerKg ?? 0 };
+  }
+  return {
+    crates: (unitCrates ?? 0) + (trailerCrates ?? 0),
+    kg: (unitKg ?? 0) + (trailerKg ?? 0),
+  };
+}
 
 interface AssignRouteModalProps {
   order: OperationalPurchaseOrder;
@@ -328,15 +347,6 @@ export function AssignRouteModal({
     observations: line.observations,
   }));
 
-  // planned_total_weight_kg = assigned_crates * birds_per_crate_snapshot * planned_average_weight_kg,
-  // per the Routes Cloud contract (section 5) — purely informational here, not a blocking rule.
-  const plannedTotalWeightKg = lines.reduce((total, line) => {
-    const assignedCrates = parseIntOrNull(line.assignedCrates);
-    const averageWeightKg = parseFloatOrNull(line.plannedAverageWeightKg);
-    if (assignedCrates === null || averageWeightKg === null) return total;
-    return total + assignedCrates * line.birdsPerCrate * averageWeightKg;
-  }, 0);
-
   const linesAreValid = parsedLines.every(
     (line) =>
       line.assignedCrates !== null &&
@@ -366,10 +376,12 @@ export function AssignRouteModal({
       const result = await previewRouteAllocation({
         purchaseOrderId: order.supabaseId,
         routeId: null,
+        fleetUnitId: selectedAssignment?.fleetUnitId ?? null,
         trailerId: selectedAssignment?.trailerId ?? null,
         lines: parsedLines.map((line) => ({
           purchaseOrderItemId: line.purchaseOrderItemId,
           assignedCrates: line.assignedCrates ?? 0,
+          plannedAverageWeightKg: line.plannedAverageWeightKg,
         })),
       });
       setPreview(result);
@@ -742,44 +754,80 @@ export function AssignRouteModal({
                     </dd>
                   </div>
                   <div>
-                    <dt className={LABEL_CLASS}>Unidad</dt>
+                    <dt className={LABEL_CLASS}>Tipo de vehículo</dt>
                     <dd className="mt-1 text-sm font-semibold text-slate-200">
-                      {selectedAssignment.fleetUnitCode} ·{" "}
-                      {selectedAssignment.fleetUnitPlate}
-                    </dd>
-                    <dd className="mt-0.5 text-[11px] text-slate-500">
-                      Capacidad:{" "}
-                      {[
-                        selectedAssignment.fleetUnitCapacityCrates !== null
-                          ? `${selectedAssignment.fleetUnitCapacityCrates} jabas`
-                          : null,
-                        selectedAssignment.fleetUnitMaxPayloadKg !== null
-                          ? formatMaxPayloadKg(
-                              selectedAssignment.fleetUnitMaxPayloadKg,
-                            )
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "No definida"}
+                      {routeVehicleTypeLabel(selectedAssignment.vehicleType)}
                     </dd>
                   </div>
                   <div>
-                    <dt className={LABEL_CLASS}>Trailer</dt>
-                    <dd className="mt-1 text-sm font-semibold text-slate-200">
-                      {selectedAssignment.trailerCode} ·{" "}
-                      {selectedAssignment.trailerPlate ?? "—"}
-                    </dd>
-                    <dd className="mt-0.5 text-[11px] text-slate-500">
-                      Capacidad:{" "}
-                      {selectedAssignment.trailerCapacityCrates !== null
-                        ? `${selectedAssignment.trailerCapacityCrates} jabas`
-                        : "No definida"}
-                    </dd>
-                  </div>
-                  <div className="sm:col-span-2 lg:col-span-4">
                     <dt className={LABEL_CLASS}>Fecha de inicio de asignación</dt>
                     <dd className="mt-1 text-sm text-slate-300">
                       {selectedAssignment.startDate}
+                    </dd>
+                  </div>
+                </dl>
+
+                <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-800 pt-4 sm:grid-cols-3">
+                  <div>
+                    <dt className={LABEL_CLASS}>
+                      {routeVehicleTypeLabel(selectedAssignment.vehicleType)}{" "}
+                      · {selectedAssignment.fleetUnitCode} ·{" "}
+                      {selectedAssignment.fleetUnitPlate}
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.vehicleType === "tractor"
+                        ? "Sin capacidad propia (tracto)"
+                        : [
+                            selectedAssignment.fleetUnitCapacityCrates !== null
+                              ? `${selectedAssignment.fleetUnitCapacityCrates} jabas`
+                              : null,
+                            selectedAssignment.fleetUnitMaxPayloadKg !== null
+                              ? formatMaxPayloadKg(
+                                  selectedAssignment.fleetUnitMaxPayloadKg,
+                                )
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "No definida"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={LABEL_CLASS}>
+                      Carreta
+                      {selectedAssignment.trailerId
+                        ? ` · ${selectedAssignment.trailerCode} · ${selectedAssignment.trailerPlate ?? "—"}`
+                        : ""}
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {selectedAssignment.trailerId
+                        ? [
+                            selectedAssignment.trailerCapacityCrates !== null
+                              ? `${selectedAssignment.trailerCapacityCrates} jabas`
+                              : null,
+                            selectedAssignment.trailerMaxPayloadKg !== null
+                              ? formatMaxPayloadKg(
+                                  selectedAssignment.trailerMaxPayloadKg,
+                                )
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "No definida"
+                        : "Sin carreta"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={LABEL_CLASS}>Capacidad efectiva total</dt>
+                    <dd className="mt-1 text-sm font-bold text-slate-100">
+                      {(() => {
+                        const effective = computeEffectiveCapacity(
+                          selectedAssignment.vehicleType,
+                          selectedAssignment.fleetUnitCapacityCrates,
+                          selectedAssignment.fleetUnitMaxPayloadKg,
+                          selectedAssignment.trailerCapacityCrates,
+                          selectedAssignment.trailerMaxPayloadKg,
+                        );
+                        return `${effective.crates} jabas · ${formatMaxPayloadKg(effective.kg)}`;
+                      })()}
                     </dd>
                   </div>
                 </dl>
@@ -921,56 +969,68 @@ export function AssignRouteModal({
 
               {preview && (
                 <div className="mt-4 space-y-3">
-                  <dl className="grid grid-cols-1 gap-2 text-sm text-slate-300 sm:grid-cols-3">
-                    <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Asignadas
-                      </dt>
-                      <dd className="font-semibold text-slate-100">
-                        {preview.allocation.proposedTotalCrates} jabas
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Capacidad Unidad
-                      </dt>
-                      <dd className="font-semibold text-slate-100">
-                        {selectedAssignment?.fleetUnitCapacityCrates != null
-                          ? `${selectedAssignment.fleetUnitCapacityCrates} jabas`
-                          : "No definida"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Capacidad Trailer
-                      </dt>
-                      <dd className="font-semibold text-slate-100">
-                        {preview.allocation.capacity.capacityCrates !== null
-                          ? `${preview.allocation.capacity.capacityCrates} jabas`
-                          : "No definida"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p className="text-xs text-slate-400">
-                    Peso planificado estimado:{" "}
-                    <span className="font-semibold text-slate-200">
-                      {formatMaxPayloadKg(plannedTotalWeightKg)}
-                    </span>
-                    {selectedAssignment?.fleetUnitMaxPayloadKg != null && (
-                      <>
-                        {" "}
-                        · Capacidad Unidad:{" "}
-                        {formatMaxPayloadKg(selectedAssignment.fleetUnitMaxPayloadKg)}
-                        {plannedTotalWeightKg >
-                          selectedAssignment.fleetUnitMaxPayloadKg && (
-                          <span className="ml-1 text-amber-300">
-                            (supera la capacidad registrada de la unidad — solo
-                            informativo)
-                          </span>
+                  {preview.allocation.vehicleType && (
+                    <p className="text-xs text-slate-400">
+                      Vehículo:{" "}
+                      <span className="font-semibold text-slate-200">
+                        {routeVehicleTypeLabel(preview.allocation.vehicleType)}
+                      </span>
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={`rounded-lg border p-3 ${
+                        preview.allocation.capacity.exceeded
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "border-slate-800 bg-slate-900/50"
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Jabas (capacidad efectiva)
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">
+                        {formatCrateCapacity(
+                          preview.allocation.proposedTotalCrates,
+                          preview.allocation.capacity.capacityCrates,
                         )}
-                      </>
-                    )}
-                  </p>
+                      </p>
+                      {preview.allocation.capacity.exceeded && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-amber-300">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Excede la capacidad de jabas.
+                        </p>
+                      )}
+                    </div>
+                    <div
+                      className={`rounded-lg border p-3 ${
+                        preview.allocation.weightCapacity.exceeded
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "border-slate-800 bg-slate-900/50"
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Peso planificado (capacidad efectiva)
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">
+                        {formatWeightKg(preview.allocation.plannedLoadWeightKg)}
+                        {preview.allocation.weightCapacity.capacityKg !== null && (
+                          <>
+                            {" "}
+                            /{" "}
+                            {formatWeightKg(
+                              preview.allocation.weightCapacity.capacityKg,
+                            )}
+                          </>
+                        )}
+                      </p>
+                      {preview.allocation.weightCapacity.exceeded && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-amber-300">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Excede la capacidad de peso.
+                        </p>
+                      )}
+                    </div>
+                  </div>
                   {preview.warnings.length === 0 ? (
                     <p className="flex items-center gap-2 text-sm text-emerald-400">
                       <CheckCircle className="h-4 w-4" aria-hidden="true" />

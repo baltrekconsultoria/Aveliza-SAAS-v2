@@ -23,6 +23,7 @@ export type CatalogRepositoryErrorCode =
   | "invalid_description"
   | "invalid_asset_type"
   | "invalid_status"
+  | "invalid_vehicle_type"
   | "invalid_capacity_crates"
   | "invalid_max_payload_kg"
   | "invalid_driver"

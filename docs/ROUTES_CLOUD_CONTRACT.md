@@ -1961,3 +1961,216 @@ genera `request_id`; el frontend lo genera.
 persistentes calificadas por esquema. Owner `postgres`. `REVOKE EXECUTE`
 de `public, anon, service_role`; `GRANT EXECUTE` únicamente a
 `authenticated`. Misma arquitectura que `list_routes_operational`.
+
+---
+
+## 25. Composición del vehículo y capacidad efectiva (FLEET-CAPACITY-V2)
+
+Esta sección es aditiva: no reemplaza ni reinterpreta la sección 11
+(`preview_route_allocation` original) ni las secciones 23–24
+(`list_routes_operational`/`route_detail`). Los schemas de warning
+`route.overallocation` y `route.trailer_capacity_exceeded` descritos ahí
+siguen existiendo tal cual para el caso `trailer_id` sin `fleet_unit_id`.
+Lo que sigue es la regla FINAL de capacidad de vehículo, vigente desde este
+checkpoint, y las tres RPC mutantes/lectoras la aplican de forma idéntica.
+
+### Tres tipos conceptuales de vehículo
+
+- **Camión** (`fleet_units.vehicle_type = 'truck'`): tiene capacidad propia
+  (`capacity_crates`, `max_payload_kg`), puede operar con o sin Carreta.
+- **Tracto** (`fleet_units.vehicle_type = 'tractor'`): motorizado pero SIN
+  capacidad de carga propia — nunca la tiene, aunque existan datos legacy con
+  valores. Requiere una Carreta para transportar cualquier carga.
+- **Carreta** (`public.trailers`, entidad existente, sin cambios de
+  identidad): capacidad propia (`capacity_crates`, y desde este checkpoint
+  también `max_payload_kg`). Nunca se modela como
+  `fleet_units.vehicle_type = 'trailer'` — es y sigue siendo una tabla
+  separada.
+
+### Schema
+
+`public.fleet_units.vehicle_type text not null check (in ('truck','tractor'))`,
+sin default tras el backfill inicial. Constraint
+`fleet_units_tractor_has_no_own_capacity_check`: si `vehicle_type = 'tractor'`,
+`capacity_crates` y `max_payload_kg` deben ser `null`. Para `'truck'` ambos
+campos permanecen independientemente nullable (compatibilidad con unidades
+legacy nunca registradas con capacidad; la fórmula de capacidad efectiva ya
+trata una capacidad propia ausente como cero mediante `coalesce(...,0)`, así
+que no se exige `NOT NULL` a nivel de base de datos — el formulario de
+Unidades sí la exige para `truck` a nivel de UI).
+
+`public.trailers.max_payload_kg numeric(10,2)`, nullable, con check de
+positivo cuando no es `null`.
+
+`public.routes` gana columnas de snapshot nuevas (todas nullable, congeladas
+en `create_route`/`update_route`, nunca recalculadas por lecturas):
+`fleet_unit_type_snapshot`, `fleet_unit_capacity_crates_snapshot`,
+`fleet_unit_max_payload_kg_snapshot`, `trailer_max_payload_kg_snapshot`
+(nueva), `effective_capacity_crates_snapshot`,
+`effective_max_payload_kg_snapshot`, `planned_load_weight_kg_snapshot`. La
+columna `trailer_capacity_crates_snapshot` ya existente (sección 4) se
+reutiliza sin duplicarse.
+
+### Fórmula de capacidad efectiva
+
+Centralizada en un único helper interno (no expuesto a `authenticated`,
+mismo patrón de grant que `route_capacity_evaluation`):
+
+```sql
+public.route_effective_capacity(
+  p_vehicle_type text,
+  p_unit_capacity_crates integer,
+  p_unit_max_payload_kg numeric,
+  p_trailer_capacity_crates integer,
+  p_trailer_max_payload_kg numeric
+) returns table(effective_capacity_crates integer, effective_max_payload_kg numeric)
+```
+
+```text
+truck:   effective_crates = unit.capacity_crates + coalesce(trailer.capacity_crates, 0)
+         effective_kg     = unit.max_payload_kg + coalesce(trailer.max_payload_kg, 0)
+tractor: effective_crates = coalesce(trailer.capacity_crates, 0)
+         effective_kg     = coalesce(trailer.max_payload_kg, 0)
+```
+
+`preview_route_allocation`, `create_route` y `update_route` llaman
+exclusivamente a este helper para capacidad; ninguna reimplementa la fórmula
+inline. `route_capacity_evaluation` (sección 11) queda desplegada mas no se
+invoca desde estas tres RPC.
+
+### Peso planificado
+
+```text
+planned_load_weight_kg = SUM(assigned_crates * birds_per_crate * planned_average_weight_kg) por línea
+```
+
+`birds_per_crate` nunca se omite del cálculo. En `preview_route_allocation`
+cada línea puede aportar opcionalmente `planned_average_weight_kg` (no
+persiste, solo estima el peso antes de que existan líneas reales); en
+`create_route`/`update_route` reutiliza el valor de línea ya validado del
+payload de mutación existente.
+
+### Validación independiente de dos dimensiones
+
+Jabas y kilogramos se validan por separado; ninguna oculta a la otra. Un
+Pedido puede exceder solo jabas, solo peso, ambas o ninguna, y la respuesta
+siempre distingue cuál.
+
+### Bloqueo duro: tracto sin carreta
+
+Si `vehicle_type = 'tractor'`, `trailer_id is null` y la propuesta total de
+jabas es mayor que cero, la RPC lanza una excepción real —nunca un warning
+confirmable, nunca bypasseable con `confirm_overallocation`—:
+
+```text
+raise exception using errcode = 'P0001', message = 'route.tractor_requires_trailer';
+```
+
+Enforced idénticamente en `preview_route_allocation`, `create_route` y
+`update_route`.
+
+### Warnings nuevos
+
+```json
+{
+  "code": "route.crate_capacity_exceeded",
+  "fleet_unit_id": "<uuid>",
+  "trailer_id": "<uuid|null>",
+  "vehicle_type": "truck|tractor",
+  "capacity_crates": 0,
+  "proposed_total_crates": 0,
+  "excess_crates": 0
+}
+```
+
+```json
+{
+  "code": "route.weight_capacity_exceeded",
+  "fleet_unit_id": "<uuid>",
+  "trailer_id": "<uuid|null>",
+  "vehicle_type": "truck|tractor",
+  "capacity_kg": 0,
+  "planned_load_weight_kg": 0,
+  "excess_kg": 0
+}
+```
+
+Ambos solo se emiten cuando la propuesta incluye `fleet_unit_id` (capacidad
+evaluada). Exceder cualquiera de las dos dimensiones ahora pasa `status` a
+`requires_confirmation` y exige `confirm_overallocation = true` para mutar —
+mismo mecanismo que ya gatillaba `route.overallocation` a nivel de línea. Esto
+es un cambio de comportamiento real: antes exceder la capacidad (solo de
+tráiler) nunca bloqueaba ni pedía confirmación explícita.
+
+`preview_route_allocation` responde con `data.capacity` (jabas, forma sin
+cambios) y un nuevo hermano `data.weight_capacity`:
+
+```json
+{
+  "evaluated": false,
+  "capacity_kg": null,
+  "proposed_total_kg": 0,
+  "exceeded": false
+}
+```
+
+más `data.fleet_unit_id`, `data.vehicle_type`, `data.planned_load_weight_kg`.
+
+### `capacity_exceeded` (retrocompatibilidad)
+
+`list_routes_operational`/`route_detail` mantienen `capacity_exceeded` con su
+significado histórico ampliado, no removido:
+`capacity_exceeded = capacity_crates_exceeded OR capacity_weight_exceeded`
+(o `null` si ninguna dimensión fue evaluable). Se añaden explícitamente
+`capacity_crates_exceeded` y `capacity_weight_exceeded` como campos nuevos e
+independientes para que el frontend nunca tenga que inferir la dimensión.
+
+### Campos nuevos por RPC
+
+`list_routes_operational` y `route_detail` agregan, ambos leídos desde los
+snapshots congelados de la Ruta (nunca recalculados desde el catálogo
+actual): `fleet_unit_type`, `fleet_unit_capacity_crates`,
+`fleet_unit_max_payload_kg`, `trailer_max_payload_kg`,
+`effective_capacity_crates`, `effective_max_payload_kg`,
+`planned_load_weight_kg`, `capacity_crates_exceeded`,
+`capacity_weight_exceeded`, más el ya existente `capacity_exceeded`
+ampliado.
+
+`driver_route_detail` (Mi Carga, Chofer) agrega únicamente
+`effective_capacity_crates`, `effective_max_payload_kg`,
+`planned_load_weight_kg` — deliberadamente sin `vehicle_type`, sin desglose
+unidad/tráiler, sin campos financieros; sigue siendo la vista mínima
+operativa del Chofer.
+
+### Elegibilidad de Chofer (regla invertida)
+
+Esta sección invierte explícitamente la regla previa de exigir Trailer de
+forma global: un **Camión** puede operar con o sin Carreta (Carreta opcional,
+debe estar activa si está presente); un **Tracto** exige Carreta activa de
+forma obligatoria — sin capacidad propia, nunca es elegible sin ella. No se
+vuelve a exigir Trailer de forma global.
+
+### Backfill
+
+`LEGACY_FLEET_UNIT_TYPE_BACKFILL`: todas las `fleet_units` existentes se
+backfillearon a `vehicle_type = 'truck'` (preserva el comportamiento previo
+del sistema, donde toda unidad tenía capacidad propia potencial). No se
+infiere tracto/camión desde nombre o placa.
+
+`HISTORICAL_CAPACITY_BACKFILL`: las columnas de snapshot nuevas de Rutas
+existentes se poblaron desde el catálogo ACTUAL (no es una reconstrucción de
+historia real) — documentado explícitamente como no autoritativo; sirve solo
+para que listas/detalle no muestren `null` en Rutas creadas antes de este
+checkpoint. `planned_load_weight_kg_snapshot` es la única columna
+backfilleada que sí es una reconstrucción histórica real, calculada desde
+`route_lines` ya persistidas de cada Ruta
+(`SUM(assigned_crates * birds_per_crate_snapshot * planned_average_weight_kg)`).
+
+### Migraciones
+
+`20260813221907_fleet_vehicle_capacity_schema.sql` (schema: columnas,
+constraints, backfill) y `20260813222156_route_effective_capacity_rpcs.sql`
+(helper `route_effective_capacity` + `CREATE OR REPLACE` de
+`preview_route_allocation`, `create_route`, `update_route`,
+`list_routes_operational`, `route_detail`, `driver_route_detail`). Ninguna
+migración previamente desplegada fue editada.

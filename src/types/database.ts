@@ -307,6 +307,7 @@ export type Database = {
           status: string
           updated_at: string
           updated_by: string | null
+          vehicle_type: string
         }
         Insert: {
           capacity_crates?: number | null
@@ -321,6 +322,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          vehicle_type?: string
         }
         Update: {
           capacity_crates?: number | null
@@ -335,6 +337,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
+          vehicle_type?: string
         }
         Relationships: [
           {
@@ -1240,6 +1243,7 @@ export type Database = {
           created_by: string | null
           description: string | null
           id: string
+          max_payload_kg: number | null
           plate: string | null
           status: string
           updated_at: string
@@ -1254,6 +1258,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          max_payload_kg?: number | null
           plate?: string | null
           status?: string
           updated_at?: string
@@ -1268,6 +1273,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          max_payload_kg?: number | null
           plate?: string | null
           status?: string
           updated_at?: string

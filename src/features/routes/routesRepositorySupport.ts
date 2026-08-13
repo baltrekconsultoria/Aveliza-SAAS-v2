@@ -5,12 +5,14 @@ import type {
   RouteAllocationData,
   RouteAllocationLine,
   RouteAllocationWarning,
+  RouteAllocationWeightCapacity,
   RouteDetail,
   RouteDetailEvent,
   RouteDetailLine,
   RouteOperationalListItem,
   RouteOperationalListResult,
   RouteOperationalStatus,
+  RouteVehicleType,
 } from "../../types/routesCloud";
 
 export type RouteRepositoryErrorCode =
@@ -46,7 +48,8 @@ export type RouteRepositoryErrorCode =
   | "item_product_immutable"
   | "purchase_order_in_past"
   | "route_date_in_past"
-  | "route_date_before_dispatch_date";
+  | "route_date_before_dispatch_date"
+  | "tractor_requires_trailer";
 
 export class RouteRepositoryError extends Error {
   constructor(
@@ -101,6 +104,8 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
   route_date_in_past: "La fecha de la Ruta no puede ser anterior a hoy.",
   route_date_before_dispatch_date:
     "La fecha de la Ruta no puede ser anterior a la fecha de despacho del Pedido.",
+  tractor_requires_trailer:
+    "El tracto seleccionado no tiene una carreta asignada y no dispone de capacidad de carga.",
 };
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<RouteRepositoryErrorCode>(
@@ -180,6 +185,16 @@ function routeStatus(value: unknown): RouteOperationalStatus {
   return value as RouteOperationalStatus;
 }
 
+function nullableVehicleType(
+  record: Record<string, unknown>,
+  key: string,
+): RouteVehicleType | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (value === "truck" || value === "tractor") return value;
+  return invalidResponse();
+}
+
 export function parseRouteOperationalListItem(
   value: unknown,
 ): RouteOperationalListItem {
@@ -210,11 +225,20 @@ export function parseRouteOperationalListItem(
     driverName: nullableString(value, "driver_name"),
     fleetUnitId: nullableString(value, "fleet_unit_id"),
     fleetUnitPlate: nullableString(value, "fleet_unit_plate"),
+    vehicleType: nullableVehicleType(value, "fleet_unit_type"),
+    fleetUnitCapacityCrates: nullableNumber(value, "fleet_unit_capacity_crates"),
+    fleetUnitMaxPayloadKg: nullableNumber(value, "fleet_unit_max_payload_kg"),
     trailerId: nullableString(value, "trailer_id"),
     trailerPlate: nullableString(value, "trailer_plate"),
     trailerCapacityCrates: nullableNumber(value, "trailer_capacity_crates"),
+    trailerMaxPayloadKg: nullableNumber(value, "trailer_max_payload_kg"),
+    effectiveCapacityCrates: nullableNumber(value, "effective_capacity_crates"),
+    effectiveMaxPayloadKg: nullableNumber(value, "effective_max_payload_kg"),
+    plannedLoadWeightKg: nullableNumber(value, "planned_load_weight_kg"),
     assignedCratesTotal: numberValue(value, "assigned_crates_total"),
     capacityExceeded: nullableBoolean(value, "capacity_exceeded"),
+    capacityCratesExceeded: nullableBoolean(value, "capacity_crates_exceeded"),
+    capacityWeightExceeded: nullableBoolean(value, "capacity_weight_exceeded"),
     createdAt: stringValue(value, "created_at"),
     updatedAt: stringValue(value, "updated_at"),
   };
@@ -331,12 +355,21 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     fleetUnitId: nullableString(route, "fleet_unit_id"),
     fleetUnitCode: nullableString(route, "fleet_unit_code"),
     fleetUnitPlate: nullableString(route, "fleet_unit_plate"),
+    vehicleType: nullableVehicleType(route, "fleet_unit_type"),
+    fleetUnitCapacityCrates: nullableNumber(route, "fleet_unit_capacity_crates"),
+    fleetUnitMaxPayloadKg: nullableNumber(route, "fleet_unit_max_payload_kg"),
     trailerId: nullableString(route, "trailer_id"),
     trailerCode: nullableString(route, "trailer_code"),
     trailerPlate: nullableString(route, "trailer_plate"),
     trailerCapacityCrates: nullableNumber(route, "trailer_capacity_crates"),
+    trailerMaxPayloadKg: nullableNumber(route, "trailer_max_payload_kg"),
+    effectiveCapacityCrates: nullableNumber(route, "effective_capacity_crates"),
+    effectiveMaxPayloadKg: nullableNumber(route, "effective_max_payload_kg"),
+    plannedLoadWeightKg: nullableNumber(route, "planned_load_weight_kg"),
     assignedCratesTotal: numberValue(route, "assigned_crates_total"),
     capacityExceeded: nullableBoolean(route, "capacity_exceeded"),
+    capacityCratesExceeded: nullableBoolean(route, "capacity_crates_exceeded"),
+    capacityWeightExceeded: nullableBoolean(route, "capacity_weight_exceeded"),
     observations: nullableString(route, "observations"),
     departedOriginAt: nullableString(route, "departed_origin_at"),
     startedBy: nullableString(route, "started_by"),
@@ -399,6 +432,26 @@ function parseRouteAllocationCapacity(value: unknown): RouteAllocationCapacity {
   };
 }
 
+function parseRouteAllocationWeightCapacity(
+  value: unknown,
+): RouteAllocationWeightCapacity {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    evaluated: (() => {
+      const flag = value.evaluated;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
+    capacityKg: nullableNumber(value, "capacity_kg"),
+    proposedTotalKg: numberValue(value, "proposed_total_kg"),
+    exceeded: (() => {
+      const flag = value.exceeded;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
+  };
+}
+
 function parseRouteAllocationWarning(value: unknown): RouteAllocationWarning {
   if (!isRecord(value)) invalidResponse();
   const code = value.code;
@@ -409,14 +462,19 @@ function parseRouteAllocationWarning(value: unknown): RouteAllocationWarning {
 function parseRouteAllocationData(value: unknown): RouteAllocationData {
   if (!isRecord(value)) invalidResponse();
   const capacity = value.capacity;
+  const weightCapacity = value.weight_capacity;
   const lines = value.lines;
   if (!Array.isArray(lines)) invalidResponse();
   return {
     purchaseOrderId: stringValue(value, "purchase_order_id"),
     routeId: nullableString(value, "route_id"),
+    fleetUnitId: nullableString(value, "fleet_unit_id"),
     trailerId: nullableString(value, "trailer_id"),
+    vehicleType: nullableVehicleType(value, "vehicle_type"),
     proposedTotalCrates: numberValue(value, "proposed_total_crates"),
+    plannedLoadWeightKg: numberValue(value, "planned_load_weight_kg"),
     capacity: parseRouteAllocationCapacity(capacity),
+    weightCapacity: parseRouteAllocationWeightCapacity(weightCapacity),
     lines: lines.map(parseRouteAllocationLine),
   };
 }

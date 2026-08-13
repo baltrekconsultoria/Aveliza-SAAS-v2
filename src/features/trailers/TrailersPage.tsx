@@ -44,6 +44,8 @@ const EMPTY_FORM: TrailerFormValues = {
   placa: "",
   descripcion: "",
   carrierId: "",
+  capacidadJabas: "",
+  capacidadMaximaKg: "",
 };
 
 function unicodeLength(value: string): number {
@@ -67,6 +69,10 @@ function trailerErrorMessage(
     invalid_description: "La descripción no es válida.",
     invalid_asset_type: "El tipo de activo no es válido.",
     invalid_status: "El estado seleccionado no es válido.",
+    invalid_capacity_crates:
+      "La capacidad de jabas debe ser un número mayor a cero.",
+    invalid_max_payload_kg:
+      "La capacidad máxima de carga debe ser un número mayor a cero.",
     duplicate_trailer_plate: "Ya existe un activo con esa placa.",
     duplicate_trailer_code:
       "No se pudo generar un código único para el activo.",
@@ -113,9 +119,25 @@ function trailerFormErrorField(
       return "tipoActivo";
     case "invalid_carrier":
       return "carrierId";
+    case "invalid_capacity_crates":
+      return "capacidadJabas";
+    case "invalid_max_payload_kg":
+      return "capacidadMaximaKg";
     default:
       return "general";
   }
+}
+
+function parsePositiveNumberField(
+  value: string,
+): { value: number | null; isValid: boolean } {
+  const trimmed = value.trim();
+  if (trimmed === "") return { value: null, isValid: true };
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return { value: null, isValid: false };
+  }
+  return { value: parsed, isValid: true };
 }
 
 function validateForm(
@@ -148,6 +170,19 @@ function validateForm(
       "Seleccione un transportista activo disponible o Sin transportista.";
   }
 
+  const capacidadJabas = parsePositiveNumberField(values.capacidadJabas);
+  if (!capacidadJabas.isValid || capacidadJabas.value === null) {
+    errors.capacidadJabas =
+      "La capacidad de jabas es obligatoria y debe ser un número mayor a cero.";
+  }
+  const capacidadMaximaKg = parsePositiveNumberField(
+    values.capacidadMaximaKg,
+  );
+  if (!capacidadMaximaKg.isValid || capacidadMaximaKg.value === null) {
+    errors.capacidadMaximaKg =
+      "La capacidad máxima de carga es obligatoria y debe ser un número mayor a cero.";
+  }
+
   if (Object.keys(errors).length > 0) {
     return { errors, input: null };
   }
@@ -160,6 +195,8 @@ function validateForm(
       tipoActivo: values.tipoActivo,
       descripcion: descripcion || null,
       estado: "active",
+      capacidadJabas: capacidadJabas.value,
+      capacidadMaximaKg: capacidadMaximaKg.value,
     },
   };
 }
@@ -414,6 +451,12 @@ export function TrailersPage({
       placa: trailer.placa ?? "",
       descripcion: trailer.descripcion ?? "",
       carrierId: trailer.carrierId ?? "",
+      capacidadJabas:
+        trailer.capacidadJabas === null ? "" : String(trailer.capacidadJabas),
+      capacidadMaximaKg:
+        trailer.capacidadMaximaKg === null
+          ? ""
+          : String(trailer.capacidadMaximaKg),
     });
     setFormMode("edit");
   };

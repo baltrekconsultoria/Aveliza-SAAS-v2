@@ -3,6 +3,7 @@ import type { CarrierMaster } from "../../types/carriers";
 import type {
   FleetAssetStatus,
   FleetUnitMaster,
+  FleetUnitVehicleType,
 } from "../../types/fleetCloud";
 
 export type FleetUnitStatusFilter = "all" | FleetAssetStatus;
@@ -53,6 +54,11 @@ const STATUS_CLASSES: Record<FleetAssetStatus, string> = {
   active: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   maintenance: "border-amber-500/30 bg-amber-500/10 text-amber-300",
   inactive: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+};
+
+const VEHICLE_TYPE_LABELS: Record<FleetUnitVehicleType, string> = {
+  truck: "Camión",
+  tractor: "Tracto",
 };
 
 function capacitySummary(fleetUnit: FleetUnitMaster): string[] {
@@ -255,11 +261,12 @@ export function FleetUnitList({
       </div>
 
       <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[920px] border-collapse text-left">
+        <table className="w-full min-w-[1020px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
               <th className="px-4 py-4">Código</th>
               <th className="px-4 py-4">Placa</th>
+              <th className="px-4 py-4">Tipo</th>
               <th className="px-4 py-4">Descripción</th>
               <th className="px-4 py-4">Transportista</th>
               <th className="px-4 py-4">Capacidad</th>
@@ -281,6 +288,9 @@ export function FleetUnitList({
                 <td className="break-words px-4 py-4 font-mono text-xs font-bold text-slate-200">
                   {fleetUnit.placa}
                 </td>
+                <td className="px-4 py-4 text-xs text-slate-300">
+                  {VEHICLE_TYPE_LABELS[fleetUnit.tipoVehiculo]}
+                </td>
                 <td className="max-w-xs break-words px-4 py-4 text-slate-300">
                   {fleetUnit.descripcion ?? "Sin descripción"}
                 </td>
@@ -291,7 +301,9 @@ export function FleetUnitList({
                   )}
                 </td>
                 <td className="px-4 py-4 text-xs text-slate-300">
-                  {capacitySummary(fleetUnit).length > 0 ? (
+                  {fleetUnit.tipoVehiculo === "tractor" ? (
+                    <span className="text-slate-500">Sin capacidad propia</span>
+                  ) : capacitySummary(fleetUnit).length > 0 ? (
                     <div className="space-y-0.5">
                       {capacitySummary(fleetUnit).map((line) => (
                         <p key={line}>{line}</p>
@@ -395,7 +407,7 @@ export function FleetUnitList({
             {isLoading && totalFleetUnits === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 7 : 6}
+                  colSpan={canManage ? 8 : 7}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   Cargando unidades…
@@ -404,7 +416,7 @@ export function FleetUnitList({
             ) : hasLoadError && fleetUnits.length === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 7 : 6}
+                  colSpan={canManage ? 8 : 7}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   No se pudo cargar el catálogo de unidades.
@@ -413,7 +425,7 @@ export function FleetUnitList({
             ) : fleetUnits.length === 0 ? (
               <tr>
                 <td
-                  colSpan={canManage ? 7 : 6}
+                  colSpan={canManage ? 8 : 7}
                   className="px-4 py-10 text-center text-slate-400"
                 >
                   {totalFleetUnits === 0

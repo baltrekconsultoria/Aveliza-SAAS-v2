@@ -8,6 +8,7 @@ import {
   displayOrDash,
   formatCrateCapacity,
   formatDistanceKm,
+  formatMaxPayloadKg,
   formatMinutes,
   formatPricePerKg,
   formatRouteDate,
@@ -15,6 +16,7 @@ import {
   formatWeightKg,
   routeEventTypeLabel,
   routeStatusLabel,
+  routeVehicleTypeLabel,
 } from "./routeUiAdapters";
 
 interface RouteDetailModalProps {
@@ -269,27 +271,113 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
                   <Field label="Transportista" value={route.carrierName} />
                   <Field label="Chofer" value={displayOrDash(route.driverName)} />
                   <Field
+                    label="Tipo de vehículo"
+                    value={routeVehicleTypeLabel(route.vehicleType)}
+                  />
+                  <Field
                     label="Unidad"
                     value={displayOrDash(route.fleetUnitPlate)}
+                  />
+                </dl>
+
+                <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-800 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field
+                    label="Capacidad de la unidad"
+                    value={
+                      route.vehicleType === "tractor"
+                        ? "Sin capacidad propia (tracto)"
+                        : [
+                            route.fleetUnitCapacityCrates !== null
+                              ? `${route.fleetUnitCapacityCrates} jabas`
+                              : null,
+                            route.fleetUnitMaxPayloadKg !== null
+                              ? formatMaxPayloadKg(route.fleetUnitMaxPayloadKg)
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "No definida"
+                    }
                   />
                   <Field
                     label="Trailer"
                     value={displayOrDash(route.trailerPlate)}
                   />
                   <Field
-                    label="Capacidad"
+                    label="Capacidad de la carreta"
+                    value={
+                      route.trailerId
+                        ? [
+                            route.trailerCapacityCrates !== null
+                              ? `${route.trailerCapacityCrates} jabas`
+                              : null,
+                            route.trailerMaxPayloadKg !== null
+                              ? formatMaxPayloadKg(route.trailerMaxPayloadKg)
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "No definida"
+                        : "Sin carreta"
+                    }
+                  />
+                  <Field
+                    label="Capacidad efectiva"
+                    value={
+                      route.effectiveCapacityCrates !== null ||
+                      route.effectiveMaxPayloadKg !== null
+                        ? [
+                            route.effectiveCapacityCrates !== null
+                              ? `${route.effectiveCapacityCrates} jabas`
+                              : null,
+                            route.effectiveMaxPayloadKg !== null
+                              ? formatMaxPayloadKg(route.effectiveMaxPayloadKg)
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "No evaluada"
+                    }
+                  />
+                </dl>
+
+                <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-800 pt-4 sm:grid-cols-2">
+                  <Field
+                    label="Jabas asignadas"
                     value={formatCrateCapacity(
                       route.assignedCratesTotal,
-                      route.trailerCapacityCrates,
+                      route.effectiveCapacityCrates,
                     )}
                   />
-                  {route.capacityExceeded === true && (
-                    <div className="flex items-center gap-2 text-xs font-bold text-red-400 sm:col-span-3">
-                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                      La carga asignada excede la capacidad del trailer.
-                    </div>
-                  )}
+                  <Field
+                    label="Carga programada"
+                    value={
+                      route.plannedLoadWeightKg !== null
+                        ? `${formatWeightKg(route.plannedLoadWeightKg)}${
+                            route.effectiveMaxPayloadKg !== null
+                              ? ` / ${formatMaxPayloadKg(route.effectiveMaxPayloadKg)}`
+                              : ""
+                          }`
+                        : "No evaluada"
+                    }
+                  />
                 </dl>
+
+                {(route.capacityCratesExceeded === true ||
+                  route.capacityWeightExceeded === true) && (
+                  <div className="mt-3 space-y-1">
+                    {route.capacityCratesExceeded === true && (
+                      <div className="flex items-center gap-2 text-xs font-bold text-red-400">
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        La carga asignada excede la capacidad de jabas.
+                      </div>
+                    )}
+                    {route.capacityWeightExceeded === true && (
+                      <div className="flex items-center gap-2 text-xs font-bold text-red-400">
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        La carga planificada excede la capacidad de peso.
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Bloque 4 — Planificación */}

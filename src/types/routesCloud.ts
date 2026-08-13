@@ -7,6 +7,8 @@ export type RouteOperationalStatus =
   | "cancelled"
   | "annulled";
 
+export type RouteVehicleType = "truck" | "tractor";
+
 export interface RouteOperationalListItem {
   supabaseId: string;
   code: string;
@@ -33,11 +35,20 @@ export interface RouteOperationalListItem {
   driverName: string | null;
   fleetUnitId: string | null;
   fleetUnitPlate: string | null;
+  vehicleType: RouteVehicleType | null;
+  fleetUnitCapacityCrates: number | null;
+  fleetUnitMaxPayloadKg: number | null;
   trailerId: string | null;
   trailerPlate: string | null;
   trailerCapacityCrates: number | null;
+  trailerMaxPayloadKg: number | null;
+  effectiveCapacityCrates: number | null;
+  effectiveMaxPayloadKg: number | null;
+  plannedLoadWeightKg: number | null;
   assignedCratesTotal: number;
   capacityExceeded: boolean | null;
+  capacityCratesExceeded: boolean | null;
+  capacityWeightExceeded: boolean | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,12 +131,21 @@ export interface RouteDetail {
   fleetUnitId: string | null;
   fleetUnitCode: string | null;
   fleetUnitPlate: string | null;
+  vehicleType: RouteVehicleType | null;
+  fleetUnitCapacityCrates: number | null;
+  fleetUnitMaxPayloadKg: number | null;
   trailerId: string | null;
   trailerCode: string | null;
   trailerPlate: string | null;
   trailerCapacityCrates: number | null;
+  trailerMaxPayloadKg: number | null;
+  effectiveCapacityCrates: number | null;
+  effectiveMaxPayloadKg: number | null;
+  plannedLoadWeightKg: number | null;
   assignedCratesTotal: number;
   capacityExceeded: boolean | null;
+  capacityCratesExceeded: boolean | null;
+  capacityWeightExceeded: boolean | null;
   observations: string | null;
   departedOriginAt: string | null;
   startedBy: string | null;
@@ -154,11 +174,15 @@ export interface RouteDetail {
 export interface RouteAllocationLineInput {
   purchaseOrderItemId: string;
   assignedCrates: number;
+  // Optional: only used to estimate planned_load_weight_kg before the
+  // Route's lines actually exist. Never persisted by preview_route_allocation.
+  plannedAverageWeightKg?: number | null;
 }
 
 export interface PreviewRouteAllocationParams {
   purchaseOrderId: string;
   routeId?: string | null;
+  fleetUnitId?: string | null;
   trailerId?: string | null;
   lines: RouteAllocationLineInput[];
 }
@@ -181,6 +205,13 @@ export interface RouteAllocationCapacity {
   exceeded: boolean;
 }
 
+export interface RouteAllocationWeightCapacity {
+  evaluated: boolean;
+  capacityKg: number | null;
+  proposedTotalKg: number;
+  exceeded: boolean;
+}
+
 export interface RouteAllocationWarning {
   code: string;
   [key: string]: unknown;
@@ -189,9 +220,13 @@ export interface RouteAllocationWarning {
 export interface RouteAllocationData {
   purchaseOrderId: string;
   routeId: string | null;
+  fleetUnitId: string | null;
   trailerId: string | null;
+  vehicleType: RouteVehicleType | null;
   proposedTotalCrates: number;
+  plannedLoadWeightKg: number;
   capacity: RouteAllocationCapacity;
+  weightCapacity: RouteAllocationWeightCapacity;
   lines: RouteAllocationLine[];
 }
 

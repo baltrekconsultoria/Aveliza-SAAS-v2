@@ -7,6 +7,7 @@ export type FleetUnitFormField =
   | "placa"
   | "descripcion"
   | "carrierId"
+  | "tipoVehiculo"
   | "capacidadJabas"
   | "capacidadMaximaKg";
 
@@ -14,6 +15,7 @@ export interface FleetUnitFormValues {
   placa: string;
   descripcion: string;
   carrierId: string;
+  tipoVehiculo: string;
   capacidadJabas: string;
   capacidadMaximaKg: string;
 }
@@ -194,6 +196,46 @@ export function FleetUnitFormModal({
 
             <div className="space-y-1.5">
               <label
+                htmlFor="fleet-unit-vehicle-type"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-300"
+              >
+                Tipo de vehículo
+              </label>
+              <select
+                id="fleet-unit-vehicle-type"
+                value={values.tipoVehiculo}
+                disabled={isSaving}
+                aria-invalid={errors.tipoVehiculo ? "true" : "false"}
+                aria-describedby={
+                  errors.tipoVehiculo ? "fleet-unit-vehicle-type-error" : undefined
+                }
+                onChange={(event) =>
+                  onValueChange("tipoVehiculo", event.target.value)
+                }
+                className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="truck">Camión</option>
+                <option value="tractor">Tracto</option>
+              </select>
+              {errors.tipoVehiculo && (
+                <p
+                  id="fleet-unit-vehicle-type-error"
+                  role="alert"
+                  className="text-xs text-rose-300"
+                >
+                  {errors.tipoVehiculo}
+                </p>
+              )}
+              {values.tipoVehiculo === "tractor" && (
+                <p className="text-xs text-slate-400">
+                  Un Tracto no tiene capacidad propia; necesita una Carreta
+                  asignada en Gestión de Flota para poder transportar carga.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
                 htmlFor="fleet-unit-description"
                 className="block text-xs font-bold uppercase tracking-wider text-slate-300"
               >
@@ -226,6 +268,7 @@ export function FleetUnitFormModal({
               )}
             </div>
 
+            {values.tipoVehiculo === "truck" && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label
@@ -301,6 +344,7 @@ export function FleetUnitFormModal({
                 )}
               </div>
             </div>
+            )}
 
             <div className="space-y-1.5">
               <label

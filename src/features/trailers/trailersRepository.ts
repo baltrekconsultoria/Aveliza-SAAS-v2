@@ -27,13 +27,14 @@ type TrailerDomainRow = Pick<
   | "description"
   | "status"
   | "capacity_crates"
+  | "max_payload_kg"
   | "created_at"
   | "updated_at"
 >;
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
 const TRAILER_COLUMNS =
-  "id, code, carrier_id, plate, asset_type, description, status, capacity_crates, created_at, updated_at";
+  "id, code, carrier_id, plate, asset_type, description, status, capacity_crates, max_payload_kg, created_at, updated_at";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FLEET_ASSET_STATUSES: ReadonlySet<string> = new Set([
@@ -156,6 +157,18 @@ function assertTrailerAssetType(
   }
 }
 
+function normalizePositiveNumber(
+  value: number | null,
+  errorCode: "invalid_capacity_crates" | "invalid_max_payload_kg",
+  message: string,
+): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new CatalogRepositoryError(errorCode, message);
+  }
+  return value;
+}
+
 function normalizeTrailerInput(
   input: CreateTrailerInput | UpdateTrailerInput,
 ): TrailerInsert {
@@ -167,6 +180,16 @@ function normalizeTrailerInput(
     asset_type: input.tipoActivo,
     description: normalizeDescription(input.descripcion),
     status: input.estado,
+    capacity_crates: normalizePositiveNumber(
+      input.capacidadJabas,
+      "invalid_capacity_crates",
+      "La capacidad de jabas debe ser un número mayor a cero.",
+    ),
+    max_payload_kg: normalizePositiveNumber(
+      input.capacidadMaximaKg,
+      "invalid_max_payload_kg",
+      "La capacidad máxima de carga debe ser un número mayor a cero.",
+    ),
   };
 }
 
@@ -184,6 +207,7 @@ export function mapTrailerRowToDomain(
     descripcion: row.description,
     estado: row.status,
     capacidadJabas: row.capacity_crates,
+    capacidadMaximaKg: row.max_payload_kg,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

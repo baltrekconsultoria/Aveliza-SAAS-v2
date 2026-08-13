@@ -1,0 +1,265 @@
+import type {
+  DriverRouteDetail,
+  DriverRouteLine,
+  DriverRouteStatus,
+  DriverRouteSummary,
+} from "../../types/driverRoutesCloud";
+
+export type DriverRouteRepositoryErrorCode =
+  | "invalid_response"
+  | "invalid_payload"
+  | "not_found"
+  | "unauthenticated"
+  | "forbidden"
+  | "profile_not_linked"
+  | "connection"
+  | "unavailable"
+  | "unknown";
+
+export class DriverRouteRepositoryError extends Error {
+  constructor(
+    public readonly code: DriverRouteRepositoryErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DriverRouteRepositoryError";
+  }
+}
+
+const DOMAIN_ERROR_MESSAGES: Partial<Record<DriverRouteRepositoryErrorCode, string>> = {
+  invalid_payload: "Los datos enviados no tienen un formato válido.",
+  not_found: "La Ruta indicada no existe.",
+  unauthenticated: "Tu sesión no es válida o ha expirado.",
+  forbidden: "No tienes permisos para ver esta información.",
+  profile_not_linked:
+    "Tu usuario todavía no está vinculado a un chofer. Contacte a un administrador.",
+};
+
+const ROUTE_STATUSES: ReadonlySet<string> = new Set([
+  "scheduled",
+  "moving",
+  "at_farm",
+  "loading",
+  "completed",
+  "cancelled",
+  "annulled",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalidResponse(): never {
+  throw new DriverRouteRepositoryError(
+    "invalid_response",
+    "Mi Carga devolvió una respuesta con formato inválido.",
+  );
+}
+
+function stringValue(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== "string") invalidResponse();
+  return value;
+}
+
+function nullableString(
+  record: Record<string, unknown>,
+  key: string,
+): string | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value === "string") return value;
+  return invalidResponse();
+}
+
+function numberValue(record: Record<string, unknown>, key: string): number {
+  const value = record[key];
+  if (typeof value !== "number" || !Number.isFinite(value)) invalidResponse();
+  return value;
+}
+
+function nullableNumber(
+  record: Record<string, unknown>,
+  key: string,
+): number | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return invalidResponse();
+}
+
+function routeStatus(value: unknown): DriverRouteStatus {
+  if (typeof value !== "string" || !ROUTE_STATUSES.has(value)) {
+    invalidResponse();
+  }
+  return value as DriverRouteStatus;
+}
+
+export function parseDriverRouteSummary(value: unknown): DriverRouteSummary {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    supabaseId: stringValue(value, "id"),
+    code: stringValue(value, "code"),
+    status: routeStatus(value.status),
+    routeDate: stringValue(value, "route_date"),
+    departureOrder: numberValue(value, "departure_order"),
+    origin: stringValue(value, "origin"),
+    destination: stringValue(value, "destination"),
+    supplierName: stringValue(value, "supplier_name"),
+    farmName: stringValue(value, "farm_name"),
+    farmZone: stringValue(value, "farm_zone"),
+    driverName: stringValue(value, "driver_name"),
+    fleetUnitCode: nullableString(value, "fleet_unit_code"),
+    fleetUnitPlate: nullableString(value, "fleet_unit_plate"),
+    trailerCode: nullableString(value, "trailer_code"),
+    trailerPlate: nullableString(value, "trailer_plate"),
+    assignedCratesTotal: numberValue(value, "assigned_crates_total"),
+    observations: nullableString(value, "observations"),
+  };
+}
+
+export function parseDriverMyRoutesResult(
+  value: unknown,
+): DriverRouteSummary[] {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const items = data.items;
+  if (!Array.isArray(items)) invalidResponse();
+  return items.map(parseDriverRouteSummary);
+}
+
+function parseDriverRouteLine(value: unknown): DriverRouteLine {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    supabaseId: stringValue(value, "id"),
+    productCode: stringValue(value, "product_code"),
+    productName: stringValue(value, "product_name"),
+    assignedCrates: numberValue(value, "assigned_crates"),
+    actualCrates: numberValue(value, "actual_crates"),
+    birdsPerCrate: numberValue(value, "birds_per_crate"),
+    plannedAverageWeightKg: nullableNumber(value, "planned_average_weight_kg"),
+    actualAverageWeightKg: nullableNumber(value, "actual_average_weight_kg"),
+    observations: nullableString(value, "observations"),
+    displayOrder: numberValue(value, "display_order"),
+  };
+}
+
+export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const route = data.route;
+  if (!isRecord(route)) invalidResponse();
+  const lines = route.lines;
+  if (!Array.isArray(lines)) invalidResponse();
+  return {
+    supabaseId: stringValue(route, "id"),
+    code: stringValue(route, "code"),
+    status: routeStatus(route.status),
+    routeDate: stringValue(route, "route_date"),
+    departureOrder: numberValue(route, "departure_order"),
+    origin: stringValue(route, "origin"),
+    destination: stringValue(route, "destination"),
+    supplierName: stringValue(route, "supplier_name"),
+    farmName: stringValue(route, "farm_name"),
+    farmZone: stringValue(route, "farm_zone"),
+    driverName: stringValue(route, "driver_name"),
+    fleetUnitCode: nullableString(route, "fleet_unit_code"),
+    fleetUnitPlate: nullableString(route, "fleet_unit_plate"),
+    trailerCode: nullableString(route, "trailer_code"),
+    trailerPlate: nullableString(route, "trailer_plate"),
+    assignedCratesTotal: numberValue(route, "assigned_crates_total"),
+    observations: nullableString(route, "observations"),
+    estimatedToFarmMinutes: nullableNumber(route, "estimated_to_farm_minutes"),
+    estimatedToDestinationMinutes: nullableNumber(
+      route,
+      "estimated_to_destination_minutes",
+    ),
+    distanceKm: nullableNumber(route, "distance_km"),
+    departedOriginAt: nullableString(route, "departed_origin_at"),
+    arrivedFarmAt: nullableString(route, "arrived_farm_at"),
+    loadingStartedAt: nullableString(route, "loading_started_at"),
+    loadingCompletedAt: nullableString(route, "loading_completed_at"),
+    departedFarmAt: nullableString(route, "departed_farm_at"),
+    arrivedDestinationAt: nullableString(route, "arrived_destination_at"),
+    completedAt: nullableString(route, "completed_at"),
+    cancelledAt: nullableString(route, "cancelled_at"),
+    cancelReason: nullableString(route, "cancel_reason"),
+    annulledAt: nullableString(route, "annulled_at"),
+    annulReason: nullableString(route, "annul_reason"),
+    lines: lines.map(parseDriverRouteLine),
+  };
+}
+
+export function normalizeDriverRouteRepositoryError(
+  error: unknown,
+): DriverRouteRepositoryError {
+  if (error instanceof DriverRouteRepositoryError) return error;
+  const record = isRecord(error) ? error : null;
+  const message =
+    record && typeof record.message === "string" ? record.message : "";
+  const databaseCode =
+    record && typeof record.code === "string" ? record.code : "";
+  const status =
+    record && typeof record.status === "number" ? record.status : undefined;
+
+  if (message === "driver.profile_not_linked") {
+    return new DriverRouteRepositoryError(
+      "profile_not_linked",
+      DOMAIN_ERROR_MESSAGES.profile_not_linked ?? "",
+    );
+  }
+  const routeMatch = /^route\.(unauthenticated|forbidden|not_found|invalid_payload)$/.exec(
+    message,
+  );
+  if (routeMatch) {
+    const code = routeMatch[1] as DriverRouteRepositoryErrorCode;
+    return new DriverRouteRepositoryError(
+      code,
+      DOMAIN_ERROR_MESSAGES[code] ?? "No fue posible completar la operación.",
+    );
+  }
+  if (status === 401 || /^PGRST30[1-3]$/.test(databaseCode)) {
+    return new DriverRouteRepositoryError(
+      "unauthenticated",
+      "Tu sesión no es válida o ha expirado.",
+    );
+  }
+  if (databaseCode === "42501" || status === 403) {
+    return new DriverRouteRepositoryError(
+      "forbidden",
+      "No tienes permisos para ver esta información.",
+    );
+  }
+  if (databaseCode === "PGRST202") {
+    return new DriverRouteRepositoryError(
+      "unavailable",
+      "Mi Carga no está disponible en este momento.",
+    );
+  }
+  if (
+    /^PGRST00[0-3]$/.test(databaseCode) ||
+    /^(?:failed to fetch|fetch failed|network request failed|load failed)$/i.test(
+      message,
+    ) ||
+    /^networkerror(?:\b|:)/i.test(message)
+  ) {
+    return new DriverRouteRepositoryError(
+      "connection",
+      "No fue posible conectar con Mi Carga.",
+    );
+  }
+  return new DriverRouteRepositoryError(
+    "unknown",
+    "No fue posible completar la operación.",
+  );
+}
+
+export function isDriverRoutesSupabaseMode(): boolean {
+  return (
+    import.meta.env.VITE_AUTH_MODE === "supabase" &&
+    Boolean(import.meta.env.VITE_SUPABASE_URL) &&
+    Boolean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+  );
+}

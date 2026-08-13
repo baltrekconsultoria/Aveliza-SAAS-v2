@@ -1,0 +1,206 @@
+import { useState } from "react";
+import { AlertTriangle, Eye, RefreshCw, Truck } from "lucide-react";
+import type { AuthUser } from "../../types";
+import { isDriver } from "../../config/roles";
+import { MyRouteDetailModal } from "./MyRouteDetailModal";
+import { displayOrDash, formatCrateCapacity, formatRouteDate, routeStatusLabel } from "./routeUiAdapters";
+import type { DriverRouteStatus } from "../../types/driverRoutesCloud";
+import { useMyRoutes } from "./useMyRoutes";
+
+interface MiCargaPageProps {
+  currentUser: AuthUser | null;
+}
+
+function statusClasses(status: DriverRouteStatus): string {
+  switch (status) {
+    case "completed":
+      return "border-emerald-500/20 bg-emerald-500/15 text-emerald-400";
+    case "moving":
+    case "at_farm":
+    case "loading":
+      return "border-blue-500/20 bg-blue-500/15 text-blue-400";
+    case "cancelled":
+    case "annulled":
+      return "border-red-500/20 bg-red-500/15 text-red-400";
+    case "scheduled":
+    default:
+      return "border-slate-700 bg-slate-800 text-slate-300";
+  }
+}
+
+export function MiCargaPage({ currentUser }: MiCargaPageProps) {
+  const allowed = isDriver(currentUser?.role);
+  const { items, status, error, isLoading, hasLoaded, refresh } = useMyRoutes(allowed);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+
+  if (!allowed) {
+    return (
+      <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center">
+        <div>
+          <AlertTriangle className="mx-auto h-8 w-8 text-amber-400" aria-hidden="true" />
+          <h1 className="mt-4 text-xl font-bold text-slate-100">
+            Mi Carga no disponible
+          </h1>
+          <p className="mt-2 text-sm text-slate-400">
+            Su rol no tiene acceso a Mi Carga.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const isInitialLoading = !hasLoaded && status === "loading";
+  const isInitialError = status === "error" && !hasLoaded;
+  const isEmpty = hasLoaded && items.length === 0;
+  const refresh_ = () => {
+    void refresh();
+  };
+
+  return (
+    <div className="flex flex-col gap-6 animate-fadeIn">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
+            Supabase Cloud
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+            Mi Carga
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Rutas asignadas a {currentUser?.name ?? "usted"}.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={refresh_}
+          disabled={isLoading}
+          className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:self-auto"
+        >
+          <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+          {isLoading && hasLoaded ? "Actualizando" : "Actualizar"}
+        </button>
+      </div>
+
+      {status === "error" && hasLoaded && error && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>{error.message} Se conserva la última lista disponible.</span>
+          <button
+            type="button"
+            onClick={refresh_}
+            className="min-h-11 rounded-lg border border-amber-400/30 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {isInitialLoading && (
+        <div
+          role="status"
+          className="flex min-h-[320px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900"
+        >
+          <div className="text-center">
+            <RefreshCw className="mx-auto h-7 w-7 animate-spin text-[#d455a9]" aria-hidden="true" />
+            <p className="mt-3 text-sm font-semibold text-slate-300">Cargando su carga…</p>
+          </div>
+        </div>
+      )}
+
+      {isInitialError && (
+        <div
+          role="alert"
+          className="flex min-h-[320px] items-center justify-center rounded-2xl border border-red-500/30 bg-red-500/5 p-6 text-center"
+        >
+          <div>
+            <AlertTriangle className="mx-auto h-8 w-8 text-red-400" aria-hidden="true" />
+            <h2 className="mt-4 text-lg font-bold text-slate-100">No se pudo cargar Mi Carga</h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">{error?.message}</p>
+            <button
+              type="button"
+              onClick={refresh_}
+              className="mt-5 min-h-11 rounded-xl bg-[#971d75] px-5 text-xs font-bold text-white transition-colors hover:bg-[#801862] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isEmpty && (
+        <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-6 text-center">
+          <div>
+            <Truck className="mx-auto h-9 w-9 text-slate-500" aria-hidden="true" />
+            <h2 className="mt-4 text-lg font-bold text-slate-200">
+              No tienes rutas asignadas
+            </h2>
+          </div>
+        </div>
+      )}
+
+      {!isInitialLoading && !isInitialError && !isEmpty && (
+        <div className="space-y-3">
+          {items.map((item) => (
+            <article
+              key={item.supabaseId}
+              className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-bold text-[#d455a9]">{item.code}</p>
+                  <h3 className="mt-1 truncate text-sm font-bold text-slate-200">
+                    {item.origin} → {item.destination}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {formatRouteDate(item.routeDate)} · Salida #{item.departureOrder}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusClasses(item.status)}`}
+                >
+                  {routeStatusLabel(item.status)}
+                </span>
+              </div>
+
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div>
+                  <dt className="text-slate-500">Proveedor</dt>
+                  <dd className="mt-1 text-slate-300">{item.supplierName}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Granja</dt>
+                  <dd className="mt-1 text-slate-300">{item.farmName}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Unidad / Trailer</dt>
+                  <dd className="mt-1 text-slate-300">
+                    {displayOrDash(item.fleetUnitPlate)} / {displayOrDash(item.trailerPlate)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Jabas</dt>
+                  <dd className="mt-1 font-semibold text-slate-200">
+                    {formatCrateCapacity(item.assignedCratesTotal, null)}
+                  </dd>
+                </div>
+              </dl>
+
+              <button
+                type="button"
+                onClick={() => setSelectedRouteId(item.supabaseId)}
+                className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              >
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                Ver detalle
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <MyRouteDetailModal routeId={selectedRouteId} onClose={() => setSelectedRouteId(null)} />
+    </div>
+  );
+}

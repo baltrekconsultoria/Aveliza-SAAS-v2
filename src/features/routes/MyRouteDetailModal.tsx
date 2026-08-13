@@ -1,0 +1,352 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
+import { getMyRouteDetail } from "./driverRoutesRepository";
+import {
+  DriverRouteRepositoryError,
+  normalizeDriverRouteRepositoryError,
+} from "./driverRoutesRepositorySupport";
+import {
+  displayOrDash,
+  formatCrateCapacity,
+  formatDistanceKm,
+  formatMinutes,
+  formatRouteDate,
+  formatRouteTimestamp,
+  formatWeightKg,
+  routeStatusLabel,
+} from "./routeUiAdapters";
+
+interface MyRouteDetailModalProps {
+  routeId: string | null;
+  onClose: () => void;
+}
+
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "[href]",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {label}
+      </dt>
+      <dd className="mt-1 text-sm font-semibold text-slate-200">{value}</dd>
+    </div>
+  );
+}
+
+function LifecycleRow({ label, timestamp }: { label: string; timestamp: string | null }) {
+  if (!timestamp) return null;
+  return (
+    <div className="flex items-center justify-between border-b border-slate-800/60 py-2 text-xs last:border-0">
+      <span className="text-slate-500">{label}</span>
+      <span className="font-mono text-slate-300">{formatRouteTimestamp(timestamp)}</span>
+    </div>
+  );
+}
+
+export function MyRouteDetailModal({ routeId, onClose }: MyRouteDetailModalProps) {
+  const [route, setRoute] = useState<DriverRouteDetail | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<DriverRouteRepositoryError | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!routeId) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [routeId]);
+
+  useEffect(() => {
+    if (!routeId) {
+      setRoute(null);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
+    getMyRouteDetail(routeId)
+      .then((detail) => {
+        if (cancelled || !mountedRef.current) return;
+        setRoute(detail);
+      })
+      .catch((caughtError: unknown) => {
+        if (cancelled || !mountedRef.current) return;
+        setError(
+          caughtError instanceof DriverRouteRepositoryError
+            ? caughtError
+            : normalizeDriverRouteRepositoryError(caughtError),
+        );
+      })
+      .finally(() => {
+        if (cancelled || !mountedRef.current) return;
+        setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId]);
+
+  useEffect(() => {
+    if (!routeId) return;
+    const activeElement = document.activeElement;
+    previouslyFocusedElementRef.current =
+      activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
+    const focusableElements = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const elements: HTMLElement[] = [];
+      dialog.querySelectorAll(FOCUSABLE_SELECTOR).forEach((element) => {
+        if (element instanceof HTMLElement && element.getClientRects().length > 0) {
+          elements.push(element);
+        }
+      });
+      return elements;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusableElements();
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+      if (!firstElement || !lastElement) return;
+      if (elements.length === 1 || !dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        firstElement.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      const previouslyFocusedElement = previouslyFocusedElementRef.current;
+      if (previouslyFocusedElement?.isConnected) {
+        previouslyFocusedElement.focus();
+      }
+    };
+  }, [onClose, routeId]);
+
+  if (!routeId) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <section
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="my-route-detail-title"
+          className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        >
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+            <div className="min-w-0">
+              <p className="font-mono text-xs font-bold text-[#d455a9]">
+                {route?.code ?? "—"}
+              </p>
+              <h2 id="my-route-detail-title" className="mt-1 text-lg font-bold text-slate-100">
+                Detalle de mi Ruta
+              </h2>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar detalle"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+            {isLoading && (
+              <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-400">
+                <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
+                Cargando detalle de la Ruta…
+              </div>
+            )}
+
+            {!isLoading && error && (
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-10 text-center">
+                <AlertTriangle className="h-8 w-8 text-red-400" aria-hidden="true" />
+                <p className="text-sm font-semibold text-red-300">{error.message}</p>
+              </div>
+            )}
+
+            {!isLoading && !error && route && (
+              <div className="space-y-5">
+                <dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Código" value={route.code} />
+                  <Field label="Estado" value={routeStatusLabel(route.status)} />
+                  <Field label="Fecha" value={formatRouteDate(route.routeDate)} />
+                  <Field label="Orden de salida" value={`#${route.departureOrder}`} />
+                  <Field label="Origen" value={route.origin} />
+                  <Field label="Destino" value={route.destination} />
+                  <Field label="Proveedor" value={route.supplierName} />
+                  <Field label="Granja" value={`${route.farmName} · ${route.farmZone}`} />
+                </dl>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Transporte
+                  </h3>
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Field label="Unidad" value={displayOrDash(route.fleetUnitPlate)} />
+                    <Field label="Trailer" value={displayOrDash(route.trailerPlate)} />
+                    <Field
+                      label="Jabas asignadas"
+                      value={formatCrateCapacity(route.assignedCratesTotal, null)}
+                    />
+                  </dl>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Planificación
+                  </h3>
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Field label="ETA granja" value={formatMinutes(route.estimatedToFarmMinutes)} />
+                    <Field
+                      label="ETA destino"
+                      value={formatMinutes(route.estimatedToDestinationMinutes)}
+                    />
+                    <Field label="Distancia" value={formatDistanceKm(route.distanceKm)} />
+                  </dl>
+                </div>
+
+                {route.observations && (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Observaciones
+                    </h3>
+                    <p className="mt-2 text-sm text-slate-300">{route.observations}</p>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto rounded-xl border border-slate-800">
+                  <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3">Producto</th>
+                        <th className="px-4 py-3 text-right">Asignadas</th>
+                        <th className="px-4 py-3 text-right">Reales</th>
+                        <th className="px-4 py-3 text-right">Aves/jaba</th>
+                        <th className="px-4 py-3 text-right">Peso planificado</th>
+                        <th className="px-4 py-3 text-right">Peso real</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {route.lines.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                            Esta Ruta no tiene líneas asignadas.
+                          </td>
+                        </tr>
+                      )}
+                      {route.lines.map((line) => (
+                        <tr key={line.supabaseId}>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-slate-200">{line.productName}</p>
+                            <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                              {line.productCode}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-slate-200">
+                            {line.assignedCrates}
+                          </td>
+                          <td className="px-4 py-3 text-right text-slate-300">
+                            {line.actualCrates}
+                          </td>
+                          <td className="px-4 py-3 text-right text-slate-300">
+                            {line.birdsPerCrate}
+                          </td>
+                          <td className="px-4 py-3 text-right text-slate-300">
+                            {formatWeightKg(line.plannedAverageWeightKg)}
+                          </td>
+                          <td className="px-4 py-3 text-right text-slate-300">
+                            {formatWeightKg(line.actualAverageWeightKg)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Hitos
+                  </h3>
+                  <div className="mt-2">
+                    <LifecycleRow label="Salida de origen" timestamp={route.departedOriginAt} />
+                    <LifecycleRow label="Llegada a granja" timestamp={route.arrivedFarmAt} />
+                    <LifecycleRow label="Inicio de carga" timestamp={route.loadingStartedAt} />
+                    <LifecycleRow label="Fin de carga" timestamp={route.loadingCompletedAt} />
+                    <LifecycleRow label="Salida de granja" timestamp={route.departedFarmAt} />
+                    <LifecycleRow label="Llegada a destino" timestamp={route.arrivedDestinationAt} />
+                    <LifecycleRow label="Completada" timestamp={route.completedAt} />
+                    <LifecycleRow label="Cancelada" timestamp={route.cancelledAt} />
+                    <LifecycleRow label="Anulada" timestamp={route.annulledAt} />
+                  </div>
+                  {route.cancelReason && (
+                    <p className="mt-2 text-xs text-slate-400">
+                      Motivo de cancelación: {route.cancelReason}
+                    </p>
+                  )}
+                  {route.annulReason && (
+                    <p className="mt-2 text-xs text-slate-400">
+                      Motivo de anulación: {route.annulReason}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
+}

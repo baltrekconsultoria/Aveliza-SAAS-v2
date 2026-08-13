@@ -174,6 +174,7 @@ export type Database = {
           license_number: string
           observations: string | null
           phone: string | null
+          profile_id: string | null
           status: string
           updated_at: string
           updated_by: string | null
@@ -191,6 +192,7 @@ export type Database = {
           license_number: string
           observations?: string | null
           phone?: string | null
+          profile_id?: string | null
           status?: string
           updated_at?: string
           updated_by?: string | null
@@ -208,6 +210,7 @@ export type Database = {
           license_number?: string
           observations?: string | null
           phone?: string | null
+          profile_id?: string | null
           status?: string
           updated_at?: string
           updated_by?: string | null
@@ -224,6 +227,13 @@ export type Database = {
             foreignKeyName: "drivers_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drivers_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -1330,6 +1340,8 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
+      driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
       insert_route_event: {
         Args: {
           p_actor_profile_id: string

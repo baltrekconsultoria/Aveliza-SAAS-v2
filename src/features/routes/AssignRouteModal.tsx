@@ -640,7 +640,7 @@ export function AssignRouteModal({
                   </p>
                 ) : eligibleAssignmentsHook.assignments.length === 0 ? (
                   <div className="mt-1 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-400">
-                    No hay choferes con unidad y trailer asignados disponibles.
+                    No hay choferes activos con una asignación de flota compatible.
                     <button
                       type="button"
                       onClick={() => {

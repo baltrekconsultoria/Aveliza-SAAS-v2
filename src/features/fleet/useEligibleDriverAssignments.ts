@@ -40,6 +40,16 @@ export interface UseEligibleDriverAssignmentsResult {
 // same "vigente" semantics Gestión de Flota already uses; kept here as a
 // small composition of the existing catalog hooks so it can be reused when
 // update_route UI is built later, without any new backend.
+//
+// Carrier match is checked against driver_fleet_assignments.carrier_id only
+// (never drivers.carrier_id): the assignment is the operational source of
+// truth for "which Transportista this Chofer is currently driving for" —
+// drivers.carrier_id is a separate, nullable, display-oriented field with no
+// guaranteed reconciliation to the current assignment, so treating both as
+// independently required would risk excluding a Chofer whose assignment is
+// correct but whose driver-level carrier_id is stale or unset.
+// Does NOT require drivers.profile_id: that column only gates the Chofer's
+// own Auth login for Mi Carga, not whether T1/Admin may schedule them.
 export function useEligibleDriverAssignments(
   carrierId: string | null,
 ): UseEligibleDriverAssignmentsResult {

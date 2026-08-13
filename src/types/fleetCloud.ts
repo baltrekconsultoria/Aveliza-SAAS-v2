@@ -89,3 +89,30 @@ export interface CreateTrailerInput {
 }
 
 export interface UpdateTrailerInput extends CreateTrailerInput {}
+
+export interface DriverFleetAssignment {
+  supabaseId: string;
+  driverId: string;
+  carrierId: string;
+  fleetUnitId: string;
+  trailerId: string | null;
+  startDate: string;
+  endDate: string | null;
+  observations: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateDriverFleetAssignmentInput {
+  driverId: string;
+  carrierId: string;
+  fleetUnitId: string;
+  trailerId: string | null;
+  startDate: string;
+  observations: string | null;
+}
+
+export interface EndDriverFleetAssignmentInput {
+  endDate: string;
+  observations?: string | null;
+}

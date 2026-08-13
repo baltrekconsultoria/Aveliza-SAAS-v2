@@ -72,6 +72,94 @@ export type Database = {
         }
         Relationships: []
       }
+      driver_fleet_assignments: {
+        Row: {
+          carrier_id: string
+          created_at: string
+          created_by: string | null
+          driver_id: string
+          end_date: string | null
+          fleet_unit_id: string
+          id: string
+          observations: string | null
+          start_date: string
+          trailer_id: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          carrier_id: string
+          created_at?: string
+          created_by?: string | null
+          driver_id: string
+          end_date?: string | null
+          fleet_unit_id: string
+          id?: string
+          observations?: string | null
+          start_date?: string
+          trailer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          carrier_id?: string
+          created_at?: string
+          created_by?: string | null
+          driver_id?: string
+          end_date?: string | null
+          fleet_unit_id?: string
+          id?: string
+          observations?: string | null
+          start_date?: string
+          trailer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_fleet_assignments_carrier_id_fkey"
+            columns: ["carrier_id"]
+            isOneToOne: false
+            referencedRelation: "carriers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_fleet_unit_id_fkey"
+            columns: ["fleet_unit_id"]
+            isOneToOne: false
+            referencedRelation: "fleet_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_trailer_id_fkey"
+            columns: ["trailer_id"]
+            isOneToOne: false
+            referencedRelation: "trailers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       drivers: {
         Row: {
           carrier_id: string | null

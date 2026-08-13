@@ -37,6 +37,7 @@ import { PurchaseOrderPage } from "./features/purchaseOrders/PurchaseOrderPage";
 import { isPurchaseOrdersSupabaseMode } from "./features/purchaseOrders/purchaseOrderRepositorySupport";
 import { RoutesPage } from "./features/routes/RoutesPage";
 import { TrasladoT1Page } from "./features/routes/TrasladoT1Page";
+import { FleetManagementPage } from "./features/fleet/FleetManagementPage";
 import { isRoutesSupabaseMode } from "./features/routes/routesRepositorySupport";
 import { useAuth } from "./features/auth";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
@@ -4350,6 +4351,9 @@ export default function App() {
 
           {/* ================================== TAB 5: GESTION DE FLOTA ================================== */}
           {currentTab === "administracion" && (
+            isSupabaseDriverCatalog ? (
+              <FleetManagementPage currentUser={currentUser} />
+            ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}
               <div className="flex justify-between items-end">
@@ -4519,6 +4523,7 @@ export default function App() {
                 </table>
               </div>
             </div>
+            )
           )}
 
           {/* ================================== TAB: CHOFERES (CRUD) ================================== */}

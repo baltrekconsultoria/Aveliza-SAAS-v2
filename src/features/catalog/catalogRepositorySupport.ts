@@ -25,6 +25,13 @@ export type CatalogRepositoryErrorCode =
   | "invalid_status"
   | "invalid_capacity_crates"
   | "invalid_max_payload_kg"
+  | "invalid_driver"
+  | "invalid_fleet_unit"
+  | "invalid_trailer"
+  | "invalid_dates"
+  | "driver_already_assigned"
+  | "fleet_unit_already_assigned"
+  | "trailer_already_assigned"
   | "unauthenticated"
   | "forbidden"
   | "connection"
@@ -118,6 +125,45 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
     if (constraint === "trailers_code_key" || diagnostic.includes("trailers_code_key")) {
       return new CatalogRepositoryError("duplicate_trailer_code", "Ya existe una carreta con ese código.");
     }
+    if (
+      constraint === "driver_fleet_assignments_driver_active_excl" ||
+      diagnostic.includes("driver_fleet_assignments_driver_active_excl")
+    ) {
+      return new CatalogRepositoryError("driver_already_assigned", "El chofer ya tiene una asignación activa.");
+    }
+    if (
+      constraint === "driver_fleet_assignments_fleet_unit_active_excl" ||
+      diagnostic.includes("driver_fleet_assignments_fleet_unit_active_excl")
+    ) {
+      return new CatalogRepositoryError("fleet_unit_already_assigned", "La unidad ya tiene una asignación activa.");
+    }
+    if (
+      constraint === "driver_fleet_assignments_trailer_active_excl" ||
+      diagnostic.includes("driver_fleet_assignments_trailer_active_excl")
+    ) {
+      return new CatalogRepositoryError("trailer_already_assigned", "La carreta ya tiene una asignación activa.");
+    }
+  }
+  if (databaseCode === "23514" && (constraint === "driver_fleet_assignments_dates_check" || diagnostic.includes("driver_fleet_assignments_dates_check"))) {
+    return new CatalogRepositoryError("invalid_dates", "La fecha de fin debe ser posterior o igual a la fecha de inicio.");
+  }
+  if (
+    databaseCode === "23503" &&
+    (constraint === "driver_fleet_assignments_driver_id_fkey" || diagnostic.includes("driver_fleet_assignments_driver_id_fkey"))
+  ) {
+    return new CatalogRepositoryError("invalid_driver", "El chofer seleccionado no existe.");
+  }
+  if (
+    databaseCode === "23503" &&
+    (constraint === "driver_fleet_assignments_fleet_unit_id_fkey" || diagnostic.includes("driver_fleet_assignments_fleet_unit_id_fkey"))
+  ) {
+    return new CatalogRepositoryError("invalid_fleet_unit", "La unidad seleccionada no existe.");
+  }
+  if (
+    databaseCode === "23503" &&
+    (constraint === "driver_fleet_assignments_trailer_id_fkey" || diagnostic.includes("driver_fleet_assignments_trailer_id_fkey"))
+  ) {
+    return new CatalogRepositoryError("invalid_trailer", "La carreta seleccionada no existe.");
   }
   if (databaseCode === "PAV01") {
     return new CatalogRepositoryError("supplier_has_active_farms", "El proveedor tiene granjas activas.");
@@ -134,9 +180,11 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
       constraint === "drivers_carrier_id_fkey" ||
       constraint === "fleet_units_carrier_id_fkey" ||
       constraint === "trailers_carrier_id_fkey" ||
+      constraint === "driver_fleet_assignments_carrier_id_fkey" ||
       diagnostic.includes("drivers_carrier_id_fkey") ||
       diagnostic.includes("fleet_units_carrier_id_fkey") ||
-      diagnostic.includes("trailers_carrier_id_fkey")
+      diagnostic.includes("trailers_carrier_id_fkey") ||
+      diagnostic.includes("driver_fleet_assignments_carrier_id_fkey")
     )
   ) {
     return new CatalogRepositoryError("invalid_carrier", "El transportista seleccionado no existe.");

@@ -48,6 +48,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signedOut, setSignedOut] = useState(false);
   const operationRef = useRef(0);
   const signingOutRef = useRef(false);
+  // `loading` is one-way: true only until the initial auth bootstrap
+  // resolves once. Every consumer (route guards, App's own top-level gate)
+  // treats `loading` as "still initializing", so once this flips true→false
+  // it must never flip back to true for a background event (TOKEN_REFRESHED,
+  // a duplicate SIGNED_IN, USER_UPDATED) — doing so unmounts the whole
+  // authenticated tree, closing any open modal and discarding unsaved form
+  // state, purely because a background tab regained focus and Supabase
+  // silently refreshed the access token.
+  const hasBootstrappedRef = useRef(false);
 
   const apply = useCallback(async (operation: () => Promise<AuthSnapshot>) => {
     const operationId = ++operationRef.current;
@@ -56,15 +65,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const snapshot = await operation();
       if (operationId !== operationRef.current) return;
+      hasBootstrappedRef.current = true;
       setState(toState(snapshot));
     } catch (error) {
       if (operationId !== operationRef.current) return;
+      hasBootstrappedRef.current = true;
       setState({
         ...anonymousState,
         loading: false,
         error: normalizeAuthError(error),
       });
       throw error;
+    }
+  }, []);
+
+  // Background counterpart of `apply`: used for every auth event once the
+  // app already has an initial session resolved. Never resets to
+  // `anonymousState`/`loading: true` first, so the mounted UI is never torn
+  // down. A transient failure (e.g. the CORS/network blip Supabase's own
+  // refresh retry can hit right when a tab regains foreground) is logged and
+  // otherwise ignored — the current session/user stays exactly as-is. The
+  // only way to actually end the session is a real SIGNED_OUT event.
+  const applyBackground = useCallback(async (operation: () => Promise<AuthSnapshot>) => {
+    const operationId = ++operationRef.current;
+    try {
+      const snapshot = await operation();
+      if (operationId !== operationRef.current) return;
+      setState(toState(snapshot));
+    } catch (error) {
+      if (operationId !== operationRef.current) return;
+      console.warn(
+        "[auth] background session refresh failed transiently; keeping current session mounted.",
+        error,
+      );
     }
   }, []);
 
@@ -84,9 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelScheduledRefresh();
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
-        if (!disposed && !signingOutRef.current) {
-          void apply(() => adapter.refresh()).catch(() => undefined);
-        }
+        if (disposed || signingOutRef.current) return;
+        // Only the very first resolution may reset to anonymous+loading; a
+        // background tab-focus refresh after that reuses applyBackground so
+        // the mounted UI is never unmounted mid-edit.
+        const runner = hasBootstrappedRef.current ? applyBackground : apply;
+        void runner(() => adapter.refresh()).catch(() => undefined);
       }, 0);
     };
 
@@ -94,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event.type === "password_recovery") {
         cancelScheduledRefresh();
         operationRef.current += 1;
+        hasBootstrappedRef.current = true;
         setState({
           ...anonymousState,
           loading: false,
@@ -102,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (event.type === "signed_out") {
         cancelScheduledRefresh();
         operationRef.current += 1;
+        hasBootstrappedRef.current = true;
         setSignedOut(true);
         setState({ ...anonymousState, loading: false });
       } else if (!signingOutRef.current) {
@@ -111,7 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (disposed) cleanup();
       else unsubscribe = cleanup;
     }).catch((error) => {
-      if (!disposed) setState({ ...anonymousState, loading: false, error: normalizeAuthError(error) });
+      if (!disposed) {
+        hasBootstrappedRef.current = true;
+        setState({ ...anonymousState, loading: false, error: normalizeAuthError(error) });
+      }
     });
 
     void apply(() => adapter.restore()).catch(() => undefined);
@@ -122,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       operationRef.current += 1;
       unsubscribe?.();
     };
-  }, [adapter, apply]);
+  }, [adapter, apply, applyBackground]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     signingOutRef.current = false;

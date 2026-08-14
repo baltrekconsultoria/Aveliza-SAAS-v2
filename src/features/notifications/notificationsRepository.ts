@@ -87,13 +87,26 @@ export async function markAllNotificationsRead(): Promise<void> {
   if (error) throw error;
 }
 
+// Module-level, monotonically increasing: every call gets its own channel
+// topic, never reused. Supabase-js's realtime client keeps an internal
+// registry keyed by topic and hands back the SAME channel object for a
+// repeated topic name; if that channel is already subscribed (e.g. a prior
+// call whose cleanup hasn't run yet - routine under React StrictMode's
+// mount/cleanup/mount, or any other overlapping subscribe/unsubscribe race),
+// calling .on() on it again throws "cannot add 'postgres_changes' callbacks
+// ... after 'subscribe()'". A unique topic per call sidesteps the race
+// entirely instead of trying to sequence the async subscribe/cleanup calls
+// perfectly.
+let channelSequence = 0;
+
 export async function subscribeToNotifications(
   recipientProfileId: string,
   onInsert: (notification: AppNotification) => void,
 ): Promise<() => void> {
   const supabase = await getSupabaseClient();
+  channelSequence += 1;
   const channel = supabase
-    .channel(`notifications:${recipientProfileId}`)
+    .channel(`notifications:${recipientProfileId}:${channelSequence}`)
     .on(
       "postgres_changes",
       {

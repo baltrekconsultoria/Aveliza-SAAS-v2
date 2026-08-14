@@ -13,6 +13,7 @@ import type {
   RouteOperationalListResult,
   RouteOperationalStatus,
   RouteVehicleType,
+  UpdateRouteResult,
 } from "../../types/routesCloud";
 
 export type RouteRepositoryErrorCode =
@@ -49,7 +50,8 @@ export type RouteRepositoryErrorCode =
   | "purchase_order_in_past"
   | "route_date_in_past"
   | "route_date_before_dispatch_date"
-  | "tractor_requires_trailer";
+  | "tractor_requires_trailer"
+  | "actual_line_immutable";
 
 export class RouteRepositoryError extends Error {
   constructor(
@@ -106,6 +108,8 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
     "La fecha de la Ruta no puede ser anterior a la fecha de despacho del Pedido.",
   tractor_requires_trailer:
     "El tracto seleccionado no tiene una carreta asignada y no dispone de capacidad de carga.",
+  actual_line_immutable:
+    "No se puede quitar una línea que ya tiene recojo real registrado por el Chofer.",
 };
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<RouteRepositoryErrorCode>(
@@ -518,6 +522,29 @@ export function parseCreateRouteResult(value: unknown): CreateRouteResult {
             supabaseId: stringValue(routeValue, "id"),
             code: stringValue(routeValue, "code"),
             status: routeStatus(routeValue.status),
+          };
+        })(),
+    allocation: parseRouteAllocationData(data.allocation),
+    warnings: parseAllocationWarnings(value.warnings),
+  };
+}
+
+export function parseUpdateRouteResult(value: unknown): UpdateRouteResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const routeValue = data.route;
+  return {
+    status: parseAllocationStatus(value.status),
+    route: routeValue === null
+      ? null
+      : (() => {
+          if (!isRecord(routeValue)) invalidResponse();
+          return {
+            supabaseId: stringValue(routeValue, "id"),
+            code: stringValue(routeValue, "code"),
+            status: routeStatus(routeValue.status),
+            version: numberValue(routeValue, "version"),
           };
         })(),
     allocation: parseRouteAllocationData(data.allocation),

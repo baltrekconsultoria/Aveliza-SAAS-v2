@@ -2174,3 +2174,239 @@ constraints, backfill) y `20260813222156_route_effective_capacity_rpcs.sql`
 `preview_route_allocation`, `create_route`, `update_route`,
 `list_routes_operational`, `route_detail`, `driver_route_detail`). Ninguna
 migración previamente desplegada fue editada.
+
+---
+
+## 26. Edición de Ruta activa y notificaciones al Chofer (T1-ACTIVE-ROUTE-EDIT + DRIVER-NOTIFICATIONS)
+
+Sección aditiva. No reemplaza el contrato de `update_route` descrito en las
+secciones 7, 11, 20 y 22-25; documenta la regla FINAL de qué estados son
+editables y añade la infraestructura de notificaciones.
+
+### Estados editables
+
+```text
+editable = status NOT IN ('completed', 'cancelled', 'annulled')
+```
+
+`administrator` y `t1_programmer` pueden ejecutar `update_route` mientras la
+Ruta esté en `scheduled`, `moving`, `at_farm` o `loading` — ambas fases de
+`moving` (antes y después de `departed_farm_at`) incluidas. No existe un
+nuevo status; la máquina de estados de la sección 7 no cambia.
+
+Un intento de editar una Ruta terminal reutiliza los códigos de dominio ya
+existentes en vez de introducir nuevos: `route.already_completed`,
+`route.already_cancelled`, `route.already_annulled`.
+
+### Hitos e historial: inmutables siempre
+
+`update_route` nunca ha escrito `departed_origin_at`, `started_by`,
+`arrived_farm_at`, `arrived_farm_by`, `loading_started_at`,
+`loading_started_by`, `loading_completed_at`, `departed_farm_at`,
+`departed_farm_by`, `arrived_destination_at`, `completed_at`,
+`completed_by` — su `UPDATE ... SET` nunca menciona esas columnas, con o sin
+esta ampliación. `tg_routes_audit_invariants()` amplía únicamente su guardia
+de inmutabilidad: de `old.status <> 'scheduled'` a
+`old.status in ('completed','cancelled','annulled')`; sigue preservando
+`id`, `code`, `purchase_order_id`, snapshots fuente, `created_at`,
+`created_by` exactamente igual que antes.
+
+### `route_lines`: planificado vs. real
+
+`tg_route_lines_integrity_audit()` distingue explícitamente dos familias de
+columnas en una Ruta no terminal (`scheduled`/`moving`/`at_farm`/`loading`):
+
+- **Planificación** (`assigned_crates`, `planned_average_weight_kg`,
+  `price_category`, `display_order`): editable por `update_route` en
+  cualquiera de los cuatro estados no terminales.
+- **Real** (`actual_crates`, `actual_average_weight_kg`): sólo puede cambiar
+  mientras `status = 'loading'` — el único momento en que
+  `finish_loading_and_depart` los escribe. `update_route` jamás acepta ni
+  envía estos dos campos en su payload; en cualquier otro estado no terminal
+  el trigger los congela igual que antes.
+
+En estado terminal, la línea completa permanece inmutable, sin cambios.
+
+Quitar físicamente una línea que ya tiene `actual_crates > 0` o
+`actual_average_weight_kg is not null` está prohibido:
+`route.actual_line_immutable`. La verificación vive dentro de
+`update_route`, justo antes de su único `DELETE` sobre `route_lines` — ningún
+otro punto del schema borra filas de esa tabla.
+
+### `route_date` en una Ruta ya iniciada
+
+Para `scheduled` se mantiene la regla exacta de las secciones 11/22:
+`route_date >= purchase_orders.dispatch_date` y `route_date >= hoy Lima`. Para
+una Ruta que ya inició (`moving`/`at_farm`/`loading`) se retira únicamente la
+comparación contra "hoy": una fecha pasada es válida siempre que
+`route_date >= purchase_orders.dispatch_date`.
+
+### Elegibilidad de catálogo sólo si el recurso cambia
+
+`update_route` sólo revalida `status = 'active'` de Chofer/Unidad/Carreta
+cuando el `driver_id`/`fleet_unit_id`/`trailer_id` propuesto es distinto del
+que la Ruta ya tenía (`v_x_id IS DISTINCT FROM v_route.x_id`). Mantener el
+recurso actual nunca falla por `route.catalog_inactive` sólo porque ese
+catálogo fue suspendido después de crear la Ruta; el recurso siempre se
+recarga (para reconstruir snapshots) pero su elegibilidad no se re-exige
+salvo que efectivamente cambie.
+
+### Reasignación en Ruta activa y conflicto de recurso
+
+El negocio permite reasignar Chofer/Unidad/Carreta de una Ruta activa (avería,
+cambio de turno, etc.). Cuando `v_route.status in ('moving','at_farm',
+'loading')`, `update_route` llama a
+`route_active_resource_conflict(driver_id, fleet_unit_id, trailer_id,
+route_id)` (helper ya existente, sección 14 histórica de creación) con los
+valores FINALES propuestos, excluyendo la propia Ruta editada. Se ejecuta
+siempre en esos tres estados, cambie o no el recurso — como la propia Ruta se
+excluye, mantener sus recursos actuales nunca se autoconflictúa.
+
+### Versionado
+
+Sin cambios de contrato: `expected_route_version` sigue siendo obligatorio y
+`route.version_conflict` se lanza igual que siempre si la Ruta avanzó
+(incluyendo por un hito ejecutado por el Chofer) desde que se leyó.
+
+### Auditoría de cambios (`route_events`)
+
+El evento `updated` deja de guardar `payload = {}`. Antes de aplicar el
+`UPDATE`, `update_route` diffea cada campo de cabecera contra el row
+pre-edición (`v_route`, aún no sobrescrito) y cada línea contra su
+`route_lines` actual, produciendo:
+
+```json
+{
+  "changed_fields": ["route_date", "driver", "assigned_crates"],
+  "updated_by_role": "t1_programmer"
+}
+```
+
+Tokens posibles: `route_date`, `departure_order`, `estimated_to_farm_minutes`,
+`estimated_to_destination_minutes`, `distance_km`, `default_price_category`,
+`driver`, `fleet_unit`, `trailer`, `observations`, `assigned_crates` (alguna
+línea cambió `assigned_crates`/`planned_average_weight_kg`, fue agregada o
+removida), `price_category` (el `price_category` efectivo de alguna línea
+cambió). `display_order` queda deliberadamente fuera de esta comparación: el
+CTE que reordena líneas sobrevivientes para evitar colisiones corre antes del
+upsert por línea, así que el valor "actual" que se compararía ya podría
+reflejar ese reacomodo intermedio y no el valor real pre-edición. No se
+incluyen copias `old`/`new` de los valores; el diseño mínimo (sólo nombres de
+campo + rol) se consideró suficiente y evita cualquier riesgo de filtrar
+datos financieros en un payload que en el futuro pudiera exponerse.
+
+### `public.notifications` — infraestructura
+
+Tabla mínima y reutilizable (no exclusiva de Rutas, aunque hoy sólo se
+alimenta desde `update_route`):
+
+```text
+id uuid PK
+recipient_profile_id uuid NOT NULL references profiles(id)
+type text NOT NULL check in ('route_updated','route_assigned','route_unassigned')
+title text NOT NULL
+body text NOT NULL
+route_id uuid NULL references routes(id) on delete set null
+payload jsonb NOT NULL DEFAULT '{}'
+read_at timestamptz NULL
+created_at timestamptz NOT NULL DEFAULT now()
+created_by uuid NULL references profiles(id)
+```
+
+Índices: `(recipient_profile_id, created_at desc)` y un índice parcial
+`(recipient_profile_id) WHERE read_at IS NULL` para el conteo de no leídas.
+
+**Seguridad**: RLS habilitada. Política de `SELECT`:
+`recipient_profile_id = (select auth.uid())` — un usuario nunca lee
+notificaciones ajenas. Política de `UPDATE`: misma condición de propiedad,
+combinada con un `GRANT UPDATE (read_at)` a nivel de columna — el cliente
+sólo puede tocar `read_at` de sus propias filas; `title`/`body`/`type`/
+`recipient_profile_id`/`route_id`/`payload`/`created_by` nunca son
+editables desde el frontend. No hay política de `INSERT`/`DELETE` para
+`authenticated`/`anon`: toda inserción ocurre exclusivamente vía el helper
+interno `route_notify_driver(...)` (`SECURITY DEFINER`, no otorgado a
+`authenticated`, mismo patrón que `route_effective_capacity`), llamado sólo
+desde `update_route`.
+
+**Realtime**: la tabla está agregada a la publicación `supabase_realtime`
+(sólo `INSERT`). El frontend se suscribe filtrando por
+`recipient_profile_id=eq.<uid>` propio. Realtime es sólo entrega inmediata
+mientras el Chofer está conectado; la tabla sigue siendo la fuente de verdad
+- una notificación no leída persiste si el Chofer cierra sesión y vuelve.
+
+### Cuándo `update_route` notifica al Chofer
+
+Después de un `update_route` exitoso, dentro de la misma transacción y
+después de insertar el `route_event`:
+
+- Si `driver_id` **cambió** respecto al valor previo de la Ruta: el Chofer
+  saliente (si tenía uno y `drivers.profile_id IS NOT NULL`) recibe
+  `route_unassigned` ("Ruta RT-XXXXXX reasignada" / "...ya no está a tu
+  cargo."); el Chofer entrante (si `drivers.profile_id IS NOT NULL`) recibe
+  `route_assigned` ("Se te asignó la Ruta RT-XXXXXX" / "...Revisa la
+  información antes de continuar."). Nunca se envían ambos tipos al mismo
+  destinatario por el mismo evento.
+- Si `driver_id` **no cambió** y la edición tuvo al menos un cambio
+  operacional real (cualquier `changed_fields` distinto de
+  `default_price_category`/`price_category`): el Chofer asignado (si
+  `drivers.profile_id IS NOT NULL`) recibe `route_updated` ("Ruta RT-XXXXXX
+  actualizada" / "Programación T1 realizó cambios en tu Ruta. Revisa la
+  información antes de continuar.").
+- Si la edición fue puramente financiera (sólo `default_price_category` y/o
+  el `price_category` de alguna línea) o no hubo ningún cambio real: no se
+  crea ninguna notificación. El `route_event` administrativo sí se crea
+  siempre (ver arriba), preservando el aislamiento financiero del Chofer.
+
+El `payload` de la notificación (`route_id`, `route_code`,
+`changed_fields` cuando aplica) nunca incluye `default_price_category` ni
+`price_category`, incluso cuando esos campos también cambiaron junto con
+otros operacionales en la misma edición - se filtran explícitamente antes de
+construir el payload de la notificación, aunque sí queden en el
+`route_event` (nunca expuesto al Chofer).
+
+**Idempotencia**: las notificaciones se insertan después de que
+`route_reserve_operation_request` ya confirmó que la solicitud no es un
+replay (línea 980 histórica: `if v_reservation = 'replay' then return
+v_replay`). Un reintento con el mismo `request_id` retorna la respuesta
+cacheada sin volver a ejecutar el cuerpo de la función, así que nunca puede
+duplicar ni el `route_event` ni la notificación.
+
+### Decisión de alcance: no-op real
+
+`update_route` sigue incrementando `version` de forma incondicional en cada
+llamada exitosa (no se implementó detección de no-op para omitir el
+incremento de versión, para no ampliar el contrato de concurrencia optimista
+más allá de lo que este checkpoint pide) — esto se reportó explícitamente
+como una simplificación deliberada. Lo que sí se garantiza como mínimo: si
+`changed_fields` no contiene ningún campo operacional real, jamás se crea una
+notificación falsa al Chofer, sin importar si la versión se incrementó.
+
+### Frontend
+
+`EditRouteModal` (nuevo componente, no una ampliación de `AssignRouteModal`):
+`AssignRouteModal` está construido alrededor de un `OperationalPurchaseOrder`
+completo (con `items`, `farmId`, `carrierId`, etc.), mientras que editar una
+Ruta ya creada sólo dispone de su `RouteDetail` (forma distinta, con
+`lines: RouteDetailLine[]` ya trayendo snapshots de rango de peso y
+`actualCrates`/`actualAverageWeightKg` por línea). Forzar ambas formas de
+datos dentro de un único componente habría sido más riesgoso que reutilizar
+los mismos patrones de UI (formularios, vista previa, desglose de capacidad,
+accesibilidad/focus-trap) en un componente hermano. `EditRouteModal` reutiliza
+`previewRouteAllocation`/`updateRoute`, los mismos formatters de
+`routeUiAdapters.ts`, y muestra jabas/peso reales como sólo-lectura,
+diferenciados de los campos planificados editables.
+
+"Editar ruta" aparece en `RouteList` (por fila) y dentro de `RouteDetailModal`
+(en el header) para `administrator`/`t1_programmer` únicamente cuando el
+`status` de la Ruta es editable; para una Ruta terminal se muestra "Ruta
+finalizada — solo lectura." en su lugar. Un banner no bloqueante ("Esta Ruta
+ya está en ejecución. Los cambios se notificarán al Chofer.") aparece cuando
+`status <> 'scheduled'`.
+
+La campana del header (antes puramente decorativa - un punto azul fijo sin
+ningún dato real detrás) ahora está conectada a `public.notifications` vía
+`useNotifications`, con badge de no-leídas real, panel desplegable, "marcar
+todas como leídas" y suscripción Realtime por perfil. Cada notificación con
+`route_id` navega a `/mi-carga?route_id=<uuid>`; `MiCargaPage` lee ese query
+param una vez cargada su lista y abre el detalle correspondiente si el `id`
+está entre sus Rutas, luego limpia el parámetro.

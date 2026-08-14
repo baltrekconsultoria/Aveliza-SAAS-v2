@@ -6,7 +6,8 @@ import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import type { RouteOperationalStatus } from "../../types/routesCloud";
 import { purchaseOrderAccessForUser } from "../purchaseOrders/purchaseOrderPermissions";
 import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPurchaseOrders";
-import { canViewRoutes } from "./routePermissions";
+import { EditRouteModal } from "./EditRouteModal";
+import { canEditRoutes, canViewRoutes } from "./routePermissions";
 import { RouteDetailModal } from "./RouteDetailModal";
 import { RouteList } from "./RouteList";
 import { formatRouteDate, routeStatusLabel } from "./routeUiAdapters";
@@ -96,6 +97,8 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
   });
 
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
+  const canEdit = canEditRoutes(currentUser);
 
   const selectedOrder = useMemo(
     () =>
@@ -275,7 +278,12 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
 
       {!isInitialLoading && !isInitialError && items.length > 0 && (
         <>
-          <RouteList items={items} onViewDetail={setSelectedRouteId} />
+          <RouteList
+            items={items}
+            onViewDetail={setSelectedRouteId}
+            canEdit={canEdit}
+            onEdit={setEditingRouteId}
+          />
 
           {pagination?.hasMore && (
             <div className="flex justify-center">
@@ -299,7 +307,23 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
       <RouteDetailModal
         routeId={selectedRouteId}
         onClose={() => setSelectedRouteId(null)}
+        canEdit={canEdit}
+        onEdit={(routeId) => {
+          setSelectedRouteId(null);
+          setEditingRouteId(routeId);
+        }}
       />
+
+      {editingRouteId && (
+        <EditRouteModal
+          routeId={editingRouteId}
+          onClose={() => setEditingRouteId(null)}
+          onUpdated={() => {
+            setEditingRouteId(null);
+            refresh_();
+          }}
+        />
+      )}
     </div>
   );
 }

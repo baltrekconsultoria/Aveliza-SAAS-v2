@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, RefreshCw, X } from "lucide-react";
-import type { RouteDetail } from "../../types/routesCloud";
+import { AlertTriangle, Pencil, RefreshCw, X } from "lucide-react";
+import type { RouteDetail, RouteOperationalStatus } from "../../types/routesCloud";
 import { getRouteDetail } from "./routesRepository";
 import { normalizeRouteRepositoryError, RouteRepositoryError } from "./routesRepositorySupport";
 import {
@@ -22,7 +22,16 @@ import {
 interface RouteDetailModalProps {
   routeId: string | null;
   onClose: () => void;
+  canEdit?: boolean;
+  onEdit?: (routeId: string) => void;
 }
+
+const EDITABLE_STATUSES: ReadonlySet<RouteOperationalStatus> = new Set([
+  "scheduled",
+  "moving",
+  "at_farm",
+  "loading",
+]);
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -62,7 +71,7 @@ function LifecycleRow({
   );
 }
 
-export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
+export function RouteDetailModal({ routeId, onClose, canEdit = false, onEdit }: RouteDetailModalProps) {
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<RouteRepositoryError | null>(null);
@@ -204,15 +213,27 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
               Información confirmada por PostgreSQL · Solo lectura
             </p>
           </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar detalle"
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {canEdit && route && EDITABLE_STATUSES.has(route.status) && onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(route.supabaseId)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Editar ruta
+              </button>
+            )}
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar detalle"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
@@ -245,6 +266,12 @@ export function RouteDetailModal({ routeId, onClose }: RouteDetailModalProps) {
                 <Field label="Pedido" value={route.purchaseOrderCode} />
                 <Field label="Versión" value={String(route.version)} />
               </dl>
+
+              {!EDITABLE_STATUSES.has(route.status) && (
+                <p className="text-xs font-semibold text-slate-500">
+                  Ruta finalizada — solo lectura.
+                </p>
+              )}
 
               {/* Bloque 2 — Origen comercial */}
               <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">

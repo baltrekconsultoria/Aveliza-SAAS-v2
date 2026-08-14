@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, Eye, RefreshCw, Truck } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isDriver } from "../../config/roles";
@@ -37,6 +38,27 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
   const allowed = isDriver(currentUser?.role);
   const { items, status, error, isLoading, hasLoaded, refresh } = useMyRoutes(allowed);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Opens the Route named by a notification's "Ver ruta" link
+  // (/mi-carga?route_id=<uuid>) once it shows up in the loaded list, then
+  // drops the query param so a manual refresh doesn't keep reopening it.
+  useEffect(() => {
+    if (!hasLoaded) return;
+    const requestedRouteId = searchParams.get("route_id");
+    if (!requestedRouteId) return;
+    if (items.some((item) => item.supabaseId === requestedRouteId)) {
+      setSelectedRouteId(requestedRouteId);
+    }
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("route_id");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [hasLoaded, items, searchParams, setSearchParams]);
 
   if (!allowed) {
     return (

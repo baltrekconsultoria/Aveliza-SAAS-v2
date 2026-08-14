@@ -8,3 +8,7 @@ export function canViewRoutes(currentUser: AuthUser | null): boolean {
 export function canCreateRoutes(currentUser: AuthUser | null): boolean {
   return isAdmin(currentUser?.role) || isProgrammer(currentUser?.role);
 }
+
+export function canEditRoutes(currentUser: AuthUser | null): boolean {
+  return isAdmin(currentUser?.role) || isProgrammer(currentUser?.role);
+}

@@ -1,0 +1,1005 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  AlertTriangle,
+  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
+import { getRouteDetail, previewRouteAllocation, updateRoute } from "./routesRepository";
+import {
+  RouteRepositoryError,
+  normalizeRouteRepositoryError,
+} from "./routesRepositorySupport";
+import {
+  allocationWarningMessage,
+  formatCrateCapacity,
+  formatMaxPayloadKg,
+  formatWeightKg,
+  routeStatusLabel,
+  routeVehicleTypeLabel,
+} from "./routeUiAdapters";
+import type {
+  PreviewRouteAllocationResult,
+  RouteDetail,
+} from "../../types/routesCloud";
+
+interface EditRouteModalProps {
+  routeId: string;
+  onClose: () => void;
+  onUpdated: (route: { supabaseId: string; code: string }) => void;
+}
+
+interface EditRouteLineState {
+  purchaseOrderItemId: string;
+  productCode: string;
+  productName: string;
+  orderedCrates: number;
+  birdsPerCrate: number;
+  minimumWeightKg: number;
+  maximumWeightKg: number;
+  actualCrates: number;
+  actualAverageWeightKg: number | null;
+  assignedCrates: string;
+  plannedAverageWeightKg: string;
+  priceCategoryOverride: string;
+  observations: string;
+  displayOrder: number;
+}
+
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "[href]",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+const INPUT_CLASS =
+  "min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]";
+const LABEL_CLASS =
+  "text-[10px] font-bold uppercase tracking-wider text-slate-500";
+
+function todayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseIntOrNull(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+function parseFloatOrNull(value: string): number | null {
+  if (value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function linesFromRoute(route: RouteDetail): EditRouteLineState[] {
+  return route.lines.map((line) => ({
+    purchaseOrderItemId: line.purchaseOrderItemId,
+    productCode: line.productCode,
+    productName: line.productName,
+    orderedCrates: line.orderedCrates,
+    birdsPerCrate: line.birdsPerCrate,
+    minimumWeightKg: line.minimumWeightKg,
+    maximumWeightKg: line.maximumWeightKg,
+    actualCrates: line.actualCrates,
+    actualAverageWeightKg: line.actualAverageWeightKg,
+    assignedCrates: String(line.assignedCrates),
+    plannedAverageWeightKg:
+      line.plannedAverageWeightKg !== null ? String(line.plannedAverageWeightKg) : "",
+    priceCategoryOverride: String(line.priceCategory),
+    observations: line.observations ?? "",
+    displayOrder: line.displayOrder,
+  }));
+}
+
+function editRouteErrorMessage(error: RouteRepositoryError): string {
+  if (error.code === "already_completed") {
+    return "Esta Ruta ya fue finalizada por el Chofer y no puede editarse.";
+  }
+  return error.message;
+}
+
+export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const submitLockRef = useRef(false);
+  const isSubmittingRef = useRef(false);
+
+  const [route, setRoute] = useState<RouteDetail | null>(null);
+  const [isLoadingRoute, setIsLoadingRoute] = useState(true);
+  const [loadError, setLoadError] = useState<RouteRepositoryError | null>(null);
+
+  const [routeDate, setRouteDate] = useState("");
+  const [departureOrder, setDepartureOrder] = useState("1");
+  const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
+  const [isAssignmentDetailOpen, setIsAssignmentDetailOpen] = useState(false);
+  const [estimatedToFarmMinutes, setEstimatedToFarmMinutes] = useState("");
+  const [estimatedToDestinationMinutes, setEstimatedToDestinationMinutes] =
+    useState("");
+  const [distanceKm, setDistanceKm] = useState("");
+  const [observations, setObservations] = useState("");
+  const [lines, setLines] = useState<EditRouteLineState[]>([]);
+
+  const [preview, setPreview] = useState<PreviewRouteAllocationResult | null>(
+    null,
+  );
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirmOverallocation, setConfirmOverallocation] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  isSubmittingRef.current = isSubmitting;
+
+  const eligibleAssignmentsHook = useEligibleDriverAssignments(
+    route?.carrierId ?? null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingRoute(true);
+    setLoadError(null);
+    getRouteDetail(routeId)
+      .then((detail) => {
+        if (cancelled) return;
+        setRoute(detail);
+        setRouteDate(detail.routeDate);
+        setDepartureOrder(String(detail.departureOrder));
+        setDefaultPriceCategory(String(detail.defaultPriceCategory));
+        setEstimatedToFarmMinutes(
+          detail.estimatedToFarmMinutes !== null
+            ? String(detail.estimatedToFarmMinutes)
+            : "",
+        );
+        setEstimatedToDestinationMinutes(
+          detail.estimatedToDestinationMinutes !== null
+            ? String(detail.estimatedToDestinationMinutes)
+            : "",
+        );
+        setDistanceKm(detail.distanceKm !== null ? String(detail.distanceKm) : "");
+        setObservations(detail.observations ?? "");
+        setLines(linesFromRoute(detail));
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setLoadError(normalizeRouteRepositoryError(error));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingRoute(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId]);
+
+  // Best-effort: preselect the eligible assignment matching the Route's
+  // current Chofer so an edit that doesn't touch driver/unit/trailer doesn't
+  // force T1 to re-pick one. If the current driver no longer has a matching
+  // vigente assignment (reassigned since, or the assignment changed), leave
+  // unselected - the current driver/unit/trailer keep being submitted as-is
+  // (see effectiveAssignment below) until T1 explicitly picks a different one.
+  const autoSelectAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (autoSelectAttemptedRef.current) return;
+    if (!route || !eligibleAssignmentsHook.hasLoaded) return;
+    autoSelectAttemptedRef.current = true;
+    if (!route.driverId) return;
+    const match = eligibleAssignmentsHook.assignments.find(
+      (assignment) => assignment.driverId === route.driverId,
+    );
+    if (match) setSelectedAssignmentId(match.assignmentId);
+  }, [route, eligibleAssignmentsHook.hasLoaded, eligibleAssignmentsHook.assignments]);
+
+  const selectedAssignment = eligibleAssignmentsHook.assignments.find(
+    (assignment) => assignment.assignmentId === selectedAssignmentId,
+  );
+
+  const invalidatePreview = () => {
+    setPreview(null);
+    setPreviewError(null);
+    setConfirmOverallocation(false);
+  };
+
+  const selectAssignment = (assignmentId: string) => {
+    setSelectedAssignmentId(assignmentId);
+    setIsAssignmentDetailOpen(false);
+    invalidatePreview();
+  };
+
+  const updateLineField = (
+    purchaseOrderItemId: string,
+    field: "assignedCrates" | "plannedAverageWeightKg" | "priceCategoryOverride" | "observations",
+    value: string,
+  ) => {
+    setLines((current) =>
+      current.map((line) =>
+        line.purchaseOrderItemId === purchaseOrderItemId
+          ? { ...line, [field]: value }
+          : line,
+      ),
+    );
+    invalidatePreview();
+  };
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    const activeElement = document.activeElement;
+    previouslyFocusedElementRef.current =
+      activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
+    const focusableElements = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const elements: HTMLElement[] = [];
+      dialog.querySelectorAll(FOCUSABLE_SELECTOR).forEach((element) => {
+        if (
+          element instanceof HTMLElement &&
+          element.getClientRects().length > 0
+        ) {
+          elements.push(element);
+        }
+      });
+      return elements;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!isSubmittingRef.current) onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusableElements();
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+      if (!firstElement || !lastElement) return;
+      if (elements.length === 1 || !dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        firstElement.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      const previouslyFocusedElement = previouslyFocusedElementRef.current;
+      if (previouslyFocusedElement?.isConnected) {
+        previouslyFocusedElement.focus();
+      }
+    };
+  }, [onClose]);
+
+  if (!route && !isLoadingRoute && !loadError) return null;
+
+  // Effective driver/unit/trailer to submit: the newly picked eligible
+  // assignment if one was chosen, otherwise the Route's current values
+  // untouched (never silently dropped just because no new selection exists).
+  const effectiveDriverId = selectedAssignment
+    ? selectedAssignment.driverId
+    : (route?.driverId ?? null);
+  const effectiveFleetUnitId = selectedAssignment
+    ? selectedAssignment.fleetUnitId
+    : (route?.fleetUnitId ?? null);
+  const effectiveTrailerId = selectedAssignment
+    ? selectedAssignment.trailerId
+    : (route?.trailerId ?? null);
+
+  const parsedLines = lines.map((line) => ({
+    purchaseOrderItemId: line.purchaseOrderItemId,
+    assignedCrates: parseIntOrNull(line.assignedCrates),
+    plannedAverageWeightKg: parseFloatOrNull(line.plannedAverageWeightKg),
+    priceCategoryOverride: parseIntOrNull(line.priceCategoryOverride),
+    observations: line.observations,
+  }));
+
+  const linesAreValid = parsedLines.every(
+    (line) =>
+      line.assignedCrates !== null &&
+      line.assignedCrates >= 0 &&
+      line.plannedAverageWeightKg !== null &&
+      line.plannedAverageWeightKg > 0,
+  );
+  const parsedDepartureOrder = parseIntOrNull(departureOrder);
+  const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
+  const isActiveRoute = route !== null && route.status !== "scheduled";
+  const minRouteDate = route && route.status === "scheduled" ? todayIsoDate() : undefined;
+  const formIsValid =
+    route !== null &&
+    routeDate.trim().length > 0 &&
+    (minRouteDate === undefined || routeDate >= minRouteDate) &&
+    parsedDepartureOrder !== null &&
+    parsedDepartureOrder >= 1 &&
+    parsedDefaultPriceCategory !== null &&
+    parsedDefaultPriceCategory >= 1 &&
+    parsedDefaultPriceCategory <= 4 &&
+    linesAreValid;
+
+  const runPreview = async () => {
+    if (!route || !formIsValid || isPreviewing) return;
+    setIsPreviewing(true);
+    setPreviewError(null);
+    try {
+      const result = await previewRouteAllocation({
+        purchaseOrderId: route.purchaseOrderId,
+        routeId: route.supabaseId,
+        fleetUnitId: effectiveFleetUnitId,
+        trailerId: effectiveTrailerId,
+        lines: parsedLines.map((line) => ({
+          purchaseOrderItemId: line.purchaseOrderItemId,
+          assignedCrates: line.assignedCrates ?? 0,
+          plannedAverageWeightKg: line.plannedAverageWeightKg,
+        })),
+      });
+      setPreview(result);
+      setConfirmOverallocation(false);
+    } catch (error) {
+      const normalized =
+        error instanceof RouteRepositoryError
+          ? error
+          : normalizeRouteRepositoryError(error);
+      setPreviewError(editRouteErrorMessage(normalized));
+    } finally {
+      setIsPreviewing(false);
+    }
+  };
+
+  const requiresConfirmation = preview?.status === "requires_confirmation";
+  const canSubmit =
+    route !== null &&
+    formIsValid &&
+    preview !== null &&
+    (!requiresConfirmation || confirmOverallocation) &&
+    !isSubmitting;
+
+  const handleSave = async () => {
+    if (submitLockRef.current || !canSubmit || !route) return;
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      const requestId = crypto.randomUUID();
+      const result = await updateRoute({
+        requestId,
+        routeId: route.supabaseId,
+        expectedRouteVersion: route.version,
+        routeDate,
+        departureOrder: parsedDepartureOrder ?? 1,
+        estimatedToFarmMinutes: parseIntOrNull(estimatedToFarmMinutes),
+        estimatedToDestinationMinutes: parseIntOrNull(
+          estimatedToDestinationMinutes,
+        ),
+        distanceKm: parseFloatOrNull(distanceKm),
+        defaultPriceCategory: parsedDefaultPriceCategory ?? 1,
+        driverId: effectiveDriverId,
+        fleetUnitId: effectiveFleetUnitId,
+        trailerId: effectiveTrailerId,
+        observations: observations.trim() || null,
+        confirmOverallocation,
+        lines: parsedLines.map((line, index) => ({
+          purchaseOrderItemId: line.purchaseOrderItemId,
+          assignedCrates: line.assignedCrates ?? 0,
+          plannedAverageWeightKg: line.plannedAverageWeightKg ?? 0,
+          priceCategory: line.priceCategoryOverride,
+          observations: line.observations.trim() || null,
+          displayOrder: index + 1,
+        })),
+      });
+      if (result.status === "requires_confirmation") {
+        setPreview({
+          status: result.status,
+          allocation: result.allocation,
+          warnings: result.warnings,
+        });
+        setConfirmOverallocation(false);
+        setSubmitError(
+          "La Ruta cambió mientras estaba siendo editada. Actualice los datos antes de guardar nuevamente.",
+        );
+        return;
+      }
+      if (result.route) {
+        onUpdated(result.route);
+      }
+    } catch (error) {
+      const normalized =
+        error instanceof RouteRepositoryError
+          ? error
+          : normalizeRouteRepositoryError(error);
+      setSubmitError(editRouteErrorMessage(normalized));
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSubmitting) onClose();
+      }}
+    >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+      <section
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-route-title"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+      >
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="font-mono text-xs font-bold text-[#d455a9]">
+              {route?.code ?? "—"}
+            </p>
+            <h2
+              id="edit-route-title"
+              className="mt-1 text-lg font-bold text-slate-100"
+            >
+              Editar ruta
+            </h2>
+            {route && (
+              <p className="mt-1 text-xs text-slate-500">
+                {route.supplierName} · {route.farmName} · {routeStatusLabel(route.status)}
+              </p>
+            )}
+          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Cerrar"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          {isLoadingRoute && (
+            <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-400">
+              <RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />
+              Cargando Ruta…
+            </div>
+          )}
+
+          {!isLoadingRoute && loadError && (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-10 text-center">
+              <AlertTriangle className="h-8 w-8 text-red-400" aria-hidden="true" />
+              <p className="text-sm font-semibold text-red-300">
+                {editRouteErrorMessage(loadError)}
+              </p>
+            </div>
+          )}
+
+          {!isLoadingRoute && !loadError && route && (
+          <div className="space-y-5">
+            {isActiveRoute && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 p-4 text-sm text-blue-300"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Esta Ruta ya está en ejecución. Los cambios se notificarán al
+                  Chofer.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label>
+                <span className={LABEL_CLASS}>Origen</span>
+                <p className="mt-1 flex min-h-11 items-center rounded-xl border border-slate-800 bg-slate-950/50 px-3 text-sm text-slate-400">
+                  {route.origin}
+                </p>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Fecha de la ruta</span>
+                <input
+                  type="date"
+                  value={routeDate}
+                  min={minRouteDate}
+                  onChange={(event) => {
+                    setRouteDate(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Orden de salida</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={departureOrder}
+                  onChange={(event) => {
+                    setDepartureOrder(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Categoría de precio por defecto</span>
+                <select
+                  value={defaultPriceCategory}
+                  onChange={(event) => {
+                    setDefaultPriceCategory(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="1">Categoría 1</option>
+                  <option value="2">Categoría 2</option>
+                  <option value="3">Categoría 3</option>
+                  <option value="4">Categoría 4</option>
+                </select>
+              </label>
+              <label className="sm:col-span-2 lg:col-span-1">
+                <span className={LABEL_CLASS}>Chofer</span>
+                {eligibleAssignmentsHook.isLoading &&
+                !eligibleAssignmentsHook.hasLoaded ? (
+                  <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Cargando choferes con asignación de flota…
+                  </p>
+                ) : (
+                  <select
+                    value={selectedAssignmentId}
+                    onChange={(event) => selectAssignment(event.target.value)}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  >
+                    <option value="">
+                      {route.driverName
+                        ? `Mantener: ${route.driverName}`
+                        : "Sin chofer asignado"}
+                    </option>
+                    {eligibleAssignmentsHook.assignments.map((assignment) => (
+                      <option key={assignment.assignmentId} value={assignment.assignmentId}>
+                        {assignment.driverName} ({assignment.driverCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsAssignmentDetailOpen((current) => !current)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#e17cbd] hover:underline"
+                >
+                  {isAssignmentDetailOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Ver asignación
+                </button>
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>ETA a granja (min)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={estimatedToFarmMinutes}
+                  onChange={(event) => {
+                    setEstimatedToFarmMinutes(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>ETA a destino (min)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={estimatedToDestinationMinutes}
+                  onChange={(event) => {
+                    setEstimatedToDestinationMinutes(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Distancia (km)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={distanceKm}
+                  onChange={(event) => {
+                    setDistanceKm(event.target.value);
+                    invalidatePreview();
+                  }}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              </label>
+            </div>
+
+            {isAssignmentDetailOpen && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  {selectedAssignment ? "Nueva asignación seleccionada" : "Asignación actual de la Ruta"}
+                </h3>
+                {selectedAssignment ? (
+                  <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <dt className={LABEL_CLASS}>Chofer</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {selectedAssignment.driverName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Tipo</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {routeVehicleTypeLabel(selectedAssignment.vehicleType)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Unidad</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {selectedAssignment.fleetUnitCode}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Carreta</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {selectedAssignment.trailerCode ?? "Sin carreta"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <dt className={LABEL_CLASS}>Chofer</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {route.driverName ?? "Sin asignar"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Tipo</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {routeVehicleTypeLabel(route.vehicleType)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Unidad</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {route.fleetUnitCode ?? "Sin asignar"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Carreta</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-200">
+                        {route.trailerCode ?? "Sin carreta"}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2 lg:col-span-4 text-[11px] text-slate-500">
+                      Seleccione un Chofer de la lista para reasignar la Ruta.
+                      Si no selecciona ninguno, se mantiene el actual.
+                    </div>
+                  </dl>
+                )}
+              </div>
+            )}
+
+            <label className="block">
+              <span className={LABEL_CLASS}>Observaciones</span>
+              <textarea
+                value={observations}
+                onChange={(event) => {
+                  setObservations(event.target.value);
+                  invalidatePreview();
+                }}
+                rows={2}
+                className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              />
+            </label>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3">Producto</th>
+                    <th className="px-4 py-3 text-right">Pedidas</th>
+                    <th className="px-4 py-3 text-right">Jabas a asignar</th>
+                    <th className="px-4 py-3 text-right">Peso promedio (kg)</th>
+                    <th className="px-4 py-3 text-right">Jabas reales</th>
+                    <th className="px-4 py-3 text-right">Peso real</th>
+                    <th className="px-4 py-3">Categoría</th>
+                    <th className="px-4 py-3">Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {lines.map((line) => (
+                    <tr key={line.purchaseOrderItemId}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-200">
+                          {line.productName}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          {line.productCode}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-600">
+                          Rango: {line.minimumWeightKg.toFixed(3)} –{" "}
+                          {line.maximumWeightKg.toFixed(3)} kg
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {line.orderedCrates}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={line.assignedCrates}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "assignedCrates",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          min={0}
+                          step={0.001}
+                          value={line.plannedAverageWeightKg}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "plannedAverageWeightKg",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-500">
+                        {line.actualCrates > 0 ? line.actualCrates : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-500">
+                        {formatWeightKg(line.actualAverageWeightKg)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={line.priceCategoryOverride}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "priceCategoryOverride",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          <option value="1">Categoría 1</option>
+                          <option value="2">Categoría 2</option>
+                          <option value="3">Categoría 3</option>
+                          <option value="4">Categoría 4</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <input
+                          type="text"
+                          value={line.observations}
+                          onChange={(event) =>
+                            updateLineField(
+                              line.purchaseOrderItemId,
+                              "observations",
+                              event.target.value,
+                            )
+                          }
+                          className="min-h-9 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Vista previa de asignación
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => void runPreview()}
+                  disabled={!formIsValid || isPreviewing}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${isPreviewing ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                  Ver vista previa
+                </button>
+              </div>
+
+              {previewError && (
+                <p className="mt-3 text-sm text-red-300">{previewError}</p>
+              )}
+
+              {preview && (
+                <div className="mt-4 space-y-3">
+                  {preview.allocation.vehicleType && (
+                    <p className="text-xs text-slate-400">
+                      Vehículo:{" "}
+                      <span className="font-semibold text-slate-200">
+                        {routeVehicleTypeLabel(preview.allocation.vehicleType)}
+                      </span>
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={`rounded-lg border p-3 ${
+                        preview.allocation.capacity.exceeded
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "border-slate-800 bg-slate-900/50"
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Jabas (capacidad efectiva)
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">
+                        {formatCrateCapacity(
+                          preview.allocation.proposedTotalCrates,
+                          preview.allocation.capacity.capacityCrates,
+                        )}
+                      </p>
+                      {preview.allocation.capacity.exceeded && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-amber-300">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Excede la capacidad de jabas.
+                        </p>
+                      )}
+                    </div>
+                    <div
+                      className={`rounded-lg border p-3 ${
+                        preview.allocation.weightCapacity.exceeded
+                          ? "border-amber-500/40 bg-amber-500/10"
+                          : "border-slate-800 bg-slate-900/50"
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Peso planificado (capacidad efectiva)
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-100">
+                        {formatWeightKg(preview.allocation.plannedLoadWeightKg)}
+                        {preview.allocation.weightCapacity.capacityKg !== null && (
+                          <>
+                            {" "}
+                            /{" "}
+                            {formatWeightKg(
+                              preview.allocation.weightCapacity.capacityKg,
+                            )}
+                          </>
+                        )}
+                      </p>
+                      {preview.allocation.weightCapacity.exceeded && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-amber-300">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Excede la capacidad de peso.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {preview.warnings.length === 0 ? (
+                    <p className="flex items-center gap-2 text-sm text-emerald-400">
+                      <CheckCircle className="h-4 w-4" aria-hidden="true" />
+                      Sin advertencias.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {preview.warnings.map((warning, index) => (
+                        <li
+                          key={`${warning.code}-${index}`}
+                          className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+                        >
+                          <AlertTriangle
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {allocationWarningMessage(warning)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {requiresConfirmation && (
+                    <label className="flex items-start gap-2 text-sm text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={confirmOverallocation}
+                        onChange={(event) =>
+                          setConfirmOverallocation(event.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-950"
+                      />
+                      Entiendo el exceso de asignación y deseo continuar de todas
+                      formas.
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
+              >
+                {submitError}
+              </div>
+            )}
+          </div>
+          )}
+        </div>
+
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={!canSubmit}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#971d75] px-5 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            {isSubmitting && (
+              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            Guardar cambios
+          </button>
+        </footer>
+      </section>
+      </div>
+    </div>,
+    document.body,
+  );
+}

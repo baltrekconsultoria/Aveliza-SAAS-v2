@@ -1,13 +1,28 @@
-import React from "react";
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AppRole, AuthUser, getRoleLabel } from "../../types";
 import {
   Layers,
   Search,
   Bell,
+  CheckCheck,
   ChevronDown,
   LogOut,
   Menu,
 } from "lucide-react";
+import { useNotifications } from "../../features/notifications/useNotifications";
+import type { AppNotification } from "../../types/notificationsCloud";
+
+function notificationTimeLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("es-PE", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export interface AppHeaderProps {
   currentUser: AuthUser;
@@ -32,6 +47,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   isMobileMenuOpen = false,
   onToggleMobileMenu,
 }) => {
+  const navigate = useNavigate();
+  const [showNotifications, setShowNotifications] = useState(false);
+  const notificationsHook = useNotifications(currentUser.id);
+
+  const handleNotificationClick = (notification: AppNotification) => {
+    notificationsHook.markAsRead(notification.supabaseId);
+    if (notification.routeId) {
+      setShowNotifications(false);
+      navigate(`/mi-carga?route_id=${notification.routeId}`);
+    }
+  };
+
   const searchPlaceholders: Record<AppRole, string> = {
     administrator: "Buscar pedido, chofer, ruta o unidad…",
     buyer: "Buscar pedido o proveedor…",
@@ -82,10 +109,83 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-4">
-          <button className="relative inline-flex min-h-11 min-w-11 items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-            <Bell className="w-5 h-5" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowNotifications((current) => !current)}
+              aria-label="Notificaciones"
+              aria-expanded={showNotifications}
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-slate-850 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            >
+              <Bell className="w-5 h-5" />
+              {notificationsHook.unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full"></span>
+              )}
+            </button>
+
+            {showNotifications && (
+              <>
+                <div
+                  className="fixed inset-0 z-50 cursor-default"
+                  onClick={() => setShowNotifications(false)}
+                ></div>
+
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex flex-col z-55 animate-fadeIn max-h-[70vh] overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Notificaciones
+                    </h3>
+                    {notificationsHook.unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => notificationsHook.markAllAsRead()}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-400 hover:text-blue-300"
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Marcar todas
+                      </button>
+                    )}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    {notificationsHook.isLoading && !notificationsHook.hasLoaded && (
+                      <p className="px-4 py-6 text-center text-xs text-slate-500">
+                        Cargando…
+                      </p>
+                    )}
+                    {notificationsHook.hasLoaded &&
+                      notificationsHook.notifications.length === 0 && (
+                        <p className="px-4 py-6 text-center text-xs text-slate-500">
+                          Sin notificaciones.
+                        </p>
+                      )}
+                    {notificationsHook.notifications.map((notification) => (
+                      <button
+                        key={notification.supabaseId}
+                        type="button"
+                        onClick={() => handleNotificationClick(notification)}
+                        className={`flex w-full flex-col gap-1 border-b border-slate-800/60 px-4 py-3 text-left transition-colors last:border-0 hover:bg-slate-850 ${
+                          notification.readAt === null ? "bg-blue-500/5" : ""
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-200">
+                            {notification.title}
+                          </p>
+                          {notification.readAt === null && (
+                            <span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"></span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400">{notification.body}</p>
+                        <p className="text-[10px] text-slate-600">
+                          {notificationTimeLabel(notification.createdAt)}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
 
           <div className="hidden sm:block h-8 w-[1px] bg-slate-800"></div>
 

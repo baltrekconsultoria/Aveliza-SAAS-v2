@@ -270,3 +270,33 @@ export interface CreateRouteResult {
   allocation: RouteAllocationData;
   warnings: RouteAllocationWarning[];
 }
+
+export interface UpdateRouteParams {
+  requestId: string;
+  routeId: string;
+  expectedRouteVersion: number;
+  routeDate: string;
+  departureOrder: number;
+  estimatedToFarmMinutes: number | null;
+  estimatedToDestinationMinutes: number | null;
+  distanceKm: number | null;
+  defaultPriceCategory: number;
+  driverId: string | null;
+  fleetUnitId: string | null;
+  trailerId: string | null;
+  observations: string | null;
+  confirmOverallocation: boolean;
+  lines: CreateRouteLineInput[];
+}
+
+export interface UpdateRouteResult {
+  status: "ok" | "requires_confirmation";
+  route: {
+    supabaseId: string;
+    code: string;
+    status: RouteOperationalStatus;
+    version: number;
+  } | null;
+  allocation: RouteAllocationData;
+  warnings: RouteAllocationWarning[];
+}

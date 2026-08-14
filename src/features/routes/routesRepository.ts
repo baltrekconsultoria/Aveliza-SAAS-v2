@@ -6,6 +6,8 @@ import type {
   PreviewRouteAllocationResult,
   RouteDetail,
   RouteOperationalListResult,
+  UpdateRouteParams,
+  UpdateRouteResult,
 } from "../../types/routesCloud";
 import {
   isRoutesSupabaseMode,
@@ -15,6 +17,7 @@ import {
   parsePreviewRouteAllocationResult,
   parseRouteDetail,
   parseRouteOperationalListResult,
+  parseUpdateRouteResult,
   RouteRepositoryError,
 } from "./routesRepositorySupport";
 
@@ -167,6 +170,51 @@ export async function createRoute(
     });
     if (error) throw error;
     return parseCreateRouteResult(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+function updateRouteLinesPayload(lines: UpdateRouteParams["lines"]): Json {
+  return lines.map((line) => ({
+    purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+    assigned_crates: line.assignedCrates,
+    planned_average_weight_kg: line.plannedAverageWeightKg,
+    price_category: line.priceCategory,
+    observations: line.observations,
+    display_order: line.displayOrder,
+  }));
+}
+
+export async function updateRoute(
+  params: UpdateRouteParams,
+): Promise<UpdateRouteResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload: Json = {
+      request_id: normalizeRouteId(params.requestId),
+      route_id: normalizeRouteId(params.routeId),
+      expected_route_version: params.expectedRouteVersion,
+      route_date: params.routeDate,
+      departure_order: params.departureOrder,
+      estimated_to_farm_minutes: params.estimatedToFarmMinutes,
+      estimated_to_destination_minutes: params.estimatedToDestinationMinutes,
+      distance_km: params.distanceKm,
+      default_price_category: params.defaultPriceCategory,
+      driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
+      fleet_unit_id: params.fleetUnitId
+        ? normalizeRouteId(params.fleetUnitId)
+        : null,
+      trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+      observations: params.observations,
+      confirm_overallocation: params.confirmOverallocation,
+      lines: updateRouteLinesPayload(params.lines),
+    };
+    const { data, error } = await supabase.rpc("update_route", {
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return parseUpdateRouteResult(data);
   } catch (error) {
     throw normalizeRouteRepositoryError(error);
   }

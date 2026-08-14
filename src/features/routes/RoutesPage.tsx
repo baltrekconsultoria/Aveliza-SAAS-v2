@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, RefreshCw, Truck, X } from "lucide-react";
 import type { AuthUser } from "../../types";
@@ -99,6 +99,25 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
   const canEdit = canEditRoutes(currentUser);
+
+  // Opens the Route named by a notification's "Ver ruta" link
+  // (/programacion?route_id=<uuid>) as soon as it lands here, independent of
+  // whatever filters are currently visible - RouteDetailModal fetches the
+  // Route by id directly, it doesn't need it present in the filtered list.
+  // Drops the query param afterward so a manual refresh doesn't reopen it.
+  useEffect(() => {
+    const requestedRouteId = readUuidParam(searchParams, "route_id");
+    if (!requestedRouteId) return;
+    setSelectedRouteId(requestedRouteId);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("route_id");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams]);
 
   const selectedOrder = useMemo(
     () =>

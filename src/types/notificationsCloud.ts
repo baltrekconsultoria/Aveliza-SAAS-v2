@@ -1,7 +1,8 @@
 export type NotificationType =
   | "route_updated"
   | "route_assigned"
-  | "route_unassigned";
+  | "route_unassigned"
+  | "route_completed";
 
 export interface AppNotification {
   supabaseId: string;

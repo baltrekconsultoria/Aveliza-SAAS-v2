@@ -53,10 +53,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   const handleNotificationClick = (notification: AppNotification) => {
     notificationsHook.markAsRead(notification.supabaseId);
-    if (notification.routeId) {
-      setShowNotifications(false);
-      navigate(`/mi-carga?route_id=${notification.routeId}`);
-    }
+    if (!notification.routeId) return;
+    setShowNotifications(false);
+    // Notifications only ever go to a Driver (route_updated/route_assigned/
+    // route_unassigned) or to a T1/administrator (route_completed) - never
+    // both for the same notification - so routing by the *viewer's* role is
+    // equivalent to routing by the notification's intended audience.
+    const destination =
+      currentUser.role === "driver"
+        ? `/mi-carga?route_id=${notification.routeId}`
+        : `/programacion?route_id=${notification.routeId}`;
+    navigate(destination);
   };
 
   const searchPlaceholders: Record<AppRole, string> = {

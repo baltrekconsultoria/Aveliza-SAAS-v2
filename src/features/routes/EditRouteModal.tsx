@@ -104,6 +104,16 @@ function linesFromRoute(route: RouteDetail): EditRouteLineState[] {
   }));
 }
 
+const TERMINAL_BLOCK_CODES: ReadonlySet<string> = new Set([
+  "already_completed",
+  "already_cancelled",
+  "already_annulled",
+]);
+
+function isTerminalBlockError(error: RouteRepositoryError): boolean {
+  return TERMINAL_BLOCK_CODES.has(error.code);
+}
+
 function editRouteErrorMessage(error: RouteRepositoryError): string {
   if (error.code === "already_completed") {
     return "Esta Ruta ya fue finalizada por el Chofer y no puede editarse.";
@@ -142,6 +152,11 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const [confirmOverallocation, setConfirmOverallocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Set once a terminal-status error (already_completed/cancelled/annulled)
+  // is detected from either the preview or the save call - e.g. the Chofer
+  // completed the Route while this modal was open. Guardar cambios stays
+  // disabled from then on; retrying would only hit the same block again.
+  const [isBlocked, setIsBlocked] = useState(false);
   isSubmittingRef.current = isSubmitting;
 
   const eligibleAssignmentsHook = useEligibleDriverAssignments(
@@ -366,6 +381,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         error instanceof RouteRepositoryError
           ? error
           : normalizeRouteRepositoryError(error);
+      if (isTerminalBlockError(normalized)) setIsBlocked(true);
       setPreviewError(editRouteErrorMessage(normalized));
     } finally {
       setIsPreviewing(false);
@@ -375,6 +391,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const requiresConfirmation = preview?.status === "requires_confirmation";
   const canSubmit =
     route !== null &&
+    !isBlocked &&
     formIsValid &&
     preview !== null &&
     (!requiresConfirmation || confirmOverallocation) &&
@@ -433,6 +450,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         error instanceof RouteRepositoryError
           ? error
           : normalizeRouteRepositoryError(error);
+      if (isTerminalBlockError(normalized)) setIsBlocked(true);
       setSubmitError(editRouteErrorMessage(normalized));
     } finally {
       submitLockRef.current = false;

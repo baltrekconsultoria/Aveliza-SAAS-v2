@@ -10,6 +10,7 @@ const NOTIFICATION_TYPES: ReadonlySet<string> = new Set<NotificationType>([
   "route_updated",
   "route_assigned",
   "route_unassigned",
+  "route_completed",
 ]);
 const LIST_LIMIT = 30;
 

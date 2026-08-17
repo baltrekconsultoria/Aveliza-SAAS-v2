@@ -12,7 +12,11 @@ import {
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
-import { createRoute, previewRouteAllocation } from "./routesRepository";
+import {
+  createRoute,
+  getNextRouteDepartureOrder,
+  previewRouteAllocation,
+} from "./routesRepository";
 import {
   RouteRepositoryError,
   normalizeRouteRepositoryError,
@@ -21,6 +25,7 @@ import {
   allocationWarningMessage,
   formatCrateCapacity,
   formatMaxPayloadKg,
+  formatRouteDate,
   formatWeightKg,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
@@ -134,6 +139,7 @@ export function AssignRouteModal({
   const submitLockRef = useRef(false);
   const isSubmittingRef = useRef(false);
   const linesTouchedRef = useRef(false);
+  const departureOrderModeRef = useRef<"auto" | "manual">("auto");
   const navigate = useNavigate();
 
   const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
@@ -142,7 +148,24 @@ export function AssignRouteModal({
   const [routeDate, setRouteDate] = useState(() =>
     defaultRouteDate(order.dispatchDate),
   );
-  const [departureOrder, setDepartureOrder] = useState("1");
+  // "auto": the field mirrors the backend-suggested next departure_order for
+  // routeDate, and create_route is sent departure_order: null so the final
+  // number is assigned atomically by the backend. "manual": the user typed
+  // their own value, sent verbatim; only the manual value is validated for
+  // uniqueness before submit, never silently replaced.
+  const [departureOrder, setDepartureOrder] = useState("");
+  const [departureOrderMode, setDepartureOrderMode] = useState<
+    "auto" | "manual"
+  >("auto");
+  const [suggestedNextOrder, setSuggestedNextOrder] = useState<number | null>(
+    null,
+  );
+  const [orderAvailability, setOrderAvailability] = useState<{
+    checkedOrder: number;
+    available: boolean;
+  } | null>(null);
+  const [isCheckingOrder, setIsCheckingOrder] = useState(false);
+  departureOrderModeRef.current = departureOrderMode;
   const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
   const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
   const [isAssignmentDetailOpen, setIsAssignmentDetailOpen] = useState(false);
@@ -222,6 +245,86 @@ export function AssignRouteModal({
     // (parent conditionally renders it), so `order` is stable for its
     // lifetime.
   }, []);
+
+  // Fetches the next available departure_order for routeDate on mount and
+  // whenever routeDate changes. In "auto" mode this also prefills the field
+  // (the real, race-safe assignment still happens in create_route when
+  // departureOrder is sent as null — this is only a UI preview). In "manual"
+  // mode the field is left untouched, but the user's current value is
+  // re-checked against the new date so a stale conflict warning never
+  // lingers after a date change.
+  useEffect(() => {
+    let cancelled = false;
+    setIsCheckingOrder(true);
+    const checkValue =
+      departureOrderModeRef.current === "manual"
+        ? parseIntOrNull(departureOrder) ?? undefined
+        : undefined;
+    getNextRouteDepartureOrder(routeDate, checkValue)
+      .then((result) => {
+        if (cancelled) return;
+        setSuggestedNextOrder(result.nextDepartureOrder);
+        setOrderAvailability(
+          result.checkedDepartureOrder !== null &&
+            result.checkedDepartureOrderAvailable !== null
+            ? {
+                checkedOrder: result.checkedDepartureOrder,
+                available: result.checkedDepartureOrderAvailable,
+              }
+            : null,
+        );
+        if (departureOrderModeRef.current === "auto") {
+          setDepartureOrder(String(result.nextDepartureOrder));
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setIsCheckingOrder(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeDate]);
+
+  const selectDepartureOrderMode = (mode: "auto" | "manual") => {
+    setDepartureOrderMode(mode);
+    departureOrderModeRef.current = mode;
+  };
+
+  const updateDepartureOrder = (value: string) => {
+    setDepartureOrder(value);
+    selectDepartureOrderMode("manual");
+    setOrderAvailability(null);
+  };
+
+  const checkDepartureOrderAvailability = () => {
+    const parsed = parseIntOrNull(departureOrder);
+    if (parsed === null || parsed < 1) return;
+    setIsCheckingOrder(true);
+    getNextRouteDepartureOrder(routeDate, parsed)
+      .then((result) => {
+        setSuggestedNextOrder(result.nextDepartureOrder);
+        setOrderAvailability(
+          result.checkedDepartureOrder !== null &&
+            result.checkedDepartureOrderAvailable !== null
+            ? {
+                checkedOrder: result.checkedDepartureOrder,
+                available: result.checkedDepartureOrderAvailable,
+              }
+            : null,
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => setIsCheckingOrder(false));
+  };
+
+  const useSuggestedDepartureOrder = () => {
+    if (suggestedNextOrder === null) return;
+    setDepartureOrder(String(suggestedNextOrder));
+    selectDepartureOrderMode("auto");
+    setOrderAvailability(null);
+  };
 
   const pendingFromProbe = remainingProbe
     ? remainingProbe.allocation.lines.reduce(
@@ -363,6 +466,7 @@ export function AssignRouteModal({
     routeDate.trim().length > 0 &&
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
+    !(orderAvailability !== null && orderAvailability.available === false) &&
     parsedDefaultPriceCategory !== null &&
     parsedDefaultPriceCategory >= 1 &&
     parsedDefaultPriceCategory <= 4 &&
@@ -438,7 +542,8 @@ export function AssignRouteModal({
         expectedCommercialVersion: order.commercialVersion,
         origin: origin.trim(),
         routeDate,
-        departureOrder: parsedDepartureOrder ?? 1,
+        departureOrder:
+          departureOrderMode === "auto" ? null : parsedDepartureOrder,
         estimatedToFarmMinutes: parseIntOrNull(estimatedToFarmMinutes),
         estimatedToDestinationMinutes: parseIntOrNull(
           estimatedToDestinationMinutes,
@@ -479,7 +584,26 @@ export function AssignRouteModal({
         error instanceof RouteRepositoryError
           ? error
           : normalizeRouteRepositoryError(error);
-      setSubmitError(normalized.message);
+      if (normalized.code === "departure_order_conflict") {
+        const conflictOrder = parseIntOrNull(departureOrder);
+        let message =
+          conflictOrder !== null
+            ? `El orden de salida #${conflictOrder} ya está utilizado para ${formatRouteDate(routeDate)}.`
+            : normalized.message;
+        try {
+          const suggestion = await getNextRouteDepartureOrder(routeDate);
+          setSuggestedNextOrder(suggestion.nextDepartureOrder);
+          message += ` El siguiente disponible es #${suggestion.nextDepartureOrder}.`;
+        } catch {
+          // Keep the base message; the suggestion is a UX nicety.
+        }
+        if (conflictOrder !== null) {
+          setOrderAvailability({ checkedOrder: conflictOrder, available: false });
+        }
+        setSubmitError(message);
+      } else {
+        setSubmitError(normalized.message);
+      }
     } finally {
       submitLockRef.current = false;
       setIsSubmitting(false);
@@ -623,9 +747,34 @@ export function AssignRouteModal({
                   min={1}
                   step={1}
                   value={departureOrder}
-                  onChange={(event) => setDepartureOrder(event.target.value)}
+                  onChange={(event) => updateDepartureOrder(event.target.value)}
+                  onBlur={checkDepartureOrderAvailability}
+                  aria-invalid={orderAvailability?.available === false}
                   className={`mt-1 ${INPUT_CLASS}`}
                 />
+                {orderAvailability?.available === false ? (
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-amber-300">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    #{orderAvailability.checkedOrder} ya está utilizado.
+                    {suggestedNextOrder !== null && (
+                      <button
+                        type="button"
+                        onClick={useSuggestedDepartureOrder}
+                        className="font-bold text-[#e17cbd] underline-offset-2 hover:underline"
+                      >
+                        Usar #{suggestedNextOrder}
+                      </button>
+                    )}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    {isCheckingOrder
+                      ? "Calculando…"
+                      : departureOrderMode === "auto"
+                        ? "Sugerido automáticamente"
+                        : "Editado manualmente"}
+                  </p>
+                )}
               </label>
               <label>
                 <span className={LABEL_CLASS}>Categoría de precio por defecto</span>

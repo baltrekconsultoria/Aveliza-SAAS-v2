@@ -1428,6 +1428,10 @@ export type Database = {
       is_active_user: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       list_routes_operational: { Args: { p_payload: Json }; Returns: Json }
+      next_route_departure_order: {
+        Args: { p_check_departure_order?: number; p_route_date: string }
+        Returns: Json
+      }
       parse_purchase_order_date: { Args: { p_value: string }; Returns: string }
       parse_purchase_order_uuid: {
         Args: { p_error: string; p_value: string }

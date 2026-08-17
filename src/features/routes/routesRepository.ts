@@ -2,6 +2,7 @@ import type { Json } from "../../types/database";
 import type {
   CreateRouteParams,
   CreateRouteResult,
+  NextRouteDepartureOrderResult,
   PreviewRouteAllocationParams,
   PreviewRouteAllocationResult,
   RouteDetail,
@@ -14,6 +15,7 @@ import {
   normalizeRouteId,
   normalizeRouteRepositoryError,
   parseCreateRouteResult,
+  parseNextRouteDepartureOrderResult,
   parsePreviewRouteAllocationResult,
   parseRouteDetail,
   parseRouteOperationalListResult,
@@ -170,6 +172,23 @@ export async function createRoute(
     });
     if (error) throw error;
     return parseCreateRouteResult(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+export async function getNextRouteDepartureOrder(
+  routeDate: string,
+  checkDepartureOrder?: number,
+): Promise<NextRouteDepartureOrderResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase.rpc("next_route_departure_order", {
+      p_route_date: routeDate,
+      p_check_departure_order: checkDepartureOrder ?? null,
+    });
+    if (error) throw error;
+    return parseNextRouteDepartureOrderResult(data);
   } catch (error) {
     throw normalizeRouteRepositoryError(error);
   }

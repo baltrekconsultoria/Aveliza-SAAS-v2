@@ -1,5 +1,6 @@
 import type {
   CreateRouteResult,
+  NextRouteDepartureOrderResult,
   PreviewRouteAllocationResult,
   RouteAllocationCapacity,
   RouteAllocationData,
@@ -525,10 +526,28 @@ export function parseCreateRouteResult(value: unknown): CreateRouteResult {
             supabaseId: stringValue(routeValue, "id"),
             code: stringValue(routeValue, "code"),
             status: routeStatus(routeValue.status),
+            departureOrder: numberValue(routeValue, "departure_order"),
           };
         })(),
     allocation: parseRouteAllocationData(data.allocation),
     warnings: parseAllocationWarnings(value.warnings),
+  };
+}
+
+export function parseNextRouteDepartureOrderResult(
+  value: unknown,
+): NextRouteDepartureOrderResult {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    routeDate: stringValue(value, "route_date"),
+    nextDepartureOrder: numberValue(value, "next_departure_order"),
+    checkedDepartureOrder: nullableNumber(value, "checked_departure_order"),
+    checkedDepartureOrderAvailable: (() => {
+      const flag = value.checked_departure_order_available;
+      if (flag === null) return null;
+      if (typeof flag !== "boolean") invalidResponse();
+      return flag;
+    })(),
   };
 }
 

@@ -9,7 +9,12 @@ import {
   X,
 } from "lucide-react";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
-import { getRouteDetail, previewRouteAllocation, updateRoute } from "./routesRepository";
+import {
+  getNextRouteDepartureOrder,
+  getRouteDetail,
+  previewRouteAllocation,
+  updateRoute,
+} from "./routesRepository";
 import {
   RouteRepositoryError,
   normalizeRouteRepositoryError,
@@ -18,6 +23,7 @@ import {
   allocationWarningMessage,
   formatCrateCapacity,
   formatMaxPayloadKg,
+  formatRouteDate,
   formatWeightKg,
   routeStatusLabel,
   routeVehicleTypeLabel,
@@ -451,7 +457,22 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
           ? error
           : normalizeRouteRepositoryError(error);
       if (isTerminalBlockError(normalized)) setIsBlocked(true);
-      setSubmitError(editRouteErrorMessage(normalized));
+      if (normalized.code === "departure_order_conflict") {
+        const conflictOrder = parseIntOrNull(departureOrder);
+        let message =
+          conflictOrder !== null
+            ? `El orden de salida #${conflictOrder} ya está utilizado para ${formatRouteDate(routeDate)}.`
+            : editRouteErrorMessage(normalized);
+        try {
+          const suggestion = await getNextRouteDepartureOrder(routeDate);
+          message += ` El siguiente disponible es #${suggestion.nextDepartureOrder}.`;
+        } catch {
+          // Keep the base message; the suggestion is a UX nicety.
+        }
+        setSubmitError(message);
+      } else {
+        setSubmitError(editRouteErrorMessage(normalized));
+      }
     } finally {
       submitLockRef.current = false;
       setIsSubmitting(false);

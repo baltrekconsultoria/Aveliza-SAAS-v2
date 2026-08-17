@@ -251,7 +251,9 @@ export interface CreateRouteParams {
   expectedCommercialVersion: number;
   origin: string;
   routeDate: string;
-  departureOrder: number;
+  // null requests auto mode: create_route assigns the next available
+  // departure_order for routeDate atomically, under a per-date lock.
+  departureOrder: number | null;
   estimatedToFarmMinutes: number | null;
   estimatedToDestinationMinutes: number | null;
   distanceKm: number | null;
@@ -266,9 +268,21 @@ export interface CreateRouteParams {
 
 export interface CreateRouteResult {
   status: "ok" | "requires_confirmation";
-  route: { supabaseId: string; code: string; status: RouteOperationalStatus } | null;
+  route: {
+    supabaseId: string;
+    code: string;
+    status: RouteOperationalStatus;
+    departureOrder: number;
+  } | null;
   allocation: RouteAllocationData;
   warnings: RouteAllocationWarning[];
+}
+
+export interface NextRouteDepartureOrderResult {
+  routeDate: string;
+  nextDepartureOrder: number;
+  checkedDepartureOrder: number | null;
+  checkedDepartureOrderAvailable: boolean | null;
 }
 
 export interface UpdateRouteParams {

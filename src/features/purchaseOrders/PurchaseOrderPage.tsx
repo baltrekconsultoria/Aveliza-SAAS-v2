@@ -22,6 +22,7 @@ import {
 import type { AuthUser } from "../../types";
 import { isBuyer, isProgrammer } from "../../config/roles";
 import { Toast } from "../../components/Toast";
+import { InfoPopover } from "../../components/InfoPopover";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
@@ -899,10 +900,26 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     (total, order) => total + order.totalCrates,
     0,
   );
-  const totalItems = filteredOrders.reduce(
-    (total, order) => total + order.itemCount,
-    0,
-  );
+  // Deduplicated by product_id (never by name alone) across every currently
+  // filtered order, so it always matches what the table/other KPIs show.
+  // Never carries price_per_kg/reference_amount — only code/name, so it is
+  // safe for t1_programmer without any extra role check.
+  const uniqueProducts = useMemo(() => {
+    const byId = new Map<string, { code: string; name: string }>();
+    for (const order of filteredOrders) {
+      for (const item of order.items) {
+        if (!byId.has(item.productId)) {
+          byId.set(item.productId, {
+            code: item.productCode,
+            name: item.productName,
+          });
+        }
+      }
+    }
+    return Array.from(byId.entries())
+      .map(([productId, product]) => ({ productId, ...product }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredOrders]);
   const showFinancials = !isProgrammer(currentUser?.role);
   const buyerLockActive = isBuyer(currentUser?.role);
   const referenceTotal = filteredOrders.reduce(
@@ -1040,11 +1057,36 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
               <Layers className="h-5 w-5 text-blue-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Líneas
-              </p>
+              <div className="mt-3 flex items-center gap-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Tipos de producto
+                </p>
+                <InfoPopover label="Ver tipos de producto">
+                  {uniqueProducts.length === 0 ? (
+                    <p className="text-slate-400">
+                      No hay productos en el filtro actual.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Productos incluidos
+                      </p>
+                      <ul className="space-y-1.5">
+                        {uniqueProducts.map((product) => (
+                          <li key={product.productId} className="text-slate-300">
+                            <span className="font-mono text-slate-500">
+                              {product.code}
+                            </span>{" "}
+                            — {product.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </InfoPopover>
+              </div>
               <p className="mt-1 text-2xl font-bold text-slate-100">
-                {totalItems}
+                {uniqueProducts.length}
               </p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">

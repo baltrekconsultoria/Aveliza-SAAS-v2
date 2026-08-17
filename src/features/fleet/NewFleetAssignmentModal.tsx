@@ -139,35 +139,34 @@ export function NewFleetAssignmentModal({
     () => carriers.filter((carrier) => carrier.activo),
     [carriers],
   );
+  // Driver/Unidad/Carreta options are never filtered by the assignment's own
+  // Transportista field: cross-carrier fleet pairing is allowed by design
+  // (a Chofer, Unidad and Carreta may each belong to a different empresa
+  // transportista). Only active status and "not already actively assigned"
+  // gate these lists.
   const availableDrivers = useMemo(
     () =>
       drivers.filter(
         (driver) =>
-          driver.estado === "active" &&
-          !activeDriverIds.has(driver.supabaseId) &&
-          (!carrierId || driver.carrierId === carrierId || driver.carrierId === null),
+          driver.estado === "active" && !activeDriverIds.has(driver.supabaseId),
       ),
-    [activeDriverIds, carrierId, drivers],
+    [activeDriverIds, drivers],
   );
   const availableFleetUnits = useMemo(
     () =>
       fleetUnits.filter(
         (unit) =>
-          unit.estado === "active" &&
-          !activeFleetUnitIds.has(unit.supabaseId) &&
-          (!carrierId || unit.carrierId === carrierId || unit.carrierId === null),
+          unit.estado === "active" && !activeFleetUnitIds.has(unit.supabaseId),
       ),
-    [activeFleetUnitIds, carrierId, fleetUnits],
+    [activeFleetUnitIds, fleetUnits],
   );
   const availableTrailers = useMemo(
     () =>
       trailers.filter(
         (trailer) =>
-          trailer.estado === "active" &&
-          !activeTrailerIds.has(trailer.supabaseId) &&
-          (!carrierId || trailer.carrierId === carrierId || trailer.carrierId === null),
+          trailer.estado === "active" && !activeTrailerIds.has(trailer.supabaseId),
       ),
-    [activeTrailerIds, carrierId, trailers],
+    [activeTrailerIds, trailers],
   );
 
   const selectDriver = (value: string) => {
@@ -287,7 +286,7 @@ export function NewFleetAssignmentModal({
               </select>
               {availableDrivers.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">
-                  No hay choferes activos disponibles para este transportista.
+                  No hay choferes activos disponibles.
                 </p>
               )}
             </div>
@@ -312,7 +311,7 @@ export function NewFleetAssignmentModal({
               </select>
               {availableFleetUnits.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">
-                  No hay unidades activas disponibles para este transportista.
+                  No hay unidades activas disponibles.
                 </p>
               )}
             </div>

@@ -123,7 +123,7 @@ export function PurchaseOrderList({
                         <div>
                           <dt className="text-slate-500">Transportista</dt>
                           <dd className="mt-1 text-slate-300">
-                            {operationalOrder.carrierName || "Sin asignar"}
+                            {operationalOrder.carrierName || "Por definir"}
                           </dd>
                         </div>
                         <div>
@@ -274,7 +274,7 @@ export function PurchaseOrderList({
                         {operationalOrder ? (
                           <>
                             <p className="break-words">
-                              {operationalOrder.carrierName || "Sin asignar"}
+                              {operationalOrder.carrierName || "Por definir"}
                             </p>
                             <p className="mt-1 break-words text-[11px] text-slate-500">
                               {purchaseOrderSyncStatusLabel(

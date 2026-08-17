@@ -109,7 +109,7 @@ export function RouteList({ items, onViewDetail, canEdit, onEdit }: RouteListPro
               </div>
               <div>
                 <dt className="text-slate-500">Transportista</dt>
-                <dd className="mt-1 text-slate-300">{item.carrierName}</dd>
+                <dd className="mt-1 text-slate-300">{item.carrierName ?? "Por definir"}</dd>
               </div>
               <div>
                 <dt className="text-slate-500">Chofer</dt>
@@ -205,7 +205,7 @@ export function RouteList({ items, onViewDetail, canEdit, onEdit }: RouteListPro
                   </p>
                 </td>
                 <td className="max-w-[180px] px-5 py-4 text-slate-400">
-                  <p className="truncate">{item.carrierName}</p>
+                  <p className="truncate">{item.carrierName ?? "Por definir"}</p>
                   <p className="mt-1 truncate text-[11px] text-slate-500">
                     {displayOrDash(item.driverName)}
                   </p>

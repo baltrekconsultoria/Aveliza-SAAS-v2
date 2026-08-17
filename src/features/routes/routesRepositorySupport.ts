@@ -45,6 +45,7 @@ export type RouteRepositoryErrorCode =
   | "line_mismatch"
   | "catalog_not_found"
   | "catalog_inactive"
+  | "driver_carrier_mismatch"
   | "line_referenced_delete_forbidden"
   | "item_product_immutable"
   | "purchase_order_in_past"
@@ -74,7 +75,7 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
   purchase_order_changed:
     "El Pedido cambió desde que se cargó. Actualice la lista e inténtelo de nuevo.",
   logistics_incomplete:
-    "El Pedido debe tener Granja y Transportista asignados antes de crear una Ruta.",
+    "El Pedido debe tener Granja y Destino asignados antes de crear una Ruta.",
   immutable_source_logistics:
     "El origen, la granja, el transportista y el destino de una Ruta no se pueden modificar.",
   version_conflict:
@@ -99,6 +100,8 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
     "Alguna línea de la Ruta tiene datos inválidos o no corresponde al Pedido.",
   catalog_not_found: "Alguno de los recursos seleccionados no existe.",
   catalog_inactive: "Alguno de los recursos seleccionados no está activo.",
+  driver_carrier_mismatch:
+    "El chofer seleccionado pertenece a otro transportista distinto al del Pedido.",
   line_referenced_delete_forbidden:
     "No se puede eliminar una línea que ya está referenciada.",
   item_product_immutable: "El producto de una línea no se puede modificar.",
@@ -221,9 +224,9 @@ export function parseRouteOperationalListItem(
     farmCode: stringValue(value, "farm_code"),
     farmName: stringValue(value, "farm_name"),
     farmZone: stringValue(value, "farm_zone"),
-    carrierId: stringValue(value, "carrier_id"),
-    carrierCode: stringValue(value, "carrier_code"),
-    carrierName: stringValue(value, "carrier_name"),
+    carrierId: nullableString(value, "carrier_id"),
+    carrierCode: nullableString(value, "carrier_code"),
+    carrierName: nullableString(value, "carrier_name"),
     driverId: nullableString(value, "driver_id"),
     driverCode: nullableString(value, "driver_code"),
     driverName: nullableString(value, "driver_name"),
@@ -343,9 +346,9 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     farmCode: stringValue(route, "farm_code"),
     farmName: stringValue(route, "farm_name"),
     farmZone: stringValue(route, "farm_zone"),
-    carrierId: stringValue(route, "carrier_id"),
-    carrierCode: stringValue(route, "carrier_code"),
-    carrierName: stringValue(route, "carrier_name"),
+    carrierId: nullableString(route, "carrier_id"),
+    carrierCode: nullableString(route, "carrier_code"),
+    carrierName: nullableString(route, "carrier_name"),
     defaultPriceCategory: numberValue(route, "default_price_category"),
     estimatedToFarmMinutes: nullableNumber(route, "estimated_to_farm_minutes"),
     estimatedToDestinationMinutes: nullableNumber(

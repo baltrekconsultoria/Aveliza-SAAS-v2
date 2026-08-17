@@ -197,7 +197,7 @@ function PurchaseOrderLogisticsFormSession(
             <div>
               <label htmlFor="purchase-order-logistics-carrier" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Transportista</label>
               <select id="purchase-order-logistics-carrier" value={draft.carrierId ?? ""} disabled={controlsDisabled} aria-invalid={Boolean(errors.carrierId)} aria-describedby={errorId("carrier", errors.carrierId)} onChange={(event) => { setDraft((current) => ({ ...current, carrierId: event.target.value || null })); setErrors((current) => ({ ...current, carrierId: undefined, form: undefined })); }} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60">
-                <option value="">Sin asignar</option>
+                <option value="">Sin transportista definido</option>
                 {base.originalCarrier && !activeCarriers.some((carrier) => carrier.supabaseId === base.originalCarrier?.id) && <option value={base.originalCarrier.id}>{base.originalCarrier.name ?? base.originalCarrier.code ?? "Transportista histórico"} — relación actual</option>}
                 {carrierCatalogAvailable && activeCarriers.map((carrier) => <option key={carrier.supabaseId} value={carrier.supabaseId}>{carrier.id_transportista} — {carrier.nombre}</option>)}
               </select>

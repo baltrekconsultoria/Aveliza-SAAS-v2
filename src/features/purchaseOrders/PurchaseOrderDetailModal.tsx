@@ -250,7 +250,7 @@ export function PurchaseOrderDetailModal({
                     Transportista
                   </dt>
                   <dd className="mt-1 text-sm text-slate-200">
-                    {operationalOrder.carrierName || "Por completar"}
+                    {operationalOrder.carrierName || "Por definir"}
                   </dd>
                 </div>
                 <div>

@@ -27,9 +27,9 @@ export interface RouteOperationalListItem {
   farmCode: string;
   farmName: string;
   farmZone: string;
-  carrierId: string;
-  carrierCode: string;
-  carrierName: string;
+  carrierId: string | null;
+  carrierCode: string | null;
+  carrierName: string | null;
   driverId: string | null;
   driverCode: string | null;
   driverName: string | null;
@@ -118,9 +118,9 @@ export interface RouteDetail {
   farmCode: string;
   farmName: string;
   farmZone: string;
-  carrierId: string;
-  carrierCode: string;
-  carrierName: string;
+  carrierId: string | null;
+  carrierCode: string | null;
+  carrierName: string | null;
   defaultPriceCategory: number;
   estimatedToFarmMinutes: number | null;
   estimatedToDestinationMinutes: number | null;

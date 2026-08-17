@@ -12,8 +12,11 @@ export interface EligibleDriverAssignment {
   driverId: string;
   driverCode: string;
   driverName: string;
-  carrierId: string;
-  carrierName: string;
+  // The Driver's own carrier (drivers.carrier_id), not the fleet assignment's
+  // carrier_id - see the filtering note below. NULL means a "flexible"
+  // Driver with no fixed Transportista.
+  carrierId: string | null;
+  carrierName: string | null;
   fleetUnitId: string;
   fleetUnitCode: string;
   fleetUnitPlate: string;
@@ -52,13 +55,15 @@ export interface UseEligibleDriverAssignmentsResult {
 // present); a Tracto has no capacity of its own and is never eligible
 // without an active Trailer attached.
 //
-// Carrier match is checked against driver_fleet_assignments.carrier_id only
-// (never drivers.carrier_id): the assignment is the operational source of
-// truth for "which Transportista this Chofer is currently driving for" —
-// drivers.carrier_id is a separate, nullable, display-oriented field with no
-// guaranteed reconciliation to the current assignment, so treating both as
-// independently required would risk excluding a Chofer whose assignment is
-// correct but whose driver-level carrier_id is stale or unset.
+// Carrier match is checked against drivers.carrier_id (nullable): a Chofer
+// with no carrier_id is "flexible" and stays eligible regardless of which
+// Transportista (if any) the Purchase Order specifies — see the
+// OPTIONAL-CARRIER checkpoint. driver_fleet_assignments.carrier_id is
+// deliberately NOT used here: it is required (NOT NULL) business metadata
+// for the roster pairing itself, not a compatibility rule, and using it
+// would make "flexible Chofer" impossible to express (it can never be
+// null). Cross-carrier fleet pairings are allowed by design: a Chofer's own
+// carrier never has to match their assigned Unidad's or Carreta's carrier.
 // Does NOT require drivers.profile_id: that column only gates the Chofer's
 // own Auth login for Mi Carga, not whether T1/Admin may schedule them.
 export function useEligibleDriverAssignments(
@@ -108,14 +113,12 @@ export function useEligibleDriverAssignments(
       }
       const assignment = openAssignments[0];
       const driver = driversById.get(assignment.driverId);
-      const carrier = carriersById.get(assignment.carrierId);
       const fleetUnit = fleetUnitsById.get(assignment.fleetUnitId);
       const trailer = assignment.trailerId
         ? trailersById.get(assignment.trailerId)
         : undefined;
 
       if (!driver || driver.estado !== "active") continue;
-      if (!carrier) continue;
       if (!fleetUnit || fleetUnit.estado !== "active") continue;
       // A Trailer is only required to be active when one is actually
       // attached — a Camión may run without one. A Tracto has zero capacity
@@ -125,15 +128,22 @@ export function useEligibleDriverAssignments(
         continue;
       }
       if (fleetUnit.tipoVehiculo === "tractor" && !trailer) continue;
-      if (carrierId && assignment.carrierId !== carrierId) continue;
+      // Flexible Chofer (driver.carrierId === null) always stays eligible;
+      // otherwise it must match the Purchase Order's carrier when one is set.
+      if (carrierId && driver.carrierId !== null && driver.carrierId !== carrierId) {
+        continue;
+      }
+      const driverCarrier = driver.carrierId
+        ? carriersById.get(driver.carrierId)
+        : undefined;
 
       eligible.push({
         assignmentId: assignment.supabaseId,
         driverId: driver.supabaseId,
         driverCode: driver.codigo,
         driverName: driver.nombreCompleto,
-        carrierId: carrier.supabaseId,
-        carrierName: carrier.nombre,
+        carrierId: driverCarrier?.supabaseId ?? null,
+        carrierName: driverCarrier?.nombre ?? null,
         fleetUnitId: fleetUnit.supabaseId,
         fleetUnitCode: fleetUnit.codigo,
         fleetUnitPlate: fleetUnit.placa,

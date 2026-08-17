@@ -486,7 +486,7 @@ export function AssignRouteModal({
     }
   };
 
-  const logisticsIncomplete = !order.farmId || !order.carrierId;
+  const logisticsIncomplete = !order.farmId;
 
   return createPortal(
     <div
@@ -549,7 +549,7 @@ export function AssignRouteModal({
               <div>
                 <dt className={LABEL_CLASS}>Transportista</dt>
                 <dd className="mt-1 text-sm font-semibold text-slate-200">
-                  {order.carrierName ?? "Sin asignar"}
+                  {order.carrierName ?? "Por definir"}
                 </dd>
               </div>
               <div>
@@ -567,7 +567,7 @@ export function AssignRouteModal({
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
-                  Este Pedido aún no tiene Granja o Transportista asignados.
+                  Este Pedido aún no tiene Granja asignada.
                   Complete la logística del Pedido antes de crear la Ruta.
                 </span>
               </div>
@@ -750,7 +750,7 @@ export function AssignRouteModal({
                   <div>
                     <dt className={LABEL_CLASS}>Transportista</dt>
                     <dd className="mt-1 text-sm font-semibold text-slate-200">
-                      {selectedAssignment.carrierName}
+                      {selectedAssignment.carrierName ?? "Sin transportista"}
                     </dd>
                   </div>
                   <div>

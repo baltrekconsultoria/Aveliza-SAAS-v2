@@ -17,6 +17,8 @@ import type { PurchaseOrderProjection } from "./purchaseOrderPermissions";
 interface PurchaseOrderListProps {
   orders: readonly CommercialPurchaseOrder[];
   projection: Exclude<PurchaseOrderProjection, "none">;
+  showFinancials: boolean;
+  buyerLockActive: boolean;
   onViewDetail: (orderId: string) => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
   onEditLogistics?: (order: OperationalPurchaseOrder) => void;
@@ -42,6 +44,8 @@ function statusClasses(status: PurchaseOrderOperationalStatus): string {
 export function PurchaseOrderList({
   orders,
   projection,
+  showFinancials,
+  buyerLockActive,
   onViewDetail,
   onEdit,
   onEditLogistics,
@@ -95,12 +99,14 @@ export function PurchaseOrderList({
                     {order.totalCrates}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-slate-500">Referencia</dt>
-                  <dd className="mt-1 font-semibold text-emerald-400">
-                    {formatPen(order.referenceTotal)}
-                  </dd>
-                </div>
+                {showFinancials && (
+                  <div>
+                    <dt className="text-slate-500">Referencia</dt>
+                    <dd className="mt-1 font-semibold text-emerald-400">
+                      {formatPen(order.referenceTotal ?? 0)}
+                    </dd>
+                  </div>
+                )}
                 {showLogistics && operationalOrder && (
                   <div className="col-span-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -158,14 +164,11 @@ export function PurchaseOrderList({
                   Ver detalle
                 </button>
                 {onEdit && (
-                  <button
-                    type="button"
-                    onClick={() => onEdit(order)}
-                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                    Editar
-                  </button>
+                  <CommercialEditAction
+                    order={order}
+                    locked={buyerLockActive && order.hasRoutes}
+                    onEdit={onEdit}
+                  />
                 )}
                 {showLogistics && onEditLogistics && operationalOrder && (
                   <LogisticsEditAction
@@ -193,7 +196,9 @@ export function PurchaseOrderList({
               <th className="px-5 py-4">Despacho</th>
               <th className="px-5 py-4">Proveedor / productos</th>
               <th className="px-5 py-4 text-right">Jabas</th>
-              <th className="px-5 py-4 text-right">Referencia</th>
+              {showFinancials && (
+                <th className="px-5 py-4 text-right">Referencia</th>
+              )}
               {showLogistics && (
                 <>
                   <th className="px-5 py-4 text-center">Estado operativo</th>
@@ -231,9 +236,11 @@ export function PurchaseOrderList({
                   <td className="px-5 py-4 text-right font-semibold text-slate-300">
                     {order.totalCrates}
                   </td>
-                  <td className="px-5 py-4 text-right font-semibold text-emerald-400">
-                    {formatPen(order.referenceTotal)}
-                  </td>
+                  {showFinancials && (
+                    <td className="px-5 py-4 text-right font-semibold text-emerald-400">
+                      {formatPen(order.referenceTotal ?? 0)}
+                    </td>
+                  )}
                   {showLogistics && (
                     <>
                       <td className="px-5 py-4 text-center">
@@ -292,14 +299,12 @@ export function PurchaseOrderList({
                         Ver detalle
                       </button>
                       {onEdit && (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(order)}
-                          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                          Editar
-                        </button>
+                        <CommercialEditAction
+                          order={order}
+                          locked={buyerLockActive && order.hasRoutes}
+                          onEdit={onEdit}
+                          compact
+                        />
                       )}
                       {showLogistics && onEditLogistics && operationalOrder && (
                         <LogisticsEditAction
@@ -323,6 +328,41 @@ export function PurchaseOrderList({
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+function CommercialEditAction({
+  order,
+  locked,
+  onEdit,
+  compact = false,
+}: {
+  order: CommercialPurchaseOrder;
+  locked: boolean;
+  onEdit: (order: CommercialPurchaseOrder) => void;
+  compact?: boolean;
+}) {
+  const reasonId = `purchase-order-commercial-locked-${order.supabaseId}`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onEdit(order)}
+        disabled={locked}
+        aria-describedby={locked ? reasonId : undefined}
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 ${compact ? "px-3 text-[11px]" : "w-full justify-center px-4 text-xs"} font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50`}
+        title={locked ? "Bloqueado: el Pedido ya tiene programación de rutas." : undefined}
+      >
+        <Pencil className="h-4 w-4" aria-hidden="true" />
+        Editar
+      </button>
+      {locked && (
+        <span id={reasonId} className="sr-only">
+          Bloqueado: el Pedido ya tiene programación de rutas.
+        </span>
+      )}
     </>
   );
 }

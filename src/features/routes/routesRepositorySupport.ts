@@ -289,7 +289,7 @@ function parseRouteDetailLine(value: unknown): RouteDetailLine {
     maximumWeightKg: numberValue(value, "maximum_weight_kg"),
     plannedAverageWeightKg: nullableNumber(value, "planned_average_weight_kg"),
     actualAverageWeightKg: nullableNumber(value, "actual_average_weight_kg"),
-    pricePerKg: numberValue(value, "price_per_kg"),
+    pricePerKg: nullableNumber(value, "price_per_kg"),
     priceCategory: numberValue(value, "price_category"),
     observations: nullableString(value, "observations"),
     displayOrder: numberValue(value, "display_order"),

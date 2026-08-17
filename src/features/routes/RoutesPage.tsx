@@ -325,6 +325,7 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
 
       <RouteDetailModal
         routeId={selectedRouteId}
+        currentUser={currentUser}
         onClose={() => setSelectedRouteId(null)}
         canEdit={canEdit}
         onEdit={(routeId) => {

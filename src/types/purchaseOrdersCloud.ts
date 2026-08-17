@@ -23,8 +23,8 @@ export interface PurchaseOrderItem {
   birdsPerCrate: number;
   requestedMinWeight: number;
   requestedMaxWeight: number;
-  pricePerKg: number;
-  referenceAmount: number;
+  pricePerKg: number | null;
+  referenceAmount: number | null;
   displayOrder: number;
 }
 
@@ -48,8 +48,9 @@ export interface CommercialPurchaseOrder {
   updatedBy: string | null;
   items: PurchaseOrderItem[];
   totalCrates: number;
-  referenceTotal: number;
+  referenceTotal: number | null;
   itemCount: number;
+  hasRoutes: boolean;
 }
 
 export interface PurchaseOrderItemCoverage {

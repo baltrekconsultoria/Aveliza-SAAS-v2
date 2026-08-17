@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Pencil, RefreshCw, X } from "lucide-react";
+import type { AuthUser } from "../../types";
+import { isProgrammer } from "../../config/roles";
 import type { RouteDetail, RouteOperationalStatus } from "../../types/routesCloud";
 import { getRouteDetail } from "./routesRepository";
 import { normalizeRouteRepositoryError, RouteRepositoryError } from "./routesRepositorySupport";
@@ -21,6 +23,7 @@ import {
 
 interface RouteDetailModalProps {
   routeId: string | null;
+  currentUser: AuthUser | null;
   onClose: () => void;
   canEdit?: boolean;
   onEdit?: (routeId: string) => void;
@@ -71,7 +74,8 @@ function LifecycleRow({
   );
 }
 
-export function RouteDetailModal({ routeId, onClose, canEdit = false, onEdit }: RouteDetailModalProps) {
+export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = false, onEdit }: RouteDetailModalProps) {
+  const showFinancials = !isProgrammer(currentUser?.role);
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<RouteRepositoryError | null>(null);
@@ -450,14 +454,16 @@ export function RouteDetailModal({ routeId, onClose, canEdit = false, onEdit }: 
                       <th className="px-4 py-3 text-right">Peso planificado</th>
                       <th className="px-4 py-3 text-right">Peso real</th>
                       <th className="px-4 py-3 text-center">Categoría</th>
-                      <th className="px-4 py-3 text-right">Precio/kg</th>
+                      {showFinancials && (
+                        <th className="px-4 py-3 text-right">Precio/kg</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
                     {route.lines.length === 0 && (
                       <tr>
                         <td
-                          colSpan={9}
+                          colSpan={showFinancials ? 9 : 8}
                           className="px-4 py-6 text-center text-slate-500"
                         >
                           Esta Ruta no tiene líneas asignadas.
@@ -500,9 +506,11 @@ export function RouteDetailModal({ routeId, onClose, canEdit = false, onEdit }: 
                         <td className="px-4 py-3 text-center text-slate-300">
                           {line.priceCategory}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-emerald-400">
-                          {formatPricePerKg(line.pricePerKg)}
-                        </td>
+                        {showFinancials && (
+                          <td className="px-4 py-3 text-right font-semibold text-emerald-400">
+                            {formatPricePerKg(line.pricePerKg ?? 0)}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

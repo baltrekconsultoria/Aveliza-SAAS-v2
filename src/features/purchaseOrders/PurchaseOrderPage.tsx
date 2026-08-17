@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { AuthUser } from "../../types";
+import { isBuyer, isProgrammer } from "../../config/roles";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
@@ -901,8 +902,10 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     (total, order) => total + order.itemCount,
     0,
   );
+  const showFinancials = !isProgrammer(currentUser?.role);
+  const buyerLockActive = isBuyer(currentUser?.role);
   const referenceTotal = filteredOrders.reduce(
-    (total, order) => total + order.referenceTotal,
+    (total, order) => total + (order.referenceTotal ?? 0),
     0,
   );
 
@@ -1073,15 +1076,17 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
                 {totalCrates}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-              <TrendingUp className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Referencia PEN
-              </p>
-              <p className="mt-1 break-words text-lg font-bold text-emerald-400">
-                {formatPen(referenceTotal)}
-              </p>
-            </div>
+            {showFinancials && (
+              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+                <TrendingUp className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Referencia PEN
+                </p>
+                <p className="mt-1 break-words text-lg font-bold text-emerald-400">
+                  {formatPen(referenceTotal)}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
@@ -1184,6 +1189,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
             <PurchaseOrderList
               orders={filteredOrders}
               projection={projection}
+              showFinancials={showFinancials}
+              buyerLockActive={buyerLockActive}
               onViewDetail={setSelectedOrderId}
               onEdit={commercialUi?.onEdit}
               onEditLogistics={logisticsUi?.onEditLogistics}
@@ -1258,6 +1265,8 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       <PurchaseOrderDetailModal
         order={selectedOrder}
         projection={projection}
+        showFinancials={showFinancials}
+        buyerLockActive={buyerLockActive}
         onClose={closeDetail}
         onEdit={commercialUi?.onEdit ? (order) => {
           closeDetail();

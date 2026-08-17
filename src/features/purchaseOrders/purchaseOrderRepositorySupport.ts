@@ -18,7 +18,8 @@ export type PurchaseOrderRepositoryErrorCode =
   | "requested_weight_out_of_range" | "invalid_price_per_kg"
   | "invalid_commercial_version" | "commercial_version_conflict"
   | "logistics_version_conflict" | "already_completed"
-  | "already_cancelled" | "unauthenticated" | "forbidden"
+  | "already_cancelled" | "locked_by_route_programming"
+  | "unauthenticated" | "forbidden"
   | "no_result" | "code_sequence_exhausted" | "connection"
   | "unavailable" | "unknown";
 
@@ -41,7 +42,8 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCo
   "invalid_requested_weight", "requested_weight_out_of_range",
   "invalid_price_per_kg", "invalid_commercial_version",
   "commercial_version_conflict", "logistics_version_conflict",
-  "already_completed", "already_cancelled", "unauthenticated", "forbidden",
+  "already_completed", "already_cancelled", "locked_by_route_programming",
+  "unauthenticated", "forbidden",
   "no_result", "code_sequence_exhausted",
 ]);
 const OPERATIONAL_STATUSES: ReadonlySet<string> = new Set([
@@ -114,12 +116,33 @@ function positiveFiniteNumber(
   return value;
 }
 
-function nonNegativeFiniteNumber(
+function nullablePositiveFiniteNumber(
   record: Record<string, unknown>,
   key: string,
-): number {
-  const value = numberValue(record, key);
-  if (value < 0) invalidResponse();
+): number | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    invalidResponse();
+  }
+  return value;
+}
+
+function nullableNonNegativeFiniteNumber(
+  record: Record<string, unknown>,
+  key: string,
+): number | null {
+  const value = record[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    invalidResponse();
+  }
+  return value;
+}
+
+function booleanValue(record: Record<string, unknown>, key: string): boolean {
+  const value = record[key];
+  if (typeof value !== "boolean") invalidResponse();
   return value;
 }
 
@@ -201,8 +224,8 @@ function parseItem(value: unknown): PurchaseOrderItem {
     birdsPerCrate: birdsPerCrateValue(value, "birds_per_crate"),
     requestedMinWeight,
     requestedMaxWeight,
-    pricePerKg: positiveFiniteNumber(value, "price_per_kg"),
-    referenceAmount: nonNegativeFiniteNumber(value, "reference_amount"),
+    pricePerKg: nullablePositiveFiniteNumber(value, "price_per_kg"),
+    referenceAmount: nullableNonNegativeFiniteNumber(value, "reference_amount"),
     displayOrder: nonNegativeInteger(value, "display_order"),
   };
 }
@@ -279,8 +302,9 @@ export function parseCommercialPurchaseOrder(
     updatedBy: nullableString(value, "updated_by"),
     items,
     totalCrates: nonNegativeInteger(value, "total_crates"),
-    referenceTotal: nonNegativeFiniteNumber(value, "reference_total"),
+    referenceTotal: nullableNonNegativeFiniteNumber(value, "reference_total"),
     itemCount,
+    hasRoutes: booleanValue(value, "has_routes"),
   };
 }
 

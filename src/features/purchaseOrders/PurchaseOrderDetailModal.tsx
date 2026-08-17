@@ -18,6 +18,8 @@ import type { PurchaseOrderProjection } from "./purchaseOrderPermissions";
 interface PurchaseOrderDetailModalProps {
   order: CommercialPurchaseOrder | null;
   projection: Exclude<PurchaseOrderProjection, "none">;
+  showFinancials: boolean;
+  buyerLockActive: boolean;
   onClose: () => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
   onEditLogistics?: (order: OperationalPurchaseOrder) => void;
@@ -36,6 +38,8 @@ const FOCUSABLE_SELECTOR = [
 export function PurchaseOrderDetailModal({
   order,
   projection,
+  showFinancials,
+  buyerLockActive,
   onClose,
   onEdit,
   onEditLogistics,
@@ -153,14 +157,11 @@ export function PurchaseOrderDetailModal({
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {onEdit && (
-              <button
-                type="button"
-                onClick={() => onEdit(order)}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-              >
-                <Pencil className="h-4 w-4" aria-hidden="true" />
-                Editar
-              </button>
+              <CommercialEditAction
+                order={order}
+                locked={buyerLockActive && order.hasRoutes}
+                onEdit={onEdit}
+              />
             )}
             {onEditLogistics && operationalOrder && (
               <LogisticsEditAction
@@ -215,14 +216,16 @@ export function PurchaseOrderDetailModal({
                 {purchaseOrderStatusLabel(order.operationalStatus)}
               </dd>
             </div>
-            <div>
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Referencia
-              </dt>
-              <dd className="mt-1 text-sm font-bold text-emerald-400">
-                {formatPen(order.referenceTotal)}
-              </dd>
-            </div>
+            {showFinancials && (
+              <div>
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Referencia
+                </dt>
+                <dd className="mt-1 text-sm font-bold text-emerald-400">
+                  {formatPen(order.referenceTotal ?? 0)}
+                </dd>
+              </div>
+            )}
           </dl>
 
           {showLogistics && (
@@ -276,8 +279,12 @@ export function PurchaseOrderDetailModal({
                   <th className="px-4 py-3 text-right">Jabas</th>
                   <th className="px-4 py-3 text-right">Aves/jaba</th>
                   <th className="px-4 py-3 text-right">Rango solicitado</th>
-                  <th className="px-4 py-3 text-right">Precio/kg</th>
-                  <th className="px-4 py-3 text-right">Referencia</th>
+                  {showFinancials && (
+                    <>
+                      <th className="px-4 py-3 text-right">Precio/kg</th>
+                      <th className="px-4 py-3 text-right">Referencia</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -300,12 +307,16 @@ export function PurchaseOrderDetailModal({
                     <td className="px-4 py-3 text-right text-slate-300">
                       {item.requestedMinWeight.toFixed(3)}–{item.requestedMaxWeight.toFixed(3)} kg
                     </td>
-                    <td className="px-4 py-3 text-right text-slate-300">
-                      {formatPen(item.pricePerKg)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold text-emerald-400">
-                      {formatPen(item.referenceAmount)}
-                    </td>
+                    {showFinancials && (
+                      <>
+                        <td className="px-4 py-3 text-right text-slate-300">
+                          {formatPen(item.pricePerKg ?? 0)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold text-emerald-400">
+                          {formatPen(item.referenceAmount ?? 0)}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -331,18 +342,51 @@ export function PurchaseOrderDetailModal({
                 {purchaseOrderTotalBirds(order)}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-              <p className="text-[10px] uppercase text-slate-500">Total PEN</p>
-              <p className="mt-1 text-lg font-bold text-emerald-400">
-                {formatPen(order.referenceTotal)}
-              </p>
-            </div>
+            {showFinancials && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                <p className="text-[10px] uppercase text-slate-500">Total PEN</p>
+                <p className="mt-1 text-lg font-bold text-emerald-400">
+                  {formatPen(order.referenceTotal ?? 0)}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </section>
       </div>
     </div>,
     document.body,
+  );
+}
+
+function CommercialEditAction({
+  order,
+  locked,
+  onEdit,
+}: {
+  order: CommercialPurchaseOrder;
+  locked: boolean;
+  onEdit: (order: CommercialPurchaseOrder) => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onEdit(order)}
+        disabled={locked}
+        aria-describedby={locked ? "purchase-order-detail-commercial-locked" : undefined}
+        title={locked ? "Bloqueado: el Pedido ya tiene programación de rutas." : undefined}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <Pencil className="h-4 w-4" aria-hidden="true" />
+        Editar
+      </button>
+      {locked && (
+        <span id="purchase-order-detail-commercial-locked" className="sr-only">
+          Bloqueado: el Pedido ya tiene programación de rutas.
+        </span>
+      )}
+    </>
   );
 }
 

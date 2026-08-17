@@ -79,7 +79,7 @@ export interface RouteDetailLine {
   maximumWeightKg: number;
   plannedAverageWeightKg: number | null;
   actualAverageWeightKg: number | null;
-  pricePerKg: number;
+  pricePerKg: number | null;
   priceCategory: number;
   observations: string | null;
   displayOrder: number;

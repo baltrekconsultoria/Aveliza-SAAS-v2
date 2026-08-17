@@ -54,6 +54,8 @@ export function purchaseOrderMutationErrorMessage(
       return "Un pedido completado ya no puede modificarse comercialmente.";
     case "already_cancelled":
       return "Un pedido cancelado ya no puede modificarse comercialmente.";
+    case "locked_by_route_programming":
+      return "El Pedido ya fue tomado por Programación T1 y no puede ser modificado por Compras.";
     case "invalid_response":
       return "Pedidos confirmó una respuesta que no pudo validarse.";
     case "invalid_id":

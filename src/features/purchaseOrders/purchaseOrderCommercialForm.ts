@@ -268,7 +268,7 @@ export function createPurchaseOrderCommercialEditState(
         birdsPerCrate: numberAsDraftText(item.birdsPerCrate),
         requestedMinWeight: numberAsDraftText(item.requestedMinWeight),
         requestedMaxWeight: numberAsDraftText(item.requestedMaxWeight),
-        pricePerKg: numberAsDraftText(item.pricePerKg),
+        pricePerKg: numberAsDraftText(item.pricePerKg ?? 0),
       })),
     },
     base: {

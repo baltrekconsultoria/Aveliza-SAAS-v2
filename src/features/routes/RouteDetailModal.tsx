@@ -214,7 +214,7 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
               Detalle de Ruta
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Información confirmada por PostgreSQL · Solo lectura
+              Información confirmada · Solo lectura
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">

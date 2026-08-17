@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isBuyer, isProgrammer } from "../../config/roles";
+import { Toast } from "../../components/Toast";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
@@ -930,7 +931,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
             Pedidos no disponible
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            Su rol no tiene acceso a la lectura Cloud de Pedidos.
+            Su rol no tiene acceso a la lectura de Pedidos.
           </p>
         </div>
       </div>
@@ -945,7 +946,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
-            Supabase Cloud · {commercialUi ? "Gestión comercial" : "Solo lectura"}
+            {commercialUi ? "Gestión comercial" : "Solo lectura"}
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
             Pedidos de compra
@@ -1001,33 +1002,12 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       {logisticsUi?.notices}
 
       {routeCreatedNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Ruta {routeCreatedNotice.code} creada correctamente.
-          </span>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={goToRoutesModule}
-              className="min-h-11 rounded-lg border border-emerald-400/40 px-3 text-xs font-bold hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-            >
-              Ir a Programación T1
-            </button>
-            <button
-              type="button"
-              onClick={() => setRouteCreatedNotice(null)}
-              aria-label="Descartar confirmación de ruta"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        <Toast
+          message={`Ruta ${routeCreatedNotice.code} creada correctamente.`}
+          actionLabel="Ir a Programación T1"
+          onAction={goToRoutesModule}
+          onDismiss={() => setRouteCreatedNotice(null)}
+        />
       )}
 
       {activeHook.status === "error" && hasPreviousList && loadError && (
@@ -1253,7 +1233,7 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
           <div>
             <Package className="mx-auto h-9 w-9 text-slate-500" aria-hidden="true" />
             <h2 className="mt-4 text-lg font-bold text-slate-200">
-              Aún no hay pedidos Cloud
+              Aún no hay pedidos
             </h2>
             <p className="mt-2 text-sm text-slate-500">
               La lista está disponible y no contiene registros.

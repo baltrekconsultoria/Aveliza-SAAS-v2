@@ -168,16 +168,13 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
-            Supabase Cloud · Solo lectura
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
             Programación de rutas
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             {selectedOrder
               ? `Mostrando rutas de ${selectedOrder.code}`
-              : "Listado operativo de Rutas confirmadas por PostgreSQL."}
+              : "Listado operativo de rutas."}
           </p>
         </div>
         <button

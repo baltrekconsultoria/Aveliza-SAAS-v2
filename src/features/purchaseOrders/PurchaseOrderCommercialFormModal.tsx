@@ -529,7 +529,7 @@ function PurchaseOrderCommercialFormSession(
                 : "Nuevo pedido de compra"}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Datos comerciales · PostgreSQL validará y confirmará el importe
+              Datos comerciales · El sistema validará y confirmará el importe
             </p>
           </div>
           <button
@@ -730,7 +730,7 @@ function PurchaseOrderCommercialFormSession(
               )}
               {selectableProducts.length === 0 && (
                 <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-                  No hay productos activos con identidad Cloud disponibles.
+                  No hay productos activos disponibles.
                 </p>
               )}
 
@@ -923,7 +923,7 @@ function PurchaseOrderCommercialFormSession(
                 {formatPen(totalPreview)}
               </p>
               <p className="mt-1 text-xs text-emerald-950">
-                Estimado; PostgreSQL confirmará el importe.
+                Estimado; el sistema confirmará el importe.
               </p>
             </div>
           </div>

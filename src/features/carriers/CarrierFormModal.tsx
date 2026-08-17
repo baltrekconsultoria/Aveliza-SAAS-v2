@@ -47,7 +47,7 @@ export function CarrierFormModal({
           <p className="mt-1 text-sm text-slate-400">
             {isEditing
               ? "Actualice el nombre sin modificar el código ni el estado."
-              : "PostgreSQL asignará el código automáticamente."}
+              : "El sistema asignará el código automáticamente."}
           </p>
         </div>
 

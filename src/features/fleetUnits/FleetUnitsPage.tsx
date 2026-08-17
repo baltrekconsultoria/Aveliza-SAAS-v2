@@ -68,7 +68,7 @@ function fleetUnitErrorMessage(
       "Su sesión ya no es válida. Inicie sesión nuevamente.",
     forbidden: "No tiene permisos para realizar esta operación.",
     connection: "No se pudo conectar con el servidor.",
-    unavailable: "El catálogo Cloud de unidades no está disponible.",
+    unavailable: "El catálogo de unidades no está disponible.",
     unknown: "No se pudo completar la operación.",
   };
   return messages[error.code] ?? messages.unknown;
@@ -637,7 +637,7 @@ export function FleetUnitsPage({
         role="alert"
         className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
-        El catálogo Cloud de unidades no está disponible.
+        El catálogo de unidades no está disponible.
       </div>
     );
   }

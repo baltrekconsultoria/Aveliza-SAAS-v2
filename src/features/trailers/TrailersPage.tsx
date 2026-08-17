@@ -84,7 +84,7 @@ function trailerErrorMessage(
     forbidden: "No tiene permisos para realizar esta operación.",
     connection: "No se pudo conectar con el servidor.",
     unavailable:
-      "El catálogo Cloud de activos remolcados no está disponible.",
+      "El catálogo de activos remolcados no está disponible.",
     unknown: "No se pudo completar la operación.",
   };
   return messages[error.code] ?? messages.unknown;
@@ -662,7 +662,7 @@ export function TrailersPage({
         role="alert"
         className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
-        El catálogo Cloud de activos remolcados no está disponible.
+        El catálogo de activos remolcados no está disponible.
       </div>
     );
   }

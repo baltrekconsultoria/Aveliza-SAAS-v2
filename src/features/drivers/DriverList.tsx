@@ -116,7 +116,7 @@ export function DriverList({
             Gestión de Choferes
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-400">
-            Catálogo Cloud de datos personales, documentos y estado operativo.
+            Catálogo de datos personales, documentos y estado operativo.
           </p>
           <p role="status" className="mt-2 text-sm font-medium text-slate-300">
             {resultCount}

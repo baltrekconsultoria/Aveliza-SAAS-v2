@@ -134,7 +134,7 @@ export function FleetUnitList({
             Flota de Unidades
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-400">
-            Catálogo Cloud de unidades motrices y estado operativo.
+            Catálogo de unidades motrices y estado operativo.
           </p>
           <p
             role="status"

@@ -118,7 +118,7 @@ export function validatePurchaseOrderLogisticsDraft(
 ): PurchaseOrderLogisticsFormErrors {
   const errors: PurchaseOrderLogisticsFormErrors = {};
   if (!hasTechnicalUuid(base.purchaseOrderId)) {
-    errors.form = "El pedido no tiene una identidad Cloud válida.";
+    errors.form = "El pedido no es válido.";
   } else if (!Number.isSafeInteger(base.expectedCommercialVersion) || base.expectedCommercialVersion < 1) {
     errors.form = "La versión logística base del pedido no es válida.";
   } else if (isBlockedStatus(base.operationalStatus)) {

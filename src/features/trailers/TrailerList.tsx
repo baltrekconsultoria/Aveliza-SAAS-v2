@@ -131,7 +131,7 @@ export function TrailerList({
             Carretas y activos remolcados
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-slate-400">
-            Catálogo Cloud de carretas, contenedores y otros activos.
+            Catálogo de carretas, contenedores y otros activos.
           </p>
           <p
             role="status"

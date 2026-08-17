@@ -217,7 +217,7 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
         role="alert"
         className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
-        Gestión de Flota Cloud no está disponible.
+        Gestión de Flota no está disponible.
       </div>
     );
   }
@@ -233,10 +233,7 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
-            Supabase Cloud
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
             Gestión de Flota
           </h1>
           <p className="mt-1 text-sm text-slate-400">

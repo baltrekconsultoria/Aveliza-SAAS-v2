@@ -387,7 +387,7 @@ function supplierSelectionError(
   );
   if (!supplier) return "El proveedor seleccionado ya no está disponible.";
   if (!isSelectablePurchaseOrderSupplier(supplier)) {
-    return "Seleccione un proveedor activo con identidad Cloud válida.";
+    return "Seleccione un proveedor activo disponible.";
   }
   return undefined;
 }
@@ -405,7 +405,7 @@ function productSelectionError(
     );
     if (!product) return "El producto seleccionado ya no está disponible.";
     if (!isSelectablePurchaseOrderProduct(product)) {
-      return "Seleccione un producto activo con identidad Cloud válida.";
+      return "Seleccione un producto activo disponible.";
     }
   }
   if ((occurrences.get(line.productId) ?? 0) > 1) {
@@ -536,7 +536,7 @@ export function buildUpdatePurchaseOrderCommercialInput(
 ): PurchaseOrderCommercialBuildResult<UpdatePurchaseOrderCommercialInput> {
   const errors = validatePurchaseOrderCommercialDraft(draft, catalogs, base);
   if (!hasTechnicalUuid(base.purchaseOrderId)) {
-    errors.form = "El pedido no tiene una identidad Cloud válida para editarse.";
+    errors.form = "El pedido no es válido para editarse.";
   } else if (
     !Number.isSafeInteger(base.expectedCommercialVersion) ||
     base.expectedCommercialVersion < 1

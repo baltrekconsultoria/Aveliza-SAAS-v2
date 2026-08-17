@@ -307,7 +307,7 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
         role="alert"
         className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300"
       >
-        El catálogo Cloud de transportistas no está disponible.
+        El catálogo de transportistas no está disponible.
       </div>
     );
   }

@@ -132,10 +132,7 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d455a9]">
-            Supabase Cloud
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-100 sm:text-3xl">
             Traslado T1
           </h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -202,7 +199,7 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
               No hay pedidos pendientes de programación
             </h2>
             <p className="mt-2 text-sm text-slate-500">
-              Cuando existan Pedidos de Compra Cloud, aparecerán aquí.
+              Cuando existan Pedidos de Compra, aparecerán aquí.
             </p>
           </div>
         </div>

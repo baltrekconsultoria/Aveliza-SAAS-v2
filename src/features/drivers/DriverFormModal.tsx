@@ -221,7 +221,7 @@ export function DriverFormModal({
             <p className="mt-1 text-sm text-slate-400">
               {mode === "edit"
                 ? "Actualice los datos sin modificar el código ni el estado."
-                : "PostgreSQL asignará el código automáticamente."}
+                : "El sistema asignará el código automáticamente."}
             </p>
           </div>
 

@@ -80,7 +80,7 @@ export function normalizePurchaseOrderHookError(
 export function purchaseOrderHookUnavailableError(): PurchaseOrderRepositoryError {
   return new PurchaseOrderRepositoryError(
     "unavailable",
-    "Pedidos Cloud no está habilitado.",
+    "Pedidos no está habilitado.",
   );
 }
 

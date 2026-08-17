@@ -48,7 +48,7 @@ export function CarrierList({
             Gestión de Transportistas
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Catálogo Cloud de empresas transportistas autorizadas.
+            Catálogo de empresas transportistas autorizadas.
           </p>
         </div>
         <div className="flex flex-col gap-2 min-[390px]:flex-row">

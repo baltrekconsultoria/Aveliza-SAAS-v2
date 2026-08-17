@@ -169,7 +169,7 @@ function PurchaseOrderLogisticsFormSession(
       <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="purchase-order-logistics-title" className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
           <div>
-            <div className="flex items-center gap-2 text-[#d455a9]"><Truck className="h-5 w-5" aria-hidden="true" /><span className="text-xs font-bold uppercase tracking-wider">Logística Cloud</span></div>
+            <div className="flex items-center gap-2 text-[#d455a9]"><Truck className="h-5 w-5" aria-hidden="true" /><span className="text-xs font-bold uppercase tracking-wider">Logística</span></div>
             <h2 id="purchase-order-logistics-title" className="mt-2 text-lg font-bold text-slate-100">Editar logística de {props.order.code}</h2>
             <p className="mt-1 text-xs text-slate-400">Granja, transportista y destino del pedido operativo.</p>
           </div>

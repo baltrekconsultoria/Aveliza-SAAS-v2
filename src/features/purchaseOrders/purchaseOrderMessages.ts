@@ -9,7 +9,7 @@ export function purchaseOrderLoadErrorMessage(
 
   switch (error.code) {
     case "unavailable":
-      return "Pedidos Cloud no está disponible en este momento.";
+      return "Pedidos no está disponible en este momento.";
     case "connection":
       return "No se pudo conectar con Pedidos. Revise su conexión e inténtelo nuevamente.";
     case "unauthenticated":

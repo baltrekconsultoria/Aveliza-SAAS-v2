@@ -5,7 +5,7 @@ import type {
   DriverRouteSummary,
   DriverRouteTransitionResult,
 } from "../../types/driverRoutesCloud";
-import type { FarmDriverNote, FarmReference } from "../../types/farmReference";
+import type { FarmDriverNote, FarmReference, FarmReferenceMediaItem } from "../../types/farmReference";
 
 export type DriverRouteRepositoryErrorCode =
   | "invalid_response"
@@ -126,6 +126,7 @@ export function parseDriverRouteSummary(value: unknown): DriverRouteSummary {
     departureOrder: numberValue(value, "departure_order"),
     origin: stringValue(value, "origin"),
     destination: stringValue(value, "destination"),
+    purchaseOrderCode: stringValue(value, "purchase_order_code"),
     supplierName: stringValue(value, "supplier_name"),
     farmName: stringValue(value, "farm_name"),
     farmZone: stringValue(value, "farm_zone"),
@@ -185,6 +186,7 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
     origin: stringValue(route, "origin"),
     destination: stringValue(route, "destination"),
     supplierName: stringValue(route, "supplier_name"),
+    farmId: stringValue(route, "farm_id"),
     farmName: stringValue(route, "farm_name"),
     farmZone: stringValue(route, "farm_zone"),
     driverName: stringValue(route, "driver_name"),
@@ -226,11 +228,28 @@ function parseFarmDriverNote(value: unknown): FarmDriverNote {
   };
 }
 
+function parseFarmReferenceMediaItem(value: unknown): FarmReferenceMediaItem {
+  if (!isRecord(value)) invalidResponse();
+  const mediaType = value.media_type;
+  if (mediaType !== "access" && mediaType !== "destination") invalidResponse();
+  return {
+    id: stringValue(value, "id"),
+    mediaType,
+    storageBucket: stringValue(value, "storage_bucket"),
+    storagePath: stringValue(value, "storage_path"),
+    caption: nullableString(value, "caption"),
+    uploadedByName: nullableString(value, "uploaded_by_name"),
+    createdAt: stringValue(value, "created_at"),
+  };
+}
+
 function parseFarmReference(value: unknown): FarmReference | null {
   if (value === null) return null;
   if (!isRecord(value)) invalidResponse();
   const notes = value.notes;
   if (!Array.isArray(notes)) invalidResponse();
+  const media = value.media;
+  if (!Array.isArray(media)) invalidResponse();
   return {
     latitude: nullableNumber(value, "latitude"),
     longitude: nullableNumber(value, "longitude"),
@@ -239,6 +258,7 @@ function parseFarmReference(value: unknown): FarmReference | null {
     outboundDistanceKm: nullableNumber(value, "outbound_distance_km"),
     returnDistanceKm: nullableNumber(value, "return_distance_km"),
     notes: notes.map(parseFarmDriverNote),
+    media: media.map(parseFarmReferenceMediaItem),
   };
 }
 

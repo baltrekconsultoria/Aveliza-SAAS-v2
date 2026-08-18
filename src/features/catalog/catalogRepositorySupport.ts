@@ -42,6 +42,10 @@ export type CatalogRepositoryErrorCode =
   | "supplier_has_active_farms"
   | "supplier_inactive"
   | "supplier_not_found"
+  | "media_too_large"
+  | "media_invalid_type"
+  | "media_upload_failed"
+  | "media_invalid_caption"
   | "unknown";
 
 export class CatalogRepositoryError extends Error {

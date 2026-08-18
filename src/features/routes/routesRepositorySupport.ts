@@ -16,7 +16,7 @@ import type {
   RouteVehicleType,
   UpdateRouteResult,
 } from "../../types/routesCloud";
-import type { FarmDriverNote, FarmReference } from "../../types/farmReference";
+import type { FarmDriverNote, FarmReference, FarmReferenceMediaItem } from "../../types/farmReference";
 
 export type RouteRepositoryErrorCode =
   | "invalid_response"
@@ -416,11 +416,28 @@ function parseFarmDriverNote(value: unknown): FarmDriverNote {
   };
 }
 
+function parseFarmReferenceMediaItem(value: unknown): FarmReferenceMediaItem {
+  if (!isRecord(value)) invalidResponse();
+  const mediaType = value.media_type;
+  if (mediaType !== "access" && mediaType !== "destination") invalidResponse();
+  return {
+    id: stringValue(value, "id"),
+    mediaType,
+    storageBucket: stringValue(value, "storage_bucket"),
+    storagePath: stringValue(value, "storage_path"),
+    caption: nullableString(value, "caption"),
+    uploadedByName: nullableString(value, "uploaded_by_name"),
+    createdAt: stringValue(value, "created_at"),
+  };
+}
+
 function parseFarmReference(value: unknown): FarmReference | null {
   if (value === null) return null;
   if (!isRecord(value)) invalidResponse();
   const notes = value.notes;
   if (!Array.isArray(notes)) invalidResponse();
+  const media = value.media;
+  if (!Array.isArray(media)) invalidResponse();
   return {
     latitude: nullableNumber(value, "latitude"),
     longitude: nullableNumber(value, "longitude"),
@@ -429,6 +446,7 @@ function parseFarmReference(value: unknown): FarmReference | null {
     outboundDistanceKm: nullableNumber(value, "outbound_distance_km"),
     returnDistanceKm: nullableNumber(value, "return_distance_km"),
     notes: notes.map(parseFarmDriverNote),
+    media: media.map(parseFarmReferenceMediaItem),
   };
 }
 

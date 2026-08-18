@@ -4,6 +4,7 @@ import { AlertTriangle, Pencil, RefreshCw, X } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isProgrammer } from "../../config/roles";
 import type { RouteDetail, RouteOperationalStatus } from "../../types/routesCloud";
+import { FarmMediaGallery } from "../farms/FarmMediaGallery";
 import { getRouteDetail } from "./routesRepository";
 import { normalizeRouteRepositoryError, RouteRepositoryError } from "./routesRepositorySupport";
 import {
@@ -460,6 +461,14 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                     value={formatDistanceKm(route.farmReference?.returnDistanceKm ?? null)}
                   />
                 </dl>
+                <div className="mt-4 border-t border-slate-800 pt-4">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Fotografías de referencia
+                  </h4>
+                  <div className="mt-2">
+                    <FarmMediaGallery items={route.farmReference?.media ?? []} />
+                  </div>
+                </div>
               </div>
 
               {/* Bloque 5 — Observaciones */}

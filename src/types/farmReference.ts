@@ -8,6 +8,20 @@ export interface FarmDriverNote {
   createdAt: string;
 }
 
+export type FarmMediaType = "access" | "destination";
+
+// storagePath is the only durable pointer - a signed URL is always resolved
+// on demand client-side (never persisted) via farmMediaRepository.
+export interface FarmReferenceMediaItem {
+  id: string;
+  mediaType: FarmMediaType;
+  storageBucket: string;
+  storagePath: string;
+  caption: string | null;
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
 export interface FarmReference {
   latitude: number | null;
   longitude: number | null;
@@ -16,4 +30,5 @@ export interface FarmReference {
   outboundDistanceKm: number | null;
   returnDistanceKm: number | null;
   notes: FarmDriverNote[];
+  media: FarmReferenceMediaItem[];
 }

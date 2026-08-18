@@ -1,6 +1,11 @@
+import { useCallback, useEffect, useState } from "react";
 import { FarmMap } from "../../components/FarmMap";
 import type { FarmMaster } from "../../types/farms";
 import type { SupplierMaster } from "../../types/suppliers";
+import type { FarmMediaType, FarmReferenceMediaItem } from "../../types/farmReference";
+import { FarmMediaGallery } from "./FarmMediaGallery";
+import { FarmMediaUploadForm } from "./FarmMediaUploadForm";
+import { deactivateFarmReferenceMedia, listFarmReferenceMedia, uploadFarmReferenceMedia } from "./farmMediaRepository";
 
 export type FarmFormMode = "create" | "edit";
 
@@ -86,9 +91,61 @@ export function FarmFormModal({
   onSave,
   onCancel,
 }: FarmFormModalProps) {
-  if (!open || !supplier || (mode === "edit" && !farm)) return null;
-
   const isEditing = mode === "edit";
+  const farmId = farm?.supabaseId ?? null;
+
+  const [mediaItems, setMediaItems] = useState<FarmReferenceMediaItem[]>([]);
+  const [isMediaLoading, setIsMediaLoading] = useState(false);
+  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
+
+  const reloadMedia = useCallback(async (id: string) => {
+    setIsMediaLoading(true);
+    try {
+      setMediaItems(await listFarmReferenceMedia(id));
+    } catch {
+      setMediaItems([]);
+    } finally {
+      setIsMediaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || !isEditing || !farmId) {
+      setMediaItems([]);
+      return;
+    }
+    void reloadMedia(farmId);
+  }, [open, isEditing, farmId, reloadMedia]);
+
+  const handleUploadMedia = useCallback(
+    async (input: { mediaType: FarmMediaType; file: File; caption: string }) => {
+      if (!farmId) return;
+      await uploadFarmReferenceMedia({
+        farmId,
+        mediaType: input.mediaType,
+        file: input.file,
+        caption: input.caption || null,
+      });
+      await reloadMedia(farmId);
+    },
+    [farmId, reloadMedia],
+  );
+
+  const handleDeactivateMedia = useCallback(
+    async (id: string) => {
+      if (!farmId) return;
+      setDeactivatingId(id);
+      try {
+        await deactivateFarmReferenceMedia(id);
+        await reloadMedia(farmId);
+      } finally {
+        setDeactivatingId(null);
+      }
+    },
+    [farmId, reloadMedia],
+  );
+
+  if (!open || !supplier || (mode === "edit" && !farm)) return null;
   const parsedLatitude = parseFloatOrNull(latitude);
   const parsedLongitude = parseFloatOrNull(longitude);
   const parsedOutboundMinutes = parseIntOrNull(estimatedOutboundMinutes);
@@ -238,6 +295,19 @@ export function FarmFormModal({
             </p>
           )}
         </div>
+
+        {isEditing && farmId && (
+          <div className="space-y-3 border-t border-slate-800 pt-4">
+            <h3 className={SECTION_TITLE_CLASS}>Fotografías de referencia</h3>
+            <FarmMediaGallery
+              items={mediaItems}
+              isLoading={isMediaLoading}
+              onDeactivate={handleDeactivateMedia}
+              deactivatingId={deactivatingId}
+            />
+            <FarmMediaUploadForm onSubmit={handleUploadMedia} />
+          </div>
+        )}
 
         {error && <p className="text-sm text-rose-300">{error}</p>}
         <div className="flex justify-end gap-2">

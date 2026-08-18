@@ -3,6 +3,9 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, MapPin, RefreshCw, Send, X } from "lucide-react";
 import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
 import { FarmMap } from "../../components/FarmMap";
+import { FarmMediaGallery } from "../farms/FarmMediaGallery";
+import { FarmMediaUploadForm } from "../farms/FarmMediaUploadForm";
+import { uploadFarmReferenceMedia } from "../farms/farmMediaRepository";
 import {
   addFarmNote,
   arriveAtFarm,
@@ -476,6 +479,35 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                       value={formatDistanceKm(route.farmReference?.returnDistanceKm ?? null)}
                     />
                   </dl>
+
+                  <div className="mt-5 border-t border-slate-800 pt-4">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Fotografías de referencia
+                    </h4>
+                    <div className="mt-2">
+                      <FarmMediaGallery items={route.farmReference?.media ?? []} />
+                    </div>
+                    <div className="mt-3">
+                      {route.arrivedFarmAt ? (
+                        <FarmMediaUploadForm
+                          onSubmit={async ({ mediaType, file, caption }) => {
+                            await uploadFarmReferenceMedia({
+                              farmId: route.farmId,
+                              routeId: route.supabaseId,
+                              mediaType,
+                              file,
+                              caption: caption || null,
+                            });
+                            await reloadRoute(route.supabaseId);
+                          }}
+                        />
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          Podrás agregar fotografías de referencia cuando llegues a la granja.
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
                   <div className="mt-5 border-t border-slate-800 pt-4">
                     <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">

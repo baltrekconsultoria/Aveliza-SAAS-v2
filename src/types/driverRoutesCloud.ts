@@ -19,6 +19,7 @@ export interface DriverRouteSummary {
   departureOrder: number;
   origin: string;
   destination: string;
+  purchaseOrderCode: string;
   supplierName: string;
   farmName: string;
   farmZone: string;
@@ -55,6 +56,7 @@ export interface DriverRouteDetail {
   origin: string;
   destination: string;
   supplierName: string;
+  farmId: string;
   farmName: string;
   farmZone: string;
   driverName: string;

@@ -301,6 +301,76 @@ export type Database = {
           },
         ]
       }
+      farm_reference_media: {
+        Row: {
+          caption: string | null
+          created_at: string
+          farm_id: string
+          id: string
+          is_active: boolean
+          media_type: string
+          mime_type: string
+          original_filename: string | null
+          route_id: string | null
+          size_bytes: number | null
+          storage_bucket: string
+          storage_path: string
+          uploaded_by_profile_id: string
+        }
+        Insert: {
+          caption?: string | null
+          created_at?: string
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          media_type: string
+          mime_type: string
+          original_filename?: string | null
+          route_id?: string | null
+          size_bytes?: number | null
+          storage_bucket?: string
+          storage_path: string
+          uploaded_by_profile_id: string
+        }
+        Update: {
+          caption?: string | null
+          created_at?: string
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          media_type?: string
+          mime_type?: string
+          original_filename?: string | null
+          route_id?: string | null
+          size_bytes?: number | null
+          storage_bucket?: string
+          storage_path?: string
+          uploaded_by_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_reference_media_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_reference_media_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_reference_media_uploaded_by_profile_id_fkey"
+            columns: ["uploaded_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farms: {
         Row: {
           code: string

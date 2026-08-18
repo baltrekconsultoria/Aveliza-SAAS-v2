@@ -14,6 +14,7 @@ export const moduleRoutes = [
   { path: "/proveedores", moduleId: "proveedores" },
   { path: "/productos", moduleId: "productos" },
   { path: "/mi-carga", moduleId: "chofer-carga" },
+  { path: "/kilometraje-combustible", moduleId: "kilometraje-combustible" },
   { path: "/power-bi", moduleId: "powerbi" },
   { path: "/users", moduleId: "users" },
 ] as const;

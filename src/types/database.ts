@@ -1512,6 +1512,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_monthly_mileage_fuel_report: { Args: { p_payload: Json }; Returns: Json }
       admin_set_user_active: {
         Args: {
           active: boolean
@@ -1553,7 +1554,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["app_role"]
       }
       driver_add_farm_note: { Args: { p_payload: Json }; Returns: Json }
+      driver_create_mileage_fuel_log: { Args: { p_payload: Json }; Returns: Json }
+      driver_my_mileage_fuel_logs: { Args: { p_payload: Json }; Returns: Json }
       driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
+      driver_resolve_mileage_log_vehicle: { Args: { p_payload: Json }; Returns: Json }
       driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
       finish_loading_and_depart: { Args: { p_payload: Json }; Returns: Json }
       insert_route_event: {

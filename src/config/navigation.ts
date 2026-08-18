@@ -10,6 +10,7 @@ import {
   Package,
   UploadCloud,
   TrendingUp,
+  Fuel,
   LucideIcon
 } from "lucide-react";
 import type { AppRole } from "../types";
@@ -89,6 +90,12 @@ export const navItems: NavItem[] = [
     label: "Mi Carga",
     icon: UploadCloud,
     roles: ["driver"]
+  },
+  {
+    id: "kilometraje-combustible",
+    label: "Kilometraje y combustible",
+    icon: Fuel,
+    roles: ["administrator", "driver"]
   },
   {
     id: "powerbi",

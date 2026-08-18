@@ -40,6 +40,7 @@ import { TrasladoT1Page } from "./features/routes/TrasladoT1Page";
 import { FleetManagementPage } from "./features/fleet/FleetManagementPage";
 import { MiCargaPage } from "./features/routes/MiCargaPage";
 import { isRoutesSupabaseMode } from "./features/routes/routesRepositorySupport";
+import { MileageFuelPage } from "./features/mileageFuel/MileageFuelPage";
 import { useAuth } from "./features/auth";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
@@ -5477,6 +5478,9 @@ export default function App() {
             </div>
             )
           )}
+
+          {/* ================================== TAB: KILOMETRAJE Y COMBUSTIBLE ================================== */}
+          {currentTab === "kilometraje-combustible" && <MileageFuelPage currentUser={currentUser} />}
 
           {/* ================================== TAB: POWER BI ================================== */}
           {currentTab === "powerbi" && <PowerBIDashboard />}

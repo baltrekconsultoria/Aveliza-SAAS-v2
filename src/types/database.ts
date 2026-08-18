@@ -1507,6 +1507,100 @@ export type Database = {
           },
         ]
       }
+      vehicle_mileage_fuel_logs: {
+        Row: {
+          created_at: string
+          created_by_profile_id: string
+          distance_km: number | null
+          driver_id: string
+          efficiency_km_per_liter: number | null
+          fleet_unit_id: string
+          fuel_quantity: number
+          fuel_quantity_liters: number
+          fuel_type_id: string
+          fuel_unit: string
+          id: string
+          log_date: string
+          notes: string | null
+          odometer_km: number
+          odometer_photo_bucket: string | null
+          odometer_photo_path: string | null
+          previous_odometer_km: number | null
+          recorded_at: string
+          status: string
+          trip_direction: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by_profile_id: string
+          distance_km?: number | null
+          driver_id: string
+          efficiency_km_per_liter?: number | null
+          fleet_unit_id: string
+          fuel_quantity: number
+          fuel_quantity_liters?: number
+          fuel_type_id: string
+          fuel_unit: string
+          id?: string
+          log_date?: string
+          notes?: string | null
+          odometer_km: number
+          odometer_photo_bucket?: string | null
+          odometer_photo_path?: string | null
+          previous_odometer_km?: number | null
+          recorded_at?: string
+          status?: string
+          trip_direction?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by_profile_id?: string
+          distance_km?: number | null
+          driver_id?: string
+          efficiency_km_per_liter?: number | null
+          fleet_unit_id?: string
+          fuel_quantity?: number
+          fuel_quantity_liters?: number
+          fuel_type_id?: string
+          fuel_unit?: string
+          id?: string
+          log_date?: string
+          notes?: string | null
+          odometer_km?: number
+          odometer_photo_bucket?: string | null
+          odometer_photo_path?: string | null
+          previous_odometer_km?: number | null
+          recorded_at?: string
+          status?: string
+          trip_direction?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_mileage_fuel_logs_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_mileage_fuel_logs_fleet_unit_id_fkey"
+            columns: ["fleet_unit_id"]
+            isOneToOne: false
+            referencedRelation: "fleet_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_mileage_fuel_logs_fuel_type_id_fkey"
+            columns: ["fuel_type_id"]
+            isOneToOne: false
+            referencedRelation: "fuel_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1555,9 +1649,9 @@ export type Database = {
       }
       driver_add_farm_note: { Args: { p_payload: Json }; Returns: Json }
       driver_create_mileage_fuel_log: { Args: { p_payload: Json }; Returns: Json }
+      driver_mileage_log_vehicle_options: { Args: { p_payload: Json }; Returns: Json }
       driver_my_mileage_fuel_logs: { Args: { p_payload: Json }; Returns: Json }
       driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
-      driver_resolve_mileage_log_vehicle: { Args: { p_payload: Json }; Returns: Json }
       driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
       finish_loading_and_depart: { Args: { p_payload: Json }; Returns: Json }
       insert_route_event: {

@@ -6,8 +6,8 @@ import type {
   MileageFuelReportDetailRow,
   MileageFuelReportSummary,
   MileageFuelVehicleSummary,
-  MileageLogRouteDetail,
-  MileageLogVehicleResolution,
+  MileageLogRouteLink,
+  MileageLogVehicleOption,
   MonthlyMileageFuelReport,
   MyMileageLog,
   TripDirection,
@@ -27,11 +27,9 @@ export type MileageFuelRepositoryErrorCode =
   | "invalid_odometer"
   | "invalid_fuel_quantity"
   | "invalid_notes"
-  | "future_date"
-  | "vehicle_mismatch"
-  | "vehicle_not_assigned"
+  | "vehicle_not_authorized"
   | "fuel_type_incompatible"
-  | "odometer_continuity_violation"
+  | "odometer_below_previous"
   | "unknown";
 
 export class MileageFuelRepositoryError extends Error {
@@ -52,14 +50,12 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<MileageFuelRepositoryErrorCode, stri
   no_routes_selected: "Selecciona al menos una Ruta.",
   duplicate_route: "No puedes seleccionar la misma Ruta más de una vez.",
   invalid_trip_direction: "Selecciona un tipo de recorrido válido.",
-  invalid_odometer: "El odómetro final debe ser mayor o igual al odómetro inicial, y ninguno puede ser negativo.",
+  invalid_odometer: "El odómetro no puede ser negativo.",
   invalid_fuel_quantity: "La cantidad de combustible debe ser mayor a cero.",
   invalid_notes: "Las notas no pueden superar los 1000 caracteres.",
-  future_date: "La fecha no puede ser posterior a hoy.",
-  vehicle_mismatch: "Las rutas seleccionadas utilizan unidades diferentes. Regístrelas por separado.",
-  vehicle_not_assigned: "Una de las rutas seleccionadas no tiene una unidad asignada.",
+  vehicle_not_authorized: "No tienes una unidad asignada actualmente. Contacte a un administrador.",
   fuel_type_incompatible: "Esta unidad no tiene un tipo de combustible configurado, o el seleccionado no es compatible. Solicite al administrador actualizar la unidad.",
-  odometer_continuity_violation: "El odómetro inicial es menor al último registrado para esta unidad. Verifica los valores.",
+  odometer_below_previous: "El odómetro ingresado es menor que la última lectura registrada para esta unidad.",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,7 +95,8 @@ function nullableNumber(record: Record<string, unknown>, key: string): number | 
   return invalidResponse();
 }
 
-function tripDirection(value: unknown): TripDirection {
+function nullableTripDirection(value: unknown): TripDirection | null {
+  if (value === null) return null;
   if (value !== "outbound" && value !== "return" && value !== "round_trip") invalidResponse();
   return value;
 }
@@ -118,40 +115,33 @@ function parseFuelTypeOption(value: unknown): FuelTypeOption {
   };
 }
 
-export function parseMileageLogVehicleResolution(value: unknown): MileageLogVehicleResolution {
+function parseRouteLink(value: unknown): MileageLogRouteLink {
   if (!isRecord(value)) invalidResponse();
-  const data = value.data;
-  if (!isRecord(data)) invalidResponse();
-  const fuelTypes = data.fuel_types;
-  if (!Array.isArray(fuelTypes)) invalidResponse();
   return {
-    fleetUnitId: stringValue(data, "fleet_unit_id"),
-    fleetUnitCode: stringValue(data, "fleet_unit_code"),
-    fleetUnitPlate: stringValue(data, "fleet_unit_plate"),
-    vehicleType: stringValue(data, "vehicle_type"),
-    fuelTypes: fuelTypes.map(parseFuelTypeOption),
-    lastOdometerKm: nullableNumber(data, "last_odometer_km"),
+    routeId: stringValue(value, "route_id"),
+    routeCode: stringValue(value, "route_code"),
   };
 }
 
-function parseMileageLogRouteDetail(value: unknown): MileageLogRouteDetail {
+export function parseMileageLogVehicleOptions(value: unknown): MileageLogVehicleOption[] {
   if (!isRecord(value)) invalidResponse();
-  return {
-    id: stringValue(value, "id"),
-    routeId: stringValue(value, "route_id"),
-    routeCode: stringValue(value, "route_code"),
-    purchaseOrderCode: "purchase_order_code" in value ? nullableString(value, "purchase_order_code") : null,
-    origin: "origin" in value ? nullableString(value, "origin") : null,
-    destination: "destination" in value ? nullableString(value, "destination") : null,
-    tripDirection: tripDirection(value.trip_direction),
-    odometerStartKm: numberValue(value, "odometer_start_km"),
-    odometerEndKm: numberValue(value, "odometer_end_km"),
-    distanceKm: numberValue(value, "distance_km"),
-    fuelQuantity: numberValue(value, "fuel_quantity"),
-    fuelUnit: fuelUnit(value.fuel_unit),
-    fuelQuantityLiters: numberValue(value, "fuel_quantity_liters"),
-    efficiencyKmPerLiter: nullableNumber(value, "efficiency_km_per_liter"),
-  };
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const vehicles = data.vehicles;
+  if (!Array.isArray(vehicles)) invalidResponse();
+  return vehicles.map((vehicle) => {
+    if (!isRecord(vehicle)) invalidResponse();
+    const fuelTypes = vehicle.fuel_types;
+    if (!Array.isArray(fuelTypes)) invalidResponse();
+    return {
+      fleetUnitId: stringValue(vehicle, "fleet_unit_id"),
+      fleetUnitCode: stringValue(vehicle, "fleet_unit_code"),
+      fleetUnitPlate: stringValue(vehicle, "fleet_unit_plate"),
+      vehicleType: stringValue(vehicle, "vehicle_type"),
+      fuelTypes: fuelTypes.map(parseFuelTypeOption),
+      lastOdometerKm: nullableNumber(vehicle, "last_odometer_km"),
+    };
+  });
 }
 
 export function parseCreateMileageLogResult(value: unknown): CreateMileageLogResult {
@@ -162,13 +152,25 @@ export function parseCreateMileageLogResult(value: unknown): CreateMileageLogRes
   if (!isRecord(log)) invalidResponse();
   const routes = log.routes;
   if (!Array.isArray(routes)) invalidResponse();
+  const warnings = value.warnings;
+
   return {
     id: stringValue(log, "id"),
     logDate: stringValue(log, "log_date"),
+    recordedAt: stringValue(log, "recorded_at"),
     fleetUnitId: stringValue(log, "fleet_unit_id"),
+    odometerKm: numberValue(log, "odometer_km"),
+    previousOdometerKm: nullableNumber(log, "previous_odometer_km"),
+    distanceKm: nullableNumber(log, "distance_km"),
     fuelTypeId: stringValue(log, "fuel_type_id"),
+    fuelQuantity: numberValue(log, "fuel_quantity"),
+    fuelUnit: fuelUnit(log.fuel_unit),
+    fuelQuantityLiters: numberValue(log, "fuel_quantity_liters"),
+    efficiencyKmPerLiter: nullableNumber(log, "efficiency_km_per_liter"),
+    tripDirection: nullableTripDirection(log.trip_direction),
     notes: nullableString(log, "notes"),
-    routes: routes.map(parseMileageLogRouteDetail),
+    routes: routes.map(parseRouteLink),
+    warnings: Array.isArray(warnings) ? warnings.filter((item): item is string => typeof item === "string") : [],
   };
 }
 
@@ -179,13 +181,23 @@ function parseMyMileageLog(value: unknown): MyMileageLog {
   return {
     id: stringValue(value, "id"),
     logDate: stringValue(value, "log_date"),
+    recordedAt: stringValue(value, "recorded_at"),
     fleetUnitCode: stringValue(value, "fleet_unit_code"),
     fleetUnitPlate: stringValue(value, "fleet_unit_plate"),
     vehicleType: stringValue(value, "vehicle_type"),
+    odometerKm: numberValue(value, "odometer_km"),
+    previousOdometerKm: nullableNumber(value, "previous_odometer_km"),
+    distanceKm: nullableNumber(value, "distance_km"),
     fuelTypeName: stringValue(value, "fuel_type_name"),
+    fuelQuantity: numberValue(value, "fuel_quantity"),
+    fuelUnit: fuelUnit(value.fuel_unit),
+    fuelQuantityLiters: numberValue(value, "fuel_quantity_liters"),
+    efficiencyKmPerLiter: nullableNumber(value, "efficiency_km_per_liter"),
+    tripDirection: nullableTripDirection(value.trip_direction),
     notes: nullableString(value, "notes"),
-    createdAt: stringValue(value, "created_at"),
-    routes: routes.map(parseMileageLogRouteDetail),
+    odometerPhotoBucket: nullableString(value, "odometer_photo_bucket"),
+    odometerPhotoPath: nullableString(value, "odometer_photo_path"),
+    routes: routes.map(parseRouteLink),
   };
 }
 
@@ -218,28 +230,28 @@ function parseMonthlyPoint(value: unknown): MileageFuelMonthlyPoint {
 
 function parseDetailRow(value: unknown): MileageFuelReportDetailRow {
   if (!isRecord(value)) invalidResponse();
+  const routes = value.routes;
+  if (!Array.isArray(routes)) invalidResponse();
   return {
     logId: stringValue(value, "log_id"),
-    detailId: stringValue(value, "detail_id"),
     logDate: stringValue(value, "log_date"),
-    routeId: stringValue(value, "route_id"),
-    routeCode: stringValue(value, "route_code"),
-    purchaseOrderCode: nullableString(value, "purchase_order_code"),
-    origin: stringValue(value, "origin"),
-    destination: stringValue(value, "destination"),
+    recordedAt: stringValue(value, "recorded_at"),
     driverId: stringValue(value, "driver_id"),
     driverName: stringValue(value, "driver_name"),
     fleetUnitId: stringValue(value, "fleet_unit_id"),
     fleetUnitCode: stringValue(value, "fleet_unit_code"),
     fleetUnitPlate: stringValue(value, "fleet_unit_plate"),
-    tripDirection: tripDirection(value.trip_direction),
-    odometerStartKm: numberValue(value, "odometer_start_km"),
-    odometerEndKm: numberValue(value, "odometer_end_km"),
-    distanceKm: numberValue(value, "distance_km"),
+    tripDirection: nullableTripDirection(value.trip_direction),
+    odometerKm: numberValue(value, "odometer_km"),
+    previousOdometerKm: nullableNumber(value, "previous_odometer_km"),
+    distanceKm: nullableNumber(value, "distance_km"),
     fuelQuantity: numberValue(value, "fuel_quantity"),
     fuelUnit: fuelUnit(value.fuel_unit),
     fuelQuantityLiters: numberValue(value, "fuel_quantity_liters"),
     efficiencyKmPerLiter: nullableNumber(value, "efficiency_km_per_liter"),
+    odometerPhotoBucket: nullableString(value, "odometer_photo_bucket"),
+    odometerPhotoPath: nullableString(value, "odometer_photo_path"),
+    routes: routes.map(parseRouteLink),
   };
 }
 
@@ -288,7 +300,7 @@ export function normalizeMileageFuelRepositoryError(error: unknown): MileageFuel
     return new MileageFuelRepositoryError(code, DOMAIN_ERROR_MESSAGES[code] ?? "No fue posible completar la operación.");
   }
   const mileageMatch =
-    /^mileage_log\.(no_routes_selected|duplicate_route|invalid_trip_direction|invalid_odometer|invalid_fuel_quantity|invalid_notes|future_date|vehicle_mismatch|vehicle_not_assigned|fuel_type_incompatible|odometer_continuity_violation)$/.exec(
+    /^mileage_log\.(no_routes_selected|duplicate_route|invalid_trip_direction|invalid_odometer|invalid_fuel_quantity|invalid_notes|vehicle_not_authorized|fuel_type_incompatible|odometer_below_previous)$/.exec(
       message,
     );
   if (mileageMatch) {

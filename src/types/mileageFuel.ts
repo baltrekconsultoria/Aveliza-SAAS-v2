@@ -7,10 +7,10 @@ export interface FuelTypeOption {
   name: string;
 }
 
-// Resolved from the caller's own selected Routes - never trusted from the
-// client. lastOdometerKm is a continuity hint only; the real block happens
-// server-side in driver_create_mileage_fuel_log.
-export interface MileageLogVehicleResolution {
+// Resolved from the caller's active driver_fleet_assignments - never
+// accepted from the client. lastOdometerKm is a continuity hint only; the
+// real block happens server-side in driver_create_mileage_fuel_log.
+export interface MileageLogVehicleOption {
   fleetUnitId: string;
   fleetUnitCode: string;
   fleetUnitPlate: string;
@@ -19,61 +19,65 @@ export interface MileageLogVehicleResolution {
   lastOdometerKm: number | null;
 }
 
-export interface CreateMileageLogRouteInput {
+export interface MileageLogRouteLink {
   routeId: string;
-  tripDirection: TripDirection;
-  odometerStartKm: number;
-  odometerEndKm: number;
-  fuelQuantity: number;
-  fuelUnit: FuelUnit;
+  routeCode: string;
 }
 
 export interface CreateMileageLogInput {
-  logDate: string;
+  fleetUnitId: string;
+  odometerKm: number;
   fuelTypeId: string;
+  fuelQuantity: number;
+  fuelUnit: FuelUnit;
+  tripDirection?: TripDirection | null;
+  routeIds?: string[];
   notes?: string | null;
-  routes: CreateMileageLogRouteInput[];
 }
 
-// distanceKm/fuelQuantityLiters/efficiencyKmPerLiter always come from the
-// backend (GENERATED columns) - never computed and trusted from the client
-// beyond a local preview.
-export interface MileageLogRouteDetail {
+// previousOdometerKm/distanceKm/efficiencyKmPerLiter always come from the
+// backend (trigger-computed) - never trusted from the client beyond a local
+// preview. distanceKm/efficiencyKmPerLiter are null exactly when this is
+// the vehicle's baseline (no previous reading) - never 0.
+export interface CreateMileageLogResult {
   id: string;
-  routeId: string;
-  routeCode: string;
-  purchaseOrderCode: string | null;
-  origin: string | null;
-  destination: string | null;
-  tripDirection: TripDirection;
-  odometerStartKm: number;
-  odometerEndKm: number;
-  distanceKm: number;
+  logDate: string;
+  recordedAt: string;
+  fleetUnitId: string;
+  odometerKm: number;
+  previousOdometerKm: number | null;
+  distanceKm: number | null;
+  fuelTypeId: string;
   fuelQuantity: number;
   fuelUnit: FuelUnit;
   fuelQuantityLiters: number;
   efficiencyKmPerLiter: number | null;
-}
-
-export interface CreateMileageLogResult {
-  id: string;
-  logDate: string;
-  fleetUnitId: string;
-  fuelTypeId: string;
+  tripDirection: TripDirection | null;
   notes: string | null;
-  routes: MileageLogRouteDetail[];
+  routes: MileageLogRouteLink[];
+  warnings: string[];
 }
 
 export interface MyMileageLog {
   id: string;
   logDate: string;
+  recordedAt: string;
   fleetUnitCode: string;
   fleetUnitPlate: string;
   vehicleType: string;
+  odometerKm: number;
+  previousOdometerKm: number | null;
+  distanceKm: number | null;
   fuelTypeName: string;
+  fuelQuantity: number;
+  fuelUnit: FuelUnit;
+  fuelQuantityLiters: number;
+  efficiencyKmPerLiter: number | null;
+  tripDirection: TripDirection | null;
   notes: string | null;
-  createdAt: string;
-  routes: MileageLogRouteDetail[];
+  odometerPhotoBucket: string | null;
+  odometerPhotoPath: string | null;
+  routes: MileageLogRouteLink[];
 }
 
 export interface MileageFuelReportSummary {
@@ -90,26 +94,24 @@ export interface MileageFuelMonthlyPoint {
 
 export interface MileageFuelReportDetailRow {
   logId: string;
-  detailId: string;
   logDate: string;
-  routeId: string;
-  routeCode: string;
-  purchaseOrderCode: string | null;
-  origin: string;
-  destination: string;
+  recordedAt: string;
   driverId: string;
   driverName: string;
   fleetUnitId: string;
   fleetUnitCode: string;
   fleetUnitPlate: string;
-  tripDirection: TripDirection;
-  odometerStartKm: number;
-  odometerEndKm: number;
-  distanceKm: number;
+  tripDirection: TripDirection | null;
+  odometerKm: number;
+  previousOdometerKm: number | null;
+  distanceKm: number | null;
   fuelQuantity: number;
   fuelUnit: FuelUnit;
   fuelQuantityLiters: number;
   efficiencyKmPerLiter: number | null;
+  odometerPhotoBucket: string | null;
+  odometerPhotoPath: string | null;
+  routes: MileageLogRouteLink[];
 }
 
 export interface MileageFuelVehicleSummary {

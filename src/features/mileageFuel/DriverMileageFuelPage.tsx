@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Fuel, Plus, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Camera, Fuel, Plus, RefreshCw, Search, X } from "lucide-react";
 import type { MyMileageLog } from "../../types/mileageFuel";
 import { formatRouteDate } from "../routes/routeUiAdapters";
 import { NewMileageLogForm } from "./NewMileageLogForm";
@@ -27,27 +27,8 @@ function matchesDateFilter(log: MyMileageLog, mode: DateFilterMode): boolean {
 
 function matchesSearch(log: MyMileageLog, normalizedSearch: string): boolean {
   if (normalizedSearch === "") return true;
-  const haystack = [
-    log.fleetUnitCode,
-    log.fleetUnitPlate,
-    ...log.routes.map((route) => route.routeCode),
-    ...log.routes.map((route) => route.purchaseOrderCode ?? ""),
-  ];
+  const haystack = [log.fleetUnitCode, log.fleetUnitPlate, ...log.routes.map((route) => route.routeCode)];
   return haystack.some((field) => field.toLowerCase().includes(normalizedSearch));
-}
-
-function totalDistance(log: MyMileageLog): number {
-  return log.routes.reduce((sum, route) => sum + route.distanceKm, 0);
-}
-
-function totalLiters(log: MyMileageLog): number {
-  return log.routes.reduce((sum, route) => sum + route.fuelQuantityLiters, 0);
-}
-
-function weightedEfficiency(log: MyMileageLog): number | null {
-  const liters = totalLiters(log);
-  if (liters <= 0) return null;
-  return totalDistance(log) / liters;
 }
 
 export function DriverMileageFuelPage() {
@@ -123,7 +104,7 @@ export function DriverMileageFuelPage() {
               type="search"
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Ruta, pedido o unidad"
+              placeholder="Ruta o unidad"
               className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-10 pr-4 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
             />
           </label>
@@ -216,47 +197,62 @@ export function DriverMileageFuelPage() {
 
       {!isInitialLoading && !isInitialError && !isEmpty && !isFilteredEmpty && (
         <div className="space-y-3">
-          {filteredItems.map((log) => {
-            const efficiency = weightedEfficiency(log);
-            return (
-              <article key={log.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-200">{formatRouteDate(log.logDate)}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {log.fleetUnitPlate} · {log.fuelTypeName}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-300">
-                    {log.routes.length} {log.routes.length === 1 ? "ruta" : "rutas"}
+          {filteredItems.map((log) => (
+            <article key={log.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-200">{formatRouteDate(log.logDate)}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{log.fleetUnitPlate} · {log.fleetUnitCode}</p>
+                </div>
+                {log.odometerPhotoPath && (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-300">
+                    <Camera className="h-3 w-3" aria-hidden="true" />
+                    Foto
                   </span>
+                )}
+              </div>
+
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div>
+                  <dt className="text-slate-500">Odómetro</dt>
+                  <dd className="mt-1 font-semibold text-slate-200">{log.odometerKm.toLocaleString("es-PE")} km</dd>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {log.routes.map((route) => (
-                    <span key={route.id} className="font-mono text-[10px] font-bold text-[#d455a9]">
-                      {route.routeCode}
-                    </span>
-                  ))}
+                <div>
+                  <dt className="text-slate-500">Recorrido</dt>
+                  <dd className="mt-1 font-semibold text-slate-200">
+                    {log.distanceKm !== null ? `${log.distanceKm.toFixed(1)} km` : "Línea base"}
+                  </dd>
                 </div>
-                <dl className="mt-4 grid grid-cols-3 gap-3 text-xs">
-                  <div>
-                    <dt className="text-slate-500">Km</dt>
-                    <dd className="mt-1 font-semibold text-slate-200">{totalDistance(log).toFixed(1)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-slate-500">Consumo L</dt>
-                    <dd className="mt-1 font-semibold text-slate-200">{totalLiters(log).toFixed(2)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-slate-500">Rendimiento</dt>
-                    <dd className="mt-1 font-semibold text-slate-200">
-                      {efficiency !== null ? `${efficiency.toFixed(2)} km/L` : "—"}
-                    </dd>
-                  </div>
-                </dl>
-              </article>
-            );
-          })}
+                <div>
+                  <dt className="text-slate-500">Combustible</dt>
+                  <dd className="mt-1 font-semibold text-slate-200">
+                    {log.fuelQuantityLiters.toFixed(2)} L {log.fuelTypeName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Rendimiento</dt>
+                  <dd className="mt-1 font-semibold text-slate-200">
+                    {log.efficiencyKmPerLiter !== null ? `${log.efficiencyKmPerLiter.toFixed(2)} km/L` : "—"}
+                  </dd>
+                </div>
+              </dl>
+
+              <p className="mt-3 text-xs text-slate-400">
+                {log.routes.length === 0 ? (
+                  "Sin ruta asociada"
+                ) : (
+                  <>
+                    {log.routes.length === 1 ? "Ruta: " : "Rutas: "}
+                    {log.routes.map((route) => (
+                      <span key={route.routeId} className="font-mono font-bold text-[#d455a9]">
+                        {route.routeCode}{" "}
+                      </span>
+                    ))}
+                  </>
+                )}
+              </p>
+            </article>
+          ))}
         </div>
       )}
 

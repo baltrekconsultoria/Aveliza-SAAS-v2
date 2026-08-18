@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Camera, RefreshCw, X } from "lucide-react";
 import type { DriverRouteSummary } from "../../types/driverRoutesCloud";
-import type { CreateMileageLogRouteInput, FuelUnit, MileageLogVehicleResolution, TripDirection } from "../../types/mileageFuel";
+import type { FuelUnit, MileageLogVehicleOption, TripDirection } from "../../types/mileageFuel";
 import { listMyRoutes } from "../routes/driverRoutesRepository";
-import { formatRouteDate } from "../routes/routeUiAdapters";
-import { createMileageFuelLog, resolveMileageLogVehicle } from "./mileageFuelRepository";
+import { createMileageFuelLog, getMileageLogVehicleOptions } from "./mileageFuelRepository";
+import { isAllowedOdometerPhotoFile, uploadOdometerPhoto } from "./mileageFuelMediaRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
 
 interface NewMileageLogFormProps {
@@ -23,29 +23,6 @@ const TRIP_DIRECTION_LABELS: Record<TripDirection, string> = {
   round_trip: "Ida y vuelta",
 };
 
-interface PerRouteState {
-  tripDirection: TripDirection;
-  odometerStartKm: string;
-  odometerEndKm: string;
-  fuelQuantity: string;
-  fuelUnit: FuelUnit;
-}
-
-function emptyPerRouteState(defaultStart: string): PerRouteState {
-  return {
-    tripDirection: "round_trip",
-    odometerStartKm: defaultStart,
-    odometerEndKm: "",
-    fuelQuantity: "",
-    fuelUnit: "liter",
-  };
-}
-
-function todayIsoDate(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
 function parseNumber(value: string): number | null {
   const trimmed = value.trim();
   if (trimmed === "") return null;
@@ -53,40 +30,33 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function previewDistance(state: PerRouteState): number | null {
-  const start = parseNumber(state.odometerStartKm);
-  const end = parseNumber(state.odometerEndKm);
-  if (start === null || end === null || end < start) return null;
-  return end - start;
-}
-
-function previewEfficiency(state: PerRouteState): number | null {
-  const distance = previewDistance(state);
-  const quantity = parseNumber(state.fuelQuantity);
-  if (distance === null || quantity === null || quantity <= 0) return null;
-  const liters = state.fuelUnit === "liter" ? quantity : quantity * 3.785411784;
-  if (liters <= 0) return null;
-  return distance / liters;
-}
-
 export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [vehicles, setVehicles] = useState<MileageLogVehicleOption[]>([]);
+  const [isLoadingVehicles, setIsLoadingVehicles] = useState(true);
+  const [vehiclesError, setVehiclesError] = useState<string | null>(null);
+  const [selectedFleetUnitId, setSelectedFleetUnitId] = useState("");
+  const [selectedFuelTypeId, setSelectedFuelTypeId] = useState("");
+
+  const [odometerKm, setOdometerKm] = useState("");
+  const [fuelQuantity, setFuelQuantity] = useState("");
+  const [fuelUnit, setFuelUnit] = useState<FuelUnit>("liter");
+  const [tripDirection, setTripDirection] = useState<TripDirection | "">("");
+  const [notes, setNotes] = useState("");
+
   const [routes, setRoutes] = useState<DriverRouteSummary[]>([]);
   const [isLoadingRoutes, setIsLoadingRoutes] = useState(true);
-  const [routesError, setRoutesError] = useState<string | null>(null);
-
   const [selectedRouteIds, setSelectedRouteIds] = useState<string[]>([]);
-  const [logDate, setLogDate] = useState(todayIsoDate());
-  const [notes, setNotes] = useState("");
-  const [perRoute, setPerRoute] = useState<Record<string, PerRouteState>>({});
 
-  const [vehicle, setVehicle] = useState<MileageLogVehicleResolution | null>(null);
-  const [isResolvingVehicle, setIsResolvingVehicle] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
-  const [selectedFuelTypeId, setSelectedFuelTypeId] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [photoUploadWarning, setPhotoUploadWarning] = useState<string | null>(null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -104,19 +74,36 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
 
   useEffect(() => {
     let cancelled = false;
-    listMyRoutes()
+    getMileageLogVehicleOptions()
       .then((items) => {
-        if (!cancelled) setRoutes(items);
+        if (cancelled) return;
+        setVehicles(items);
+        if (items.length === 1) setSelectedFleetUnitId(items[0].fleetUnitId);
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setRoutesError(
+          setVehiclesError(
             error instanceof MileageFuelRepositoryError
               ? error.message
               : normalizeMileageFuelRepositoryError(error).message,
           );
         }
       })
+      .finally(() => {
+        if (!cancelled) setIsLoadingVehicles(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listMyRoutes()
+      .then((items) => {
+        if (!cancelled) setRoutes(items);
+      })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setIsLoadingRoutes(false);
       });
@@ -125,101 +112,107 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
     };
   }, []);
 
-  // Resolve vehicle + compatible fuel types whenever the selection changes.
+  const selectedVehicle = useMemo(
+    () => vehicles.find((vehicle) => vehicle.fleetUnitId === selectedFleetUnitId) ?? null,
+    [vehicles, selectedFleetUnitId],
+  );
+
   useEffect(() => {
-    if (selectedRouteIds.length === 0) {
-      setVehicle(null);
-      setResolveError(null);
+    if (!selectedVehicle) {
       setSelectedFuelTypeId("");
       return;
     }
-    let cancelled = false;
-    setIsResolvingVehicle(true);
-    setResolveError(null);
-    resolveMileageLogVehicle(selectedRouteIds)
-      .then((resolution) => {
-        if (cancelled) return;
-        setVehicle(resolution);
-        setSelectedFuelTypeId(resolution.fuelTypes.length === 1 ? resolution.fuelTypes[0].id : "");
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setVehicle(null);
-        setResolveError(
-          error instanceof MileageFuelRepositoryError
-            ? error.message
-            : normalizeMileageFuelRepositoryError(error).message,
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setIsResolvingVehicle(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedRouteIds]);
+    setSelectedFuelTypeId(selectedVehicle.fuelTypes.length === 1 ? selectedVehicle.fuelTypes[0].id : "");
+  }, [selectedVehicle]);
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
+
+  const handlePhotoChange = (selected: File | null) => {
+    setPhotoError(null);
+    if (!selected) {
+      setPhotoFile(null);
+      return;
+    }
+    if (!isAllowedOdometerPhotoFile(selected)) {
+      setPhotoFile(null);
+      if (selected.size > 10 * 1024 * 1024) {
+        setPhotoError("La imagen supera el tamaño máximo permitido (10 MB).");
+      } else {
+        setPhotoError("Formato no permitido. Usa JPEG, PNG o WEBP.");
+      }
+      return;
+    }
+    setPhotoFile(selected);
+  };
 
   const toggleRoute = (routeId: string) => {
-    setSelectedRouteIds((current) => {
-      if (current.includes(routeId)) {
-        setPerRoute((currentPerRoute) => {
-          const next = { ...currentPerRoute };
-          delete next[routeId];
-          return next;
-        });
-        return current.filter((id) => id !== routeId);
-      }
-      setPerRoute((currentPerRoute) => {
-        if (currentPerRoute[routeId]) return currentPerRoute;
-        const previousRouteId = current[current.length - 1];
-        const suggestedStart = previousRouteId ? currentPerRoute[previousRouteId]?.odometerEndKm ?? "" : "";
-        return { ...currentPerRoute, [routeId]: emptyPerRouteState(suggestedStart) };
-      });
-      return [...current, routeId];
-    });
+    setSelectedRouteIds((current) =>
+      current.includes(routeId) ? current.filter((id) => id !== routeId) : [...current, routeId],
+    );
   };
 
-  const updatePerRoute = (routeId: string, patch: Partial<PerRouteState>) => {
-    setPerRoute((current) => ({ ...current, [routeId]: { ...current[routeId], ...patch } }));
-  };
+  const parsedOdometer = parseNumber(odometerKm);
+  const parsedFuelQuantity = parseNumber(fuelQuantity);
+  const previewDistance =
+    selectedVehicle?.lastOdometerKm != null && parsedOdometer !== null && parsedOdometer >= selectedVehicle.lastOdometerKm
+      ? parsedOdometer - selectedVehicle.lastOdometerKm
+      : null;
+  const isBaseline = selectedVehicle != null && selectedVehicle.lastOdometerKm === null;
+  const previewEfficiency = (() => {
+    if (previewDistance === null || parsedFuelQuantity === null || parsedFuelQuantity <= 0) return null;
+    const liters = fuelUnit === "liter" ? parsedFuelQuantity : parsedFuelQuantity * 3.785411784;
+    if (liters <= 0) return null;
+    return previewDistance / liters;
+  })();
 
   const canSubmit =
-    selectedRouteIds.length > 0 &&
-    vehicle !== null &&
-    vehicle.fuelTypes.length > 0 &&
+    selectedVehicle !== null &&
+    selectedVehicle.fuelTypes.length > 0 &&
     selectedFuelTypeId !== "" &&
-    logDate !== "" &&
-    selectedRouteIds.every((routeId) => {
-      const state = perRoute[routeId];
-      if (!state) return false;
-      const start = parseNumber(state.odometerStartKm);
-      const end = parseNumber(state.odometerEndKm);
-      const quantity = parseNumber(state.fuelQuantity);
-      return start !== null && start >= 0 && end !== null && end >= start && quantity !== null && quantity > 0;
-    });
+    parsedOdometer !== null &&
+    parsedOdometer >= 0 &&
+    parsedFuelQuantity !== null &&
+    parsedFuelQuantity > 0;
 
   const handleSubmit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || !selectedVehicle || parsedOdometer === null || parsedFuelQuantity === null) return;
     setSubmitError(null);
+    setPhotoUploadWarning(null);
     setIsSubmitting(true);
     try {
-      const routesInput: CreateMileageLogRouteInput[] = selectedRouteIds.map((routeId) => {
-        const state = perRoute[routeId];
-        return {
-          routeId,
-          tripDirection: state.tripDirection,
-          odometerStartKm: parseNumber(state.odometerStartKm) ?? 0,
-          odometerEndKm: parseNumber(state.odometerEndKm) ?? 0,
-          fuelQuantity: parseNumber(state.fuelQuantity) ?? 0,
-          fuelUnit: state.fuelUnit,
-        };
-      });
-      await createMileageFuelLog({
-        logDate,
+      const result = await createMileageFuelLog({
+        fleetUnitId: selectedVehicle.fleetUnitId,
+        odometerKm: parsedOdometer,
         fuelTypeId: selectedFuelTypeId,
+        fuelQuantity: parsedFuelQuantity,
+        fuelUnit,
+        tripDirection: tripDirection || null,
+        routeIds: selectedRouteIds,
         notes: notes.trim() || null,
-        routes: routesInput,
       });
+
+      if (photoFile) {
+        try {
+          await uploadOdometerPhoto(result.id, result.fleetUnitId, photoFile);
+        } catch (photoError_) {
+          const normalized =
+            photoError_ instanceof MileageFuelRepositoryError
+              ? photoError_
+              : normalizeMileageFuelRepositoryError(photoError_);
+          setPhotoUploadWarning(
+            `El registro se guardó correctamente, pero no fue posible subir la fotografía: ${normalized.message}`,
+          );
+        }
+      }
+
       onCreated();
     } catch (error) {
       const normalized =
@@ -229,11 +222,6 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
       setIsSubmitting(false);
     }
   };
-
-  const selectedRoutes = useMemo(
-    () => selectedRouteIds.map((id) => routes.find((route) => route.supabaseId === id)).filter((r): r is DriverRouteSummary => Boolean(r)),
-    [selectedRouteIds, routes],
-  );
 
   return createPortal(
     <div
@@ -266,221 +254,277 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
           </header>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
-            <label className="block">
-              <span className={LABEL_CLASS}>Fecha</span>
-              <input
-                type="date"
-                value={logDate}
-                max={todayIsoDate()}
-                onChange={(event) => setLogDate(event.target.value)}
-                className={`mt-1 ${INPUT_CLASS}`}
-              />
-            </label>
+            <div className="text-sm text-slate-300">
+              Fecha: <span className="font-semibold text-slate-100">{new Date().toLocaleDateString("es-PE")}</span>
+            </div>
 
             <div>
-              <span className={LABEL_CLASS}>Rutas</span>
-              {isLoadingRoutes ? (
+              <span className={LABEL_CLASS}>Vehículo</span>
+              {isLoadingVehicles ? (
                 <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
                   <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  Cargando tus rutas…
+                  Cargando tu unidad asignada…
                 </p>
-              ) : routesError ? (
-                <p className="mt-2 text-xs font-semibold text-red-300">{routesError}</p>
-              ) : routes.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">No tienes rutas registradas todavía.</p>
+              ) : vehiclesError ? (
+                <p role="alert" className="mt-2 text-xs font-semibold text-red-300">
+                  {vehiclesError}
+                </p>
+              ) : vehicles.length === 0 ? (
+                <p role="alert" className="mt-2 flex items-start gap-2 text-xs font-semibold text-amber-300">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  No tienes una unidad asignada actualmente. Contacte a un administrador.
+                </p>
+              ) : vehicles.length === 1 ? (
+                <p className="mt-1 text-sm font-semibold text-slate-200">
+                  {vehicles[0].fleetUnitPlate} · {vehicles[0].fleetUnitCode}
+                </p>
               ) : (
-                <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/50 p-2">
-                  {routes.map((route) => (
-                    <label
-                      key={route.supabaseId}
-                      className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-800/60"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedRouteIds.includes(route.supabaseId)}
-                        onChange={() => toggleRoute(route.supabaseId)}
-                        className="h-4 w-4 shrink-0 rounded border-slate-600 text-[#971d75] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                      />
-                      <span className="min-w-0 flex-1 text-xs">
-                        <span className="font-mono font-bold text-[#d455a9]">{route.code}</span>
-                        {" · "}
-                        <span className="text-slate-300">{route.origin} → {route.destination}</span>
-                        <span className="ml-1 text-slate-500">({formatRouteDate(route.routeDate)})</span>
-                      </span>
-                    </label>
+                <select
+                  value={selectedFleetUnitId}
+                  onChange={(event) => setSelectedFleetUnitId(event.target.value)}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                >
+                  <option value="">Seleccionar unidad</option>
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.fleetUnitId} value={vehicle.fleetUnitId}>
+                      {vehicle.fleetUnitPlate} · {vehicle.fleetUnitCode}
+                    </option>
                   ))}
-                </div>
+                </select>
               )}
             </div>
 
-            {selectedRouteIds.length > 0 && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-                {isResolvingVehicle ? (
-                  <p className="flex items-center gap-2 text-xs text-slate-500">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Resolviendo vehículo…
-                  </p>
-                ) : resolveError ? (
-                  <p role="alert" className="flex items-start gap-2 text-xs font-semibold text-red-300">
+            {selectedVehicle && (
+              <>
+                {selectedVehicle.fuelTypes.length === 0 ? (
+                  <p role="alert" className="flex items-start gap-2 text-xs font-semibold text-amber-300">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    {resolveError}
+                    Esta unidad no tiene un tipo de combustible configurado. Solicite al administrador actualizar
+                    la unidad.
                   </p>
-                ) : vehicle ? (
-                  <>
-                    <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-                      <div>
-                        <dt className="text-slate-500">Unidad</dt>
-                        <dd className="mt-0.5 font-semibold text-slate-200">{vehicle.fleetUnitPlate}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Tipo</dt>
-                        <dd className="mt-0.5 font-semibold text-slate-200">
-                          {vehicle.vehicleType === "tractor" ? "Tracto" : "Camión"}
-                        </dd>
-                      </div>
-                      {vehicle.lastOdometerKm !== null && (
-                        <div>
-                          <dt className="text-slate-500">Último odómetro</dt>
-                          <dd className="mt-0.5 font-semibold text-slate-200">
-                            {vehicle.lastOdometerKm.toLocaleString("es-PE")} km
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                    {vehicle.fuelTypes.length === 0 ? (
-                      <p role="alert" className="mt-3 flex items-start gap-2 text-xs font-semibold text-amber-300">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        Esta unidad no tiene un tipo de combustible configurado. Solicite al administrador
-                        actualizar la unidad.
-                      </p>
-                    ) : vehicle.fuelTypes.length === 1 ? (
-                      <p className="mt-3 text-xs text-slate-400">
-                        Combustible: <span className="font-semibold text-slate-200">{vehicle.fuelTypes[0].name}</span>
-                      </p>
-                    ) : (
-                      <label className="mt-3 block">
-                        <span className={LABEL_CLASS}>Combustible</span>
-                        <select
-                          value={selectedFuelTypeId}
-                          onChange={(event) => setSelectedFuelTypeId(event.target.value)}
-                          className={`mt-1 ${INPUT_CLASS}`}
-                        >
-                          <option value="">Seleccionar combustible</option>
-                          {vehicle.fuelTypes.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                  </>
-                ) : null}
-              </div>
-            )}
+                ) : selectedVehicle.fuelTypes.length === 1 ? (
+                  <p className="text-xs text-slate-400">
+                    Combustible: <span className="font-semibold text-slate-200">{selectedVehicle.fuelTypes[0].name}</span>
+                  </p>
+                ) : (
+                  <label className="block">
+                    <span className={LABEL_CLASS}>Combustible</span>
+                    <select
+                      value={selectedFuelTypeId}
+                      onChange={(event) => setSelectedFuelTypeId(event.target.value)}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    >
+                      <option value="">Seleccionar combustible</option>
+                      {selectedVehicle.fuelTypes.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
-            {selectedRoutes.map((route) => {
-              const state = perRoute[route.supabaseId] ?? emptyPerRouteState("");
-              const distance = previewDistance(state);
-              const efficiency = previewEfficiency(state);
-              return (
-                <div key={route.supabaseId} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-                  <p className="font-mono text-xs font-bold text-[#d455a9]">{route.code}</p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {route.origin} → {route.destination}
+                <div>
+                  <span className={LABEL_CLASS}>Último odómetro registrado</span>
+                  <p className="mt-1 text-sm font-semibold text-slate-200">
+                    {selectedVehicle.lastOdometerKm !== null
+                      ? `${selectedVehicle.lastOdometerKm.toLocaleString("es-PE")} km`
+                      : "Sin registros previos"}
                   </p>
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label>
-                      <span className={LABEL_CLASS}>Tipo de recorrido</span>
-                      <select
-                        value={state.tripDirection}
-                        onChange={(event) =>
-                          updatePerRoute(route.supabaseId, { tripDirection: event.target.value as TripDirection })
-                        }
-                        className={`mt-1 ${INPUT_CLASS}`}
-                      >
-                        {(Object.keys(TRIP_DIRECTION_LABELS) as TripDirection[]).map((direction) => (
-                          <option key={direction} value={direction}>
-                            {TRIP_DIRECTION_LABELS[direction]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div />
-                    <label>
-                      <span className={LABEL_CLASS}>Odómetro inicial</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step={0.1}
-                        value={state.odometerStartKm}
-                        onChange={(event) => updatePerRoute(route.supabaseId, { odometerStartKm: event.target.value })}
-                        className={`mt-1 ${INPUT_CLASS}`}
-                      />
-                    </label>
-                    <label>
-                      <span className={LABEL_CLASS}>Odómetro final</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step={0.1}
-                        value={state.odometerEndKm}
-                        onChange={(event) => updatePerRoute(route.supabaseId, { odometerEndKm: event.target.value })}
-                        className={`mt-1 ${INPUT_CLASS}`}
-                      />
-                    </label>
-                    <label>
-                      <span className={LABEL_CLASS}>Consumo</span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step={0.01}
-                        value={state.fuelQuantity}
-                        onChange={(event) => updatePerRoute(route.supabaseId, { fuelQuantity: event.target.value })}
-                        className={`mt-1 ${INPUT_CLASS}`}
-                      />
-                    </label>
-                    <label>
-                      <span className={LABEL_CLASS}>Unidad</span>
-                      <select
-                        value={state.fuelUnit}
-                        onChange={(event) => updatePerRoute(route.supabaseId, { fuelUnit: event.target.value as FuelUnit })}
-                        className={`mt-1 ${INPUT_CLASS}`}
-                      >
-                        <option value="liter">Litros</option>
-                        <option value="gallon">Galones</option>
-                      </select>
-                    </label>
+                </div>
+
+                <label className="block">
+                  <span className={LABEL_CLASS}>Odómetro actual</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={0.1}
+                    value={odometerKm}
+                    onChange={(event) => setOdometerKm(event.target.value)}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                </label>
+
+                {isBaseline ? (
+                  <p className="rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-xs text-slate-400">
+                    Esta será la lectura inicial de referencia para esta unidad.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-4 text-xs">
+                    <p className="text-slate-400">
+                      Recorrido calculado:{" "}
+                      <span className="font-semibold text-slate-200">
+                        {previewDistance !== null ? `${previewDistance.toFixed(1)} km` : "—"}
+                      </span>
+                    </p>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-4 text-xs">
-                    <p className="text-slate-400">
-                      Recorrido: <span className="font-semibold text-slate-200">{distance !== null ? `${distance.toFixed(1)} km` : "—"}</span>
+                )}
+
+                <label className="block">
+                  <span className={LABEL_CLASS}>Tipo de recorrido (opcional)</span>
+                  <select
+                    value={tripDirection}
+                    onChange={(event) => setTripDirection(event.target.value as TripDirection | "")}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  >
+                    <option value="">Sin especificar</option>
+                    {(Object.keys(TRIP_DIRECTION_LABELS) as TripDirection[]).map((direction) => (
+                      <option key={direction} value={direction}>
+                        {TRIP_DIRECTION_LABELS[direction]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label>
+                    <span className={LABEL_CLASS}>Consumo</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step={0.01}
+                      value={fuelQuantity}
+                      onChange={(event) => setFuelQuantity(event.target.value)}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  </label>
+                  <label>
+                    <span className={LABEL_CLASS}>Unidad</span>
+                    <select
+                      value={fuelUnit}
+                      onChange={(event) => setFuelUnit(event.target.value as FuelUnit)}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    >
+                      <option value="liter">Litros</option>
+                      <option value="gallon">Galones</option>
+                    </select>
+                  </label>
+                </div>
+
+                {!isBaseline && (
+                  <p className="text-xs text-slate-400">
+                    Rendimiento estimado:{" "}
+                    <span className="font-semibold text-slate-200">
+                      {previewEfficiency !== null ? `${previewEfficiency.toFixed(2)} km/L` : "—"}
+                    </span>
+                  </p>
+                )}
+
+                <div>
+                  <span className={LABEL_CLASS}>Rutas relacionadas (opcional)</span>
+                  <p className="mt-1 text-[11px] text-slate-500">Puede dejar este campo vacío.</p>
+                  {isLoadingRoutes ? (
+                    <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando tus rutas…
                     </p>
-                    <p className="text-slate-400">
-                      Rendimiento: <span className="font-semibold text-slate-200">{efficiency !== null ? `${efficiency.toFixed(2)} km/L` : "—"}</span>
-                    </p>
+                  ) : routes.length === 0 ? (
+                    <p className="mt-2 text-xs text-slate-500">No tienes rutas registradas todavía.</p>
+                  ) : (
+                    <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/50 p-2">
+                      {routes.map((route) => (
+                        <label
+                          key={route.supabaseId}
+                          className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-800/60"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedRouteIds.includes(route.supabaseId)}
+                            onChange={() => toggleRoute(route.supabaseId)}
+                            className="h-4 w-4 shrink-0 rounded border-slate-600 text-[#971d75] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                          />
+                          <span className="min-w-0 flex-1 text-xs">
+                            <span className="font-mono font-bold text-[#d455a9]">{route.code}</span>
+                            {" · "}
+                            <span className="text-slate-300">{route.origin} → {route.destination}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <span className={LABEL_CLASS}>Foto del odómetro (opcional)</span>
+                  <div className="mt-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(event) => handlePhotoChange(event.target.files?.[0] ?? null)}
+                      className="hidden"
+                    />
+                    {!photoFile ? (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/40 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        Tomar / seleccionar foto
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        {photoPreviewUrl && (
+                          <img
+                            src={photoPreviewUrl}
+                            alt="Vista previa de la fotografía"
+                            className="h-20 w-20 rounded-xl border border-slate-800 object-cover"
+                          />
+                        )}
+                        <div className="flex flex-col gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="text-xs font-bold text-[#e17cbd] hover:underline"
+                          >
+                            Cambiar imagen
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhotoFile(null);
+                              if (fileInputRef.current) fileInputRef.current.value = "";
+                            }}
+                            className="text-xs font-bold text-red-400 hover:underline"
+                          >
+                            Quitar imagen
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {photoError && (
+                      <p role="alert" className="mt-1.5 text-xs font-semibold text-red-300">
+                        {photoError}
+                      </p>
+                    )}
                   </div>
                 </div>
-              );
-            })}
 
-            <label className="block">
-              <span className={LABEL_CLASS}>Notas (opcional)</span>
-              <textarea
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                maxLength={1000}
-                rows={2}
-                className={`mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]`}
-              />
-            </label>
+                <label className="block">
+                  <span className={LABEL_CLASS}>Notas (opcional)</span>
+                  <textarea
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    maxLength={1000}
+                    rows={2}
+                    className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  />
+                </label>
+              </>
+            )}
 
             {submitError && (
               <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">
                 {submitError}
+              </p>
+            )}
+            {photoUploadWarning && (
+              <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300">
+                {photoUploadWarning}
               </p>
             )}
           </div>

@@ -1,7 +1,7 @@
 import type {
   CreateMileageLogInput,
   CreateMileageLogResult,
-  MileageLogVehicleResolution,
+  MileageLogVehicleOption,
   MonthlyMileageFuelReport,
   MonthlyMileageFuelReportParams,
   MyMileageLog,
@@ -11,7 +11,7 @@ import {
   MileageFuelRepositoryError,
   normalizeMileageFuelRepositoryError,
   parseCreateMileageLogResult,
-  parseMileageLogVehicleResolution,
+  parseMileageLogVehicleOptions,
   parseMonthlyMileageFuelReport,
   parseMyMileageLogsResult,
 } from "./mileageFuelRepositorySupport";
@@ -38,14 +38,12 @@ async function getSupabaseClient(): Promise<SupabaseClient> {
   return clientPromise;
 }
 
-export async function resolveMileageLogVehicle(routeIds: string[]): Promise<MileageLogVehicleResolution> {
+export async function getMileageLogVehicleOptions(): Promise<MileageLogVehicleOption[]> {
   try {
     const supabase = await getSupabaseClient();
-    const { data, error } = await supabase.rpc("driver_resolve_mileage_log_vehicle", {
-      p_payload: { route_ids: routeIds },
-    });
+    const { data, error } = await supabase.rpc("driver_mileage_log_vehicle_options", { p_payload: {} });
     if (error) throw error;
-    return parseMileageLogVehicleResolution(data);
+    return parseMileageLogVehicleOptions(data);
   } catch (error) {
     throw normalizeMileageFuelRepositoryError(error);
   }
@@ -56,17 +54,14 @@ export async function createMileageFuelLog(input: CreateMileageLogInput): Promis
     const supabase = await getSupabaseClient();
     const { data, error } = await supabase.rpc("driver_create_mileage_fuel_log", {
       p_payload: {
-        log_date: input.logDate,
+        fleet_unit_id: input.fleetUnitId,
+        odometer_km: input.odometerKm,
         fuel_type_id: input.fuelTypeId,
+        fuel_quantity: input.fuelQuantity,
+        fuel_unit: input.fuelUnit,
+        trip_direction: input.tripDirection ?? null,
+        route_ids: input.routeIds ?? [],
         notes: input.notes ?? null,
-        routes: input.routes.map((route) => ({
-          route_id: route.routeId,
-          trip_direction: route.tripDirection,
-          odometer_start_km: route.odometerStartKm,
-          odometer_end_km: route.odometerEndKm,
-          fuel_quantity: route.fuelQuantity,
-          fuel_unit: route.fuelUnit,
-        })),
       },
     });
     if (error) throw error;

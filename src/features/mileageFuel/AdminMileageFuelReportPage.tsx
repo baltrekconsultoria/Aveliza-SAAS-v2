@@ -10,11 +10,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertTriangle, Fuel, Gauge, RefreshCw, Route as RouteIcon, X } from "lucide-react";
-import type { MonthlyMileageFuelReport } from "../../types/mileageFuel";
+import { AlertTriangle, Camera, Fuel, Gauge, RefreshCw, Route as RouteIcon, X } from "lucide-react";
+import type { MileageFuelReportDetailRow, MonthlyMileageFuelReport } from "../../types/mileageFuel";
 import type { DriverMaster, FleetUnitMaster } from "../../types/fleetCloud";
 import { listDrivers } from "../drivers/driversRepository";
 import { listFleetUnits } from "../fleetUnits/fleetUnitsRepository";
+import { PhotoLightbox } from "../../components/PhotoLightbox";
+import { resolveOdometerPhotoSignedUrl } from "./mileageFuelMediaRepository";
 import { getMonthlyMileageFuelReport } from "./mileageFuelRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
 
@@ -48,6 +50,38 @@ const TRIP_DIRECTION_LABELS: Record<string, string> = {
   return: "Sólo vuelta",
   round_trip: "Ida y vuelta",
 };
+
+function EvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+
+  if (!row.odometerPhotoBucket || !row.odometerPhotoPath) {
+    return <span className="text-slate-600">—</span>;
+  }
+
+  const handleOpen = () => {
+    resolveOdometerPhotoSignedUrl(row.odometerPhotoBucket as string, row.odometerPhotoPath as string)
+      .then((url) => {
+        setSignedUrl(url);
+        setIsLightboxOpen(true);
+      })
+      .catch(() => undefined);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleOpen}
+        className="flex items-center gap-1 text-[#e17cbd] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+      >
+        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+        Ver
+      </button>
+      <PhotoLightbox imageUrl={isLightboxOpen ? signedUrl : null} onClose={() => setIsLightboxOpen(false)} />
+    </>
+  );
+}
 
 export function AdminMileageFuelReportPage() {
   const [year, setYear] = useState(currentYear());
@@ -251,6 +285,9 @@ export function AdminMileageFuelReportPage() {
               <Gauge className="h-5 w-5 text-blue-400" aria-hidden="true" />
               <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Rendimiento promedio</p>
               <p className="mt-1 text-2xl font-bold text-slate-100">{formatEfficiency(report.summary.efficiencyKmPerLiter)}</p>
+              <p className="mt-1 text-[10px] text-slate-500">
+                Excluye combustible de lecturas base (sin lectura anterior)
+              </p>
             </div>
           </div>
 
@@ -276,20 +313,20 @@ export function AdminMileageFuelReportPage() {
 
           <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Fecha</th>
-                    <th className="px-4 py-3">Ruta</th>
-                    <th className="px-4 py-3">Chofer</th>
                     <th className="px-4 py-3">Vehículo</th>
-                    <th className="px-4 py-3">Recorrido</th>
-                    <th className="px-4 py-3 text-right">Odóm. inicial</th>
-                    <th className="px-4 py-3 text-right">Odóm. final</th>
-                    <th className="px-4 py-3 text-right">Km</th>
+                    <th className="px-4 py-3">Chofer</th>
+                    <th className="px-4 py-3">Ruta(s)</th>
+                    <th className="px-4 py-3">Tipo recorrido</th>
+                    <th className="px-4 py-3 text-right">Odóm. actual</th>
+                    <th className="px-4 py-3 text-right">Odóm. anterior</th>
+                    <th className="px-4 py-3 text-right">Recorrido</th>
                     <th className="px-4 py-3 text-right">Consumo</th>
-                    <th className="px-4 py-3 text-right">Litros</th>
                     <th className="px-4 py-3 text-right">Rendimiento</th>
+                    <th className="px-4 py-3">Evidencia</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
@@ -301,28 +338,45 @@ export function AdminMileageFuelReportPage() {
                     </tr>
                   )}
                   {report.details.map((row) => (
-                    <tr key={row.detailId}>
+                    <tr key={row.logId}>
                       <td className="px-4 py-3 text-slate-300">{row.logDate}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-mono font-bold text-[#d455a9]">{row.routeCode}</p>
-                        {row.purchaseOrderCode && (
-                          <p className="mt-0.5 font-mono text-[10px] text-slate-500">{row.purchaseOrderCode}</p>
-                        )}
-                        <p className="mt-0.5 text-[10px] text-slate-500">
-                          {row.origin} → {row.destination}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 text-slate-300">{row.driverName}</td>
                       <td className="px-4 py-3 text-slate-300">
                         {row.fleetUnitPlate} · {row.fleetUnitCode}
                       </td>
-                      <td className="px-4 py-3 text-slate-300">{TRIP_DIRECTION_LABELS[row.tripDirection] ?? row.tripDirection}</td>
-                      <td className="px-4 py-3 text-right text-slate-300">{row.odometerStartKm.toLocaleString("es-PE")}</td>
-                      <td className="px-4 py-3 text-right text-slate-300">{row.odometerEndKm.toLocaleString("es-PE")}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-200">{row.distanceKm.toFixed(1)}</td>
-                      <td className="px-4 py-3 text-right text-slate-300">{formatOriginalFuel(row.fuelQuantity, row.fuelUnit)}</td>
-                      <td className="px-4 py-3 text-right text-slate-300">{row.fuelQuantityLiters.toFixed(2)}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-200">{formatEfficiency(row.efficiencyKmPerLiter)}</td>
+                      <td className="px-4 py-3 text-slate-300">{row.driverName}</td>
+                      <td className="px-4 py-3">
+                        {row.routes.length === 0 ? (
+                          <span className="text-slate-500">Sin ruta asociada</span>
+                        ) : (
+                          row.routes.map((route) => (
+                            <p key={route.routeId} className="font-mono font-bold text-[#d455a9]">
+                              {route.routeCode}
+                            </p>
+                          ))
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {row.tripDirection ? (TRIP_DIRECTION_LABELS[row.tripDirection] ?? row.tripDirection) : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">{row.odometerKm.toLocaleString("es-PE")}</td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {row.previousOdometerKm !== null ? row.previousOdometerKm.toLocaleString("es-PE") : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-200">
+                        {row.distanceKm !== null ? row.distanceKm.toFixed(1) : "Línea base"}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {formatOriginalFuel(row.fuelQuantity, row.fuelUnit)}
+                        {row.fuelUnit === "gallon" && (
+                          <span className="ml-1 text-slate-500">({row.fuelQuantityLiters.toFixed(2)} L)</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-200">
+                        {formatEfficiency(row.efficiencyKmPerLiter)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <EvidenceCell row={row} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

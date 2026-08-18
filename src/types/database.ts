@@ -246,14 +246,75 @@ export type Database = {
           },
         ]
       }
+      farm_driver_notes: {
+        Row: {
+          created_at: string
+          driver_id: string
+          farm_id: string
+          id: string
+          is_active: boolean
+          note: string
+          route_id: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          driver_id: string
+          farm_id: string
+          id?: string
+          is_active?: boolean
+          note: string
+          route_id?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          driver_id?: string
+          farm_id?: string
+          id?: string
+          is_active?: boolean
+          note?: string
+          route_id?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farm_driver_notes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_driver_notes_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_driver_notes_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       farms: {
         Row: {
           code: string
           created_at: string
           created_by: string | null
+          estimated_outbound_minutes: number | null
+          estimated_return_minutes: number | null
           id: string
           is_active: boolean
+          latitude: number | null
+          longitude: number | null
           name: string
+          outbound_distance_km: number | null
+          return_distance_km: number | null
           supplier_id: string
           updated_at: string
           updated_by: string | null
@@ -263,9 +324,15 @@ export type Database = {
           code?: string
           created_at?: string
           created_by?: string | null
+          estimated_outbound_minutes?: number | null
+          estimated_return_minutes?: number | null
           id?: string
           is_active?: boolean
+          latitude?: number | null
+          longitude?: number | null
           name: string
+          outbound_distance_km?: number | null
+          return_distance_km?: number | null
           supplier_id: string
           updated_at?: string
           updated_by?: string | null
@@ -275,9 +342,15 @@ export type Database = {
           code?: string
           created_at?: string
           created_by?: string | null
+          estimated_outbound_minutes?: number | null
+          estimated_return_minutes?: number | null
           id?: string
           is_active?: boolean
+          latitude?: number | null
+          longitude?: number | null
           name?: string
+          outbound_distance_km?: number | null
+          return_distance_km?: number | null
           supplier_id?: string
           updated_at?: string
           updated_by?: string | null
@@ -1409,6 +1482,7 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      driver_add_farm_note: { Args: { p_payload: Json }; Returns: Json }
       driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
       driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
       finish_loading_and_depart: { Args: { p_payload: Json }; Returns: Json }

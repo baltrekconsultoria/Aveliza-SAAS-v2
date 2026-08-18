@@ -1,3 +1,5 @@
+import type { FarmReference } from "./farmReference";
+
 export type DriverRouteStatus =
   | "scheduled"
   | "moving"
@@ -77,6 +79,7 @@ export interface DriverRouteDetail {
   annulledAt: string | null;
   annulReason: string | null;
   lines: DriverRouteLine[];
+  farmReference: FarmReference | null;
 }
 
 export interface DriverRouteTransitionResult {

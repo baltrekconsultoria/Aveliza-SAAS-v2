@@ -429,6 +429,39 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                 </dl>
               </div>
 
+              {/* Bloque 4b — Referencia de granja (solo texto, sin mapa ni notas para T1/Admin) */}
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Referencia de granja
+                </h3>
+                <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field
+                    label="Ubicación"
+                    value={
+                      route.farmReference?.latitude != null && route.farmReference.longitude != null
+                        ? `${route.farmReference.latitude.toFixed(6)}, ${route.farmReference.longitude.toFixed(6)}`
+                        : "No registrada"
+                    }
+                  />
+                  <Field
+                    label="Tiempo ida (ref.)"
+                    value={formatMinutes(route.farmReference?.estimatedOutboundMinutes ?? null)}
+                  />
+                  <Field
+                    label="Distancia ida (ref.)"
+                    value={formatDistanceKm(route.farmReference?.outboundDistanceKm ?? null)}
+                  />
+                  <Field
+                    label="Tiempo vuelta (ref.)"
+                    value={formatMinutes(route.farmReference?.estimatedReturnMinutes ?? null)}
+                  />
+                  <Field
+                    label="Distancia vuelta (ref.)"
+                    value={formatDistanceKm(route.farmReference?.returnDistanceKm ?? null)}
+                  />
+                </dl>
+              </div>
+
               {/* Bloque 5 — Observaciones */}
               {route.observations && (
                 <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">

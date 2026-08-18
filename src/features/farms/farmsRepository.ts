@@ -31,15 +31,42 @@ export function mapFarmRowToDomain(row: FarmRow): FarmMaster {
     nombre: row.name,
     zona: row.zone,
     activo: row.is_active,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    estimatedOutboundMinutes: row.estimated_outbound_minutes,
+    estimatedReturnMinutes: row.estimated_return_minutes,
+    outboundDistanceKm: row.outbound_distance_km,
+    returnDistanceKm: row.return_distance_km,
   };
 }
 
 export function mapCreateFarmInputToInsert(input: CreateFarmInput): FarmInsert {
-  return { supplier_id: input.supplierSupabaseId, name: input.nombre, zone: input.zona, is_active: input.activo };
+  return {
+    supplier_id: input.supplierSupabaseId,
+    name: input.nombre,
+    zone: input.zona,
+    is_active: input.activo,
+    latitude: input.latitude ?? null,
+    longitude: input.longitude ?? null,
+    estimated_outbound_minutes: input.estimatedOutboundMinutes ?? null,
+    estimated_return_minutes: input.estimatedReturnMinutes ?? null,
+    outbound_distance_km: input.outboundDistanceKm ?? null,
+    return_distance_km: input.returnDistanceKm ?? null,
+  };
 }
 
 export function mapUpdateFarmInputToUpdate(input: UpdateFarmInput): FarmUpdate {
-  return { name: input.nombre, zone: input.zona, is_active: input.activo };
+  return {
+    name: input.nombre,
+    zone: input.zona,
+    is_active: input.activo,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    estimated_outbound_minutes: input.estimatedOutboundMinutes,
+    estimated_return_minutes: input.estimatedReturnMinutes,
+    outbound_distance_km: input.outboundDistanceKm,
+    return_distance_km: input.returnDistanceKm,
+  };
 }
 
 export async function listFarms(): Promise<FarmMaster[]> {

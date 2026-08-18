@@ -55,6 +55,12 @@ export function SuppliersFarmsPage({ canManage }: Props) {
   const [supplierName, setSupplierName] = useState("");
   const [farmName, setFarmName] = useState("");
   const [farmZone, setFarmZone] = useState("");
+  const [farmLatitude, setFarmLatitude] = useState("");
+  const [farmLongitude, setFarmLongitude] = useState("");
+  const [farmEstimatedOutboundMinutes, setFarmEstimatedOutboundMinutes] = useState("");
+  const [farmEstimatedReturnMinutes, setFarmEstimatedReturnMinutes] = useState("");
+  const [farmOutboundDistanceKm, setFarmOutboundDistanceKm] = useState("");
+  const [farmReturnDistanceKm, setFarmReturnDistanceKm] = useState("");
   const [supplierFormError, setSupplierFormError] = useState<string | null>(null);
   const [farmFormError, setFarmFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -114,6 +120,12 @@ export function SuppliersFarmsPage({ canManage }: Props) {
       setEditingFarmId(null);
       setFarmName("");
       setFarmZone("");
+      setFarmLatitude("");
+      setFarmLongitude("");
+      setFarmEstimatedOutboundMinutes("");
+      setFarmEstimatedReturnMinutes("");
+      setFarmOutboundDistanceKm("");
+      setFarmReturnDistanceKm("");
       setFarmFormError(null);
     }
   }, [selected, selectedSupplierId]);
@@ -157,6 +169,12 @@ export function SuppliersFarmsPage({ canManage }: Props) {
       setEditingFarmId(null);
       setFarmName("");
       setFarmZone("");
+      setFarmLatitude("");
+      setFarmLongitude("");
+      setFarmEstimatedOutboundMinutes("");
+      setFarmEstimatedReturnMinutes("");
+      setFarmOutboundDistanceKm("");
+      setFarmReturnDistanceKm("");
       setFarmFormError(null);
     }
   }, [editingFarm, editingFarmId, farmFormMode, selectedSupplierId]);
@@ -173,7 +191,18 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     setEditingFarmId(null);
     setFarmName("");
     setFarmZone("");
+    setFarmLatitude("");
+    setFarmLongitude("");
+    setFarmEstimatedOutboundMinutes("");
+    setFarmEstimatedReturnMinutes("");
+    setFarmOutboundDistanceKm("");
+    setFarmReturnDistanceKm("");
     setFarmFormError(null);
+  };
+
+  const setFarmMapLocation = (latitude: number, longitude: number) => {
+    setFarmLatitude(latitude.toFixed(6));
+    setFarmLongitude(longitude.toFixed(6));
   };
 
   const clearSuccess = () => {
@@ -220,6 +249,12 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     setEditingFarmId(null);
     setFarmName("");
     setFarmZone("");
+    setFarmLatitude("");
+    setFarmLongitude("");
+    setFarmEstimatedOutboundMinutes("");
+    setFarmEstimatedReturnMinutes("");
+    setFarmOutboundDistanceKm("");
+    setFarmReturnDistanceKm("");
     setFarmFormError(null);
   };
 
@@ -230,6 +265,20 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     setEditingFarmId(farm.supabaseId);
     setFarmName(farm.nombre);
     setFarmZone(farm.zona);
+    setFarmLatitude(farm.latitude !== null ? String(farm.latitude) : "");
+    setFarmLongitude(farm.longitude !== null ? String(farm.longitude) : "");
+    setFarmEstimatedOutboundMinutes(
+      farm.estimatedOutboundMinutes !== null ? String(farm.estimatedOutboundMinutes) : "",
+    );
+    setFarmEstimatedReturnMinutes(
+      farm.estimatedReturnMinutes !== null ? String(farm.estimatedReturnMinutes) : "",
+    );
+    setFarmOutboundDistanceKm(
+      farm.outboundDistanceKm !== null ? String(farm.outboundDistanceKm) : "",
+    );
+    setFarmReturnDistanceKm(
+      farm.returnDistanceKm !== null ? String(farm.returnDistanceKm) : "",
+    );
     setFarmFormError(null);
   };
 
@@ -306,6 +355,69 @@ export function SuppliersFarmsPage({ canManage }: Props) {
       return;
     }
 
+    const trimmedLatitude = farmLatitude.trim();
+    const trimmedLongitude = farmLongitude.trim();
+    if (trimmedLatitude === "" !== (trimmedLongitude === "")) {
+      setFarmFormError("Ingrese latitud y longitud juntas, o deje ambas vacías.");
+      return;
+    }
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+    if (trimmedLatitude !== "") {
+      latitude = Number(trimmedLatitude);
+      longitude = Number(trimmedLongitude);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+        setFarmFormError("La latitud debe estar entre -90 y 90.");
+        return;
+      }
+      if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        setFarmFormError("La longitud debe estar entre -180 y 180.");
+        return;
+      }
+    }
+    const parseNonNegativeInt = (value: string): number | null | "invalid" => {
+      const trimmed = value.trim();
+      if (trimmed === "") return null;
+      const parsed = Number(trimmed);
+      if (!Number.isInteger(parsed) || parsed < 0) return "invalid";
+      return parsed;
+    };
+    const parseNonNegativeFloat = (value: string): number | null | "invalid" => {
+      const trimmed = value.trim();
+      if (trimmed === "") return null;
+      const parsed = Number(trimmed);
+      if (!Number.isFinite(parsed) || parsed < 0) return "invalid";
+      return parsed;
+    };
+    const estimatedOutboundMinutes = parseNonNegativeInt(farmEstimatedOutboundMinutes);
+    if (estimatedOutboundMinutes === "invalid") {
+      setFarmFormError("El tiempo estimado de ida debe ser un entero mayor o igual a 0.");
+      return;
+    }
+    const estimatedReturnMinutes = parseNonNegativeInt(farmEstimatedReturnMinutes);
+    if (estimatedReturnMinutes === "invalid") {
+      setFarmFormError("El tiempo estimado de vuelta debe ser un entero mayor o igual a 0.");
+      return;
+    }
+    const outboundDistanceKm = parseNonNegativeFloat(farmOutboundDistanceKm);
+    if (outboundDistanceKm === "invalid") {
+      setFarmFormError("Los km de ida deben ser un número mayor o igual a 0.");
+      return;
+    }
+    const returnDistanceKm = parseNonNegativeFloat(farmReturnDistanceKm);
+    if (returnDistanceKm === "invalid") {
+      setFarmFormError("Los km de vuelta deben ser un número mayor o igual a 0.");
+      return;
+    }
+    const travelReference = {
+      latitude,
+      longitude,
+      estimatedOutboundMinutes,
+      estimatedReturnMinutes,
+      outboundDistanceKm,
+      returnDistanceKm,
+    };
+
     submitting.current = true;
     setIsSubmitting(true);
     setFarmFormError(null);
@@ -317,12 +429,14 @@ export function SuppliersFarmsPage({ canManage }: Props) {
           nombre: normalizedName,
           zona: normalizedZone,
           activo: true,
+          ...travelReference,
         });
       } else {
         await farms.updateFarm(farmToEdit.supabaseId, {
           nombre: normalizedName,
           zona: normalizedZone,
           activo: farmToEdit.activo,
+          ...travelReference,
         });
       }
       if (isMountedRef.current) {
@@ -458,10 +572,23 @@ export function SuppliersFarmsPage({ canManage }: Props) {
         farm={editingFarm}
         name={farmName}
         zone={farmZone}
+        latitude={farmLatitude}
+        longitude={farmLongitude}
+        estimatedOutboundMinutes={farmEstimatedOutboundMinutes}
+        estimatedReturnMinutes={farmEstimatedReturnMinutes}
+        outboundDistanceKm={farmOutboundDistanceKm}
+        returnDistanceKm={farmReturnDistanceKm}
         error={farmFormError}
         isSaving={isSubmitting || farms.isMutating}
         onNameChange={setFarmName}
         onZoneChange={setFarmZone}
+        onLatitudeChange={setFarmLatitude}
+        onLongitudeChange={setFarmLongitude}
+        onEstimatedOutboundMinutesChange={setFarmEstimatedOutboundMinutes}
+        onEstimatedReturnMinutesChange={setFarmEstimatedReturnMinutes}
+        onOutboundDistanceKmChange={setFarmOutboundDistanceKm}
+        onReturnDistanceKmChange={setFarmReturnDistanceKm}
+        onMapLocationChange={setFarmMapLocation}
         onSave={() => void submitFarm()}
         onCancel={closeFarmForm}
       />

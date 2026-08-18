@@ -16,6 +16,7 @@ import type {
   RouteVehicleType,
   UpdateRouteResult,
 } from "../../types/routesCloud";
+import type { FarmDriverNote, FarmReference } from "../../types/farmReference";
 
 export type RouteRepositoryErrorCode =
   | "invalid_response"
@@ -401,6 +402,33 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     updatedAt: stringValue(route, "updated_at"),
     lines: lines.map(parseRouteDetailLine),
     events: events.map(parseRouteDetailEvent),
+    farmReference: parseFarmReference(route.farm_reference),
+  };
+}
+
+function parseFarmDriverNote(value: unknown): FarmDriverNote {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    id: stringValue(value, "id"),
+    driverName: stringValue(value, "driver_name"),
+    note: stringValue(value, "note"),
+    createdAt: stringValue(value, "created_at"),
+  };
+}
+
+function parseFarmReference(value: unknown): FarmReference | null {
+  if (value === null) return null;
+  if (!isRecord(value)) invalidResponse();
+  const notes = value.notes;
+  if (!Array.isArray(notes)) invalidResponse();
+  return {
+    latitude: nullableNumber(value, "latitude"),
+    longitude: nullableNumber(value, "longitude"),
+    estimatedOutboundMinutes: nullableNumber(value, "estimated_outbound_minutes"),
+    estimatedReturnMinutes: nullableNumber(value, "estimated_return_minutes"),
+    outboundDistanceKm: nullableNumber(value, "outbound_distance_km"),
+    returnDistanceKm: nullableNumber(value, "return_distance_km"),
+    notes: notes.map(parseFarmDriverNote),
   };
 }
 

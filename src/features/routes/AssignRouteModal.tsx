@@ -10,6 +10,8 @@ import {
   X,
 } from "lucide-react";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import type { FarmMaster } from "../../types/farms";
+import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
 import {
@@ -24,7 +26,9 @@ import {
 import {
   allocationWarningMessage,
   formatCrateCapacity,
+  formatDistanceKm,
   formatMaxPayloadKg,
+  formatMinutes,
   formatRouteDate,
   formatWeightKg,
   routeVehicleTypeLabel,
@@ -145,6 +149,8 @@ export function AssignRouteModal({
   const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
 
   const [origin, setOrigin] = useState(order.farmName ?? "");
+  const [farmReference, setFarmReference] = useState<FarmMaster | null>(null);
+  const [isFarmReferenceOpen, setIsFarmReferenceOpen] = useState(false);
   const [routeDate, setRouteDate] = useState(() =>
     defaultRouteDate(order.dispatchDate),
   );
@@ -245,6 +251,30 @@ export function AssignRouteModal({
     // (parent conditionally renders it), so `order` is stable for its
     // lifetime.
   }, []);
+
+  // Discrete, read-only farm travel reference (no map, per scope decision —
+  // this form is not the place for an embedded map). Best-effort: a failed
+  // fetch just leaves the section absent, it never blocks route creation.
+  useEffect(() => {
+    if (!order.farmId) {
+      setFarmReference(null);
+      return;
+    }
+    let cancelled = false;
+    listFarmsBySupplier(order.supplierId)
+      .then((farms) => {
+        if (cancelled) return;
+        setFarmReference(
+          farms.find((farm) => farm.supabaseId === order.farmId) ?? null,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setFarmReference(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order.farmId, order.supplierId]);
 
   // Fetches the next available departure_order for routeDate on mount and
   // whenever routeDate changes. In "auto" mode this also prefills the field
@@ -980,6 +1010,53 @@ export function AssignRouteModal({
                     </dd>
                   </div>
                 </dl>
+              </div>
+            )}
+
+            {order.farmId && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <button
+                  type="button"
+                  onClick={() => setIsFarmReferenceOpen((current) => !current)}
+                  className="flex w-full items-center justify-between text-left"
+                >
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Referencia de granja
+                  </h3>
+                  {isFarmReferenceOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  )}
+                </button>
+                {isFarmReferenceOpen && (
+                  <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <dt className={LABEL_CLASS}>Tiempo ida (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatMinutes(farmReference?.estimatedOutboundMinutes ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Distancia ida (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatDistanceKm(farmReference?.outboundDistanceKm ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Tiempo vuelta (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatMinutes(farmReference?.estimatedReturnMinutes ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Distancia vuelta (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatDistanceKm(farmReference?.returnDistanceKm ?? null)}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
               </div>
             )}
 

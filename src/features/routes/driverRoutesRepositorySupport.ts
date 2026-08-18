@@ -5,6 +5,7 @@ import type {
   DriverRouteSummary,
   DriverRouteTransitionResult,
 } from "../../types/driverRoutesCloud";
+import type { FarmDriverNote, FarmReference } from "../../types/farmReference";
 
 export type DriverRouteRepositoryErrorCode =
   | "invalid_response"
@@ -20,6 +21,8 @@ export type DriverRouteRepositoryErrorCode =
   | "line_mismatch"
   | "already_annulled"
   | "resource_conflict"
+  | "invalid_note"
+  | "route_not_arrived"
   | "unknown";
 
 export class DriverRouteRepositoryError extends Error {
@@ -46,6 +49,9 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<DriverRouteRepositoryErrorCode, stri
   line_mismatch:
     "Los datos de recojo real no coinciden con las líneas de la Ruta.",
   already_annulled: "Esta Ruta fue anulada y ya no admite acciones.",
+  invalid_note: "La indicación debe tener entre 1 y 1000 caracteres.",
+  route_not_arrived:
+    "Solo puede dejar una indicación desde que llega a la granja en adelante.",
 };
 
 const ROUTE_STATUSES: ReadonlySet<string> = new Set([
@@ -206,6 +212,56 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
     annulledAt: nullableString(route, "annulled_at"),
     annulReason: nullableString(route, "annul_reason"),
     lines: lines.map(parseDriverRouteLine),
+    farmReference: parseFarmReference(route.farm_reference),
+  };
+}
+
+function parseFarmDriverNote(value: unknown): FarmDriverNote {
+  if (!isRecord(value)) invalidResponse();
+  return {
+    id: stringValue(value, "id"),
+    driverName: stringValue(value, "driver_name"),
+    note: stringValue(value, "note"),
+    createdAt: stringValue(value, "created_at"),
+  };
+}
+
+function parseFarmReference(value: unknown): FarmReference | null {
+  if (value === null) return null;
+  if (!isRecord(value)) invalidResponse();
+  const notes = value.notes;
+  if (!Array.isArray(notes)) invalidResponse();
+  return {
+    latitude: nullableNumber(value, "latitude"),
+    longitude: nullableNumber(value, "longitude"),
+    estimatedOutboundMinutes: nullableNumber(value, "estimated_outbound_minutes"),
+    estimatedReturnMinutes: nullableNumber(value, "estimated_return_minutes"),
+    outboundDistanceKm: nullableNumber(value, "outbound_distance_km"),
+    returnDistanceKm: nullableNumber(value, "return_distance_km"),
+    notes: notes.map(parseFarmDriverNote),
+  };
+}
+
+export interface AddFarmNoteResult {
+  id: string;
+  farmId: string;
+  routeId: string;
+  driverName: string;
+  note: string;
+  createdAt: string;
+}
+
+export function parseAddFarmNoteResult(value: unknown): AddFarmNoteResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  return {
+    id: stringValue(data, "id"),
+    farmId: stringValue(data, "farm_id"),
+    routeId: stringValue(data, "route_id"),
+    driverName: stringValue(data, "driver_name"),
+    note: stringValue(data, "note"),
+    createdAt: stringValue(data, "created_at"),
   };
 }
 
@@ -241,6 +297,18 @@ export function normalizeDriverRouteRepositoryError(
     return new DriverRouteRepositoryError(
       "profile_not_linked",
       DOMAIN_ERROR_MESSAGES.profile_not_linked ?? "",
+    );
+  }
+  if (message === "farm_note.invalid_note") {
+    return new DriverRouteRepositoryError(
+      "invalid_note",
+      DOMAIN_ERROR_MESSAGES.invalid_note ?? "",
+    );
+  }
+  if (message === "farm_note.route_not_arrived") {
+    return new DriverRouteRepositoryError(
+      "route_not_arrived",
+      DOMAIN_ERROR_MESSAGES.route_not_arrived ?? "",
     );
   }
   const routeMatch =

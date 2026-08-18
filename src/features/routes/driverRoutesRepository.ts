@@ -9,9 +9,11 @@ import {
   DriverRouteRepositoryError,
   isDriverRoutesSupabaseMode,
   normalizeDriverRouteRepositoryError,
+  parseAddFarmNoteResult,
   parseDriverMyRoutesResult,
   parseDriverRouteDetail,
   parseDriverRouteTransitionResult,
+  type AddFarmNoteResult,
 } from "./driverRoutesRepositorySupport";
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
@@ -156,6 +158,22 @@ export async function completeRoute(
     route_id: normalizeRouteId(routeId),
     expected_route_version: expectedRouteVersion,
   });
+}
+
+export async function addFarmNote(
+  routeId: string,
+  note: string,
+): Promise<AddFarmNoteResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase.rpc("driver_add_farm_note", {
+      p_payload: { route_id: normalizeRouteId(routeId), note },
+    });
+    if (error) throw error;
+    return parseAddFarmNoteResult(data);
+  } catch (error) {
+    throw normalizeDriverRouteRepositoryError(error);
+  }
 }
 
 export { isDriverRoutesSupabaseMode };

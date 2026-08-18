@@ -95,6 +95,19 @@ export function FarmList({
                   <p className="font-mono text-xs text-[#e772bb]">{farm.id_granja}</p>
                   <p className="truncate font-medium text-slate-100">{farm.nombre}</p>
                   <p className="truncate text-xs text-slate-400">{farm.zona}</p>
+                  <p className="mt-1 truncate text-[11px] text-slate-500">
+                    {farm.latitude !== null && farm.longitude !== null
+                      ? "📍 Ubicación registrada"
+                      : "📍 Sin ubicación"}
+                    {(farm.estimatedOutboundMinutes !== null || farm.outboundDistanceKm !== null) && (
+                      <>
+                        {" · "}
+                        {farm.estimatedOutboundMinutes !== null ? `${farm.estimatedOutboundMinutes} min ida` : null}
+                        {farm.estimatedOutboundMinutes !== null && farm.outboundDistanceKm !== null ? " · " : null}
+                        {farm.outboundDistanceKm !== null ? `${farm.outboundDistanceKm} km` : null}
+                      </>
+                    )}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className={farm.activo ? "text-xs text-emerald-400" : "text-xs text-rose-400"}>{farm.activo ? "Activa" : "Inactiva"}</p>

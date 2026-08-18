@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, MapPin, RefreshCw, Send, X } from "lucide-react";
 import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
+import { FarmMap } from "../../components/FarmMap";
 import {
+  addFarmNote,
   arriveAtFarm,
   completeRoute,
   getMyRouteDetail,
@@ -104,6 +106,9 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [isMutating, setIsMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [showFinalizeLoading, setShowFinalizeLoading] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const [isAddingNote, setIsAddingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
@@ -150,10 +155,36 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
       setError(null);
       setMutationError(null);
       setShowFinalizeLoading(false);
+      setNoteText("");
+      setNoteError(null);
       return;
     }
     void reloadRoute(routeId);
   }, [routeId, reloadRoute]);
+
+  const handleAddNote = useCallback(async () => {
+    if (!route) return;
+    const trimmedNote = noteText.trim();
+    if (!trimmedNote) {
+      setNoteError("Escribe una indicación antes de guardar.");
+      return;
+    }
+    setNoteError(null);
+    setIsAddingNote(true);
+    try {
+      await addFarmNote(route.supabaseId, trimmedNote);
+      setNoteText("");
+      await reloadRoute(route.supabaseId);
+    } catch (caughtError) {
+      const normalized =
+        caughtError instanceof DriverRouteRepositoryError
+          ? caughtError
+          : normalizeDriverRouteRepositoryError(caughtError);
+      setNoteError(normalized.message);
+    } finally {
+      setIsAddingNote(false);
+    }
+  }, [route, noteText, reloadRoute]);
 
   const handleMutationSuccess = useCallback(
     (_result: DriverRouteTransitionResult) => {
@@ -398,6 +429,124 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                     <p className="mt-2 text-sm text-slate-300">{route.observations}</p>
                   </div>
                 )}
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Referencia de granja
+                  </h3>
+                  {route.farmReference?.latitude != null && route.farmReference.longitude != null ? (
+                    <>
+                      <div className="mt-3">
+                        <FarmMap
+                          latitude={route.farmReference.latitude}
+                          longitude={route.farmReference.longitude}
+                          readOnly
+                        />
+                      </div>
+                      <a
+                        href={`https://www.google.com/maps?q=${route.farmReference.latitude},${route.farmReference.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#d455a9] hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                        Abrir ubicación en mapas
+                      </a>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Ubicación exacta aún no registrada.
+                    </p>
+                  )}
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Field
+                      label="Tiempo ida (ref.)"
+                      value={formatMinutes(route.farmReference?.estimatedOutboundMinutes ?? null)}
+                    />
+                    <Field
+                      label="Distancia ida (ref.)"
+                      value={formatDistanceKm(route.farmReference?.outboundDistanceKm ?? null)}
+                    />
+                    <Field
+                      label="Tiempo vuelta (ref.)"
+                      value={formatMinutes(route.farmReference?.estimatedReturnMinutes ?? null)}
+                    />
+                    <Field
+                      label="Distancia vuelta (ref.)"
+                      value={formatDistanceKm(route.farmReference?.returnDistanceKm ?? null)}
+                    />
+                  </dl>
+
+                  <div className="mt-5 border-t border-slate-800 pt-4">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Indicaciones de otros Conductores
+                    </h4>
+                    {(route.farmReference?.notes.length ?? 0) === 0 ? (
+                      <p className="mt-2 text-xs text-slate-500">
+                        Aún no hay indicaciones registradas para esta granja.
+                      </p>
+                    ) : (
+                      <ul className="mt-2 space-y-2">
+                        {route.farmReference?.notes.map((note) => (
+                          <li
+                            key={note.id}
+                            className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3 text-xs"
+                          >
+                            <p className="text-slate-200">{note.note}</p>
+                            <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                              {note.driverName} · {formatRouteTimestamp(note.createdAt)}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="mt-4">
+                      {route.arrivedFarmAt ? (
+                        <>
+                          <label
+                            htmlFor="farm-note-input"
+                            className="text-[10px] font-bold uppercase tracking-wider text-slate-500"
+                          >
+                            Agregar indicación
+                          </label>
+                          <textarea
+                            id="farm-note-input"
+                            value={noteText}
+                            onChange={(event) => setNoteText(event.target.value)}
+                            maxLength={1000}
+                            rows={2}
+                            placeholder="Ej: El portón de acceso queda 200m antes del cartel de la granja."
+                            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                          />
+                          {noteError && (
+                            <p role="alert" className="mt-1.5 text-xs font-semibold text-red-300">
+                              {noteError}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleAddNote()}
+                            disabled={isAddingNote || noteText.trim().length === 0}
+                            className="mt-2 flex min-h-9 items-center gap-2 rounded-lg bg-[#971d75] px-3 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                          >
+                            {isAddingNote ? (
+                              <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            Guardar indicación
+                          </button>
+                        </>
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          Podrás dejar una indicación para otros Conductores desde que llegues a la
+                          granja.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-800">
                   <table className="w-full min-w-[720px] border-collapse text-left text-xs">

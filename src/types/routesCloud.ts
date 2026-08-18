@@ -1,3 +1,5 @@
+import type { FarmReference } from "./farmReference";
+
 export type RouteOperationalStatus =
   | "scheduled"
   | "moving"
@@ -169,6 +171,7 @@ export interface RouteDetail {
   updatedAt: string;
   lines: RouteDetailLine[];
   events: RouteDetailEvent[];
+  farmReference: FarmReference | null;
 }
 
 export interface RouteAllocationLineInput {

@@ -42,7 +42,7 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
 
   const [odometerKm, setOdometerKm] = useState("");
   const [fuelQuantity, setFuelQuantity] = useState("");
-  const [fuelUnit, setFuelUnit] = useState<FuelUnit>("liter");
+  const [fuelUnit, setFuelUnit] = useState<FuelUnit>("gallon");
   const [tripDirection, setTripDirection] = useState<TripDirection | "">("");
   const [notes, setNotes] = useState("");
 
@@ -397,8 +397,8 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
                       onChange={(event) => setFuelUnit(event.target.value as FuelUnit)}
                       className={`mt-1 ${INPUT_CLASS}`}
                     >
-                      <option value="liter">Litros</option>
                       <option value="gallon">Galones</option>
+                      <option value="liter">Litros</option>
                     </select>
                   </label>
                 </div>

@@ -30,6 +30,11 @@ export interface FarmMapProps {
   readOnly?: boolean;
   onLocationChange?: (latitude: number, longitude: number) => void;
   heightClassName?: string;
+  // Set to false while a parent accordion/tab keeps this mounted but
+  // display:none's it, then back to true on reopen - Leaflet cannot measure
+  // a hidden container, so invalidateSize() must re-run once it is visible
+  // again (creation-time sizing below already handles the initial mount).
+  isVisible?: boolean;
 }
 
 // Minimal Leaflet wrapper (no react-leaflet: its React 18 peer range would
@@ -43,6 +48,7 @@ export function FarmMap({
   readOnly = false,
   onLocationChange,
   heightClassName = "h-56",
+  isVisible = true,
 }: FarmMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -110,6 +116,13 @@ export function FarmMap({
     }
     map.panTo(position);
   }, [latitude, longitude, readOnly]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const map = mapRef.current;
+    if (!map) return;
+    requestAnimationFrame(() => map.invalidateSize());
+  }, [isVisible]);
 
   return (
     <div

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, MapPin, RefreshCw, Send, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, MapPin, RefreshCw, Send, X } from "lucide-react";
 import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
 import { FarmMap } from "../../components/FarmMap";
 import { FarmMediaGallery } from "../farms/FarmMediaGallery";
@@ -112,6 +112,13 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [noteText, setNoteText] = useState("");
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
+  // Closed by default (PROBLEMA 1). hasFarmReferenceOpenedOnce gates when the
+  // map/photos/notes body first mounts at all (real lazy load, not just a
+  // CSS hide - PROBLEMA 2/lazy-load fix), and stays true after the first
+  // expand so collapsing and reopening within the same modal session reuses
+  // already-resolved signed URLs instead of refetching them.
+  const [isFarmReferenceOpen, setIsFarmReferenceOpen] = useState(false);
+  const [hasFarmReferenceOpenedOnce, setHasFarmReferenceOpenedOnce] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
@@ -160,6 +167,8 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
       setShowFinalizeLoading(false);
       setNoteText("");
       setNoteError(null);
+      setIsFarmReferenceOpen(false);
+      setHasFarmReferenceOpenedOnce(false);
       return;
     }
     void reloadRoute(routeId);
@@ -434,16 +443,41 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                 )}
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Referencia de granja
-                  </h3>
-                  {route.farmReference?.latitude != null && route.farmReference.longitude != null ? (
+                  <button
+                    type="button"
+                    aria-expanded={isFarmReferenceOpen}
+                    aria-controls="farm-reference-body"
+                    onClick={() =>
+                      setIsFarmReferenceOpen((current) => {
+                        const next = !current;
+                        if (next) setHasFarmReferenceOpenedOnce(true);
+                        return next;
+                      })
+                    }
+                    className="flex min-h-11 w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  >
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Referencia de granja
+                    </h3>
+                    <span className="flex items-center gap-1 text-xs font-bold text-[#e17cbd]">
+                      {isFarmReferenceOpen ? "Ocultar" : "Ver referencia"}
+                      {isFarmReferenceOpen ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+                  {hasFarmReferenceOpenedOnce && (
+                    <div id="farm-reference-body" className={isFarmReferenceOpen ? "mt-3" : "hidden"}>
+                      {route.farmReference?.latitude != null && route.farmReference.longitude != null ? (
                     <>
                       <div className="mt-3">
                         <FarmMap
                           latitude={route.farmReference.latitude}
                           longitude={route.farmReference.longitude}
                           readOnly
+                          isVisible={isFarmReferenceOpen}
                         />
                       </div>
                       <a
@@ -578,6 +612,8 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                       )}
                     </div>
                   </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-800">

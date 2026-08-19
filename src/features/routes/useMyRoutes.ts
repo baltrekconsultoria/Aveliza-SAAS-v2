@@ -14,6 +14,8 @@ export interface UseMyRoutesResult {
   error: DriverRouteRepositoryError | null;
   isLoading: boolean;
   hasLoaded: boolean;
+  isFromCache: boolean;
+  cachedAt: number | null;
   refresh: () => Promise<void>;
 }
 
@@ -22,6 +24,8 @@ export function useMyRoutes(enabled: boolean): UseMyRoutesResult {
   const [status, setStatus] = useState<MyRoutesStatus>("idle");
   const [error, setError] = useState<DriverRouteRepositoryError | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [isFromCache, setIsFromCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
   const mountedRef = useRef(false);
   const generationRef = useRef(0);
 
@@ -39,7 +43,9 @@ export function useMyRoutes(enabled: boolean): UseMyRoutesResult {
     try {
       const result = await listMyRoutes();
       if (!mountedRef.current || generation !== generationRef.current) return;
-      setItems(result);
+      setItems(result.items);
+      setIsFromCache(result.isFromCache);
+      setCachedAt(result.cachedAt);
       setStatus("success");
       setHasLoaded(true);
     } catch (caughtError) {
@@ -56,6 +62,8 @@ export function useMyRoutes(enabled: boolean): UseMyRoutesResult {
       setStatus("idle");
       setError(null);
       setHasLoaded(false);
+      setIsFromCache(false);
+      setCachedAt(null);
       return;
     }
     void refresh();
@@ -67,6 +75,8 @@ export function useMyRoutes(enabled: boolean): UseMyRoutesResult {
     error,
     isLoading: status === "loading",
     hasLoaded,
+    isFromCache,
+    cachedAt,
     refresh,
   };
 }

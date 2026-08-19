@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ChevronDown, ChevronUp, MapPin, RefreshCw, Send, X } from "lucide-react";
-import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
+import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
+import type { DriverTransitionOutcome } from "./driverRoutesRepository";
 import { FarmMap } from "../../components/FarmMap";
 import { FarmMediaGallery } from "../farms/FarmMediaGallery";
 import { FarmMediaUploadForm } from "../farms/FarmMediaUploadForm";
@@ -108,6 +109,9 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [error, setError] = useState<DriverRouteRepositoryError | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const [mutationQueuedMessage, setMutationQueuedMessage] = useState<string | null>(null);
+  const [isRouteFromCache, setIsRouteFromCache] = useState(false);
+  const [routeCachedAt, setRouteCachedAt] = useState<number | null>(null);
   const [showFinalizeLoading, setShowFinalizeLoading] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [isAddingNote, setIsAddingNote] = useState(false);
@@ -144,9 +148,11 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
     setIsLoading(true);
     setError(null);
     try {
-      const detail = await getMyRouteDetail(targetRouteId);
+      const { detail, isFromCache, cachedAt } = await getMyRouteDetail(targetRouteId);
       if (!mountedRef.current) return;
       setRoute(detail);
+      setIsRouteFromCache(isFromCache);
+      setRouteCachedAt(cachedAt);
     } catch (caughtError: unknown) {
       if (!mountedRef.current) return;
       setError(
@@ -164,6 +170,9 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
       setRoute(null);
       setError(null);
       setMutationError(null);
+      setMutationQueuedMessage(null);
+      setIsRouteFromCache(false);
+      setRouteCachedAt(null);
       setShowFinalizeLoading(false);
       setNoteText("");
       setNoteError(null);
@@ -198,37 +207,40 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
     }
   }, [route, noteText, reloadRoute]);
 
-  const handleMutationSuccess = useCallback(
-    (_result: DriverRouteTransitionResult) => {
-      if (routeId) void reloadRoute(routeId);
-      onRouteMutated?.();
-    },
-    [routeId, reloadRoute, onRouteMutated],
-  );
+  const handleMutationSuccess = useCallback(() => {
+    if (routeId) void reloadRoute(routeId);
+    onRouteMutated?.();
+  }, [routeId, reloadRoute, onRouteMutated]);
 
   const runAction = useCallback(
     async (action: DriverAction) => {
       if (!route) return;
       if (action.confirmMessage && !window.confirm(action.confirmMessage)) return;
       setMutationError(null);
+      setMutationQueuedMessage(null);
       setIsMutating(true);
       try {
-        let result: DriverRouteTransitionResult;
+        let outcome: DriverTransitionOutcome;
         switch (action.key) {
           case "start_route":
-            result = await startRoute(route.supabaseId, route.version);
+            outcome = await startRoute(route.supabaseId, route.version, route.code);
             break;
           case "arrive_at_farm":
-            result = await arriveAtFarm(route.supabaseId, route.version);
+            outcome = await arriveAtFarm(route.supabaseId, route.version, route.code);
             break;
           case "start_loading":
-            result = await startLoading(route.supabaseId, route.version);
+            outcome = await startLoading(route.supabaseId, route.version, route.code);
             break;
           case "complete_route":
-            result = await completeRoute(route.supabaseId, route.version);
+            outcome = await completeRoute(route.supabaseId, route.version, route.code);
             break;
         }
-        handleMutationSuccess(result);
+        if (outcome.mode === "queued") {
+          setMutationQueuedMessage(
+            "Guardado en este dispositivo. La información se sincronizará automáticamente cuando vuelva la conexión.",
+          );
+        }
+        handleMutationSuccess();
       } catch (caughtError) {
         const normalized =
           caughtError instanceof DriverRouteRepositoryError
@@ -324,6 +336,13 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
               <h2 id="my-route-detail-title" className="mt-1 text-lg font-bold text-slate-100">
                 Detalle de mi Ruta
               </h2>
+              {isRouteFromCache && (
+                <p className="mt-1 text-[11px] font-semibold text-amber-400">
+                  Datos guardados en este dispositivo
+                  {routeCachedAt !== null &&
+                    ` · Última actualización: ${new Date(routeCachedAt).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}`}
+                </p>
+              )}
             </div>
             <button
               ref={closeButtonRef}
@@ -379,6 +398,14 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                           className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300"
                         >
                           {mutationError}
+                        </p>
+                      )}
+                      {mutationQueuedMessage && (
+                        <p
+                          role="status"
+                          className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300"
+                        >
+                          {mutationQueuedMessage}
                         </p>
                       )}
                       {showFinalizeLoadingButton ? (
@@ -703,9 +730,14 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
         <FinalizeLoadingModal
           route={route}
           onClose={() => setShowFinalizeLoading(false)}
-          onSuccess={(result) => {
+          onSuccess={(outcome) => {
             setShowFinalizeLoading(false);
-            handleMutationSuccess(result);
+            if (outcome.mode === "queued") {
+              setMutationQueuedMessage(
+                "Guardado en este dispositivo. La información se sincronizará automáticamente cuando vuelva la conexión.",
+              );
+            }
+            handleMutationSuccess();
           }}
         />
       )}

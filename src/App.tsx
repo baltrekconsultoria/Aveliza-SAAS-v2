@@ -42,6 +42,8 @@ import { MiCargaPage } from "./features/routes/MiCargaPage";
 import { isRoutesSupabaseMode } from "./features/routes/routesRepositorySupport";
 import { MileageFuelPage } from "./features/mileageFuel/MileageFuelPage";
 import { useAuth } from "./features/auth";
+import { clearOperationsForDriver } from "./features/offline/driverOfflineQueue";
+import { clearRouteCacheForDriver } from "./features/offline/driverOfflineRouteCache";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 
 
@@ -2189,7 +2191,17 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    void signOut().catch(() => undefined);
+    // Clear this Driver's locally-cached offline queue/snapshots before
+    // tearing down the session, so no private data survives for the next
+    // person to sign in on a shared device (checkpoint section 6/40/57).
+    const signedOutUserId = currentUser?.id ?? null;
+    void signOut()
+      .catch(() => undefined)
+      .finally(() => {
+        if (!signedOutUserId) return;
+        void clearOperationsForDriver(signedOutUserId).catch(() => undefined);
+        void clearRouteCacheForDriver(signedOutUserId).catch(() => undefined);
+      });
   };
 
   // Helper to check if a driver is used in routes or assignments

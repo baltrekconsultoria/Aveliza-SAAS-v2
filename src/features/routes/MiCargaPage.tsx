@@ -12,6 +12,11 @@ import {
 } from "./routeUiAdapters";
 import type { DriverRouteStatus, DriverRouteSummary } from "../../types/driverRoutesCloud";
 import { useMyRoutes } from "./useMyRoutes";
+import { getCurrentDriverProfileId } from "./driverRoutesRepository";
+import { useDriverOfflineSync } from "../offline/useDriverOfflineSync";
+import { OfflineStatus } from "../offline/OfflineStatus";
+import { PendingSyncIndicator } from "../offline/PendingSyncIndicator";
+import { Toast } from "../../components/Toast";
 
 interface MiCargaPageProps {
   currentUser: AuthUser | null;
@@ -95,6 +100,10 @@ function normalizeSearchText(value: string): string {
   return value.trim().toLowerCase();
 }
 
+function formatCachedAt(epochMs: number): string {
+  return new Date(epochMs).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+}
+
 function matchesSearch(item: DriverRouteSummary, normalizedSearch: string): boolean {
   if (normalizedSearch === "") return true;
   const haystack = [
@@ -111,13 +120,33 @@ function matchesSearch(item: DriverRouteSummary, normalizedSearch: string): bool
 
 export function MiCargaPage({ currentUser }: MiCargaPageProps) {
   const allowed = isDriver(currentUser?.role);
-  const { items, status, error, isLoading, hasLoaded, refresh } = useMyRoutes(allowed);
+  const { items, status, error, isLoading, hasLoaded, isFromCache, cachedAt, refresh } = useMyRoutes(allowed);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchText, setSearchText] = useState("");
   const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>("all");
   const [specificDate, setSpecificDate] = useState("");
   const [statusFilter, setStatusFilter] = useState<MiCargaStatusFilter>("all");
+  const [driverProfileId, setDriverProfileId] = useState<string | null>(null);
+
+  // Resolved from the locally-persisted session (works offline) - used only
+  // to scope the offline queue/cache to this Driver, never as an auth check.
+  useEffect(() => {
+    if (!allowed) {
+      setDriverProfileId(null);
+      return;
+    }
+    let cancelled = false;
+    void getCurrentDriverProfileId().then((profileId) => {
+      if (!cancelled) setDriverProfileId(profileId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowed]);
+
+  const { pendingOperations, isSyncing, syncNow, justFullySynced, acknowledgeFullySynced } =
+    useDriverOfflineSync(driverProfileId);
 
   // Opens the Route named by a notification's "Ver ruta" link
   // (/mi-carga?route_id=<uuid>) once it shows up in the loaded list, then
@@ -202,6 +231,7 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
   const isFilteredEmpty = hasLoaded && items.length > 0 && filteredItems.length === 0;
   const refresh_ = () => {
     void refresh();
+    void syncNow();
   };
 
   return (
@@ -214,6 +244,11 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
           <p className="mt-1 text-sm text-slate-400">
             Rutas asignadas a {currentUser?.name ?? "usted"}.
           </p>
+          {isFromCache && cachedAt !== null && (
+            <p className="mt-1 text-xs text-amber-400">
+              Datos guardados en este dispositivo · Última actualización: {formatCachedAt(cachedAt)}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -225,6 +260,16 @@ export function MiCargaPage({ currentUser }: MiCargaPageProps) {
           {isLoading && hasLoaded ? "Actualizando" : "Actualizar"}
         </button>
       </div>
+
+      <OfflineStatus />
+
+      {pendingOperations.length > 0 && (
+        <PendingSyncIndicator operations={pendingOperations} isSyncing={isSyncing} onSyncNow={() => void syncNow()} />
+      )}
+
+      {justFullySynced && (
+        <Toast message="Información sincronizada correctamente." onDismiss={acknowledgeFullySynced} />
+      )}
 
       {hasLoaded && items.length > 0 && (
         <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">

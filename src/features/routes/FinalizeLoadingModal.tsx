@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
-import type { DriverRouteDetail, DriverRouteTransitionResult } from "../../types/driverRoutesCloud";
-import { finishLoadingAndDepart } from "./driverRoutesRepository";
+import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
+import { finishLoadingAndDepart, type DriverTransitionOutcome } from "./driverRoutesRepository";
 import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
@@ -11,7 +11,7 @@ import {
 interface FinalizeLoadingModalProps {
   route: DriverRouteDetail;
   onClose: () => void;
-  onSuccess: (result: DriverRouteTransitionResult) => void;
+  onSuccess: (outcome: DriverTransitionOutcome) => void;
 }
 
 interface LineDraft {
@@ -85,8 +85,8 @@ export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoad
     }
     setIsSubmitting(true);
     try {
-      const result = await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines);
-      onSuccess(result);
+      const outcome = await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code);
+      onSuccess(outcome);
     } catch (caughtError) {
       const normalized =
         caughtError instanceof DriverRouteRepositoryError

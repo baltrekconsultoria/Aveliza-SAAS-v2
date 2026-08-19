@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-type InviteInput = { email: string; displayName: string; role: "buyer" | "t1_programmer" | "driver" };
+type InviteInput = { email: string; displayName: string; role: "administrator" | "buyer" | "t1_programmer" | "driver" };
 
 const json = (body: Record<string, unknown>, status: number, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -15,7 +15,7 @@ function parseInput(value: unknown): InviteInput | null {
   const displayName = body.displayName.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return null;
   if (displayName.length < 2 || displayName.length > 60 || /[\x00-\x1F\x7F]/.test(displayName)) return null;
-  if (body.role !== "buyer" && body.role !== "t1_programmer" && body.role !== "driver") return null;
+  if (body.role !== "administrator" && body.role !== "buyer" && body.role !== "t1_programmer" && body.role !== "driver") return null;
   return { email, displayName, role: body.role };
 }
 

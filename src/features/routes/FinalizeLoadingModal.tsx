@@ -138,11 +138,11 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
             <div className="min-w-0">
               <p className="font-mono text-xs font-bold text-[#d455a9]">{route.code}</p>
               <h2 id="finalize-loading-title" className="mt-1 text-lg font-bold text-slate-100">
-                {mode === "finalize" ? "Finalizar carga" : "Editar datos reales"}
+                {mode === "finalize" ? "Registrar carga" : "Editar datos reales"}
               </h2>
               <p className="mt-1 text-xs text-slate-400">
                 {mode === "finalize"
-                  ? "Registre las cantidades reales recogidas para completar la Ruta."
+                  ? "Registra las cantidades reales recogidas y el peso promedio."
                   : "Corrija las cantidades reales registradas para esta Ruta ya completada."}
               </p>
             </div>

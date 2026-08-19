@@ -2,18 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ChevronDown, ChevronUp, MapPin, Pencil, RefreshCw, Send, X } from "lucide-react";
 import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
-import type { DriverTransitionOutcome } from "./driverRoutesRepository";
 import { FarmMap } from "../../components/FarmMap";
 import { FarmMediaGallery } from "../farms/FarmMediaGallery";
 import { FarmMediaUploadForm } from "../farms/FarmMediaUploadForm";
 import { uploadFarmReferenceMedia } from "../farms/farmMediaRepository";
-import {
-  addFarmNote,
-  arriveAtFarm,
-  completeRoute,
-  getMyRouteDetail,
-  startRoute,
-} from "./driverRoutesRepository";
+import { addFarmNote, getMyRouteDetail } from "./driverRoutesRepository";
 import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
@@ -36,42 +29,20 @@ interface MyRouteDetailModalProps {
   onRouteMutated?: () => void;
 }
 
-type DriverActionKey = "start_route" | "arrive_at_farm" | "complete_route";
-
-interface DriverAction {
-  key: DriverActionKey;
-  label: string;
-  confirmMessage: string | null;
-}
-
-// Simplified flow (checkpoint DRIVER ROUTE LIFECYCLE SIMPLIFICATION):
-// scheduled -> start_route -> arrive_at_farm -> [Finalizar carga, handled
-// separately below since it opens a form, not a plain confirm()] ->
-// completed. "at_farm" intentionally returns no action here - the Driver's
-// only move from there is the finalize-and-complete button. The
-// moving+departedFarmAt branch is legacy-only: it can never be produced by
-// the new flow (which never sets departed_farm_at), but is kept so a Route
-// that was already in that exact in-flight state before this migration can
-// still be closed out.
-function primaryDriverAction(route: DriverRouteDetail): DriverAction | null {
-  if (route.status === "scheduled") {
-    return { key: "start_route", label: "Iniciar ruta", confirmMessage: "¿Confirmas el inicio de esta Ruta?" };
-  }
-  if (route.status === "moving" && !route.departedFarmAt) {
-    return {
-      key: "arrive_at_farm",
-      label: "Llegué a granja",
-      confirmMessage: "¿Confirmas tu llegada a la granja?",
-    };
-  }
-  if (route.status === "moving" && route.departedFarmAt) {
-    return {
-      key: "complete_route",
-      label: "Finalizar ruta",
-      confirmMessage: "¿Confirmas que llegaste al destino y deseas cerrar la Ruta?",
-    };
-  }
-  return null;
+// Direct-registration flow (checkpoint DRIVER DIRECT LOAD REGISTRATION):
+// no intermediate Driver milestone is a UI action anymore. Every non-
+// terminal status (scheduled/moving/at_farm/loading - covering both a
+// brand-new Route and any legacy Route mid-flight under an older lifecycle)
+// goes straight to "Registrar carga"; 'completed' goes to "Editar datos
+// reales"; cancelled/annulled have no operational action. Historical
+// milestone timestamps still render read-only under Hitos below.
+function canRegisterLoad(route: DriverRouteDetail): boolean {
+  return (
+    route.status === "scheduled" ||
+    route.status === "moving" ||
+    route.status === "at_farm" ||
+    route.status === "loading"
+  );
 }
 
 const FOCUSABLE_SELECTOR = [
@@ -108,8 +79,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [route, setRoute] = useState<DriverRouteDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<DriverRouteRepositoryError | null>(null);
-  const [isMutating, setIsMutating] = useState(false);
-  const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationQueuedMessage, setMutationQueuedMessage] = useState<string | null>(null);
   const [isRouteFromCache, setIsRouteFromCache] = useState(false);
   const [routeCachedAt, setRouteCachedAt] = useState<number | null>(null);
@@ -170,7 +139,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
     if (!routeId) {
       setRoute(null);
       setError(null);
-      setMutationError(null);
       setMutationQueuedMessage(null);
       setIsRouteFromCache(false);
       setRouteCachedAt(null);
@@ -222,45 +190,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
     if (routeId) void reloadRoute(routeId);
     onRouteMutated?.();
   }, [routeId, reloadRoute, onRouteMutated]);
-
-  const runAction = useCallback(
-    async (action: DriverAction) => {
-      if (!route) return;
-      if (action.confirmMessage && !window.confirm(action.confirmMessage)) return;
-      setMutationError(null);
-      setMutationQueuedMessage(null);
-      setIsMutating(true);
-      try {
-        let outcome: DriverTransitionOutcome;
-        switch (action.key) {
-          case "start_route":
-            outcome = await startRoute(route.supabaseId, route.version, route.code);
-            break;
-          case "arrive_at_farm":
-            outcome = await arriveAtFarm(route.supabaseId, route.version, route.code);
-            break;
-          case "complete_route":
-            outcome = await completeRoute(route.supabaseId, route.version, route.code);
-            break;
-        }
-        if (outcome.mode === "queued") {
-          setMutationQueuedMessage(
-            "Guardado en este dispositivo. La información se sincronizará automáticamente cuando vuelva la conexión.",
-          );
-        }
-        handleMutationSuccess();
-      } catch (caughtError) {
-        const normalized =
-          caughtError instanceof DriverRouteRepositoryError
-            ? caughtError
-            : normalizeDriverRouteRepositoryError(caughtError);
-        setMutationError(normalized.message);
-      } finally {
-        setIsMutating(false);
-      }
-    },
-    [route, handleMutationSuccess],
-  );
 
   useEffect(() => {
     if (!routeId) return;
@@ -395,25 +324,11 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                 </dl>
 
                 {(() => {
-                  const action = primaryDriverAction(route);
-                  // "loading" is kept alongside "at_farm" only so a Route
-                  // already sitting in that legacy intermediate status
-                  // before this migration can still be finished the same
-                  // way (backend accepts both as finish_loading_and_depart's
-                  // starting state).
-                  const showFinalizeLoadingButton = route.status === "at_farm" || route.status === "loading";
+                  const showRegisterLoadButton = canRegisterLoad(route);
                   const showEditActualsButton = route.status === "completed";
-                  if (!action && !showFinalizeLoadingButton && !showEditActualsButton) return null;
+                  if (!showRegisterLoadButton && !showEditActualsButton) return null;
                   return (
                     <div className="rounded-xl border border-[#971d75]/30 bg-[#971d75]/5 p-4">
-                      {mutationError && (
-                        <p
-                          role="alert"
-                          className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300"
-                        >
-                          {mutationError}
-                        </p>
-                      )}
                       {mutationQueuedMessage && (
                         <p
                           role="status"
@@ -422,34 +337,22 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                           {mutationQueuedMessage}
                         </p>
                       )}
-                      {showFinalizeLoadingButton ? (
+                      {showRegisterLoadButton ? (
                         <button
                           type="button"
                           onClick={() => setFinalizeLoadingMode("finalize")}
-                          disabled={isMutating}
-                          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
-                          Finalizar carga
+                          Registrar carga
                         </button>
                       ) : showEditActualsButton ? (
                         <button
                           type="button"
                           onClick={() => setFinalizeLoadingMode("editActuals")}
-                          disabled={isMutating}
-                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 text-xs font-bold text-slate-200 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 text-xs font-bold text-slate-200 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           Editar datos reales
-                        </button>
-                      ) : action ? (
-                        <button
-                          type="button"
-                          onClick={() => void runAction(action)}
-                          disabled={isMutating}
-                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                        >
-                          {isMutating && <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                          {action.label}
                         </button>
                       ) : null}
                     </div>

@@ -203,7 +203,13 @@ export type DriverTransitionOutcome =
 
 interface TransitionRpcConfig {
   operationType: DriverOfflineOperationType;
-  rpcName: "start_route" | "arrive_at_farm" | "start_loading" | "finish_loading_and_depart" | "complete_route";
+  rpcName:
+    | "start_route"
+    | "arrive_at_farm"
+    | "start_loading"
+    | "finish_loading_and_depart"
+    | "complete_route"
+    | "update_completed_route_actuals";
   routeId: string;
   /** Client-side display metadata only (offline queue UI) - never part of the RPC payload/hash. */
   routeCode: string;
@@ -316,6 +322,38 @@ export async function finishLoadingAndDepart(
   return executeTransition({
     operationType: "finish_loading_and_depart",
     rpcName: "finish_loading_and_depart",
+    routeId: normalizedRouteId,
+    routeCode,
+    expectedRouteVersion,
+    lines,
+    payload: {
+      request_id: crypto.randomUUID(),
+      route_id: normalizedRouteId,
+      expected_route_version: expectedRouteVersion,
+      lines: lines.map((line) => ({
+        purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+        actual_crates: line.actualCrates,
+        actual_average_weight_kg: line.actualAverageWeightKg,
+      })),
+    },
+  });
+}
+
+// Driver-only correction of actual_crates/actual_average_weight_kg on a
+// Route that is already 'completed' (checkpoint DRIVER ROUTE LIFECYCLE
+// SIMPLIFICATION, section 8-11/19). Never reopens the lifecycle - status,
+// completed_at and every other lifecycle timestamp stay exactly as they
+// are; only the lines change.
+export async function updateCompletedRouteActuals(
+  routeId: string,
+  expectedRouteVersion: number,
+  lines: DriverRouteActualLineInput[],
+  routeCode: string,
+): Promise<DriverTransitionOutcome> {
+  const normalizedRouteId = normalizeRouteId(routeId);
+  return executeTransition({
+    operationType: "update_completed_route_actuals",
+    rpcName: "update_completed_route_actuals",
     routeId: normalizedRouteId,
     routeCode,
     expectedRouteVersion,

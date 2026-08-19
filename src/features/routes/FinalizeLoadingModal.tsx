@@ -2,14 +2,27 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
-import { finishLoadingAndDepart, type DriverTransitionOutcome } from "./driverRoutesRepository";
+import {
+  finishLoadingAndDepart,
+  updateCompletedRouteActuals,
+  type DriverTransitionOutcome,
+} from "./driverRoutesRepository";
 import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
 
+// "finalize" records the Route's first real collection and completes it in
+// the same step; "editActuals" corrects those same fields afterwards on a
+// Route that is already 'completed', without touching its status/lifecycle
+// (checkpoint DRIVER ROUTE LIFECYCLE SIMPLIFICATION). Same form, same line
+// identifiers (purchase_order_item_id) - only the copy, prefill and target
+// RPC differ.
+export type FinalizeLoadingModalMode = "finalize" | "editActuals";
+
 interface FinalizeLoadingModalProps {
   route: DriverRouteDetail;
+  mode: FinalizeLoadingModalMode;
   onClose: () => void;
   onSuccess: (outcome: DriverTransitionOutcome) => void;
 }
@@ -40,7 +53,7 @@ function parseOptionalNonNegativeWeight(input: string): number | null | undefine
   return value;
 }
 
-export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoadingModalProps) {
+export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: FinalizeLoadingModalProps) {
   const [lines, setLines] = useState<LineDraft[]>(() =>
     route.lines.map((line) => ({
       purchaseOrderItemId: line.purchaseOrderItemId,
@@ -49,8 +62,13 @@ export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoad
       assignedCrates: line.assignedCrates,
       birdsPerCrate: line.birdsPerCrate,
       plannedAverageWeightKg: line.plannedAverageWeightKg,
-      actualCratesInput: String(line.assignedCrates),
-      actualAverageWeightKgInput: "",
+      // "finalize": nothing recorded yet, default to what was assigned.
+      // "editActuals": start from what's already on record, ready to correct.
+      actualCratesInput: String(mode === "editActuals" ? line.actualCrates : line.assignedCrates),
+      actualAverageWeightKgInput:
+        mode === "editActuals" && line.actualAverageWeightKg !== null
+          ? String(line.actualAverageWeightKg)
+          : "",
     })),
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -85,7 +103,10 @@ export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoad
     }
     setIsSubmitting(true);
     try {
-      const outcome = await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code);
+      const outcome =
+        mode === "finalize"
+          ? await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code)
+          : await updateCompletedRouteActuals(route.supabaseId, route.version, parsedLines, route.code);
       onSuccess(outcome);
     } catch (caughtError) {
       const normalized =
@@ -117,10 +138,12 @@ export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoad
             <div className="min-w-0">
               <p className="font-mono text-xs font-bold text-[#d455a9]">{route.code}</p>
               <h2 id="finalize-loading-title" className="mt-1 text-lg font-bold text-slate-100">
-                Finalizar carga
+                {mode === "finalize" ? "Finalizar carga" : "Editar datos reales"}
               </h2>
               <p className="mt-1 text-xs text-slate-400">
-                Registre las cantidades reales recogidas antes de salir hacia el destino.
+                {mode === "finalize"
+                  ? "Registre las cantidades reales recogidas para completar la Ruta."
+                  : "Corrija las cantidades reales registradas para esta Ruta ya completada."}
               </p>
             </div>
             <button
@@ -239,7 +262,7 @@ export function FinalizeLoadingModal({ route, onClose, onSuccess }: FinalizeLoad
               disabled={isSubmitting}
               className="min-h-11 rounded-xl bg-[#971d75] px-5 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
             >
-              {isSubmitting ? "Guardando…" : "Confirmar salida"}
+              {isSubmitting ? "Guardando…" : mode === "finalize" ? "Confirmar carga" : "Guardar cambios"}
             </button>
           </footer>
         </section>

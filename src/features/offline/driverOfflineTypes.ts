@@ -6,7 +6,8 @@ export type DriverOfflineOperationType =
   | "arrive_at_farm"
   | "start_loading"
   | "finish_loading_and_depart"
-  | "complete_route";
+  | "complete_route"
+  | "update_completed_route_actuals";
 
 export type DriverOfflineOperationStatus = "pending" | "syncing" | "failed";
 
@@ -16,6 +17,7 @@ export const DRIVER_OFFLINE_OPERATION_LABELS: Record<DriverOfflineOperationType,
   start_loading: "Inicio de carga",
   finish_loading_and_depart: "Finalización de carga",
   complete_route: "Finalización de ruta",
+  update_completed_route_actuals: "Corrección de datos reales",
 };
 
 // payload is always the exact jsonb body the RPC expects (already includes

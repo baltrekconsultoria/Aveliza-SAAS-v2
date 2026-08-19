@@ -49,8 +49,12 @@ const OPTIMISTIC_STATUS: Record<DriverOfflineOperationType, DriverRouteStatus> =
   start_route: "moving",
   arrive_at_farm: "at_farm",
   start_loading: "loading",
-  finish_loading_and_depart: "moving",
+  // Simplified flow: finalizing the load completes the Route directly, no
+  // more intermediate "moving(to_destination)" step (checkpoint DRIVER
+  // ROUTE LIFECYCLE SIMPLIFICATION, section 4).
+  finish_loading_and_depart: "completed",
   complete_route: "completed",
+  update_completed_route_actuals: "completed",
 };
 
 function nowIso(): string {
@@ -66,9 +70,14 @@ function detailTimestampPatch(operationType: DriverOfflineOperationType, now: st
     case "start_loading":
       return { loadingStartedAt: now };
     case "finish_loading_and_depart":
-      return { loadingCompletedAt: now, departedFarmAt: now };
+      // Never fabricate departedFarmAt/arrivedDestinationAt - the new flow
+      // skips those steps entirely (section 6).
+      return { loadingCompletedAt: now, completedAt: now };
     case "complete_route":
       return { arrivedDestinationAt: now, completedAt: now };
+    case "update_completed_route_actuals":
+      // Route stays completed; only the lines below change (section 10).
+      return {};
   }
 }
 
@@ -93,7 +102,6 @@ export async function applyOptimisticTransition(
             ...item,
             status: nextStatus,
             version: nextVersion,
-            departedFarmAt: operationType === "finish_loading_and_depart" ? now : item.departedFarmAt,
           }
         : item,
     );

@@ -6,13 +6,19 @@ import type { DriverOfflineOperationType } from "./driverOfflineTypes";
 
 const RPC_NAME_BY_OPERATION: Record<
   DriverOfflineOperationType,
-  "start_route" | "arrive_at_farm" | "start_loading" | "finish_loading_and_depart" | "complete_route"
+  | "start_route"
+  | "arrive_at_farm"
+  | "start_loading"
+  | "finish_loading_and_depart"
+  | "complete_route"
+  | "update_completed_route_actuals"
 > = {
   start_route: "start_route",
   arrive_at_farm: "arrive_at_farm",
   start_loading: "start_loading",
   finish_loading_and_depart: "finish_loading_and_depart",
   complete_route: "complete_route",
+  update_completed_route_actuals: "update_completed_route_actuals",
 };
 
 const TAB_LOCK_NAME = "aveliza-driver-offline-sync";

@@ -1801,6 +1801,7 @@ export type Database = {
         }
         Returns: Json
       }
+      update_completed_route_actuals: { Args: { p_payload: Json }; Returns: Json }
       update_route: { Args: { p_payload: Json }; Returns: Json }
       validate_purchase_order_items: {
         Args: { p_items: Json }

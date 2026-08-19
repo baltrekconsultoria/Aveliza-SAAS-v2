@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, ChevronDown, ChevronUp, MapPin, RefreshCw, Send, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, MapPin, Pencil, RefreshCw, Send, X } from "lucide-react";
 import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
 import type { DriverTransitionOutcome } from "./driverRoutesRepository";
 import { FarmMap } from "../../components/FarmMap";
@@ -12,14 +12,13 @@ import {
   arriveAtFarm,
   completeRoute,
   getMyRouteDetail,
-  startLoading,
   startRoute,
 } from "./driverRoutesRepository";
 import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
-import { FinalizeLoadingModal } from "./FinalizeLoadingModal";
+import { FinalizeLoadingModal, type FinalizeLoadingModalMode } from "./FinalizeLoadingModal";
 import {
   displayOrDash,
   driverRouteStatusLabel,
@@ -37,7 +36,7 @@ interface MyRouteDetailModalProps {
   onRouteMutated?: () => void;
 }
 
-type DriverActionKey = "start_route" | "arrive_at_farm" | "start_loading" | "complete_route";
+type DriverActionKey = "start_route" | "arrive_at_farm" | "complete_route";
 
 interface DriverAction {
   key: DriverActionKey;
@@ -45,6 +44,15 @@ interface DriverAction {
   confirmMessage: string | null;
 }
 
+// Simplified flow (checkpoint DRIVER ROUTE LIFECYCLE SIMPLIFICATION):
+// scheduled -> start_route -> arrive_at_farm -> [Finalizar carga, handled
+// separately below since it opens a form, not a plain confirm()] ->
+// completed. "at_farm" intentionally returns no action here - the Driver's
+// only move from there is the finalize-and-complete button. The
+// moving+departedFarmAt branch is legacy-only: it can never be produced by
+// the new flow (which never sets departed_farm_at), but is kept so a Route
+// that was already in that exact in-flight state before this migration can
+// still be closed out.
 function primaryDriverAction(route: DriverRouteDetail): DriverAction | null {
   if (route.status === "scheduled") {
     return { key: "start_route", label: "Iniciar ruta", confirmMessage: "¿Confirmas el inicio de esta Ruta?" };
@@ -54,13 +62,6 @@ function primaryDriverAction(route: DriverRouteDetail): DriverAction | null {
       key: "arrive_at_farm",
       label: "Llegué a granja",
       confirmMessage: "¿Confirmas tu llegada a la granja?",
-    };
-  }
-  if (route.status === "at_farm") {
-    return {
-      key: "start_loading",
-      label: "Iniciar carga",
-      confirmMessage: "¿Confirmas el inicio de la carga?",
     };
   }
   if (route.status === "moving" && route.departedFarmAt) {
@@ -112,7 +113,7 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [mutationQueuedMessage, setMutationQueuedMessage] = useState<string | null>(null);
   const [isRouteFromCache, setIsRouteFromCache] = useState(false);
   const [routeCachedAt, setRouteCachedAt] = useState<number | null>(null);
-  const [showFinalizeLoading, setShowFinalizeLoading] = useState(false);
+  const [finalizeLoadingMode, setFinalizeLoadingMode] = useState<FinalizeLoadingModalMode | null>(null);
   const [noteText, setNoteText] = useState("");
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -173,7 +174,7 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
       setMutationQueuedMessage(null);
       setIsRouteFromCache(false);
       setRouteCachedAt(null);
-      setShowFinalizeLoading(false);
+      setFinalizeLoadingMode(null);
       setNoteText("");
       setNoteError(null);
       setIsFarmReferenceOpen(false);
@@ -237,9 +238,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
             break;
           case "arrive_at_farm":
             outcome = await arriveAtFarm(route.supabaseId, route.version, route.code);
-            break;
-          case "start_loading":
-            outcome = await startLoading(route.supabaseId, route.version, route.code);
             break;
           case "complete_route":
             outcome = await completeRoute(route.supabaseId, route.version, route.code);
@@ -398,8 +396,14 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
 
                 {(() => {
                   const action = primaryDriverAction(route);
-                  const showFinalizeLoadingButton = route.status === "loading";
-                  if (!action && !showFinalizeLoadingButton) return null;
+                  // "loading" is kept alongside "at_farm" only so a Route
+                  // already sitting in that legacy intermediate status
+                  // before this migration can still be finished the same
+                  // way (backend accepts both as finish_loading_and_depart's
+                  // starting state).
+                  const showFinalizeLoadingButton = route.status === "at_farm" || route.status === "loading";
+                  const showEditActualsButton = route.status === "completed";
+                  if (!action && !showFinalizeLoadingButton && !showEditActualsButton) return null;
                   return (
                     <div className="rounded-xl border border-[#971d75]/30 bg-[#971d75]/5 p-4">
                       {mutationError && (
@@ -421,11 +425,21 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                       {showFinalizeLoadingButton ? (
                         <button
                           type="button"
-                          onClick={() => setShowFinalizeLoading(true)}
+                          onClick={() => setFinalizeLoadingMode("finalize")}
                           disabled={isMutating}
                           className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
                           Finalizar carga
+                        </button>
+                      ) : showEditActualsButton ? (
+                        <button
+                          type="button"
+                          onClick={() => setFinalizeLoadingMode("editActuals")}
+                          disabled={isMutating}
+                          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 text-xs font-bold text-slate-200 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Editar datos reales
                         </button>
                       ) : action ? (
                         <button
@@ -736,12 +750,13 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
         </div>,
         document.body,
       )}
-      {showFinalizeLoading && route && (
+      {finalizeLoadingMode && route && (
         <FinalizeLoadingModal
           route={route}
-          onClose={() => setShowFinalizeLoading(false)}
+          mode={finalizeLoadingMode}
+          onClose={() => setFinalizeLoadingMode(null)}
           onSuccess={(outcome) => {
-            setShowFinalizeLoading(false);
+            setFinalizeLoadingMode(null);
             if (outcome.mode === "queued") {
               setMutationQueuedMessage(
                 "Guardado en este dispositivo. La información se sincronizará automáticamente cuando vuelva la conexión.",

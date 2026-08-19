@@ -23,6 +23,7 @@ export type DriverRouteRepositoryErrorCode =
   | "resource_conflict"
   | "invalid_note"
   | "route_not_arrived"
+  | "detail_unavailable_offline"
   | "unknown";
 
 export class DriverRouteRepositoryError extends Error {
@@ -380,10 +381,15 @@ export function normalizeDriverRouteRepositoryError(
   }
   if (
     /^PGRST00[0-3]$/.test(databaseCode) ||
-    /^(?:failed to fetch|fetch failed|network request failed|load failed)$/i.test(
+    // postgrest-js reports a real fetch/network failure as
+    // `${error.name}: ${error.message}` (e.g. "TypeError: Failed to
+    // fetch", "TypeError: NetworkError when attempting to fetch
+    // resource.", "TypeError: Load failed" on Safari) - never the bare
+    // "Failed to fetch" an anchored ^...$ match would require, so this
+    // must search for the substring rather than match the whole string.
+    /(?:failed to fetch|fetch failed|network request failed|load failed|networkerror)/i.test(
       message,
-    ) ||
-    /^networkerror(?:\b|:)/i.test(message)
+    )
   ) {
     return new DriverRouteRepositoryError(
       "connection",

@@ -86,7 +86,14 @@ export async function listMyRoutes(): Promise<MyRoutesResult> {
     });
     if (error) throw error;
     const items = parseDriverMyRoutesResult(data);
-    if (profileId) await cacheRouteList(profileId, items);
+    if (profileId) {
+      await cacheRouteList(profileId, items);
+      // Fire-and-forget: warms the per-route detail cache so a Route can be
+      // opened offline even if the Driver never opened its modal while
+      // online (section 5 of the offline-detail-cache checkpoint). Never
+      // awaited here - must not delay the route list from rendering.
+      prefetchRouteDetails(items);
+    }
     return { items, isFromCache: false, cachedAt: null };
   } catch (error) {
     const normalized = normalizeDriverRouteRepositoryError(error);
@@ -121,8 +128,8 @@ export async function getMyRouteDetail(routeId: string): Promise<MyRouteDetailRe
     return { detail, isFromCache: false, cachedAt: null };
   } catch (error) {
     const normalized = normalizeDriverRouteRepositoryError(error);
-    if (normalized.code === "connection" && profileId) {
-      const cached = await getCachedRouteDetail(profileId, normalizedRouteId);
+    if (normalized.code === "connection") {
+      const cached = profileId ? await getCachedRouteDetail(profileId, normalizedRouteId) : null;
       if (cached) {
         return {
           detail: { ...cached.detail, farmReference: null },
@@ -130,9 +137,64 @@ export async function getMyRouteDetail(routeId: string): Promise<MyRouteDetailRe
           cachedAt: cached.cachedAt,
         };
       }
+      // A network failure with nothing cached yet for this specific Route
+      // is not the same problem as "the operation failed" - tell the
+      // Driver exactly what to do (section 9 of the offline-detail-cache
+      // checkpoint), rather than the generic connection/unknown message.
+      throw new DriverRouteRepositoryError(
+        "detail_unavailable_offline",
+        "El detalle de esta Ruta todavía no está disponible sin conexión. Conéctate una vez para actualizarla.",
+      );
     }
     throw normalized;
   }
+}
+
+const ROUTE_DETAIL_PREFETCH_CONCURRENCY = 2;
+
+function todayIsoDateForPrefetch(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+// Lower rank = fetched sooner: active/in-progress Routes first, then
+// today's Routes, then upcoming scheduled ones, then everything else still
+// visible in the list (section 7 of the offline-detail-cache checkpoint).
+function routeDetailPrefetchRank(item: DriverRouteSummary, todayIso: string): number {
+  if (item.status === "moving" || item.status === "at_farm" || item.status === "loading") return 0;
+  if (item.routeDate === todayIso) return 1;
+  if (item.status === "scheduled") return 2;
+  return 3;
+}
+
+// Best-effort background cache warm-up, never awaited by the caller and
+// never allowed to throw or block the route list from rendering: a failed
+// prefetch for one Route simply leaves any previously cached snapshot for
+// it untouched (section 8). Small fixed concurrency, not one request per
+// Route at once (section 6's "no bombardear Supabase").
+function prefetchRouteDetails(items: DriverRouteSummary[]): void {
+  if (items.length === 0) return;
+  const todayIso = todayIsoDateForPrefetch();
+  const queue = [...items].sort(
+    (a, b) => routeDetailPrefetchRank(a, todayIso) - routeDetailPrefetchRank(b, todayIso),
+  );
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < queue.length) {
+      const item = queue[cursor];
+      cursor += 1;
+      try {
+        await getMyRouteDetail(item.supabaseId);
+      } catch {
+        // Skip silently - see the function-level comment above.
+      }
+    }
+  };
+  const workerCount = Math.min(ROUTE_DETAIL_PREFETCH_CONCURRENCY, queue.length);
+  void Promise.all(Array.from({ length: workerCount }, worker));
 }
 
 export type DriverTransitionOutcome =

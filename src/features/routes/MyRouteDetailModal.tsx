@@ -183,6 +183,16 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
     void reloadRoute(routeId);
   }, [routeId, reloadRoute]);
 
+  // Test D: if the modal was opened while showing a cached snapshot and
+  // connectivity comes back, recover the real Cloud state automatically -
+  // no manual refresh required.
+  useEffect(() => {
+    if (!routeId) return;
+    const handleOnline = () => void reloadRoute(routeId);
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [routeId, reloadRoute]);
+
   const handleAddNote = useCallback(async () => {
     if (!route) return;
     const trimmedNote = noteText.trim();

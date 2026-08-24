@@ -11,6 +11,7 @@ import {
   UploadCloud,
   TrendingUp,
   Fuel,
+  MapPin,
   LucideIcon
 } from "lucide-react";
 import type { AppRole } from "../types";
@@ -72,6 +73,12 @@ export const navItems: NavItem[] = [
     roles: import.meta.env.VITE_AUTH_MODE === "supabase"
       ? ["administrator", "buyer", "t1_programmer"]
       : ["administrator", "t1_programmer"]
+  },
+  {
+    id: "destinos",
+    label: "Destinos",
+    icon: MapPin,
+    roles: ["administrator"]
   },
   {
     id: "proveedores",

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import { useCarriers } from "../carriers/useCarriers";
+import { useDestinations } from "../destinations/useDestinations";
 import type { FarmMaster } from "../../types/farms";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
@@ -157,11 +158,18 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   // same rule, no separate lock here.
   const [logisticsFarmId, setLogisticsFarmId] = useState("");
   const [logisticsCarrierId, setLogisticsCarrierId] = useState("");
-  const [logisticsDestination, setLogisticsDestination] = useState("");
+  // Catalog-backed (public.destinations). Prefilled from the Route's own
+  // destinationId when it has one; left empty for a historical Route whose
+  // destinationId is null even though it still has a frozen destination text
+  // (destinationSnapshotText below keeps that visible without breaking the
+  // modal - the admin must actively pick a catalog destination to save).
+  const [logisticsDestinationId, setLogisticsDestinationId] = useState("");
+  const [destinationSnapshotText, setDestinationSnapshotText] = useState("");
   const [supplierFarms, setSupplierFarms] = useState<FarmMaster[]>([]);
   const [isLoadingFarms, setIsLoadingFarms] = useState(false);
   const [farmsError, setFarmsError] = useState<string | null>(null);
   const carrierCatalog = useCarriers();
+  const destinationCatalog = useDestinations();
 
   const [preview, setPreview] = useState<PreviewRouteAllocationResult | null>(
     null,
@@ -197,7 +205,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         setLines(linesFromRoute(detail));
         setLogisticsFarmId(detail.farmId);
         setLogisticsCarrierId(detail.carrierId ?? "");
-        setLogisticsDestination(detail.destination);
+        setLogisticsDestinationId(detail.destinationId ?? "");
+        setDestinationSnapshotText(detail.destination);
         setIsLoadingFarms(true);
         setFarmsError(null);
         listFarmsBySupplier(detail.supplierId)
@@ -376,7 +385,6 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
   const isActiveRoute = route !== null && route.status !== "scheduled";
   const minRouteDate = route && route.status === "scheduled" ? todayIsoDate() : undefined;
-  const trimmedDestination = logisticsDestination.trim();
   const formIsValid =
     route !== null &&
     routeDate.trim().length > 0 &&
@@ -387,8 +395,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     parsedDefaultPriceCategory >= 1 &&
     parsedDefaultPriceCategory <= 4 &&
     Boolean(logisticsFarmId) &&
-    trimmedDestination.length > 0 &&
-    trimmedDestination.length <= 240 &&
+    Boolean(logisticsDestinationId) &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -449,7 +456,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         trailerId: effectiveTrailerId,
         farmId: logisticsFarmId,
         carrierId: logisticsCarrierId || null,
-        destination: trimmedDestination,
+        destinationId: logisticsDestinationId,
+        destination: null,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -726,16 +734,36 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                 </label>
                 <label>
                   <span className={LABEL_CLASS}>Destino</span>
-                  <input
-                    type="text"
-                    value={logisticsDestination}
-                    maxLength={240}
-                    onChange={(event) => {
-                      setLogisticsDestination(event.target.value);
-                      invalidatePreview();
-                    }}
-                    className={`mt-1 ${INPUT_CLASS}`}
-                  />
+                  {!logisticsDestinationId && destinationSnapshotText && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      Destino actual (histórico): <span className="font-semibold text-slate-200">{destinationSnapshotText}</span>. Seleccione uno del catálogo para continuar.
+                    </p>
+                  )}
+                  {destinationCatalog.isLoading && destinationCatalog.destinations.length === 0 ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando destinos…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsDestinationId}
+                      onChange={(value) => {
+                        setLogisticsDestinationId(value);
+                        invalidatePreview();
+                      }}
+                      placeholder="Seleccionar destino"
+                      searchPlaceholder="Buscar por código o nombre"
+                      emptyMessage="Sin destinos activos"
+                      options={destinationCatalog.destinations
+                        .filter((destination) => destination.activo || destination.supabaseId === logisticsDestinationId)
+                        .map((destination) => ({
+                          value: destination.supabaseId,
+                          label: `${destination.id_destino} — ${destination.nombre}`,
+                          searchText: destination.id_destino,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
                 </label>
               </div>
             </div>

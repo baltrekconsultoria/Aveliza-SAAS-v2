@@ -113,6 +113,7 @@ export interface RouteDetail {
   departureOrder: number;
   origin: string;
   destination: string;
+  destinationId: string | null;
   supplierId: string;
   supplierCode: string;
   supplierName: string;
@@ -263,6 +264,10 @@ export interface CreateRouteParams {
   // legacy farm_id/carrier_id/destination only for callers that omit them.
   farmId: string | null;
   carrierId: string | null;
+  // Catalog-backed destination (public.destinations). Always sent by the
+  // current frontend; destination (free text) is kept only as the legacy
+  // fallback path for callers that omit destinationId.
+  destinationId: string | null;
   destination: string | null;
   observations: string | null;
   confirmOverallocation: boolean;
@@ -302,7 +307,12 @@ export interface UpdateRouteParams {
   // trailer above); required every call, matching update_route's payload.
   farmId: string;
   carrierId: string | null;
-  destination: string;
+  // Catalog-backed destination (public.destinations); always sent by the
+  // current frontend, which requires a selection even for a historical Route
+  // with a null destinationId. destination (free text) is sent as null in
+  // that case - it is kept only as update_route's legacy fallback path.
+  destinationId: string | null;
+  destination: string | null;
   observations: string | null;
   confirmOverallocation: boolean;
   lines: CreateRouteLineInput[];

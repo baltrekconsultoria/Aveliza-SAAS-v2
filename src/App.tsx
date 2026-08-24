@@ -30,6 +30,7 @@ import { ProductList, ProductFormModal, canManageProducts } from "./features/pro
 import { ProductsModuleController } from "./features/products/ProductsModuleController";
 import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { CarriersPage } from "./features/carriers/CarriersPage";
+import { DestinationsPage } from "./features/destinations/DestinationsPage";
 import { DriversPage } from "./features/drivers/DriversPage";
 import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
 import { TrailersPage } from "./features/trailers/TrailersPage";
@@ -4696,6 +4697,9 @@ export default function App() {
               </div>
             </div>
           ))}
+
+          {/* ================================== TAB: DESTINOS (CRUD) ================================== */}
+          {currentTab === "destinos" && <DestinationsPage currentUser={currentUser} />}
 
           {/* ================================== TAB: PROVEEDORES (CRUD) ================================== */}
           {currentTab === "proveedores" && (isSupabaseSupplierCatalog ? (

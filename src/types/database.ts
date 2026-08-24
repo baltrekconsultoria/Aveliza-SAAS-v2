@@ -72,6 +72,39 @@ export type Database = {
         }
         Relationships: []
       }
+      destinations: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       driver_fleet_assignments: {
         Row: {
           carrier_id: string
@@ -1145,6 +1178,7 @@ export type Database = {
           departed_farm_by: string | null
           departed_origin_at: string | null
           departure_order: number
+          destination_id: string | null
           destination_snapshot: string
           driver_code_snapshot: string | null
           driver_id: string | null
@@ -1202,6 +1236,7 @@ export type Database = {
           departed_farm_by?: string | null
           departed_origin_at?: string | null
           departure_order: number
+          destination_id?: string | null
           destination_snapshot: string
           driver_code_snapshot?: string | null
           driver_id?: string | null
@@ -1259,6 +1294,7 @@ export type Database = {
           departed_farm_by?: string | null
           departed_origin_at?: string | null
           departure_order?: number
+          destination_id?: string | null
           destination_snapshot?: string
           driver_code_snapshot?: string | null
           driver_id?: string | null
@@ -1327,6 +1363,13 @@ export type Database = {
             columns: ["completed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_destination_id_fkey"
+            columns: ["destination_id"]
+            isOneToOne: false
+            referencedRelation: "destinations"
             referencedColumns: ["id"]
           },
           {

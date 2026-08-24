@@ -14,6 +14,7 @@ import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import type { CarrierMaster } from "../../types/carriers";
 import type { FarmMaster } from "../../types/farms";
 import { useCarriers } from "../carriers/useCarriers";
+import { useDestinations } from "../destinations/useDestinations";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
@@ -151,6 +152,7 @@ export function AssignRouteModal({
 
   const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
   const carrierCatalog = useCarriers();
+  const destinationCatalog = useDestinations();
 
   const [origin, setOrigin] = useState(order.farmName ?? "");
   const [farmReference, setFarmReference] = useState<FarmMaster | null>(null);
@@ -168,9 +170,9 @@ export function AssignRouteModal({
   const [logisticsCarrierId, setLogisticsCarrierId] = useState(
     order.carrierId ?? "",
   );
-  const [logisticsDestination, setLogisticsDestination] = useState(
-    order.destination ?? "",
-  );
+  // Catalog-backed (public.destinations); no legacy text prefill exists to
+  // seed it from, unlike Granja/Transportista above - starts unselected.
+  const [logisticsDestinationId, setLogisticsDestinationId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -521,7 +523,6 @@ export function AssignRouteModal({
   );
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
-  const trimmedDestination = logisticsDestination.trim();
   const formIsValid =
     Boolean(selectedAssignment) &&
     origin.trim().length > 0 &&
@@ -534,8 +535,7 @@ export function AssignRouteModal({
     parsedDefaultPriceCategory >= 1 &&
     parsedDefaultPriceCategory <= 4 &&
     Boolean(logisticsFarmId) &&
-    trimmedDestination.length > 0 &&
-    trimmedDestination.length <= 240 &&
+    Boolean(logisticsDestinationId) &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -616,7 +616,8 @@ export function AssignRouteModal({
         trailerId: selectedAssignment.trailerId,
         farmId: logisticsFarmId,
         carrierId: logisticsCarrierId || null,
-        destination: trimmedDestination,
+        destinationId: logisticsDestinationId,
+        destination: null,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -882,13 +883,34 @@ export function AssignRouteModal({
                 </label>
                 <label>
                   <span className={LABEL_CLASS}>Destino</span>
-                  <input
-                    type="text"
-                    value={logisticsDestination}
-                    maxLength={240}
-                    onChange={(event) => setLogisticsDestination(event.target.value)}
-                    className={`mt-1 ${INPUT_CLASS}`}
-                  />
+                  {destinationCatalog.isLoading && destinationCatalog.destinations.length === 0 ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando destinos…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsDestinationId}
+                      onChange={setLogisticsDestinationId}
+                      placeholder="Seleccionar destino"
+                      searchPlaceholder="Buscar por código o nombre"
+                      emptyMessage="Sin destinos activos"
+                      options={destinationCatalog.destinations
+                        .filter((destination) => destination.activo)
+                        .map((destination) => ({
+                          value: destination.supabaseId,
+                          label: `${destination.id_destino} — ${destination.nombre}`,
+                          searchText: destination.id_destino,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                  {!destinationCatalog.isLoading &&
+                    destinationCatalog.destinations.filter((destination) => destination.activo).length === 0 && (
+                      <p className="mt-1 text-xs text-amber-300">
+                        No hay destinos activos registrados en el catálogo.
+                      </p>
+                    )}
                 </label>
               </div>
             </div>

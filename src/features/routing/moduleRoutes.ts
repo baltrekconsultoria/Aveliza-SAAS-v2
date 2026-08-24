@@ -11,6 +11,7 @@ export const moduleRoutes = [
   { path: "/choferes", moduleId: "choferes" },
   { path: "/unidades", moduleId: "unidades" },
   { path: "/transportistas", moduleId: "transportistas" },
+  { path: "/destinos", moduleId: "destinos" },
   { path: "/proveedores", moduleId: "proveedores" },
   { path: "/productos", moduleId: "productos" },
   { path: "/mi-carga", moduleId: "chofer-carga" },

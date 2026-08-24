@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type { CreateDriverInput, DriverMaster, DriverMasterStatus } from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
@@ -66,6 +67,7 @@ function validateForm(values: DriverFormValues, allowedCarrierIds: ReadonlySet<s
 }
 
 export function DriversPage({ currentUser }: DriversPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const { drivers, isLoading, isMutating, error, syncError, isSupabaseAvailable, refresh, createDriver, updateDriver, setDriverStatus } = useDrivers();
   const { carriers, isLoading: isLoadingCarriers, error: carriersError } = useCarriers();
   const [formMode, setFormMode] = useState<"create" | "edit" | null>(null);
@@ -144,8 +146,19 @@ export function DriversPage({ currentUser }: DriversPageProps) {
           estado: currentDriver.estado,
         });
       }
-      else { await createDriver(validation.input); }
-      if (isMountedRef.current) { resetForm(); setErrorSource("load"); showSuccess(currentMode === "edit" ? "Chofer actualizado correctamente." : "Chofer creado correctamente."); }
+      else {
+        const createdDriver = await createDriver(validation.input);
+        if (isMountedRef.current) {
+          resetForm();
+          setErrorSource("load");
+          showCreationSuccess({
+            title: "Chofer creado correctamente",
+            message: `${createdDriver.nombreCompleto} fue registrado con éxito.`,
+          });
+        }
+        return;
+      }
+      if (isMountedRef.current) { resetForm(); setErrorSource("load"); showSuccess("Chofer actualizado correctamente."); }
     } catch (caughtError) {
       if (isMountedRef.current) { const normalizedError = normalizeCatalogRepositoryError(caughtError); const field = driverFormErrorField(normalizedError); setFormErrors({ [field]: driverErrorMessage(normalizedError) ?? "No se pudo completar la operación." }); }
     } finally { mutationLockRef.current = false; if (isMountedRef.current) setIsSubmitting(false); }

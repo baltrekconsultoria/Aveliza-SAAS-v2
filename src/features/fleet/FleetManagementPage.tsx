@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type { CreateDriverFleetAssignmentInput } from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
@@ -41,6 +42,7 @@ function normalizeSearch(value: string): string {
 }
 
 export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const canManage = canManageFleetAssignments(currentUser);
   const driversHook = useDrivers();
   const carriersHook = useCarriers();
@@ -190,8 +192,13 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
     try {
       await assignmentsHook.create(input);
       setIsModalOpen(false);
-      setSuccessMessage("Asignación creada correctamente.");
-      window.setTimeout(() => setSuccessMessage(null), 4000);
+      const driverName = driversById.get(input.driverId)?.nombreCompleto;
+      showCreationSuccess({
+        title: "Asignación creada correctamente",
+        message: driverName
+          ? `Se registró la asignación de flota para ${driverName}.`
+          : undefined,
+      });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "No se pudo crear la asignación.";

@@ -21,8 +21,8 @@ import {
 } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isBuyer, isProgrammer } from "../../config/roles";
-import { Toast } from "../../components/Toast";
 import { InfoPopover } from "../../components/InfoPopover";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
@@ -129,6 +129,7 @@ function PurchaseOrderCommercialController({
 }: PurchaseOrderCommercialControllerProps) {
   const supplierCatalog = useSuppliers();
   const productCatalog = useProducts();
+  const { showSuccess } = useCreationSuccess();
   const mountedRef = useRef(false);
   const operationEpochRef = useRef(0);
   const projectionRef = useRef(projection);
@@ -241,14 +242,17 @@ function PurchaseOrderCommercialController({
 
   const finishSuccessfulMutation = (
     operationEpoch: number,
-    message: string,
+    // null for create: its confirmation is the centered CreationSuccess
+    // toast instead (shown by the caller), not this inline banner - showing
+    // both would duplicate the confirmation.
+    message: string | null,
   ): number | null => {
     if (!isCurrentOperation(operationEpoch)) return null;
     setFormMode(null);
     setEditingOrder(null);
     setHasConflict(false);
     setConflictReloadError(null);
-    setSuccessNotice(message);
+    if (message !== null) setSuccessNotice(message);
     setRefreshWarning(null);
     return ++operationEpochRef.current;
   };
@@ -282,14 +286,15 @@ function PurchaseOrderCommercialController({
     input: CreatePurchaseOrderCommercialInput,
   ): Promise<void> => {
     const operationEpoch = operationEpochRef.current;
-    await commercialHook.createPurchaseOrder(input);
-    const refreshEpoch = finishSuccessfulMutation(
-      operationEpoch,
-      "Pedido creado correctamente.",
-    );
+    const createdOrder = await commercialHook.createPurchaseOrder(input);
+    const refreshEpoch = finishSuccessfulMutation(operationEpoch, null);
     if (refreshEpoch === null) {
       return;
     }
+    showSuccess({
+      title: "Pedido creado correctamente",
+      message: `${createdOrder.code} fue registrado con éxito.`,
+    });
     if (projection === "operational") {
       await refreshOperationalAfterCreate(refreshEpoch);
     }
@@ -822,6 +827,7 @@ function PurchaseOrderLogisticsController({
 
 export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const navigate = useNavigate();
+  const { showSuccess } = useCreationSuccess();
   const access = purchaseOrderAccessForUser(currentUser);
   const projection = access.projection;
   const commercialHook = useCommercialPurchaseOrders({
@@ -841,18 +847,20 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const assignRoutesEnabled = canCreateRoutes(currentUser);
   const [assigningRouteOrder, setAssigningRouteOrder] =
     useState<OperationalPurchaseOrder | null>(null);
-  const [routeCreatedNotice, setRouteCreatedNotice] =
-    useState<{ code: string } | null>(null);
 
   const openAssignRoute = (order: OperationalPurchaseOrder) => {
     if (!assignRoutesEnabled) return;
-    setRouteCreatedNotice(null);
     setAssigningRouteOrder(order);
   };
   const closeAssignRoute = () => setAssigningRouteOrder(null);
   const handleRouteCreated = (route: { supabaseId: string; code: string }) => {
     setAssigningRouteOrder(null);
-    setRouteCreatedNotice({ code: route.code });
+    showSuccess({
+      title: "Ruta creada correctamente",
+      message: `${route.code} fue programada con éxito.`,
+      actionLabel: "Ir a Programación T1",
+      onAction: goToRoutesModule,
+    });
     void operationalHook.refresh().catch(() => undefined);
   };
   const goToRoutesModule = () => navigate("/programacion");
@@ -1034,15 +1042,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
 
       {commercialUi?.notices}
       {logisticsUi?.notices}
-
-      {routeCreatedNotice && (
-        <Toast
-          message={`Ruta ${routeCreatedNotice.code} creada correctamente.`}
-          actionLabel="Ir a Programación T1"
-          onAction={goToRoutesModule}
-          onDismiss={() => setRouteCreatedNotice(null)}
-        />
-      )}
 
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div

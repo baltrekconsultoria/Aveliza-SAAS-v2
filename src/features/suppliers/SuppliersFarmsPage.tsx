@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import { FarmFormModal } from "../farms/FarmFormModal";
 import type { FarmFormMode } from "../farms/FarmFormModal";
 import { FarmList } from "../farms/FarmList";
@@ -41,6 +42,7 @@ function message(error: CatalogRepositoryError | null): string | null {
 }
 
 export function SuppliersFarmsPage({ canManage }: Props) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const suppliers = useSuppliers();
   const farms = useFarms();
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
@@ -307,20 +309,26 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     clearSuccess();
     try {
       if (operationMode === "create") {
-        await suppliers.createSupplier({ nombre: normalizedName, activo: true });
+        const createdSupplier = await suppliers.createSupplier({
+          nombre: normalizedName,
+          activo: true,
+        });
+        if (isMountedRef.current) {
+          closeSupplierForm();
+          showCreationSuccess({
+            title: "Proveedor creado correctamente",
+            message: `${createdSupplier.nombre} fue registrado con éxito.`,
+          });
+        }
       } else {
         await suppliers.updateSupplier(supplierToEdit.supabaseId, {
           nombre: normalizedName,
           activo: supplierToEdit.activo,
         });
-      }
-      if (isMountedRef.current) {
-        closeSupplierForm();
-        showSuccess(
-          operationMode === "create"
-            ? "Proveedor creado correctamente."
-            : "Proveedor actualizado correctamente.",
-        );
+        if (isMountedRef.current) {
+          closeSupplierForm();
+          showSuccess("Proveedor actualizado correctamente.");
+        }
       }
     } catch (caughtError) {
       if (isMountedRef.current) {
@@ -424,13 +432,20 @@ export function SuppliersFarmsPage({ canManage }: Props) {
     clearSuccess();
     try {
       if (operationMode === "create") {
-        await farms.createFarm({
+        const createdFarm = await farms.createFarm({
           supplierSupabaseId: selectedSupplier.supabaseId,
           nombre: normalizedName,
           zona: normalizedZone,
           activo: true,
           ...travelReference,
         });
+        if (isMountedRef.current) {
+          closeFarmForm();
+          showCreationSuccess({
+            title: "Granja creada correctamente",
+            message: `${createdFarm.nombre} fue registrada con éxito.`,
+          });
+        }
       } else {
         await farms.updateFarm(farmToEdit.supabaseId, {
           nombre: normalizedName,
@@ -438,14 +453,10 @@ export function SuppliersFarmsPage({ canManage }: Props) {
           activo: farmToEdit.activo,
           ...travelReference,
         });
-      }
-      if (isMountedRef.current) {
-        closeFarmForm();
-        showSuccess(
-          operationMode === "create"
-            ? "Granja creada correctamente."
-            : "Granja actualizada correctamente.",
-        );
+        if (isMountedRef.current) {
+          closeFarmForm();
+          showSuccess("Granja actualizada correctamente.");
+        }
       }
     } catch (caughtError) {
       if (isMountedRef.current) {

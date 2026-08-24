@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Camera, Fuel, Plus, RefreshCw, Search, X } from "lucide-react";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { MyMileageLog } from "../../types/mileageFuel";
 import { formatRouteDate } from "../routes/routeUiAdapters";
 import { NewMileageLogForm } from "./NewMileageLogForm";
@@ -32,6 +33,7 @@ function matchesSearch(log: MyMileageLog, normalizedSearch: string): boolean {
 }
 
 export function DriverMileageFuelPage() {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const { items, status, error, isLoading, hasLoaded, refresh } = useMyMileageFuelLogs(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
@@ -262,6 +264,7 @@ export function DriverMileageFuelPage() {
           onCreated={() => {
             setIsFormOpen(false);
             refresh_();
+            showCreationSuccess({ title: "Registro guardado correctamente" });
           }}
         />
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type {
   CreateTrailerInput,
@@ -204,6 +205,7 @@ function validateForm(
 export function TrailersPage({
   currentUser,
 }: TrailersPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const {
     trailers,
     isLoading,
@@ -541,17 +543,21 @@ export function TrailersPage({
           ...validation.input,
           estado: currentTrailer.estado,
         });
+        if (isMountedRef.current) {
+          resetForm();
+          setErrorSource("load");
+          showSuccess("Activo actualizado correctamente.");
+        }
       } else {
-        await createTrailer(validation.input);
-      }
-      if (isMountedRef.current) {
-        resetForm();
-        setErrorSource("load");
-        showSuccess(
-          currentMode === "edit"
-            ? "Activo actualizado correctamente."
-            : "Activo creado correctamente.",
-        );
+        const createdTrailer = await createTrailer(validation.input);
+        if (isMountedRef.current) {
+          resetForm();
+          setErrorSource("load");
+          showCreationSuccess({
+            title: "Carreta creada correctamente",
+            message: `${createdTrailer.placa ?? createdTrailer.codigo} fue registrada con éxito.`,
+          });
+        }
       }
     } catch (caughtError) {
       if (isMountedRef.current) {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AuthUser, ProductMaster, PurchaseOrder, Route } from "../../types";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import { ProductFormModal } from "./ProductFormModal";
 import { ProductList } from "./ProductList";
 import { canManageProducts } from "./productPermissions";
@@ -43,6 +44,7 @@ export function ProductsModuleController({
   orders,
   routes,
 }: ProductsModuleControllerProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const productCatalog = useProducts();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -194,10 +196,10 @@ export function ProductsModuleController({
       } else {
         const created = await productCatalog.createProduct(input);
         if (!isCurrentOperation(operationEpoch)) return;
-        showFeedback(
-          "success",
-          `Producto "${created.producto}" creado con código ${created.id_producto}.`,
-        );
+        showCreationSuccess({
+          title: "Producto creado correctamente",
+          message: `${created.producto} (${created.id_producto}) fue registrado con éxito.`,
+        });
       }
       if (!isCurrentOperation(operationEpoch)) return;
       setFormOpen(false);

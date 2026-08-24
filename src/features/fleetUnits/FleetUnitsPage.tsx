@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type {
   CreateFleetUnitInput,
@@ -199,6 +200,7 @@ function validateForm(
 export function FleetUnitsPage({
   currentUser,
 }: FleetUnitsPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const {
     fleetUnits,
     isLoading,
@@ -512,17 +514,21 @@ export function FleetUnitsPage({
           ...validation.input,
           estado: currentFleetUnit.estado,
         });
+        if (isMountedRef.current) {
+          resetForm();
+          setErrorSource("load");
+          showSuccess("Unidad actualizada correctamente.");
+        }
       } else {
-        await createFleetUnit(validation.input);
-      }
-      if (isMountedRef.current) {
-        resetForm();
-        setErrorSource("load");
-        showSuccess(
-          currentMode === "edit"
-            ? "Unidad actualizada correctamente."
-            : "Unidad creada correctamente.",
-        );
+        const createdFleetUnit = await createFleetUnit(validation.input);
+        if (isMountedRef.current) {
+          resetForm();
+          setErrorSource("load");
+          showCreationSuccess({
+            title: "Unidad creada correctamente",
+            message: `${createdFleetUnit.placa} (${createdFleetUnit.codigo}) fue registrada con éxito.`,
+          });
+        }
       }
     } catch (caughtError) {
       if (isMountedRef.current) {

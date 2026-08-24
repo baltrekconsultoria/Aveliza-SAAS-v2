@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isAdmin } from "../../config/roles";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type { CarrierMaster } from "../../types/carriers";
 import {
@@ -45,6 +46,7 @@ function carrierErrorMessage(
 }
 
 export function CarriersPage({ currentUser }: CarriersPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const {
     carriers,
     isLoading,
@@ -227,20 +229,25 @@ export function CarriersPage({ currentUser }: CarriersPageProps) {
     setIsSubmitting(true);
     try {
       if (formMode === "create") {
-        await createCarrier({ nombre: normalizedName, activo: true });
+        const createdCarrier = await createCarrier({
+          nombre: normalizedName,
+          activo: true,
+        });
+        resetCarrierForm();
+        setErrorSource("load");
+        showCreationSuccess({
+          title: "Transportista creado correctamente",
+          message: `${createdCarrier.nombre} fue registrado con éxito.`,
+        });
       } else {
         await updateCarrier(currentEditingCarrier.supabaseId, {
           nombre: normalizedName,
           activo: currentEditingCarrier.activo,
         });
+        resetCarrierForm();
+        setErrorSource("load");
+        showSuccess("Transportista actualizado correctamente.");
       }
-      resetCarrierForm();
-      setErrorSource("load");
-      showSuccess(
-        formMode === "create"
-          ? "Transportista creado correctamente."
-          : "Transportista actualizado correctamente.",
-      );
     } catch (caughtError) {
       setCarrierFormError(
         carrierErrorMessage(normalizeCatalogRepositoryError(caughtError)),

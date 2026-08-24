@@ -18,6 +18,7 @@ import {
   purchaseOrderTodayIsoDate,
 } from "../purchaseOrders/purchaseOrderUiAdapters";
 import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPurchaseOrders";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import { AssignRouteModal } from "./AssignRouteModal";
 import { canCreateRoutes, canViewRoutes } from "./routePermissions";
 import type { RouteOperationalListItem } from "../../types/routesCloud";
@@ -101,6 +102,7 @@ function itemCoverageTooltip(
 
 export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
   const navigate = useNavigate();
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const allowed = canViewRoutes(currentUser);
   const access = purchaseOrderAccessForUser(currentUser);
   const ordersHook = useOperationalPurchaseOrders({
@@ -411,10 +413,16 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
         <AssignRouteModal
           order={assigningOrder}
           onClose={() => setAssigningOrder(null)}
-          onCreated={() => {
+          onCreated={(route) => {
             setAssigningOrder(null);
             void ordersHook.refresh().catch(() => undefined);
             void routesHook.refresh().catch(() => undefined);
+            showCreationSuccess({
+              title: "Ruta creada correctamente",
+              message: `${route.code} fue programada con éxito.`,
+              actionLabel: "Ir a Programación T1",
+              onAction: () => navigate("/programacion"),
+            });
           }}
         />
       )}

@@ -400,7 +400,16 @@ export function useCommercialPurchaseOrders(
       supplierId: string,
       productId: string,
     ): Promise<PurchaseOrderLatestSupplierProductPrice | null> => {
-      if (!enabledRef.current) {
+      // Gated on mutationsEnabledRef (administrator/buyer - matches who can
+      // open the create/edit form and who the RPC itself authorizes), not
+      // enabledRef: enabledRef tracks commercialReadEnabled, which reflects
+      // the *list* projection and is false for administrator (whose
+      // read/list goes through the operational hook instead) even though
+      // administrator can fully use this commercial form. Gating on
+      // enabledRef made every lookup reject immediately for administrator,
+      // silently swallowed by the modal's catch - price stayed blank with no
+      // reference shown at all.
+      if (!mutationsEnabledRef.current) {
         return Promise.reject(purchaseOrderHookUnavailableError());
       }
       return getLatestSupplierProductPrice(supplierId, productId);

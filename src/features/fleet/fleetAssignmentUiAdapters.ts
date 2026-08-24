@@ -1,4 +1,7 @@
-import type { DriverFleetAssignment } from "../../types/fleetCloud";
+import type {
+  DriverFleetAssignment,
+  FleetAssignmentEndReason,
+} from "../../types/fleetCloud";
 
 export type FleetAssignmentStatus = "activa" | "temporal" | "vencida";
 
@@ -52,4 +55,20 @@ export function formatAssignmentDate(value: string | null): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+const END_REASON_LABELS: Record<FleetAssignmentEndReason, string> = {
+  vacation: "Vacaciones / ausencia temporal",
+  unit_change: "Cambio de unidad",
+  temporary_replacement: "Reemplazo temporal",
+  assignment_ended: "Fin de vínculo",
+  other: "Otro",
+};
+
+export function fleetAssignmentEndReasonLabel(
+  reason: FleetAssignmentEndReason | null | undefined,
+): string | null {
+  if (!reason) return null;
+  return END_REASON_LABELS[reason] ?? null;
+}
+
+export { END_REASON_LABELS as fleetAssignmentEndReasonLabels };
 export { todayIsoDate as fleetAssignmentTodayIsoDate };

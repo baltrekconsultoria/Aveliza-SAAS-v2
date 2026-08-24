@@ -79,9 +79,11 @@ export type Database = {
           created_by: string | null
           driver_id: string
           end_date: string | null
+          end_reason: string | null
           fleet_unit_id: string
           id: string
           observations: string | null
+          reactivated_from_assignment_id: string | null
           start_date: string
           trailer_id: string | null
           updated_at: string
@@ -93,9 +95,11 @@ export type Database = {
           created_by?: string | null
           driver_id: string
           end_date?: string | null
+          end_reason?: string | null
           fleet_unit_id: string
           id?: string
           observations?: string | null
+          reactivated_from_assignment_id?: string | null
           start_date?: string
           trailer_id?: string | null
           updated_at?: string
@@ -107,9 +111,11 @@ export type Database = {
           created_by?: string | null
           driver_id?: string
           end_date?: string | null
+          end_reason?: string | null
           fleet_unit_id?: string
           id?: string
           observations?: string | null
+          reactivated_from_assignment_id?: string | null
           start_date?: string
           trailer_id?: string | null
           updated_at?: string
@@ -142,6 +148,13 @@ export type Database = {
             columns: ["fleet_unit_id"]
             isOneToOne: false
             referencedRelation: "fleet_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_fleet_assignments_reactivated_from_fkey"
+            columns: ["reactivated_from_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "driver_fleet_assignments"
             referencedColumns: ["id"]
           },
           {
@@ -1694,6 +1707,10 @@ export type Database = {
         Returns: Json
       }
       purchase_order_operational_list: { Args: never; Returns: Json[] }
+      reactivate_driver_fleet_assignment: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
       recompute_purchase_order_operational_status: {
         Args: { p_purchase_order_id: string }
         Returns: undefined

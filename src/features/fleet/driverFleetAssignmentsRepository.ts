@@ -3,6 +3,10 @@ import type {
   CreateDriverFleetAssignmentInput,
   DriverFleetAssignment,
   EndDriverFleetAssignmentInput,
+  FleetAssignmentConflict,
+  FleetAssignmentEndReason,
+  ReactivateDriverFleetAssignmentInput,
+  ReactivateDriverFleetAssignmentResult,
 } from "../../types/fleetCloud";
 import {
   assertTechnicalUuid,
@@ -10,6 +14,14 @@ import {
   isCatalogSupabaseMode,
   normalizeCatalogRepositoryError,
 } from "../catalog/catalogRepositorySupport";
+
+const END_REASONS: ReadonlySet<string> = new Set<FleetAssignmentEndReason>([
+  "vacation",
+  "unit_change",
+  "temporary_replacement",
+  "assignment_ended",
+  "other",
+]);
 
 type DriverFleetAssignmentsTable =
   Database["public"]["Tables"]["driver_fleet_assignments"];
@@ -28,13 +40,15 @@ type DriverFleetAssignmentDomainRow = Pick<
   | "start_date"
   | "end_date"
   | "observations"
+  | "end_reason"
+  | "reactivated_from_assignment_id"
   | "created_at"
   | "updated_at"
 >;
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
 const ASSIGNMENT_COLUMNS =
-  "id, driver_id, carrier_id, fleet_unit_id, trailer_id, start_date, end_date, observations, created_at, updated_at";
+  "id, driver_id, carrier_id, fleet_unit_id, trailer_id, start_date, end_date, observations, end_reason, reactivated_from_assignment_id, created_at, updated_at";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -115,9 +129,24 @@ export function mapDriverFleetAssignmentRowToDomain(
     startDate: row.start_date,
     endDate: row.end_date,
     observations: row.observations,
+    endReason: (row.end_reason as FleetAssignmentEndReason | null) ?? null,
+    reactivatedFromAssignmentId: row.reactivated_from_assignment_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function normalizeEndReason(
+  value: FleetAssignmentEndReason | null | undefined,
+): FleetAssignmentEndReason | null {
+  if (value === null || value === undefined) return null;
+  if (!END_REASONS.has(value)) {
+    throw new CatalogRepositoryError(
+      "invalid_end_reason",
+      "El motivo de finalización no es válido.",
+    );
+  }
+  return value;
 }
 
 function mapCreateInputToInsert(
@@ -208,6 +237,9 @@ export async function endDriverFleetAssignment(
         "La fecha de fin no es válida.",
       ),
     };
+    if (input.endReason !== undefined) {
+      payload.end_reason = normalizeEndReason(input.endReason);
+    }
     if (input.observations !== undefined) {
       payload.observations = normalizeObservations(input.observations);
     }
@@ -225,6 +257,93 @@ export async function endDriverFleetAssignment(
       );
     }
     return mapDriverFleetAssignmentRowToDomain(data);
+  } catch (error) {
+    throw normalizeCatalogRepositoryError(error);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalidReactivationResponse(): never {
+  throw new CatalogRepositoryError(
+    "invalid_response",
+    "La reactivación devolvió una respuesta con formato inválido.",
+  );
+}
+
+function mapConflict(value: unknown): FleetAssignmentConflict {
+  if (!isRecord(value)) invalidReactivationResponse();
+  const resource = value.resource;
+  if (resource !== "driver" && resource !== "fleet_unit" && resource !== "trailer") {
+    invalidReactivationResponse();
+  }
+  return {
+    resource,
+    assignmentId: String(value.assignment_id ?? ""),
+    driverId: String(value.driver_id ?? ""),
+    driverName: String(value.driver_name ?? ""),
+    driverCode: String(value.driver_code ?? ""),
+    fleetUnitId: String(value.fleet_unit_id ?? ""),
+    fleetUnitCode: String(value.fleet_unit_code ?? ""),
+    fleetUnitPlate: String(value.fleet_unit_plate ?? ""),
+    trailerId: value.trailer_id === null || value.trailer_id === undefined
+      ? null
+      : String(value.trailer_id),
+    trailerCode: value.trailer_code === null || value.trailer_code === undefined
+      ? null
+      : String(value.trailer_code),
+    trailerPlate: value.trailer_plate === null || value.trailer_plate === undefined
+      ? null
+      : String(value.trailer_plate),
+  };
+}
+
+/**
+ * Recreates a finished assignment (Chofer + Unidad + Carreta, exactly as they
+ * were on the historical row) as a brand new open-ended row. The historical
+ * row is never modified. When currently-active assignments conflict with any
+ * of those resources, returns {status:"conflict", conflicts} without closing
+ * anything unless input.finalizeConflicting is true.
+ */
+export async function reactivateDriverFleetAssignment(
+  input: ReactivateDriverFleetAssignmentInput,
+): Promise<ReactivateDriverFleetAssignmentResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    assertTechnicalUuid(input.historicalAssignmentId, "la asignación histórica");
+    const { data, error } = await supabase.rpc("reactivate_driver_fleet_assignment", {
+      p_payload: {
+        historical_assignment_id: input.historicalAssignmentId,
+        observations: normalizeObservations(input.observations ?? null),
+        finalize_conflicting: input.finalizeConflicting ?? false,
+        end_reason: normalizeEndReason(input.endReason ?? null),
+      },
+    });
+    if (error) throw error;
+    if (!isRecord(data)) invalidReactivationResponse();
+
+    if (data.status === "conflict") {
+      const conflicts = isRecord(data.data) ? data.data.conflicts : undefined;
+      if (!Array.isArray(conflicts)) invalidReactivationResponse();
+      return { status: "conflict", conflicts: conflicts.map(mapConflict) };
+    }
+    if (data.status === "ok") {
+      if (!isRecord(data.data) || !isRecord(data.data.assignment)) {
+        invalidReactivationResponse();
+      }
+      const assignmentRow = data.data.assignment as unknown as DriverFleetAssignmentDomainRow;
+      const finalizedIds = Array.isArray(data.data.finalized_conflicting_assignment_ids)
+        ? data.data.finalized_conflicting_assignment_ids.map((id) => String(id))
+        : [];
+      return {
+        status: "ok",
+        assignment: mapDriverFleetAssignmentRowToDomain(assignmentRow),
+        finalizedConflictingAssignmentIds: finalizedIds,
+      };
+    }
+    return invalidReactivationResponse();
   } catch (error) {
     throw normalizeCatalogRepositoryError(error);
   }

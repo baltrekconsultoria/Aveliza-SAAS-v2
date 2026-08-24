@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  History,
   Layers,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Truck,
   Users,
@@ -11,14 +13,23 @@ import {
 import { SearchableSelect } from "../../components/SearchableSelect";
 import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
-import type { CreateDriverFleetAssignmentInput } from "../../types/fleetCloud";
+import type {
+  CreateDriverFleetAssignmentInput,
+  DriverFleetAssignment,
+} from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
 import { useDrivers } from "../drivers/useDrivers";
 import { useFleetUnits } from "../fleetUnits/useFleetUnits";
 import { useTrailers } from "../trailers/useTrailers";
+import {
+  FinalizeAssignmentModal,
+  type FinalizeAssignmentSubmitInput,
+} from "./FinalizeAssignmentModal";
 import { NewFleetAssignmentModal } from "./NewFleetAssignmentModal";
+import { ReactivateAssignmentModal } from "./ReactivateAssignmentModal";
 import { canManageFleetAssignments } from "./fleetAssignmentPermissions";
 import {
+  fleetAssignmentEndReasonLabel,
   fleetAssignmentStatus,
   fleetAssignmentStatusClasses,
   fleetAssignmentStatusLabel,
@@ -55,7 +66,9 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
   const [carrierFilter, setCarrierFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [finalizeTarget, setFinalizeTarget] = useState<DriverFleetAssignment | null>(null);
+  const [finalizeError, setFinalizeError] = useState<string | null>(null);
+  const [reactivateTarget, setReactivateTarget] = useState<DriverFleetAssignment | null>(null);
 
   const driversById = useMemo(
     () => new Map(driversHook.drivers.map((driver) => [driver.supabaseId, driver])),
@@ -207,16 +220,42 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
     }
   };
 
-  const finalizeAssignment = async (assignmentId: string, driverLabel: string) => {
+  const openFinalizeModal = (assignment: DriverFleetAssignment) => {
+    setFinalizeError(null);
+    setFinalizeTarget(assignment);
+  };
+
+  const closeFinalizeModal = () => {
     if (assignmentsHook.isMutating) return;
-    if (!window.confirm(`¿Desea finalizar la asignación de "${driverLabel}"?`)) return;
+    setFinalizeTarget(null);
+  };
+
+  const submitFinalizeAssignment = async (input: FinalizeAssignmentSubmitInput) => {
+    if (!finalizeTarget) return;
+    setFinalizeError(null);
     try {
-      await assignmentsHook.end(assignmentId, { endDate: fleetAssignmentTodayIsoDate() });
-      setSuccessMessage("Asignación finalizada correctamente.");
-      window.setTimeout(() => setSuccessMessage(null), 4000);
-    } catch {
-      // assignmentsHook.error already surfaces the normalized message below.
+      await assignmentsHook.end(finalizeTarget.supabaseId, {
+        endDate: fleetAssignmentTodayIsoDate(),
+        endReason: input.endReason,
+        observations: input.observations,
+      });
+      setFinalizeTarget(null);
+      showCreationSuccess({ title: "Asignación finalizada correctamente." });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "No se pudo finalizar la asignación.";
+      setFinalizeError(message);
+      throw error;
     }
+  };
+
+  const openReactivateModal = (assignment: DriverFleetAssignment) => {
+    setReactivateTarget(assignment);
+  };
+
+  const closeReactivateModal = () => {
+    if (assignmentsHook.isMutating) return;
+    setReactivateTarget(null);
   };
 
   if (!assignmentsHook.isSupabaseAvailable) {
@@ -271,15 +310,6 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
           )}
         </div>
       </div>
-
-      {successMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300"
-        >
-          {successMessage}
-        </div>
-      )}
 
       {!isInitialLoading && !isInitialError && (
         <>
@@ -382,91 +412,220 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
               </div>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900 shadow-sm">
-              <table className="w-full min-w-[1100px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    <th className="px-5 py-4">Chofer</th>
-                    <th className="px-5 py-4">DNI / ID</th>
-                    <th className="px-5 py-4">Transportista</th>
-                    <th className="px-5 py-4">Unidad</th>
-                    <th className="px-5 py-4">Trailer</th>
-                    <th className="px-5 py-4 text-center">Estado</th>
-                    <th className="px-5 py-4">Vigencia</th>
-                    <th className="px-5 py-4 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 text-xs">
-                  {filteredAssignments.map((assignment) => {
-                    const driver = driversById.get(assignment.driverId);
-                    const carrier = carriersById.get(assignment.carrierId);
-                    const fleetUnit = fleetUnitsById.get(assignment.fleetUnitId);
-                    const trailer = assignment.trailerId
-                      ? trailersById.get(assignment.trailerId)
-                      : undefined;
-                    const status = fleetAssignmentStatus(assignment);
-                    const canFinalize = status !== "vencida";
+            <>
+              <div className="hidden overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900 shadow-sm sm:block">
+                <table className="w-full min-w-[1100px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <th className="px-5 py-4">Chofer</th>
+                      <th className="px-5 py-4">DNI / ID</th>
+                      <th className="px-5 py-4">Transportista</th>
+                      <th className="px-5 py-4">Unidad</th>
+                      <th className="px-5 py-4">Trailer</th>
+                      <th className="px-5 py-4 text-center">Estado</th>
+                      <th className="px-5 py-4">Vigencia</th>
+                      <th className="px-5 py-4 text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800 text-xs">
+                    {filteredAssignments.map((assignment) => {
+                      const driver = driversById.get(assignment.driverId);
+                      const carrier = carriersById.get(assignment.carrierId);
+                      const fleetUnit = fleetUnitsById.get(assignment.fleetUnitId);
+                      const trailer = assignment.trailerId
+                        ? trailersById.get(assignment.trailerId)
+                        : undefined;
+                      const status = fleetAssignmentStatus(assignment);
+                      const canFinalize = status !== "vencida";
+                      const endReasonLabel = fleetAssignmentEndReasonLabel(assignment.endReason);
 
-                    return (
-                      <tr key={assignment.supabaseId} className="transition-colors hover:bg-slate-800/40">
-                        <td className="px-5 py-4">
-                          <p className="font-bold text-slate-200">
+                      return (
+                        <tr key={assignment.supabaseId} className="transition-colors hover:bg-slate-800/40">
+                          <td className="px-5 py-4">
+                            <p className="font-bold text-slate-200">
+                              {driver?.nombreCompleto ?? "Chofer no disponible"}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                              {driver?.codigo ?? "—"}
+                            </p>
+                            {assignment.reactivatedFromAssignmentId && (
+                              <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-blue-400">
+                                <History className="h-3 w-3" aria-hidden="true" />
+                                Vínculo reactivado
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-5 py-4 font-mono text-slate-400">
+                            {driver?.numeroDocumento ?? "—"}
+                          </td>
+                          <td className="px-5 py-4 text-slate-300">
+                            {carrier?.nombre ?? "Transportista no disponible"}
+                          </td>
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-slate-200">
+                              {fleetUnit?.codigo ?? "—"} · {fleetUnit?.placa ?? "—"}
+                            </p>
+                          </td>
+                          <td className="px-5 py-4 text-slate-400">
+                            {trailer ? `${trailer.codigo} · ${trailer.placa ?? "—"}` : "Sin carreta"}
+                          </td>
+                          <td className="px-5 py-4 text-center">
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${fleetAssignmentStatusClasses(status)}`}
+                            >
+                              {fleetAssignmentStatusLabel(status)}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4 text-slate-400">
+                            <p>{formatAssignmentDate(assignment.startDate)}</p>
+                            <p className="mt-0.5 text-[10px] text-slate-500">
+                              {formatAssignmentDate(assignment.endDate)}
+                            </p>
+                            {endReasonLabel && (
+                              <p className="mt-0.5 text-[10px] text-slate-500">
+                                Motivo: {endReasonLabel}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            {canManage && status === "vencida" && (
+                              <button
+                                type="button"
+                                onClick={() => openReactivateModal(assignment)}
+                                disabled={assignmentsHook.isMutating}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-blue-500/60 hover:text-blue-300 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                Reactivar vínculo
+                              </button>
+                            )}
+                            {canManage && canFinalize && (
+                              <button
+                                type="button"
+                                onClick={() => openFinalizeModal(assignment)}
+                                disabled={assignmentsHook.isMutating}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-rose-500/60 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                              >
+                                Finalizar asignación
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:hidden">
+                {filteredAssignments.map((assignment) => {
+                  const driver = driversById.get(assignment.driverId);
+                  const carrier = carriersById.get(assignment.carrierId);
+                  const fleetUnit = fleetUnitsById.get(assignment.fleetUnitId);
+                  const trailer = assignment.trailerId
+                    ? trailersById.get(assignment.trailerId)
+                    : undefined;
+                  const status = fleetAssignmentStatus(assignment);
+                  const canFinalize = status !== "vencida";
+                  const endReasonLabel = fleetAssignmentEndReasonLabel(assignment.endReason);
+
+                  return (
+                    <div
+                      key={assignment.supabaseId}
+                      className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-slate-200">
                             {driver?.nombreCompleto ?? "Chofer no disponible"}
                           </p>
                           <p className="mt-0.5 font-mono text-[10px] text-slate-500">
                             {driver?.codigo ?? "—"}
                           </p>
-                        </td>
-                        <td className="px-5 py-4 font-mono text-slate-400">
-                          {driver?.numeroDocumento ?? "—"}
-                        </td>
-                        <td className="px-5 py-4 text-slate-300">
-                          {carrier?.nombre ?? "Transportista no disponible"}
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-slate-200">
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${fleetAssignmentStatusClasses(status)}`}
+                        >
+                          {fleetAssignmentStatusLabel(status)}
+                        </span>
+                      </div>
+
+                      {assignment.reactivatedFromAssignmentId && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-blue-400">
+                          <History className="h-3 w-3" aria-hidden="true" />
+                          Vínculo reactivado
+                        </p>
+                      )}
+
+                      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Unidad</dt>
+                          <dd className="mt-0.5 truncate font-semibold text-slate-200">
                             {fleetUnit?.codigo ?? "—"} · {fleetUnit?.placa ?? "—"}
-                          </p>
-                        </td>
-                        <td className="px-5 py-4 text-slate-400">
-                          {trailer ? `${trailer.codigo} · ${trailer.placa ?? "—"}` : "Sin carreta"}
-                        </td>
-                        <td className="px-5 py-4 text-center">
-                          <span
-                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${fleetAssignmentStatusClasses(status)}`}
-                          >
-                            {fleetAssignmentStatusLabel(status)}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-slate-400">
-                          <p>{formatAssignmentDate(assignment.startDate)}</p>
-                          <p className="mt-0.5 text-[10px] text-slate-500">
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Carreta</dt>
+                          <dd className="mt-0.5 truncate text-slate-300">
+                            {trailer ? `${trailer.codigo} · ${trailer.placa ?? "—"}` : "Sin carreta"}
+                          </dd>
+                        </div>
+                        <div className="col-span-2 min-w-0">
+                          <dt className="text-slate-500">Transportista</dt>
+                          <dd className="mt-0.5 truncate text-slate-300">
+                            {carrier?.nombre ?? "Transportista no disponible"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Inicio</dt>
+                          <dd className="mt-0.5 text-slate-300">
+                            {formatAssignmentDate(assignment.startDate)}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Fin</dt>
+                          <dd className="mt-0.5 text-slate-300">
                             {formatAssignmentDate(assignment.endDate)}
-                          </p>
-                        </td>
-                        <td className="px-5 py-4 text-right">
-                          {canManage && (
+                          </dd>
+                        </div>
+                        {endReasonLabel && (
+                          <div className="col-span-2 min-w-0">
+                            <dt className="text-slate-500">Motivo</dt>
+                            <dd className="mt-0.5 truncate text-slate-300">{endReasonLabel}</dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      {canManage && (status === "vencida" || canFinalize) && (
+                        <div className="mt-3.5 flex flex-wrap gap-2 border-t border-slate-800 pt-3.5">
+                          {status === "vencida" && (
                             <button
                               type="button"
-                              onClick={() =>
-                                void finalizeAssignment(
-                                  assignment.supabaseId,
-                                  driver?.nombreCompleto ?? "este chofer",
-                                )
-                              }
-                              disabled={!canFinalize || assignmentsHook.isMutating}
-                              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-rose-500/60 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                              onClick={() => openReactivateModal(assignment)}
+                              disabled={assignmentsHook.isMutating}
+                              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-blue-500/60 hover:text-blue-300 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                              Reactivar vínculo
+                            </button>
+                          )}
+                          {canFinalize && (
+                            <button
+                              type="button"
+                              onClick={() => openFinalizeModal(assignment)}
+                              disabled={assignmentsHook.isMutating}
+                              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-700 px-3 text-[11px] font-bold text-slate-300 transition-colors hover:border-rose-500/60 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                             >
                               Finalizar asignación
                             </button>
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </>
       )}
@@ -522,6 +681,55 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
           submitError={submitError}
           onCancel={closeModal}
           onSubmit={submitNewAssignment}
+        />
+      )}
+
+      {finalizeTarget && (
+        <FinalizeAssignmentModal
+          driverLabel={
+            driversById.get(finalizeTarget.driverId)?.nombreCompleto ?? "Chofer no disponible"
+          }
+          fleetUnitLabel={
+            fleetUnitsById.get(finalizeTarget.fleetUnitId)?.codigo ?? "Unidad no disponible"
+          }
+          isSaving={assignmentsHook.isMutating}
+          submitError={finalizeError}
+          onCancel={closeFinalizeModal}
+          onSubmit={submitFinalizeAssignment}
+        />
+      )}
+
+      {reactivateTarget && (
+        <ReactivateAssignmentModal
+          historicalAssignment={reactivateTarget}
+          driverLabel={
+            driversById.get(reactivateTarget.driverId)?.nombreCompleto ?? "Chofer no disponible"
+          }
+          fleetUnitLabel={
+            fleetUnitsById.get(reactivateTarget.fleetUnitId)?.codigo ?? "Unidad no disponible"
+          }
+          trailerLabel={
+            reactivateTarget.trailerId
+              ? (trailersById.get(reactivateTarget.trailerId)?.codigo ?? null)
+              : null
+          }
+          isMutating={assignmentsHook.isMutating}
+          onCancel={closeReactivateModal}
+          onReactivate={assignmentsHook.reactivate}
+          onSuccess={(result) => {
+            setReactivateTarget(null);
+            const driverName =
+              driversById.get(result.assignment.driverId)?.nombreCompleto ?? "El chofer";
+            const fleetUnitLabel =
+              fleetUnitsById.get(result.assignment.fleetUnitId)?.codigo ?? "la unidad";
+            const trailerLabel = result.assignment.trailerId
+              ? trailersById.get(result.assignment.trailerId)?.codigo
+              : null;
+            showCreationSuccess({
+              title: "Vínculo reactivado correctamente",
+              message: `${driverName} vuelve a estar asignado a ${fleetUnitLabel}${trailerLabel ? ` / ${trailerLabel}` : ""}.`,
+            });
+          }}
         />
       )}
     </div>

@@ -46,6 +46,17 @@ export type CatalogRepositoryErrorCode =
   | "media_invalid_type"
   | "media_upload_failed"
   | "media_invalid_caption"
+  | "invalid_end_reason"
+  | "invalid_response"
+  | "fleet_assignment_not_found"
+  | "fleet_assignment_historical_still_active"
+  | "fleet_assignment_driver_inactive"
+  | "fleet_assignment_unit_inactive"
+  | "fleet_assignment_trailer_inactive"
+  | "fleet_assignment_carrier_inactive"
+  | "fleet_assignment_conflict"
+  | "fleet_assignment_unauthorized"
+  | "fleet_assignment_invalid_payload"
   | "unknown";
 
 export class CatalogRepositoryError extends Error {
@@ -95,6 +106,62 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
   const constraint = record ? stringField(record, "constraint") : undefined;
   const status = record ? numberField(record, "status") : undefined;
   const diagnostic = `${databaseMessage ?? ""} ${details ?? ""}`;
+
+  // reactivate_driver_fleet_assignment() domain errors (errcode P0001,
+  // message 'fleet_assignment.<code>') - never surfaced to the user as raw
+  // SQL, always translated to a friendly Spanish message here.
+  const fleetAssignmentMatch = /^fleet_assignment\.([a-z_]+)$/.exec(databaseMessage ?? "");
+  if (fleetAssignmentMatch) {
+    switch (fleetAssignmentMatch[1]) {
+      case "not_found":
+        return new CatalogRepositoryError(
+          "fleet_assignment_not_found",
+          "La asignación histórica seleccionada ya no existe.",
+        );
+      case "historical_still_active":
+        return new CatalogRepositoryError(
+          "fleet_assignment_historical_still_active",
+          "Esa asignación todavía está activa; no es necesario reactivarla.",
+        );
+      case "driver_inactive":
+        return new CatalogRepositoryError(
+          "fleet_assignment_driver_inactive",
+          "El chofer ya no está activo. No es posible reactivar el vínculo.",
+        );
+      case "unit_inactive":
+        return new CatalogRepositoryError(
+          "fleet_assignment_unit_inactive",
+          "La unidad ya no está activa. No es posible reactivar el vínculo.",
+        );
+      case "trailer_inactive":
+        return new CatalogRepositoryError(
+          "fleet_assignment_trailer_inactive",
+          "La carreta ya no está activa. No es posible reactivar el vínculo.",
+        );
+      case "carrier_inactive":
+        return new CatalogRepositoryError(
+          "fleet_assignment_carrier_inactive",
+          "El transportista ya no está activo. No es posible reactivar el vínculo.",
+        );
+      case "conflict":
+        return new CatalogRepositoryError(
+          "fleet_assignment_conflict",
+          "Existen asignaciones activas en conflicto con este vínculo.",
+        );
+      case "unauthorized":
+        return new CatalogRepositoryError(
+          "fleet_assignment_unauthorized",
+          "No tienes permisos para realizar esta operación.",
+        );
+      case "invalid_payload":
+        return new CatalogRepositoryError(
+          "fleet_assignment_invalid_payload",
+          "Los datos enviados para la reactivación no son válidos.",
+        );
+      default:
+        break;
+    }
+  }
 
   if (databaseCode === "23505") {
     if (constraint === "suppliers_name_normalized_key" || diagnostic.includes("suppliers_name_normalized_key")) {

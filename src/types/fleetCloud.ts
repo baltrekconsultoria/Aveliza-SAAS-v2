@@ -99,6 +99,13 @@ export interface CreateTrailerInput {
 
 export interface UpdateTrailerInput extends CreateTrailerInput {}
 
+export type FleetAssignmentEndReason =
+  | "vacation"
+  | "unit_change"
+  | "temporary_replacement"
+  | "assignment_ended"
+  | "other";
+
 export interface DriverFleetAssignment {
   supabaseId: string;
   driverId: string;
@@ -108,6 +115,8 @@ export interface DriverFleetAssignment {
   startDate: string;
   endDate: string | null;
   observations: string | null;
+  endReason: FleetAssignmentEndReason | null;
+  reactivatedFromAssignmentId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -123,5 +132,36 @@ export interface CreateDriverFleetAssignmentInput {
 
 export interface EndDriverFleetAssignmentInput {
   endDate: string;
+  endReason?: FleetAssignmentEndReason | null;
   observations?: string | null;
 }
+
+/** One currently-active assignment blocking a reactivation, as returned by reactivate_driver_fleet_assignment. */
+export interface FleetAssignmentConflict {
+  resource: "driver" | "fleet_unit" | "trailer";
+  assignmentId: string;
+  driverId: string;
+  driverName: string;
+  driverCode: string;
+  fleetUnitId: string;
+  fleetUnitCode: string;
+  fleetUnitPlate: string;
+  trailerId: string | null;
+  trailerCode: string | null;
+  trailerPlate: string | null;
+}
+
+export interface ReactivateDriverFleetAssignmentInput {
+  historicalAssignmentId: string;
+  observations?: string | null;
+  finalizeConflicting?: boolean;
+  endReason?: FleetAssignmentEndReason | null;
+}
+
+export type ReactivateDriverFleetAssignmentResult =
+  | {
+      status: "ok";
+      assignment: DriverFleetAssignment;
+      finalizedConflictingAssignmentIds: string[];
+    }
+  | { status: "conflict"; conflicts: FleetAssignmentConflict[] };

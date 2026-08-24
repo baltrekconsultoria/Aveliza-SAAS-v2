@@ -1,0 +1,255 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { RefreshCw, X } from "lucide-react";
+import type { FleetAssignmentEndReason } from "../../types/fleetCloud";
+import { fleetAssignmentEndReasonLabels } from "./fleetAssignmentUiAdapters";
+
+export interface FinalizeAssignmentSubmitInput {
+  endReason: FleetAssignmentEndReason;
+  observations: string | null;
+}
+
+interface FinalizeAssignmentModalProps {
+  driverLabel: string;
+  fleetUnitLabel: string;
+  isSaving: boolean;
+  submitError: string | null;
+  onCancel: () => void;
+  onSubmit: (input: FinalizeAssignmentSubmitInput) => Promise<void>;
+}
+
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "[href]",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+const INPUT_CLASS =
+  "min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60";
+const LABEL_CLASS =
+  "block text-xs font-bold uppercase tracking-wider text-slate-300";
+
+const END_REASON_OPTIONS: FleetAssignmentEndReason[] = [
+  "vacation",
+  "unit_change",
+  "temporary_replacement",
+  "assignment_ended",
+  "other",
+];
+
+export function FinalizeAssignmentModal({
+  driverLabel,
+  fleetUnitLabel,
+  isSaving,
+  submitError,
+  onCancel,
+  onSubmit,
+}: FinalizeAssignmentModalProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const submitLockRef = useRef(false);
+
+  const [endReason, setEndReason] = useState<FleetAssignmentEndReason | "">("");
+  const [observations, setObservations] = useState("");
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    const activeElement = document.activeElement;
+    previouslyFocusedElementRef.current =
+      activeElement instanceof HTMLElement && activeElement !== document.body
+        ? activeElement
+        : null;
+    closeButtonRef.current?.focus();
+
+    const focusableElements = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      const elements: HTMLElement[] = [];
+      dialog.querySelectorAll(FOCUSABLE_SELECTOR).forEach((element) => {
+        if (
+          element instanceof HTMLElement &&
+          element.getClientRects().length > 0
+        ) {
+          elements.push(element);
+        }
+      });
+      return elements;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (!isSaving) onCancel();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusableElements();
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+      if (!firstElement || !lastElement) return;
+      if (elements.length === 1 || !dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        firstElement.focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      const previouslyFocusedElement = previouslyFocusedElementRef.current;
+      if (previouslyFocusedElement?.isConnected) {
+        previouslyFocusedElement.focus();
+      }
+    };
+  }, [isSaving, onCancel]);
+
+  const canSubmit = Boolean(endReason) && !isSaving;
+
+  const handleSubmit = async () => {
+    if (submitLockRef.current || !canSubmit || !endReason) return;
+    submitLockRef.current = true;
+    try {
+      await onSubmit({
+        endReason,
+        observations: observations.trim() || null,
+      });
+    } catch {
+      // submitError (from the parent) already reflects the failure.
+    } finally {
+      submitLockRef.current = false;
+    }
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !isSaving) onCancel();
+      }}
+    >
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <section
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finalize-assignment-title"
+          className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        >
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
+            <div className="min-w-0">
+              <h2
+                id="finalize-assignment-title"
+                className="text-lg font-bold text-slate-100"
+              >
+                Finalizar asignación
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {driverLabel} · {fleetUnitLabel}
+              </p>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onCancel}
+              disabled={isSaving}
+              aria-label="Cerrar"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
+            <div>
+              <label htmlFor="finalize-end-reason" className={LABEL_CLASS}>
+                Motivo
+              </label>
+              <select
+                id="finalize-end-reason"
+                value={endReason}
+                disabled={isSaving}
+                onChange={(event) =>
+                  setEndReason(event.target.value as FleetAssignmentEndReason)
+                }
+                className={`mt-1.5 ${INPUT_CLASS}`}
+              >
+                <option value="" disabled>
+                  Seleccionar motivo
+                </option>
+                {END_REASON_OPTIONS.map((reason) => (
+                  <option key={reason} value={reason}>
+                    {fleetAssignmentEndReasonLabels[reason]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="finalize-observations" className={LABEL_CLASS}>
+                Observación (opcional)
+              </label>
+              <textarea
+                id="finalize-observations"
+                value={observations}
+                disabled={isSaving}
+                rows={3}
+                onChange={(event) => setObservations(event.target.value)}
+                className="mt-1.5 w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
+              >
+                {submitError}
+              </div>
+            )}
+          </div>
+
+          <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-800 px-4 py-4 min-[390px]:flex-row min-[390px]:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={isSaving}
+              className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSubmit()}
+              disabled={!canSubmit}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#971d75] px-5 text-sm font-bold text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSaving && (
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              {isSaving ? "Guardando…" : "Finalizar asignación"}
+            </button>
+          </footer>
+        </section>
+      </div>
+    </div>,
+    document.body,
+  );
+}

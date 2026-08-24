@@ -3,6 +3,8 @@ import type {
   CreateDriverFleetAssignmentInput,
   DriverFleetAssignment,
   EndDriverFleetAssignmentInput,
+  ReactivateDriverFleetAssignmentInput,
+  ReactivateDriverFleetAssignmentResult,
 } from "../../types/fleetCloud";
 import {
   CatalogRepositoryError,
@@ -13,6 +15,7 @@ import {
   endDriverFleetAssignment,
   isDriverFleetAssignmentsSupabaseMode,
   listDriverFleetAssignments,
+  reactivateDriverFleetAssignment,
 } from "./driverFleetAssignmentsRepository";
 
 export interface UseDriverFleetAssignmentsResult {
@@ -30,6 +33,9 @@ export interface UseDriverFleetAssignmentsResult {
     supabaseId: string,
     input: EndDriverFleetAssignmentInput,
   ) => Promise<DriverFleetAssignment>;
+  reactivate: (
+    input: ReactivateDriverFleetAssignmentInput,
+  ) => Promise<ReactivateDriverFleetAssignmentResult>;
 }
 
 export function useDriverFleetAssignments(): UseDriverFleetAssignmentsResult {
@@ -114,6 +120,24 @@ export function useDriverFleetAssignments(): UseDriverFleetAssignmentsResult {
     [refresh],
   );
 
+  const reactivate = useCallback(
+    async (
+      input: ReactivateDriverFleetAssignmentInput,
+    ): Promise<ReactivateDriverFleetAssignmentResult> => {
+      if (mountedRef.current) setIsMutating(true);
+      try {
+        const result = await reactivateDriverFleetAssignment(input);
+        if (result.status === "ok") {
+          await refresh();
+        }
+        return result;
+      } finally {
+        if (mountedRef.current) setIsMutating(false);
+      }
+    },
+    [refresh],
+  );
+
   return {
     assignments,
     isLoading,
@@ -124,5 +148,6 @@ export function useDriverFleetAssignments(): UseDriverFleetAssignmentsResult {
     refresh,
     create,
     end,
+    reactivate,
   };
 }

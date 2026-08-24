@@ -728,81 +728,6 @@ export function AssignRouteModal({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           <div className="space-y-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                B · Logística
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Propia de esta Ruta — {order.supplierName}.
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <label>
-                  <span className={LABEL_CLASS}>Granja</span>
-                  {isLoadingFarms ? (
-                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Cargando granjas…
-                    </p>
-                  ) : (
-                    <SearchableSelect
-                      value={logisticsFarmId}
-                      onChange={setLogisticsFarmId}
-                      placeholder="Seleccionar granja"
-                      options={supplierFarms
-                        .filter((farm) => farm.activo || farm.supabaseId === logisticsFarmId)
-                        .map((farm) => ({
-                          value: farm.supabaseId,
-                          label: `${farm.id_granja} — ${farm.nombre}`,
-                          searchText: farm.id_granja,
-                        }))}
-                      className={`mt-1 ${INPUT_CLASS}`}
-                    />
-                  )}
-                  {!isLoadingFarms && !farmsError && supplierFarms.filter((farm) => farm.activo).length === 0 && (
-                    <p className="mt-1 text-xs text-amber-300">
-                      Este proveedor no tiene granjas activas registradas.
-                    </p>
-                  )}
-                  {farmsError && (
-                    <p className="mt-1 text-xs text-amber-300">{farmsError}</p>
-                  )}
-                </label>
-                <label>
-                  <span className={LABEL_CLASS}>Transportista (opcional)</span>
-                  {carrierCatalog.isLoading && carrierCatalog.carriers.length === 0 ? (
-                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Cargando transportistas…
-                    </p>
-                  ) : (
-                    <SearchableSelect
-                      value={logisticsCarrierId}
-                      onChange={setLogisticsCarrierId}
-                      placeholder="Sin transportista definido"
-                      options={carrierCatalog.carriers
-                        .filter((carrier) => carrier.activo || carrier.supabaseId === logisticsCarrierId)
-                        .map((carrier) => ({
-                          value: carrier.supabaseId,
-                          label: `${carrier.id_transportista} — ${carrier.nombre}`,
-                          searchText: carrier.id_transportista,
-                        }))}
-                      className={`mt-1 ${INPUT_CLASS}`}
-                    />
-                  )}
-                </label>
-                <label>
-                  <span className={LABEL_CLASS}>Destino</span>
-                  <input
-                    type="text"
-                    value={logisticsDestination}
-                    maxLength={240}
-                    onChange={(event) => setLogisticsDestination(event.target.value)}
-                    className={`mt-1 ${INPUT_CLASS}`}
-                  />
-                </label>
-              </div>
-            </div>
-
             {isProbingRemaining && (
               <p className="flex items-center gap-2 text-xs text-slate-500">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -938,6 +863,128 @@ export function AssignRouteModal({
                 />
               </label>
             </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                B · Logística
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Propia de esta Ruta — {order.supplierName}.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label>
+                  <span className={LABEL_CLASS}>Granja</span>
+                  {isLoadingFarms ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando granjas…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsFarmId}
+                      onChange={setLogisticsFarmId}
+                      placeholder="Seleccionar granja"
+                      options={supplierFarms
+                        .filter((farm) => farm.activo || farm.supabaseId === logisticsFarmId)
+                        .map((farm) => ({
+                          value: farm.supabaseId,
+                          label: `${farm.id_granja} — ${farm.nombre}`,
+                          searchText: farm.id_granja,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                  {!isLoadingFarms && !farmsError && supplierFarms.filter((farm) => farm.activo).length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">
+                      Este proveedor no tiene granjas activas registradas.
+                    </p>
+                  )}
+                  {farmsError && (
+                    <p className="mt-1 text-xs text-amber-300">{farmsError}</p>
+                  )}
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Transportista (opcional)</span>
+                  {carrierCatalog.isLoading && carrierCatalog.carriers.length === 0 ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando transportistas…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsCarrierId}
+                      onChange={setLogisticsCarrierId}
+                      placeholder="Sin transportista definido"
+                      options={carrierCatalog.carriers
+                        .filter((carrier) => carrier.activo || carrier.supabaseId === logisticsCarrierId)
+                        .map((carrier) => ({
+                          value: carrier.supabaseId,
+                          label: `${carrier.id_transportista} — ${carrier.nombre}`,
+                          searchText: carrier.id_transportista,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Destino</span>
+                  <input
+                    type="text"
+                    value={logisticsDestination}
+                    maxLength={240}
+                    onChange={(event) => setLogisticsDestination(event.target.value)}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {logisticsFarmId && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <button
+                  type="button"
+                  onClick={() => setIsFarmReferenceOpen((current) => !current)}
+                  className="flex w-full items-center justify-between text-left"
+                >
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Referencia de granja
+                  </h3>
+                  {isFarmReferenceOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  )}
+                </button>
+                {isFarmReferenceOpen && (
+                  <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                      <dt className={LABEL_CLASS}>Tiempo ida (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatMinutes(farmReference?.estimatedOutboundMinutes ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Distancia ida (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatDistanceKm(farmReference?.outboundDistanceKm ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Tiempo vuelta (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatMinutes(farmReference?.estimatedReturnMinutes ?? null)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={LABEL_CLASS}>Distancia vuelta (ref.)</dt>
+                      <dd className="mt-1 text-sm text-slate-300">
+                        {formatDistanceKm(farmReference?.returnDistanceKm ?? null)}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+              </div>
+            )}
 
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
               C · Recursos
@@ -1092,53 +1139,6 @@ export function AssignRouteModal({
                     </dd>
                   </div>
                 </dl>
-              </div>
-            )}
-
-            {logisticsFarmId && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-                <button
-                  type="button"
-                  onClick={() => setIsFarmReferenceOpen((current) => !current)}
-                  className="flex w-full items-center justify-between text-left"
-                >
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Referencia de granja
-                  </h3>
-                  {isFarmReferenceOpen ? (
-                    <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                  )}
-                </button>
-                {isFarmReferenceOpen && (
-                  <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                      <dt className={LABEL_CLASS}>Tiempo ida (ref.)</dt>
-                      <dd className="mt-1 text-sm text-slate-300">
-                        {formatMinutes(farmReference?.estimatedOutboundMinutes ?? null)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className={LABEL_CLASS}>Distancia ida (ref.)</dt>
-                      <dd className="mt-1 text-sm text-slate-300">
-                        {formatDistanceKm(farmReference?.outboundDistanceKm ?? null)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className={LABEL_CLASS}>Tiempo vuelta (ref.)</dt>
-                      <dd className="mt-1 text-sm text-slate-300">
-                        {formatMinutes(farmReference?.estimatedReturnMinutes ?? null)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className={LABEL_CLASS}>Distancia vuelta (ref.)</dt>
-                      <dd className="mt-1 text-sm text-slate-300">
-                        {formatDistanceKm(farmReference?.returnDistanceKm ?? null)}
-                      </dd>
-                    </div>
-                  </dl>
-                )}
               </div>
             )}
 

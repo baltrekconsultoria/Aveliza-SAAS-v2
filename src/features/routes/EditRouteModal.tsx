@@ -9,6 +9,9 @@ import {
   X,
 } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
+import { useCarriers } from "../carriers/useCarriers";
+import type { FarmMaster } from "../../types/farms";
+import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
 import {
   getNextRouteDepartureOrder,
@@ -151,6 +154,19 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const [observations, setObservations] = useState("");
   const [lines, setLines] = useState<EditRouteLineState[]>([]);
 
+  // This Route's own logistics (section B). Editable exactly like
+  // driver/unit/trailer/schedule above: the backend accepts the call while
+  // the Route is active, but the trigger rejects an actual change once the
+  // Route has left status='scheduled' (route.immutable_after_scheduled) -
+  // same rule, no separate lock here.
+  const [logisticsFarmId, setLogisticsFarmId] = useState("");
+  const [logisticsCarrierId, setLogisticsCarrierId] = useState("");
+  const [logisticsDestination, setLogisticsDestination] = useState("");
+  const [supplierFarms, setSupplierFarms] = useState<FarmMaster[]>([]);
+  const [isLoadingFarms, setIsLoadingFarms] = useState(false);
+  const [farmsError, setFarmsError] = useState<string | null>(null);
+  const carrierCatalog = useCarriers();
+
   const [preview, setPreview] = useState<PreviewRouteAllocationResult | null>(
     null,
   );
@@ -194,6 +210,27 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         setDistanceKm(detail.distanceKm !== null ? String(detail.distanceKm) : "");
         setObservations(detail.observations ?? "");
         setLines(linesFromRoute(detail));
+        setLogisticsFarmId(detail.farmId);
+        setLogisticsCarrierId(detail.carrierId ?? "");
+        setLogisticsDestination(detail.destination);
+        setIsLoadingFarms(true);
+        setFarmsError(null);
+        listFarmsBySupplier(detail.supplierId)
+          .then((farms) => {
+            if (cancelled) return;
+            setSupplierFarms(farms);
+          })
+          .catch((farmsErr: unknown) => {
+            if (cancelled) return;
+            const normalized =
+              farmsErr instanceof RouteRepositoryError
+                ? farmsErr
+                : normalizeRouteRepositoryError(farmsErr);
+            setFarmsError(normalized.message);
+          })
+          .finally(() => {
+            if (!cancelled) setIsLoadingFarms(false);
+          });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -354,6 +391,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
   const isActiveRoute = route !== null && route.status !== "scheduled";
   const minRouteDate = route && route.status === "scheduled" ? todayIsoDate() : undefined;
+  const trimmedDestination = logisticsDestination.trim();
   const formIsValid =
     route !== null &&
     routeDate.trim().length > 0 &&
@@ -363,6 +401,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     parsedDefaultPriceCategory !== null &&
     parsedDefaultPriceCategory >= 1 &&
     parsedDefaultPriceCategory <= 4 &&
+    Boolean(logisticsFarmId) &&
+    trimmedDestination.length > 0 &&
+    trimmedDestination.length <= 240 &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -426,6 +467,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         driverId: effectiveDriverId,
         fleetUnitId: effectiveFleetUnitId,
         trailerId: effectiveTrailerId,
+        farmId: logisticsFarmId,
+        carrierId: logisticsCarrierId || null,
+        destination: trimmedDestination,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -687,6 +731,75 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   className={`mt-1 ${INPUT_CLASS}`}
                 />
               </label>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                B · Logística
+              </h3>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label>
+                  <span className={LABEL_CLASS}>Granja</span>
+                  {isLoadingFarms ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando granjas…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsFarmId}
+                      onChange={(value) => {
+                        setLogisticsFarmId(value);
+                        invalidatePreview();
+                      }}
+                      placeholder="Seleccionar granja"
+                      options={supplierFarms
+                        .filter((farm) => farm.activo || farm.supabaseId === logisticsFarmId)
+                        .map((farm) => ({
+                          value: farm.supabaseId,
+                          label: `${farm.id_granja} — ${farm.nombre}`,
+                          searchText: farm.id_granja,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                  {farmsError && (
+                    <p className="mt-1 text-xs text-amber-300">{farmsError}</p>
+                  )}
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Transportista (opcional)</span>
+                  <SearchableSelect
+                    value={logisticsCarrierId}
+                    onChange={(value) => {
+                      setLogisticsCarrierId(value);
+                      invalidatePreview();
+                    }}
+                    placeholder="Sin transportista definido"
+                    options={carrierCatalog.carriers
+                      .filter((carrier) => carrier.activo || carrier.supabaseId === logisticsCarrierId)
+                      .map((carrier) => ({
+                        value: carrier.supabaseId,
+                        label: `${carrier.id_transportista} — ${carrier.nombre}`,
+                        searchText: carrier.id_transportista,
+                      }))}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Destino</span>
+                  <input
+                    type="text"
+                    value={logisticsDestination}
+                    maxLength={240}
+                    onChange={(event) => {
+                      setLogisticsDestination(event.target.value);
+                      invalidatePreview();
+                    }}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                </label>
+              </div>
             </div>
 
             {isAssignmentDetailOpen && (

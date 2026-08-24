@@ -11,7 +11,9 @@ import {
 } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
+import type { CarrierMaster } from "../../types/carriers";
 import type { FarmMaster } from "../../types/farms";
+import { useCarriers } from "../carriers/useCarriers";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
@@ -148,10 +150,52 @@ export function AssignRouteModal({
   const navigate = useNavigate();
 
   const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
+  const carrierCatalog = useCarriers();
 
   const [origin, setOrigin] = useState(order.farmName ?? "");
   const [farmReference, setFarmReference] = useState<FarmMaster | null>(null);
   const [isFarmReferenceOpen, setIsFarmReferenceOpen] = useState(false);
+
+  // This Route's own logistics (section B). Prefilled from the Pedido's
+  // legacy farm_id/carrier_id/destination only as a starting suggestion -
+  // every field stays fully editable per Route, and submit always sends the
+  // current values explicitly (never relies on the backend's legacy
+  // fallback).
+  const [supplierFarms, setSupplierFarms] = useState<FarmMaster[]>([]);
+  const [isLoadingFarms, setIsLoadingFarms] = useState(true);
+  const [farmsError, setFarmsError] = useState<string | null>(null);
+  const [logisticsFarmId, setLogisticsFarmId] = useState(order.farmId ?? "");
+  const [logisticsCarrierId, setLogisticsCarrierId] = useState(
+    order.carrierId ?? "",
+  );
+  const [logisticsDestination, setLogisticsDestination] = useState(
+    order.destination ?? "",
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingFarms(true);
+    setFarmsError(null);
+    listFarmsBySupplier(order.supplierId)
+      .then((farms) => {
+        if (cancelled) return;
+        setSupplierFarms(farms);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const normalized =
+          error instanceof RouteRepositoryError
+            ? error
+            : normalizeRouteRepositoryError(error);
+        setFarmsError(normalized.message);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingFarms(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order.supplierId]);
   const [routeDate, setRouteDate] = useState(() =>
     defaultRouteDate(order.dispatchDate),
   );
@@ -254,28 +298,19 @@ export function AssignRouteModal({
   }, []);
 
   // Discrete, read-only farm travel reference (no map, per scope decision —
-  // this form is not the place for an embedded map). Best-effort: a failed
-  // fetch just leaves the section absent, it never blocks route creation.
+  // this form is not the place for an embedded map), derived from the same
+  // supplierFarms fetch backing the Granja picker, so it stays in sync with
+  // whichever Granja is currently selected for this Route - not just the
+  // Pedido's legacy prefill.
   useEffect(() => {
-    if (!order.farmId) {
+    if (!logisticsFarmId) {
       setFarmReference(null);
       return;
     }
-    let cancelled = false;
-    listFarmsBySupplier(order.supplierId)
-      .then((farms) => {
-        if (cancelled) return;
-        setFarmReference(
-          farms.find((farm) => farm.supabaseId === order.farmId) ?? null,
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setFarmReference(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [order.farmId, order.supplierId]);
+    setFarmReference(
+      supplierFarms.find((farm) => farm.supabaseId === logisticsFarmId) ?? null,
+    );
+  }, [logisticsFarmId, supplierFarms]);
 
   // Fetches the next available departure_order for routeDate on mount and
   // whenever routeDate changes. In "auto" mode this also prefills the field
@@ -490,6 +525,7 @@ export function AssignRouteModal({
   );
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
+  const trimmedDestination = logisticsDestination.trim();
   const formIsValid =
     Boolean(selectedAssignment) &&
     origin.trim().length > 0 &&
@@ -501,6 +537,9 @@ export function AssignRouteModal({
     parsedDefaultPriceCategory !== null &&
     parsedDefaultPriceCategory >= 1 &&
     parsedDefaultPriceCategory <= 4 &&
+    Boolean(logisticsFarmId) &&
+    trimmedDestination.length > 0 &&
+    trimmedDestination.length <= 240 &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -584,6 +623,9 @@ export function AssignRouteModal({
         driverId: selectedAssignment.driverId,
         fleetUnitId: selectedAssignment.fleetUnitId,
         trailerId: selectedAssignment.trailerId,
+        farmId: logisticsFarmId,
+        carrierId: logisticsCarrierId || null,
+        destination: trimmedDestination,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -641,8 +683,6 @@ export function AssignRouteModal({
     }
   };
 
-  const logisticsIncomplete = !order.farmId;
-
   return createPortal(
     <div
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
@@ -668,7 +708,7 @@ export function AssignRouteModal({
               id="assign-route-title"
               className="mt-1 text-lg font-bold text-slate-100"
             >
-              Asignar ruta
+              Crear ruta
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {order.supplierName} · {order.farmName ?? "Sin granja"}
@@ -688,45 +728,80 @@ export function AssignRouteModal({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           <div className="space-y-5">
-            <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-4">
-              <div>
-                <dt className={LABEL_CLASS}>Proveedor</dt>
-                <dd className="mt-1 text-sm font-semibold text-slate-200">
-                  {order.supplierName}
-                </dd>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                B · Logística
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Propia de esta Ruta — {order.supplierName}.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label>
+                  <span className={LABEL_CLASS}>Granja</span>
+                  {isLoadingFarms ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando granjas…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsFarmId}
+                      onChange={setLogisticsFarmId}
+                      placeholder="Seleccionar granja"
+                      options={supplierFarms
+                        .filter((farm) => farm.activo || farm.supabaseId === logisticsFarmId)
+                        .map((farm) => ({
+                          value: farm.supabaseId,
+                          label: `${farm.id_granja} — ${farm.nombre}`,
+                          searchText: farm.id_granja,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                  {!isLoadingFarms && !farmsError && supplierFarms.filter((farm) => farm.activo).length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">
+                      Este proveedor no tiene granjas activas registradas.
+                    </p>
+                  )}
+                  {farmsError && (
+                    <p className="mt-1 text-xs text-amber-300">{farmsError}</p>
+                  )}
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Transportista (opcional)</span>
+                  {carrierCatalog.isLoading && carrierCatalog.carriers.length === 0 ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando transportistas…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsCarrierId}
+                      onChange={setLogisticsCarrierId}
+                      placeholder="Sin transportista definido"
+                      options={carrierCatalog.carriers
+                        .filter((carrier) => carrier.activo || carrier.supabaseId === logisticsCarrierId)
+                        .map((carrier) => ({
+                          value: carrier.supabaseId,
+                          label: `${carrier.id_transportista} — ${carrier.nombre}`,
+                          searchText: carrier.id_transportista,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                </label>
+                <label>
+                  <span className={LABEL_CLASS}>Destino</span>
+                  <input
+                    type="text"
+                    value={logisticsDestination}
+                    maxLength={240}
+                    onChange={(event) => setLogisticsDestination(event.target.value)}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                </label>
               </div>
-              <div>
-                <dt className={LABEL_CLASS}>Granja</dt>
-                <dd className="mt-1 text-sm font-semibold text-slate-200">
-                  {order.farmName ?? "Sin asignar"}
-                </dd>
-              </div>
-              <div>
-                <dt className={LABEL_CLASS}>Transportista</dt>
-                <dd className="mt-1 text-sm font-semibold text-slate-200">
-                  {order.carrierName ?? "Por definir"}
-                </dd>
-              </div>
-              <div>
-                <dt className={LABEL_CLASS}>Destino</dt>
-                <dd className="mt-1 text-sm font-semibold text-slate-200">
-                  {order.destination ?? "Sin destino"}
-                </dd>
-              </div>
-            </dl>
-
-            {logisticsIncomplete && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  Este Pedido aún no tiene Granja asignada.
-                  Complete la logística del Pedido antes de crear la Ruta.
-                </span>
-              </div>
-            )}
+            </div>
 
             {isProbingRemaining && (
               <p className="flex items-center gap-2 text-xs text-slate-500">
@@ -750,6 +825,9 @@ export function AssignRouteModal({
               </p>
             )}
 
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              A · Programación
+            </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label>
                 <span className={LABEL_CLASS}>Origen</span>
@@ -822,56 +900,6 @@ export function AssignRouteModal({
                   <option value="4">Categoría 4</option>
                 </select>
               </label>
-              <label className="sm:col-span-2 lg:col-span-1">
-                <span className={LABEL_CLASS}>Chofer</span>
-                {eligibleAssignmentsHook.isLoading &&
-                !eligibleAssignmentsHook.hasLoaded ? (
-                  <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Cargando choferes con asignación de flota…
-                  </p>
-                ) : eligibleAssignmentsHook.assignments.length === 0 ? (
-                  <div className="mt-1 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-400">
-                    No hay choferes activos con una asignación de flota compatible.
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        navigate("/flota");
-                      }}
-                      className="ml-1 font-bold text-[#e17cbd] underline-offset-2 hover:underline"
-                    >
-                      Gestionar flota
-                    </button>
-                  </div>
-                ) : (
-                  <SearchableSelect
-                    value={selectedAssignmentId}
-                    onChange={selectAssignment}
-                    placeholder="Seleccionar chofer"
-                    options={eligibleAssignmentsHook.assignments.map((assignment) => ({
-                      value: assignment.assignmentId,
-                      label: `${assignment.driverName} (${assignment.driverCode})`,
-                      searchText: assignment.driverCode,
-                    }))}
-                    className={`mt-1 ${INPUT_CLASS}`}
-                  />
-                )}
-                {selectedAssignment && (
-                  <button
-                    type="button"
-                    onClick={() => setIsAssignmentDetailOpen((current) => !current)}
-                    className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#e17cbd] hover:underline"
-                  >
-                    {isAssignmentDetailOpen ? (
-                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    Ver asignación
-                  </button>
-                )}
-              </label>
               <label>
                 <span className={LABEL_CLASS}>ETA a granja (min)</span>
                 <input
@@ -910,6 +938,60 @@ export function AssignRouteModal({
                 />
               </label>
             </div>
+
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              C · Recursos
+            </h3>
+            <label className="block max-w-md">
+              <span className={LABEL_CLASS}>Chofer</span>
+              {eligibleAssignmentsHook.isLoading &&
+              !eligibleAssignmentsHook.hasLoaded ? (
+                <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Cargando choferes con asignación de flota…
+                </p>
+              ) : eligibleAssignmentsHook.assignments.length === 0 ? (
+                <div className="mt-1 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 px-3 py-2.5 text-xs text-slate-400">
+                  No hay choferes activos con una asignación de flota compatible.
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      navigate("/flota");
+                    }}
+                    className="ml-1 font-bold text-[#e17cbd] underline-offset-2 hover:underline"
+                  >
+                    Gestionar flota
+                  </button>
+                </div>
+              ) : (
+                <SearchableSelect
+                  value={selectedAssignmentId}
+                  onChange={selectAssignment}
+                  placeholder="Seleccionar chofer"
+                  options={eligibleAssignmentsHook.assignments.map((assignment) => ({
+                    value: assignment.assignmentId,
+                    label: `${assignment.driverName} (${assignment.driverCode})`,
+                    searchText: assignment.driverCode,
+                  }))}
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+              )}
+              {selectedAssignment && (
+                <button
+                  type="button"
+                  onClick={() => setIsAssignmentDetailOpen((current) => !current)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#e17cbd] hover:underline"
+                >
+                  {isAssignmentDetailOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Ver asignación (chofer, unidad y carreta)
+                </button>
+              )}
+            </label>
 
             {selectedAssignment && isAssignmentDetailOpen && (
               <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
@@ -1013,7 +1095,7 @@ export function AssignRouteModal({
               </div>
             )}
 
-            {order.farmId && (
+            {logisticsFarmId && (
               <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                 <button
                   type="button"
@@ -1170,6 +1252,9 @@ export function AssignRouteModal({
               </table>
             </div>
 
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              D · Resumen
+            </h3>
             <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">

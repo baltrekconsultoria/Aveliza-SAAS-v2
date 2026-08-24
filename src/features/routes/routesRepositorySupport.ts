@@ -48,6 +48,7 @@ export type RouteRepositoryErrorCode =
   | "catalog_not_found"
   | "catalog_inactive"
   | "driver_carrier_mismatch"
+  | "farm_supplier_mismatch"
   | "line_referenced_delete_forbidden"
   | "item_product_immutable"
   | "purchase_order_in_past"
@@ -79,7 +80,7 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
   logistics_incomplete:
     "El Pedido debe tener Granja y Destino asignados antes de crear una Ruta.",
   immutable_source_logistics:
-    "El origen, la granja, el transportista y el destino de una Ruta no se pueden modificar.",
+    "El pedido de origen, el proveedor y los datos internos de sincronización de una Ruta no se pueden modificar.",
   version_conflict:
     "La Ruta cambió desde que se cargó. Actualice y vuelva a intentarlo.",
   invalid_transition: "La Ruta no admite esta operación en su estado actual.",
@@ -103,7 +104,9 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
   catalog_not_found: "Alguno de los recursos seleccionados no existe.",
   catalog_inactive: "Alguno de los recursos seleccionados no está activo.",
   driver_carrier_mismatch:
-    "El chofer seleccionado pertenece a otro transportista distinto al del Pedido.",
+    "El chofer seleccionado pertenece a otro transportista distinto al de la Ruta.",
+  farm_supplier_mismatch:
+    "La granja seleccionada no pertenece al proveedor del Pedido.",
   line_referenced_delete_forbidden:
     "No se puede eliminar una línea que ya está referenciada.",
   item_product_immutable: "El producto de una línea no se puede modificar.",

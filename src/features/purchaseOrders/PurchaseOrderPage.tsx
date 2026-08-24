@@ -29,11 +29,8 @@ import type {
   OperationalPurchaseOrder,
   PurchaseOrderOperationalStatus,
   UpdatePurchaseOrderCommercialInput,
-  UpdatePurchaseOrderLogisticsInput,
 } from "../../types/purchaseOrdersCloud";
 import { useProducts } from "../products/useProducts";
-import { useCarriers } from "../carriers/useCarriers";
-import { useFarms } from "../farms/useFarms";
 import { useSuppliers } from "../suppliers/useSuppliers";
 import { PurchaseOrderCommercialFormModal } from "./PurchaseOrderCommercialFormModal";
 import {
@@ -41,11 +38,9 @@ import {
   isSelectablePurchaseOrderSupplier,
 } from "./purchaseOrderCommercialForm";
 import { PurchaseOrderDetailModal } from "./PurchaseOrderDetailModal";
-import { PurchaseOrderLogisticsFormModal } from "./PurchaseOrderLogisticsFormModal";
 import { PurchaseOrderList } from "./PurchaseOrderList";
 import {
   canViewPurchaseOrders,
-  canLoadLogisticsPurchaseOrderCatalogs,
   purchaseOrderAccessForUser,
   type PurchaseOrderProjection,
 } from "./purchaseOrderPermissions";
@@ -56,7 +51,6 @@ import {
   PURCHASE_ORDER_REFRESH_WARNING,
   purchaseOrderCatalogErrorMessage,
   purchaseOrderLoadErrorMessage,
-  purchaseOrderLogisticsMutationErrorMessage,
   purchaseOrderMutationErrorMessage,
 } from "./purchaseOrderMessages";
 import { PurchaseOrderRepositoryError } from "./purchaseOrderRepositorySupport";
@@ -114,7 +108,6 @@ interface PurchaseOrderCommercialControllerProps {
   projection: Exclude<PurchaseOrderProjection, "none">;
   commercialHook: UseCommercialPurchaseOrdersResult;
   operationalHook: UseOperationalPurchaseOrdersResult;
-  logisticsModalOpen: boolean;
   children: (ui: PurchaseOrderCommercialUi) => ReactNode;
 }
 
@@ -124,7 +117,6 @@ function PurchaseOrderCommercialController({
   projection,
   commercialHook,
   operationalHook,
-  logisticsModalOpen,
   children,
 }: PurchaseOrderCommercialControllerProps) {
   const supplierCatalog = useSuppliers();
@@ -187,14 +179,11 @@ function PurchaseOrderCommercialController({
   const canOpenCreate =
     catalogsReady &&
     activeSupplierCount > 0 &&
-    activeProductCount > 0 &&
-    !logisticsModalOpen;
+    activeProductCount > 0;
   const canOpenEdit =
-    !commercialHook.isMutating && formMode === null && !logisticsModalOpen;
+    !commercialHook.isMutating && formMode === null;
   const createUnavailableReason = canOpenCreate && !commercialHook.isMutating && formMode === null
     ? null
-    : logisticsModalOpen
-      ? "Cierre el formulario logístico antes de crear un pedido."
     : !catalogsReady
       ? "Los catálogos comerciales deben terminar de cargar correctamente antes de crear un pedido."
       : activeSupplierCount === 0 || activeProductCount === 0
@@ -213,7 +202,7 @@ function PurchaseOrderCommercialController({
   };
 
   const openCreate = () => {
-    if (!canOpenCreate || commercialHook.isMutating || formMode !== null || logisticsModalOpen) return;
+    if (!canOpenCreate || commercialHook.isMutating || formMode !== null) return;
     operationEpochRef.current += 1;
     resetOperationError();
     setSuccessNotice(null);
@@ -222,7 +211,7 @@ function PurchaseOrderCommercialController({
   };
 
   const openEdit = (order: CommercialPurchaseOrder) => {
-    if (!canOpenEdit || commercialHook.isMutating || formMode !== null || logisticsModalOpen) return;
+    if (!canOpenEdit || commercialHook.isMutating || formMode !== null) return;
     operationEpochRef.current += 1;
     resetOperationError();
     setSuccessNotice(null);
@@ -546,285 +535,6 @@ function PurchaseOrderCommercialController({
   );
 }
 
-interface PurchaseOrderLogisticsUi {
-  onEditLogistics?: (order: OperationalPurchaseOrder) => void;
-  notices: ReactNode;
-}
-
-interface PurchaseOrderLogisticsControllerProps {
-  commercialFormOpen: boolean;
-  mutationsEnabled: boolean;
-  onModalOpenChange: (isOpen: boolean) => void;
-  operationalHook: UseOperationalPurchaseOrdersResult;
-  children: (ui: PurchaseOrderLogisticsUi) => ReactNode;
-}
-
-function PurchaseOrderLogisticsController({
-  commercialFormOpen,
-  mutationsEnabled,
-  onModalOpenChange,
-  operationalHook,
-  children,
-}: PurchaseOrderLogisticsControllerProps) {
-  const farmCatalog = useFarms();
-  const carrierCatalog = useCarriers();
-  const mountedRef = useRef(false);
-  const operationEpochRef = useRef(0);
-  const submitLockRef = useRef(false);
-  const logisticsConflictReloadLockRef = useRef(false);
-  const [logisticsEditingOrder, setLogisticsEditingOrder] =
-    useState<OperationalPurchaseOrder | null>(null);
-  const [logisticsSessionRevision, setLogisticsSessionRevision] = useState(0);
-  const [logisticsConflict, setLogisticsConflict] = useState(false);
-  const [isLogisticsConflictReloading, setIsLogisticsConflictReloading] =
-    useState(false);
-  const [logisticsConflictReloadError, setLogisticsConflictReloadError] =
-    useState<string | null>(null);
-  const [logisticsSuccessNotice, setLogisticsSuccessNotice] =
-    useState<string | null>(null);
-  const [logisticsRefreshWarning, setLogisticsRefreshWarning] =
-    useState<string | null>(null);
-  const isOpen = logisticsEditingOrder !== null;
-  const farmError = farmCatalog.error
-    ? "No se pudo cargar el catálogo de Granjas."
-    : null;
-  const carrierError = carrierCatalog.error
-    ? "No se pudo cargar el catálogo de Transportistas."
-    : null;
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      operationEpochRef.current += 1;
-    };
-  }, []);
-
-  useEffect(() => {
-    onModalOpenChange(isOpen);
-    return () => onModalOpenChange(false);
-  }, [isOpen, onModalOpenChange]);
-
-  useEffect(() => {
-    if (!commercialFormOpen || !isOpen) return;
-    operationEpochRef.current += 1;
-    operationalHook.clearMutationError();
-    setLogisticsEditingOrder(null);
-    setLogisticsConflict(false);
-    setLogisticsConflictReloadError(null);
-  }, [commercialFormOpen, isOpen, operationalHook]);
-
-  const isCurrentOperation = (operationEpoch: number): boolean =>
-    mountedRef.current &&
-    mutationsEnabled &&
-    operationEpoch === operationEpochRef.current;
-
-  const clearLogisticsSessionFeedback = () => {
-    operationalHook.clearMutationError();
-    setLogisticsConflict(false);
-    setLogisticsConflictReloadError(null);
-    setLogisticsRefreshWarning(null);
-  };
-
-  const closeLogisticsForm = useCallback(() => {
-    if (operationalHook.isMutating || isLogisticsConflictReloading) return;
-    operationEpochRef.current += 1;
-    clearLogisticsSessionFeedback();
-    setLogisticsEditingOrder(null);
-  }, [isLogisticsConflictReloading, operationalHook]);
-
-  const openLogisticsForm = useCallback((order: OperationalPurchaseOrder) => {
-    if (
-      commercialFormOpen ||
-      !mutationsEnabled ||
-      logisticsEditingOrder !== null ||
-      operationalHook.isMutating ||
-      order.operationalStatus === "completed" ||
-      order.operationalStatus === "cancelled"
-    ) {
-      return;
-    }
-    operationEpochRef.current += 1;
-    clearLogisticsSessionFeedback();
-    setLogisticsSuccessNotice(null);
-    setLogisticsEditingOrder(order);
-  }, [commercialFormOpen, logisticsEditingOrder, mutationsEnabled, operationalHook]);
-
-  const refreshOperationalAfterSave = (operationEpoch: number) => {
-    void operationalHook.refresh()
-      .then(() => {
-        if (isCurrentOperation(operationEpoch)) {
-          setLogisticsRefreshWarning(null);
-        }
-      })
-      .catch(() => {
-        if (isCurrentOperation(operationEpoch)) {
-          setLogisticsRefreshWarning(PURCHASE_ORDER_REFRESH_WARNING);
-        }
-      });
-  };
-
-  const submitLogistics = async (
-    input: UpdatePurchaseOrderLogisticsInput,
-  ): Promise<void> => {
-    if (
-      !logisticsEditingOrder ||
-      input.purchaseOrderId !== logisticsEditingOrder.supabaseId ||
-      commercialFormOpen ||
-      !mutationsEnabled ||
-      operationalHook.isMutating ||
-      submitLockRef.current
-    ) {
-      return;
-    }
-
-    const operationEpoch = ++operationEpochRef.current;
-    submitLockRef.current = true;
-    clearLogisticsSessionFeedback();
-    try {
-      await operationalHook.updateLogistics(input);
-      if (!isCurrentOperation(operationEpoch)) return;
-      setLogisticsEditingOrder(null);
-      setLogisticsSuccessNotice("Logística actualizada correctamente.");
-      setLogisticsRefreshWarning(null);
-      const refreshEpoch = ++operationEpochRef.current;
-      refreshOperationalAfterSave(refreshEpoch);
-    } catch (caughtError) {
-      if (
-        caughtError instanceof PurchaseOrderRepositoryError &&
-        caughtError.code === "logistics_version_conflict" &&
-        isCurrentOperation(operationEpoch)
-      ) {
-        setLogisticsConflict(true);
-        setLogisticsConflictReloadError(null);
-      }
-      throw caughtError;
-    } finally {
-      submitLockRef.current = false;
-    }
-  };
-
-  const discardLogisticsChangesAndReload = async (): Promise<void> => {
-    if (
-      !logisticsEditingOrder ||
-      !mutationsEnabled ||
-      !logisticsConflict ||
-      isLogisticsConflictReloading
-    ) return;
-    if (logisticsConflictReloadLockRef.current) return;
-
-    logisticsConflictReloadLockRef.current = true;
-    const operationEpoch = ++operationEpochRef.current;
-    setIsLogisticsConflictReloading(true);
-    setLogisticsConflictReloadError(null);
-    try {
-      const refreshedOrder = await operationalHook.getById(
-        logisticsEditingOrder.supabaseId,
-      );
-      if (!isCurrentOperation(operationEpoch)) return;
-      setLogisticsEditingOrder(refreshedOrder);
-      setLogisticsSessionRevision((current) => current + 1);
-      setLogisticsConflict(false);
-      setLogisticsConflictReloadError(null);
-      operationalHook.clearMutationError();
-    } catch {
-      if (isCurrentOperation(operationEpoch)) {
-        setLogisticsConflictReloadError(PURCHASE_ORDER_CONFLICT_RELOAD_ERROR);
-      }
-    } finally {
-      logisticsConflictReloadLockRef.current = false;
-      if (isCurrentOperation(operationEpoch)) {
-        setIsLogisticsConflictReloading(false);
-      }
-    }
-  };
-
-  const refreshFarms = useCallback(() => {
-    if (farmCatalog.isLoading) return;
-    void farmCatalog.refresh().catch(() => undefined);
-  }, [farmCatalog]);
-
-  const refreshCarriers = useCallback(() => {
-    if (carrierCatalog.isLoading) return;
-    void carrierCatalog.refresh().catch(() => undefined);
-  }, [carrierCatalog]);
-
-  const retryLogisticsRefresh = () => {
-    const operationEpoch = operationEpochRef.current;
-    void operationalHook.refresh()
-      .then(() => {
-        if (isCurrentOperation(operationEpoch)) {
-          setLogisticsRefreshWarning(null);
-        }
-      })
-      .catch(() => undefined);
-  };
-
-  // Same rationale as the commercial `notices` above: avoid an always-mounted
-  // empty div eating a flex gap on both sides in the mobile column layout.
-  const hasNotices = Boolean(logisticsSuccessNotice || logisticsRefreshWarning);
-  const notices = !hasNotices ? null : (
-    <div className="space-y-3">
-      {logisticsSuccessNotice && (
-        <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-          <span>{logisticsSuccessNotice}</span>
-          <button type="button" onClick={() => setLogisticsSuccessNotice(null)} aria-label="Descartar confirmación logística" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><X className="h-4 w-4" aria-hidden="true" /></button>
-        </div>
-      )}
-      {logisticsRefreshWarning && (
-        <div role="alert" className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300 sm:flex-row sm:items-center sm:justify-between">
-          <span>{logisticsRefreshWarning}</span>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={retryLogisticsRefresh} disabled={operationalHook.isLoading} className="min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">Actualizar listado</button>
-            <button type="button" onClick={() => setLogisticsRefreshWarning(null)} className="min-h-11 rounded-lg px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300">Descartar aviso</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  return (
-    <>
-      {children({
-        onEditLogistics: commercialFormOpen || !mutationsEnabled || operationalHook.isMutating
-          ? undefined
-          : openLogisticsForm,
-        notices,
-      })}
-
-      {logisticsEditingOrder && (
-        <PurchaseOrderLogisticsFormModal
-          order={logisticsEditingOrder}
-          farms={farmCatalog.farms}
-          carriers={carrierCatalog.carriers}
-          farmCatalogAvailable={!farmCatalog.isLoading && farmError === null}
-          carrierCatalogAvailable={!carrierCatalog.isLoading && carrierError === null}
-          farmCatalogLoading={farmCatalog.isLoading}
-          carrierCatalogLoading={carrierCatalog.isLoading}
-          farmCatalogError={farmError}
-          carrierCatalogError={carrierError}
-          onRefreshFarms={refreshFarms}
-          onRefreshCarriers={refreshCarriers}
-          onCancel={closeLogisticsForm}
-          onSubmit={submitLogistics}
-          isSubmitting={operationalHook.isMutating}
-          interactionLocked={isLogisticsConflictReloading}
-          submitError={purchaseOrderLogisticsMutationErrorMessage(
-            operationalHook.mutationError,
-          )}
-          sessionRevision={logisticsSessionRevision}
-          submitBlocked={logisticsConflict}
-          conflict={logisticsConflict ? {
-            isReloading: isLogisticsConflictReloading,
-            reloadError: logisticsConflictReloadError,
-            onDiscardAndReload: discardLogisticsChangesAndReload,
-          } : null}
-        />
-      )}
-    </>
-  );
-}
-
 export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const navigate = useNavigate();
   const { showSuccess } = useCreationSuccess();
@@ -842,8 +552,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
   const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>("all");
   const [specificDate, setSpecificDate] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [logisticsModalOpen, setLogisticsModalOpen] = useState(false);
-  const logisticsCatalogsEnabled = canLoadLogisticsPurchaseOrderCatalogs(currentUser);
   const assignRoutesEnabled = canCreateRoutes(currentUser);
   const [assigningRouteOrder, setAssigningRouteOrder] =
     useState<OperationalPurchaseOrder | null>(null);
@@ -982,7 +690,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
 
   const renderPage = (
     commercialUi: PurchaseOrderCommercialUi | null,
-    logisticsUi: PurchaseOrderLogisticsUi | null,
   ) => (
     <div className="flex flex-col gap-6 animate-fadeIn">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -1041,7 +748,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
       </div>
 
       {commercialUi?.notices}
-      {logisticsUi?.notices}
 
       {activeHook.status === "error" && hasPreviousList && loadError && (
         <div
@@ -1231,7 +937,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
               buyerLockActive={buyerLockActive}
               onViewDetail={setSelectedOrderId}
               onEdit={commercialUi?.onEdit}
-              onEditLogistics={logisticsUi?.onEditLogistics}
               onAssignRoute={assignRoutesEnabled ? openAssignRoute : undefined}
             />
           ) : (
@@ -1310,10 +1015,6 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
           closeDetail();
           commercialUi.onEdit?.(order);
         } : undefined}
-        onEditLogistics={logisticsUi?.onEditLogistics ? (order) => {
-          closeDetail();
-          logisticsUi.onEditLogistics?.(order);
-        } : undefined}
         onAssignRoute={assignRoutesEnabled ? (order) => {
           closeDetail();
           openAssignRoute(order);
@@ -1330,32 +1031,17 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
     </div>
   );
 
-  const renderWithLogistics = (commercialUi: PurchaseOrderCommercialUi | null) => {
-    if (!logisticsCatalogsEnabled) return renderPage(commercialUi, null);
-    return (
-      <PurchaseOrderLogisticsController
-        commercialFormOpen={commercialUi?.isFormOpen ?? false}
-        mutationsEnabled={logisticsCatalogsEnabled}
-        onModalOpenChange={setLogisticsModalOpen}
-        operationalHook={operationalHook}
-      >
-        {(logisticsUi) => renderPage(commercialUi, logisticsUi)}
-      </PurchaseOrderLogisticsController>
-    );
-  };
-
   if (access.commercialCatalogsEnabled) {
     return (
       <PurchaseOrderCommercialController
         projection={projection}
         commercialHook={commercialHook}
         operationalHook={operationalHook}
-        logisticsModalOpen={logisticsModalOpen}
       >
-        {renderWithLogistics}
+        {renderPage}
       </PurchaseOrderCommercialController>
     );
   }
 
-  return renderWithLogistics(null);
+  return renderPage(null);
 }

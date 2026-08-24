@@ -1,16 +1,19 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Pencil, Route, X } from "lucide-react";
+import { AlertTriangle, Pencil, RefreshCw, Route, X } from "lucide-react";
 import type {
   CommercialPurchaseOrder,
   OperationalPurchaseOrder,
 } from "../../types/purchaseOrdersCloud";
+import type { RouteOperationalListItem } from "../../types/routesCloud";
+import { listRoutesOperational } from "../routes/routesRepository";
+import { normalizeRouteRepositoryError } from "../routes/routesRepositorySupport";
+import { formatRouteDate, routeStatusLabel } from "../routes/routeUiAdapters";
 import {
   formatPen,
   formatPurchaseOrderDate,
   isOperationalPurchaseOrder,
   purchaseOrderStatusLabel,
-  purchaseOrderSyncStatusLabel,
   purchaseOrderTotalBirds,
 } from "./purchaseOrderUiAdapters";
 import type { PurchaseOrderProjection } from "./purchaseOrderPermissions";
@@ -22,7 +25,6 @@ interface PurchaseOrderDetailModalProps {
   buyerLockActive: boolean;
   onClose: () => void;
   onEdit?: (order: CommercialPurchaseOrder) => void;
-  onEditLogistics?: (order: OperationalPurchaseOrder) => void;
   onAssignRoute?: (order: OperationalPurchaseOrder) => void;
 }
 
@@ -42,12 +44,44 @@ export function PurchaseOrderDetailModal({
   buyerLockActive,
   onClose,
   onEdit,
-  onEditLogistics,
   onAssignRoute,
 }: PurchaseOrderDetailModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+
+  const [routes, setRoutes] = useState<RouteOperationalListItem[]>([]);
+  const [routesLoading, setRoutesLoading] = useState(false);
+  const [routesError, setRoutesError] = useState<string | null>(null);
+
+  const showLogisticsRoutes =
+    projection === "operational" && order !== null && isOperationalPurchaseOrder(order);
+
+  useEffect(() => {
+    if (!showLogisticsRoutes || !order) {
+      setRoutes([]);
+      return;
+    }
+    let cancelled = false;
+    setRoutesLoading(true);
+    setRoutesError(null);
+    listRoutesOperational({ purchaseOrderId: order.supabaseId })
+      .then((result) => {
+        if (cancelled) return;
+        setRoutes(result.items);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setRoutesError(normalizeRouteRepositoryError(error).message);
+      })
+      .finally(() => {
+        if (!cancelled) setRoutesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.supabaseId, showLogisticsRoutes]);
 
   useEffect(() => {
     if (!order) return;
@@ -121,8 +155,6 @@ export function PurchaseOrderDetailModal({
   if (!order) return null;
 
   const operationalOrder = isOperationalPurchaseOrder(order) ? order : null;
-  const showLogistics =
-    projection === "operational" && operationalOrder !== null;
 
   const actionEntries: { key: string; node: ReactNode }[] = [];
   if (onEdit) {
@@ -133,18 +165,6 @@ export function PurchaseOrderDetailModal({
           order={order}
           locked={buyerLockActive && order.hasRoutes}
           onEdit={onEdit}
-          className="w-full justify-center sm:w-auto"
-        />
-      ),
-    });
-  }
-  if (onEditLogistics && operationalOrder) {
-    actionEntries.push({
-      key: "edit-logistics",
-      node: (
-        <LogisticsEditAction
-          order={operationalOrder}
-          onEditLogistics={onEditLogistics}
           className="w-full justify-center sm:w-auto"
         />
       ),
@@ -265,46 +285,123 @@ export function PurchaseOrderDetailModal({
             )}
           </dl>
 
-          {showLogistics && (
+          {showLogisticsRoutes && operationalOrder && (
             <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Logística
+                Rutas / Logística
               </h3>
-              <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div className="min-w-0">
-                  <dt className="text-[10px] uppercase text-slate-500">Granja</dt>
-                  <dd className="mt-1 break-words text-sm text-slate-200">
-                    {operationalOrder.farmName || "Por completar"}
-                  </dd>
-                  {operationalOrder.farmZone && (
-                    <dd className="mt-0.5 break-words text-xs text-slate-500">
-                      {operationalOrder.farmZone}
-                    </dd>
+
+              {routesLoading && (
+                <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Cargando rutas…
+                </p>
+              )}
+              {!routesLoading && routesError && (
+                <p className="mt-3 flex items-center gap-2 text-xs text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {routesError}
+                </p>
+              )}
+
+              {!routesLoading && !routesError && routes.length === 0 && (
+                <>
+                  <p className="mt-3 text-sm text-slate-400">
+                    Sin rutas programadas.
+                  </p>
+                  {(operationalOrder.farmName || operationalOrder.carrierName || operationalOrder.destination) && (
+                    <div className="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Logística preliminar / histórica del pedido
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Referencia previa a la creación de rutas — aún no es una Ruta.
+                      </p>
+                      <dl className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-3">
+                        <div className="min-w-0">
+                          <dt className="text-[10px] uppercase text-slate-500">Granja</dt>
+                          <dd className="mt-0.5 break-words text-sm text-slate-300">
+                            {operationalOrder.farmName || "Sin asignar"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[10px] uppercase text-slate-500">Transportista</dt>
+                          <dd className="mt-0.5 break-words text-sm text-slate-300">
+                            {operationalOrder.carrierName || "Por definir"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[10px] uppercase text-slate-500">Destino</dt>
+                          <dd className="mt-0.5 break-words text-sm text-slate-300">
+                            {operationalOrder.destination || "Sin destino"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                   )}
+                </>
+              )}
+
+              {!routesLoading && !routesError && routes.length > 0 && (
+                <div className="mt-3 space-y-3">
+                  {routes.map((route) => (
+                    <article
+                      key={route.supabaseId}
+                      className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-mono text-xs font-bold text-[#d455a9]">
+                          {route.code}
+                        </p>
+                        <span className="inline-flex rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-300">
+                          {routeStatusLabel(route.status)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {formatRouteDate(route.routeDate)} · Salida #{route.departureOrder}
+                      </p>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs sm:grid-cols-3">
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Granja</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.farmName}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Destino</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.destination}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Transportista</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.carrierName ?? "Por definir"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Chofer</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.driverName ?? "Sin asignar"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Unidad</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.fleetUnitPlate ?? "Sin asignar"}
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-slate-500">Carreta</dt>
+                          <dd className="mt-0.5 break-words text-slate-200">
+                            {route.trailerPlate ?? "Sin carreta"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
                 </div>
-                <div className="min-w-0">
-                  <dt className="text-[10px] uppercase text-slate-500">
-                    Transportista
-                  </dt>
-                  <dd className="mt-1 break-words text-sm text-slate-200">
-                    {operationalOrder.carrierName || "Por definir"}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[10px] uppercase text-slate-500">Destino</dt>
-                  <dd className="mt-1 break-words text-sm text-slate-200">
-                    {operationalOrder.destination || "Por completar"}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-[10px] uppercase text-slate-500">
-                    Sincronización
-                  </dt>
-                  <dd className="mt-1 break-words text-sm text-slate-200">
-                    {purchaseOrderSyncStatusLabel(order.syncStatus)}
-                  </dd>
-                </div>
-              </dl>
+              )}
             </div>
           )}
 
@@ -479,40 +576,6 @@ function CommercialEditAction({
   );
 }
 
-function LogisticsEditAction({
-  order,
-  onEditLogistics,
-  className,
-}: {
-  order: OperationalPurchaseOrder;
-  onEditLogistics: (order: OperationalPurchaseOrder) => void;
-  className?: string;
-}) {
-  const isTerminal =
-    order.operationalStatus === "completed" ||
-    order.operationalStatus === "cancelled";
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => onEditLogistics(order)}
-        disabled={isTerminal}
-        aria-describedby={isTerminal ? "purchase-order-detail-logistics-terminal" : undefined}
-        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ""}`}
-      >
-        <Pencil className="h-4 w-4" aria-hidden="true" />
-        Editar logística
-      </button>
-      {isTerminal && (
-        <span id="purchase-order-detail-logistics-terminal" className="sr-only">
-          Los pedidos completados o cancelados no permiten editar su logística.
-        </span>
-      )}
-    </>
-  );
-}
-
 function AssignRouteAction({
   order,
   onAssignRoute,
@@ -536,11 +599,11 @@ function AssignRouteAction({
         className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-3 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ""}`}
       >
         <Route className="h-4 w-4" aria-hidden="true" />
-        Asignar ruta
+        Crear ruta
       </button>
       {isTerminal && (
         <span id="purchase-order-detail-assign-route-terminal" className="sr-only">
-          Los pedidos completados o cancelados no permiten asignar una nueva Ruta.
+          Los pedidos completados o cancelados no permiten crear una nueva Ruta.
         </span>
       )}
     </>

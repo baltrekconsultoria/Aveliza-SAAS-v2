@@ -163,6 +163,9 @@ export async function createRoute(
         ? normalizeRouteId(params.fleetUnitId)
         : null,
       trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+      farm_id: params.farmId ? normalizeRouteId(params.farmId) : null,
+      carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
+      destination: params.destination,
       observations: params.observations,
       confirm_overallocation: params.confirmOverallocation,
       lines: createRouteLinesPayload(params.lines),
@@ -225,6 +228,9 @@ export async function updateRoute(
         ? normalizeRouteId(params.fleetUnitId)
         : null,
       trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+      farm_id: normalizeRouteId(params.farmId),
+      carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
+      destination: params.destination,
       observations: params.observations,
       confirm_overallocation: params.confirmOverallocation,
       lines: updateRouteLinesPayload(params.lines),

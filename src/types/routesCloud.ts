@@ -264,6 +264,12 @@ export interface CreateRouteParams {
   driverId: string | null;
   fleetUnitId: string | null;
   trailerId: string | null;
+  // This Route's own logistics. Always sent by the current frontend
+  // (AssignRouteModal); create_route falls back to the Purchase Order's
+  // legacy farm_id/carrier_id/destination only for callers that omit them.
+  farmId: string | null;
+  carrierId: string | null;
+  destination: string | null;
   observations: string | null;
   confirmOverallocation: boolean;
   lines: CreateRouteLineInput[];
@@ -301,6 +307,11 @@ export interface UpdateRouteParams {
   driverId: string | null;
   fleetUnitId: string | null;
   trailerId: string | null;
+  // Editable while the Route is still eligible (same rule as driver/unit/
+  // trailer above); required every call, matching update_route's payload.
+  farmId: string;
+  carrierId: string | null;
+  destination: string;
   observations: string | null;
   confirmOverallocation: boolean;
   lines: CreateRouteLineInput[];

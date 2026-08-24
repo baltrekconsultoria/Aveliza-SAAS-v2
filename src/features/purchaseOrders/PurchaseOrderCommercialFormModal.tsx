@@ -403,9 +403,13 @@ function PurchaseOrderCommercialFormSession(
     setLocalSubmitError(null);
     setDraft((current) => ({
       ...current,
+      // Prepended, not appended: the newest line becomes Línea 1, matching
+      // the "el orden visible será el orden comercial enviado" rule shown
+      // to the user, and keeping the new line next to the button on mobile
+      // instead of requiring a scroll to the bottom of a long list.
       items: [
-        ...current.items,
         createEmptyPurchaseOrderCommercialLine(nextDraftKey()),
+        ...current.items,
       ],
     }));
     setErrors((current) => ({ ...current, items: undefined, form: undefined }));

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Camera, RefreshCw, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { DriverRouteSummary } from "../../types/driverRoutesCloud";
 import type { FuelUnit, MileageLogVehicleOption, TripDirection } from "../../types/mileageFuel";
 import { listMyRoutes } from "../routes/driverRoutesRepository";
@@ -279,18 +280,17 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
                   {vehicles[0].fleetUnitPlate} · {vehicles[0].fleetUnitCode}
                 </p>
               ) : (
-                <select
+                <SearchableSelect
                   value={selectedFleetUnitId}
-                  onChange={(event) => setSelectedFleetUnitId(event.target.value)}
+                  onChange={setSelectedFleetUnitId}
+                  placeholder="Seleccionar unidad"
+                  options={vehicles.map((vehicle) => ({
+                    value: vehicle.fleetUnitId,
+                    label: `${vehicle.fleetUnitPlate} · ${vehicle.fleetUnitCode}`,
+                    searchText: vehicle.fleetUnitCode,
+                  }))}
                   className={`mt-1 ${INPUT_CLASS}`}
-                >
-                  <option value="">Seleccionar unidad</option>
-                  {vehicles.map((vehicle) => (
-                    <option key={vehicle.fleetUnitId} value={vehicle.fleetUnitId}>
-                      {vehicle.fleetUnitPlate} · {vehicle.fleetUnitCode}
-                    </option>
-                  ))}
-                </select>
+                />
               )}
             </div>
 

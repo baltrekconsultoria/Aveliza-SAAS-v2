@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, RefreshCw, Truck, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { AuthUser } from "../../types";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import type { RouteOperationalStatus } from "../../types/routesCloud";
@@ -381,18 +382,17 @@ function RouteFilterBar({
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Pedido
           </span>
-          <select
+          <SearchableSelect
             value={purchaseOrderId ?? ""}
-            onChange={(event) => onChangePurchaseOrder(event.target.value || null)}
+            onChange={(value) => onChangePurchaseOrder(value || null)}
+            placeholder="Todos los pedidos"
+            options={purchaseOrders.map((order) => ({
+              value: order.supabaseId,
+              label: `${order.code} · ${order.supplierName}`,
+              searchText: `${order.code} ${order.destination ?? ""}`,
+            }))}
             className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-          >
-            <option value="">Todos los pedidos</option>
-            {purchaseOrders.map((order) => (
-              <option key={order.supabaseId} value={order.supabaseId}>
-                {order.code} · {order.supplierName}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">

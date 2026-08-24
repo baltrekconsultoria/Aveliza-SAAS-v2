@@ -9,6 +9,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import type { FarmMaster } from "../../types/farms";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
@@ -844,18 +845,17 @@ export function AssignRouteModal({
                     </button>
                   </div>
                 ) : (
-                  <select
+                  <SearchableSelect
                     value={selectedAssignmentId}
-                    onChange={(event) => selectAssignment(event.target.value)}
+                    onChange={selectAssignment}
+                    placeholder="Seleccionar chofer"
+                    options={eligibleAssignmentsHook.assignments.map((assignment) => ({
+                      value: assignment.assignmentId,
+                      label: `${assignment.driverName} (${assignment.driverCode})`,
+                      searchText: assignment.driverCode,
+                    }))}
                     className={`mt-1 ${INPUT_CLASS}`}
-                  >
-                    <option value="">Seleccionar chofer</option>
-                    {eligibleAssignmentsHook.assignments.map((assignment) => (
-                      <option key={assignment.assignmentId} value={assignment.assignmentId}>
-                        {assignment.driverName} ({assignment.driverCode})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
                 {selectedAssignment && (
                   <button

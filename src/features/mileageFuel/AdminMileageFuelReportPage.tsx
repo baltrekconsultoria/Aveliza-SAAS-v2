@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { AlertTriangle, Camera, Fuel, Gauge, RefreshCw, Route as RouteIcon, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { MileageFuelReportDetailRow, MonthlyMileageFuelReport } from "../../types/mileageFuel";
 import type { DriverMaster, FleetUnitMaster } from "../../types/fleetCloud";
 import { listDrivers } from "../drivers/driversRepository";
@@ -189,28 +190,35 @@ export function AdminMileageFuelReportPage() {
             ))}
           </select>
         </label>
-        <label>
+        <div className="w-full min-w-0 sm:w-auto">
           <span className="sr-only">Vehículo</span>
-          <select value={fleetUnitId} onChange={(event) => setFleetUnitId(event.target.value)} className={INPUT_CLASS}>
-            <option value="">Todos los vehículos</option>
-            {fleetUnits.map((unit) => (
-              <option key={unit.supabaseId} value={unit.supabaseId}>
-                {unit.codigo} · {unit.placa}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
+          <SearchableSelect
+            value={fleetUnitId}
+            onChange={setFleetUnitId}
+            placeholder="Todos los vehículos"
+            options={fleetUnits.map((unit) => ({
+              value: unit.supabaseId,
+              label: `${unit.codigo} · ${unit.placa}`,
+              searchText: unit.placa,
+            }))}
+            className={`${INPUT_CLASS} w-full sm:w-56`}
+            wrapperClassName="relative w-full min-w-0 sm:w-56"
+          />
+        </div>
+        <div className="w-full min-w-0 sm:w-auto">
           <span className="sr-only">Chofer</span>
-          <select value={driverId} onChange={(event) => setDriverId(event.target.value)} className={INPUT_CLASS}>
-            <option value="">Todos los choferes</option>
-            {drivers.map((driver) => (
-              <option key={driver.supabaseId} value={driver.supabaseId}>
-                {driver.nombreCompleto}
-              </option>
-            ))}
-          </select>
-        </label>
+          <SearchableSelect
+            value={driverId}
+            onChange={setDriverId}
+            placeholder="Todos los choferes"
+            options={drivers.map((driver) => ({
+              value: driver.supabaseId,
+              label: driver.nombreCompleto,
+            }))}
+            className={`${INPUT_CLASS} w-full sm:w-56`}
+            wrapperClassName="relative w-full min-w-0 sm:w-56"
+          />
+        </div>
         {hasActiveFilters && (
           <button
             type="button"

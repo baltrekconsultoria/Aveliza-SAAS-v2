@@ -1,4 +1,5 @@
 import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 import type {
   FleetAssetStatus,
@@ -237,11 +238,10 @@ export function TrailerList({
           >
             Transportista
           </label>
-          <select
+          <SearchableSelect
             id="trailer-carrier-filter"
             value={carrierFilterValue(carrierFilter)}
-            onChange={(event) => {
-              const value = event.target.value;
+            onChange={(value) => {
               if (value === "none") {
                 onCarrierFilterChange({ kind: "none" });
                 return;
@@ -259,24 +259,19 @@ export function TrailerList({
               }
               onCarrierFilterChange({ kind: "all" });
             }}
+            options={[
+              { value: "all", label: "Todos los transportistas" },
+              { value: "none", label: "Sin transportista" },
+              ...carrierFilterOptions.map<SearchableSelectOption>((carrier) => ({
+                value: `carrier:${carrier.supabaseId}`,
+                label: carrier.label,
+              })),
+              ...(hasUnavailableCarrier
+                ? [{ value: "unavailable", label: "Transportista no disponible" }]
+                : []),
+            ]}
             className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40"
-          >
-            <option value="all">Todos los transportistas</option>
-            <option value="none">Sin transportista</option>
-            {carrierFilterOptions.map((carrier) => (
-              <option
-                key={carrier.supabaseId}
-                value={`carrier:${carrier.supabaseId}`}
-              >
-                {carrier.label}
-              </option>
-            ))}
-            {hasUnavailableCarrier && (
-              <option value="unavailable">
-                Transportista no disponible
-              </option>
-            )}
-          </select>
+          />
         </div>
       </div>
 

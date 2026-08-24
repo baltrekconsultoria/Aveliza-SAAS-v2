@@ -1045,20 +1045,20 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
 
       {!isInitialLoading && !isInitialError && !isEmpty && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
               <Package className="h-5 w-5 text-[#d455a9]" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Pedidos
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">
                 {filteredOrders.length}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
               <Layers className="h-5 w-5 text-blue-400" aria-hidden="true" />
-              <div className="mt-3 flex items-center gap-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="mt-2 flex items-center gap-1.5 sm:mt-3">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:text-[10px]">
                   Tipos de producto
                 </p>
                 <InfoPopover label="Ver tipos de producto">
@@ -1085,26 +1085,26 @@ export function PurchaseOrderPage({ currentUser }: PurchaseOrderPageProps) {
                   )}
                 </InfoPopover>
               </div>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">
                 {uniqueProducts.length}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
               <Package className="h-5 w-5 text-amber-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Jabas
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">
                 {totalCrates}
               </p>
             </div>
             {showFinancials && (
-              <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+              <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
                 <TrendingUp className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-                <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                   Referencia PEN
                 </p>
-                <p className="mt-1 break-words text-lg font-bold text-emerald-400">
+                <p className="mt-1 whitespace-normal break-normal text-base font-bold leading-tight text-emerald-400 sm:text-lg">
                   {formatPen(referenceTotal)}
                 </p>
               </div>

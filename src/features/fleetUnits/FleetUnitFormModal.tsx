@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 
 export type FleetUnitFormField =
@@ -353,36 +354,35 @@ export function FleetUnitFormModal({
               >
                 Transportista (opcional)
               </label>
-              <select
+              <SearchableSelect
                 id="fleet-unit-carrier"
                 value={values.carrierId}
                 disabled={isSaving || isLoadingCarriers}
-                aria-invalid={errors.carrierId ? "true" : "false"}
                 aria-describedby={
                   errors.carrierId
                     ? "fleet-unit-carrier-error"
                     : undefined
                 }
-                onChange={(event) =>
-                  onValueChange("carrierId", event.target.value)
-                }
+                onChange={(value) => onValueChange("carrierId", value)}
+                placeholder="Sin transportista"
+                options={[
+                  { value: "", label: "Sin transportista" },
+                  ...(currentCarrierOption
+                    ? [
+                        {
+                          value: currentCarrierOption.supabaseId,
+                          label: currentCarrierOption.label,
+                        },
+                      ]
+                    : []),
+                  ...activeCarriers.map((carrier) => ({
+                    value: carrier.supabaseId,
+                    label: `${carrier.id_transportista} · ${carrier.nombre}`,
+                    searchText: carrier.id_transportista,
+                  })),
+                ]}
                 className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <option value="">Sin transportista</option>
-                {currentCarrierOption && (
-                  <option value={currentCarrierOption.supabaseId}>
-                    {currentCarrierOption.label}
-                  </option>
-                )}
-                {activeCarriers.map((carrier) => (
-                  <option
-                    key={carrier.supabaseId}
-                    value={carrier.supabaseId}
-                  >
-                    {carrier.id_transportista} · {carrier.nombre}
-                  </option>
-                ))}
-              </select>
+              />
               {errors.carrierId && (
                 <p
                   id="fleet-unit-carrier-error"

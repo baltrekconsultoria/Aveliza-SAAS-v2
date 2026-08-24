@@ -8,6 +8,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
 import {
   getNextRouteDepartureOrder,
@@ -615,22 +616,21 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                     Cargando choferes con asignación de flota…
                   </p>
                 ) : (
-                  <select
+                  <SearchableSelect
                     value={selectedAssignmentId}
-                    onChange={(event) => selectAssignment(event.target.value)}
-                    className={`mt-1 ${INPUT_CLASS}`}
-                  >
-                    <option value="">
-                      {route.driverName
+                    onChange={selectAssignment}
+                    placeholder={
+                      route.driverName
                         ? `Mantener: ${route.driverName}`
-                        : "Sin chofer asignado"}
-                    </option>
-                    {eligibleAssignmentsHook.assignments.map((assignment) => (
-                      <option key={assignment.assignmentId} value={assignment.assignmentId}>
-                        {assignment.driverName} ({assignment.driverCode})
-                      </option>
-                    ))}
-                  </select>
+                        : "Sin chofer asignado"
+                    }
+                    options={eligibleAssignmentsHook.assignments.map((assignment) => ({
+                      value: assignment.assignmentId,
+                      label: `${assignment.driverName} (${assignment.driverCode})`,
+                      searchText: assignment.driverCode,
+                    }))}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
                 )}
                 <button
                   type="button"

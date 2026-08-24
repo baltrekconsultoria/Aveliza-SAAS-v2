@@ -119,30 +119,30 @@ export function CarrierList({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-2.5 sm:p-4">
+          <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">
             Total
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-200">
+          <p className="mt-1 text-lg font-bold text-slate-200 sm:text-2xl">
             {carriers.length === totalCarrierCount
               ? totalCarrierCount
               : `${carriers.length} de ${totalCarrierCount}`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-2.5 sm:p-4">
+          <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">
             Activos
           </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-400">
+          <p className="mt-1 text-lg font-bold text-emerald-400 sm:text-2xl">
             {carriers.filter((carrier) => carrier.activo).length}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-2.5 sm:p-4">
+          <p className="truncate text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">
             Inactivos
           </p>
-          <p className="mt-1 text-2xl font-bold text-rose-400">
+          <p className="mt-1 text-lg font-bold text-rose-400 sm:text-2xl">
             {carriers.filter((carrier) => !carrier.activo).length}
           </p>
         </div>

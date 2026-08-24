@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { ProductMaster } from "../../types/products";
 import type {
   CommercialPurchaseOrder,
@@ -125,7 +126,7 @@ function PurchaseOrderCommercialFormSession(
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const addLineButtonRef = useRef<HTMLButtonElement>(null);
-  const lineProductRefsRef = useRef(new Map<string, HTMLSelectElement>());
+  const lineProductRefsRef = useRef(new Map<string, HTMLButtonElement>());
   const pendingLineRemovalFocusRef = useRef<
     { kind: "line"; draftKey: string } | { kind: "add" } | null
   >(null);
@@ -607,14 +608,14 @@ function PurchaseOrderCommercialFormSession(
                 >
                   Proveedor
                 </label>
-                <select
+                <SearchableSelect
                   id="purchase-order-supplier"
                   value={draft.supplierId}
-                  onChange={(event) => {
+                  onChange={(value) => {
                     setLocalSubmitError(null);
                     setDraft((current) => ({
                       ...current,
-                      supplierId: event.target.value,
+                      supplierId: value,
                     }));
                     setErrors((current) => ({
                       ...current,
@@ -627,20 +628,17 @@ function PurchaseOrderCommercialFormSession(
                     !supplierCatalogAvailable ||
                     supplierOptions.length === 0
                   }
-                  aria-invalid={Boolean(errors.supplierId)}
                   aria-describedby={fieldErrorId(
                     errors.supplierId,
                     "purchase-order-supplier-error",
                   )}
+                  placeholder="Seleccione un proveedor"
+                  options={supplierOptions.map((supplier) => ({
+                    value: supplier.id,
+                    label: supplier.label,
+                  }))}
                   className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <option value="">Seleccione un proveedor</option>
-                  {supplierOptions.map((supplier) => (
-                    <option key={supplier.id} value={supplier.id}>
-                      {supplier.label}
-                    </option>
-                  ))}
-                </select>
+                />
                 {selectableSuppliers.length === 0 && (
                   <p className="mt-1 text-xs text-amber-300">
                     No hay proveedores activos disponibles.
@@ -772,7 +770,7 @@ function PurchaseOrderCommercialFormSession(
                           >
                             Producto
                           </label>
-                          <select
+                          <SearchableSelect
                             ref={(element) => {
                               if (element) {
                                 lineProductRefsRef.current.set(
@@ -785,10 +783,9 @@ function PurchaseOrderCommercialFormSession(
                             }}
                             id={`${prefix}-productId`}
                             value={line.productId}
-                            onChange={(event) =>
-                              selectProduct(line.draftKey, event.target.value)
+                            onChange={(value) =>
+                              selectProduct(line.draftKey, value)
                             }
-                            aria-invalid={Boolean(lineErrors.productId)}
                             aria-describedby={fieldErrorId(
                               lineErrors.productId,
                               errorDescriptionId(line.draftKey, "productId"),
@@ -796,34 +793,32 @@ function PurchaseOrderCommercialFormSession(
                             disabled={
                               controlsDisabled || !productCatalogAvailable
                             }
-                            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <option value="">Seleccione un producto</option>
-                            {selectableProducts.map((product) => (
-                              <option
-                                key={product.supabaseId}
-                                value={product.supabaseId}
-                                disabled={selectedElsewhere.has(product.supabaseId)}
-                              >
-                                {product.id_producto} — {product.producto}
-                              </option>
-                            ))}
-                            {historicalItem &&
+                            placeholder="Seleccione un producto"
+                            options={[
+                              ...selectableProducts.map((product) => ({
+                                value: product.supabaseId,
+                                label: `${product.id_producto} — ${product.producto}`,
+                                searchText: product.id_producto,
+                                disabled: selectedElsewhere.has(product.supabaseId),
+                              })),
+                              ...(historicalItem &&
                               !selectableProducts.some(
                                 (product) =>
                                   product.supabaseId === historicalItem.productId,
-                              ) && (
-                                <option
-                                  value={historicalItem.productId}
-                                  disabled={selectedElsewhere.has(
-                                    historicalItem.productId,
-                                  )}
-                                >
-                                  {historicalItem.productName} — relación actual
-                                  inactiva
-                                </option>
-                              )}
-                          </select>
+                              )
+                                ? [
+                                    {
+                                      value: historicalItem.productId,
+                                      label: `${historicalItem.productName} — relación actual inactiva`,
+                                      disabled: selectedElsewhere.has(
+                                        historicalItem.productId,
+                                      ),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                            className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
+                          />
                           {lineErrors.productId && (
                             <p
                               id={errorDescriptionId(line.draftKey, "productId")}

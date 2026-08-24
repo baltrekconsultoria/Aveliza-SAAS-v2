@@ -31,9 +31,9 @@ function statusBadgeClasses(status: DashboardRouteRow["status"]): string {
 
 function KpiCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl shadow-sm">
-      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{label}</p>
-      <p className="mt-2 text-3xl font-bold text-slate-200">{value}</p>
+    <div className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900 p-3 shadow-sm sm:p-5">
+      <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">{label}</p>
+      <p className="mt-2 text-2xl font-bold text-slate-200 sm:text-3xl">{value}</p>
       {hint && <p className="mt-2 text-[10px] text-slate-500 font-medium">{hint}</p>}
     </div>
   );
@@ -128,7 +128,7 @@ export function DashboardPage({ currentUser }: DashboardPageProps) {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-5">
             <KpiCard label="Pedidos Pendientes" value={formatCount(data.pendingPurchaseOrders)} hint="Con trabajo operativo pendiente" />
             <KpiCard label="Rutas Activas" value={formatCount(data.activeRoutes)} hint="Programadas o en ejecución" />
             <KpiCard label="Rutas Completadas" value={formatCount(data.completedRoutesThisMonth)} hint={`En ${currentMonthLabel()}`} />

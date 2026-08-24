@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Truck, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 import type { FarmMaster } from "../../types/farms";
 import type {
@@ -187,20 +188,18 @@ function PurchaseOrderLogisticsFormSession(
             {props.carrierCatalogError && <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300"><p>{props.carrierCatalogError}</p>{props.onRefreshCarriers && <button type="button" onClick={props.onRefreshCarriers} disabled={props.carrierCatalogLoading} className="mt-3 min-h-11 rounded-lg border border-amber-400/40 px-3 text-xs font-bold hover:bg-amber-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-wait disabled:opacity-60">Actualizar Transportistas</button>}</div>}
             <div>
               <label htmlFor="purchase-order-logistics-farm" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Granja</label>
-              <select id="purchase-order-logistics-farm" value={draft.farmId ?? ""} disabled={controlsDisabled} aria-invalid={Boolean(errors.farmId)} aria-describedby={errorId("farm", errors.farmId)} onChange={(event) => { setDraft((current) => ({ ...current, farmId: event.target.value || null })); setErrors((current) => ({ ...current, farmId: undefined, form: undefined })); }} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60">
-                <option value="">Sin asignar</option>
-                {base.originalFarm && !activeFarms.some((farm) => farm.supabaseId === base.originalFarm?.id) && <option value={base.originalFarm.id}>{base.originalFarm.name ?? base.originalFarm.code ?? "Granja histórica"} — relación actual</option>}
-                {farmCatalogAvailable && activeFarms.map((farm) => <option key={farm.supabaseId} value={farm.supabaseId}>{farm.id_granja} — {farm.nombre}</option>)}
-              </select>
+              <SearchableSelect id="purchase-order-logistics-farm" value={draft.farmId ?? ""} disabled={controlsDisabled} aria-describedby={errorId("farm", errors.farmId)} onChange={(value) => { setDraft((current) => ({ ...current, farmId: value || null })); setErrors((current) => ({ ...current, farmId: undefined, form: undefined })); }} placeholder="Sin asignar" options={[
+                ...(base.originalFarm && !activeFarms.some((farm) => farm.supabaseId === base.originalFarm?.id) ? [{ value: base.originalFarm.id, label: `${base.originalFarm.name ?? base.originalFarm.code ?? "Granja histórica"} — relación actual` }] : []),
+                ...(farmCatalogAvailable ? activeFarms.map((farm) => ({ value: farm.supabaseId, label: `${farm.id_granja} — ${farm.nombre}`, searchText: farm.id_granja })) : []),
+              ]} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60" />
               {errors.farmId && <p id="purchase-order-logistics-farm-error" className="mt-1 text-xs text-rose-300">{errors.farmId}</p>}
             </div>
             <div>
               <label htmlFor="purchase-order-logistics-carrier" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">Transportista</label>
-              <select id="purchase-order-logistics-carrier" value={draft.carrierId ?? ""} disabled={controlsDisabled} aria-invalid={Boolean(errors.carrierId)} aria-describedby={errorId("carrier", errors.carrierId)} onChange={(event) => { setDraft((current) => ({ ...current, carrierId: event.target.value || null })); setErrors((current) => ({ ...current, carrierId: undefined, form: undefined })); }} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60">
-                <option value="">Sin transportista definido</option>
-                {base.originalCarrier && !activeCarriers.some((carrier) => carrier.supabaseId === base.originalCarrier?.id) && <option value={base.originalCarrier.id}>{base.originalCarrier.name ?? base.originalCarrier.code ?? "Transportista histórico"} — relación actual</option>}
-                {carrierCatalogAvailable && activeCarriers.map((carrier) => <option key={carrier.supabaseId} value={carrier.supabaseId}>{carrier.id_transportista} — {carrier.nombre}</option>)}
-              </select>
+              <SearchableSelect id="purchase-order-logistics-carrier" value={draft.carrierId ?? ""} disabled={controlsDisabled} aria-describedby={errorId("carrier", errors.carrierId)} onChange={(value) => { setDraft((current) => ({ ...current, carrierId: value || null })); setErrors((current) => ({ ...current, carrierId: undefined, form: undefined })); }} placeholder="Sin transportista definido" options={[
+                ...(base.originalCarrier && !activeCarriers.some((carrier) => carrier.supabaseId === base.originalCarrier?.id) ? [{ value: base.originalCarrier.id, label: `${base.originalCarrier.name ?? base.originalCarrier.code ?? "Transportista histórico"} — relación actual` }] : []),
+                ...(carrierCatalogAvailable ? activeCarriers.map((carrier) => ({ value: carrier.supabaseId, label: `${carrier.id_transportista} — ${carrier.nombre}`, searchText: carrier.id_transportista })) : []),
+              ]} className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60" />
               {errors.carrierId && <p id="purchase-order-logistics-carrier-error" className="mt-1 text-xs text-rose-300">{errors.carrierId}</p>}
             </div>
             <div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RefreshCw, X } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 import type {
   CreateDriverFleetAssignmentInput,
@@ -250,40 +251,38 @@ export function NewFleetAssignmentModal({
               <label htmlFor="assignment-carrier" className={LABEL_CLASS}>
                 Transportista
               </label>
-              <select
+              <SearchableSelect
                 id="assignment-carrier"
                 value={carrierId}
                 disabled={isSaving}
-                onChange={(event) => setCarrierId(event.target.value)}
+                onChange={setCarrierId}
+                placeholder="Seleccionar transportista"
+                options={availableCarriers.map((carrier) => ({
+                  value: carrier.supabaseId,
+                  label: `${carrier.id_transportista} · ${carrier.nombre}`,
+                  searchText: carrier.id_transportista,
+                }))}
                 className={`mt-1.5 ${INPUT_CLASS}`}
-              >
-                <option value="">Seleccionar transportista</option>
-                {availableCarriers.map((carrier) => (
-                  <option key={carrier.supabaseId} value={carrier.supabaseId}>
-                    {carrier.id_transportista} · {carrier.nombre}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
               <label htmlFor="assignment-driver" className={LABEL_CLASS}>
                 Chofer
               </label>
-              <select
+              <SearchableSelect
                 id="assignment-driver"
                 value={driverId}
                 disabled={isSaving}
-                onChange={(event) => selectDriver(event.target.value)}
+                onChange={selectDriver}
+                placeholder="Seleccionar chofer"
+                options={availableDrivers.map((driver) => ({
+                  value: driver.supabaseId,
+                  label: `${driver.nombreCompleto} (${driver.codigo})`,
+                  searchText: driver.codigo,
+                }))}
                 className={`mt-1.5 ${INPUT_CLASS}`}
-              >
-                <option value="">Seleccionar chofer</option>
-                {availableDrivers.map((driver) => (
-                  <option key={driver.supabaseId} value={driver.supabaseId}>
-                    {driver.nombreCompleto} ({driver.codigo})
-                  </option>
-                ))}
-              </select>
+              />
               {availableDrivers.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">
                   No hay choferes activos disponibles.
@@ -295,20 +294,19 @@ export function NewFleetAssignmentModal({
               <label htmlFor="assignment-fleet-unit" className={LABEL_CLASS}>
                 Camión / Unidad
               </label>
-              <select
+              <SearchableSelect
                 id="assignment-fleet-unit"
                 value={fleetUnitId}
                 disabled={isSaving}
-                onChange={(event) => setFleetUnitId(event.target.value)}
+                onChange={setFleetUnitId}
+                placeholder="Seleccionar unidad"
+                options={availableFleetUnits.map((unit) => ({
+                  value: unit.supabaseId,
+                  label: `${unit.placa} (${unit.codigo})`,
+                  searchText: unit.codigo,
+                }))}
                 className={`mt-1.5 ${INPUT_CLASS}`}
-              >
-                <option value="">Seleccionar unidad</option>
-                {availableFleetUnits.map((unit) => (
-                  <option key={unit.supabaseId} value={unit.supabaseId}>
-                    {unit.placa} ({unit.codigo})
-                  </option>
-                ))}
-              </select>
+              />
               {availableFleetUnits.length === 0 && (
                 <p className="mt-1 text-xs text-slate-500">
                   No hay unidades activas disponibles.
@@ -320,20 +318,19 @@ export function NewFleetAssignmentModal({
               <label htmlFor="assignment-trailer" className={LABEL_CLASS}>
                 Carreta / Trailer (opcional)
               </label>
-              <select
+              <SearchableSelect
                 id="assignment-trailer"
                 value={trailerId}
                 disabled={isSaving}
-                onChange={(event) => setTrailerId(event.target.value)}
+                onChange={setTrailerId}
+                placeholder="Sin carreta"
+                options={availableTrailers.map((trailer) => ({
+                  value: trailer.supabaseId,
+                  label: trailer.placa ?? trailer.codigo,
+                  searchText: trailer.codigo,
+                }))}
                 className={`mt-1.5 ${INPUT_CLASS}`}
-              >
-                <option value="">Sin carreta</option>
-                {availableTrailers.map((trailer) => (
-                  <option key={trailer.supabaseId} value={trailer.supabaseId}>
-                    {trailer.placa ?? trailer.codigo}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>

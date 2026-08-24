@@ -97,26 +97,26 @@ export const ProductList: React.FC<ProductListProps> = ({
       </div>
 
       {/* KPI Cards Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Total productos</p>
-          <p className="text-2xl font-bold text-slate-200 mt-1">{productCatalog.length}</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">Total productos</p>
+          <p className="mt-1 text-xl font-bold text-slate-200 sm:text-2xl">{productCatalog.length}</p>
         </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos activos</p>
-          <p className="text-2xl font-bold text-emerald-500 mt-1">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">Productos activos</p>
+          <p className="mt-1 text-xl font-bold text-emerald-500 sm:text-2xl">
             {productCatalog.filter((p) => p.activo).length}
           </p>
         </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos inactivos</p>
-          <p className="text-2xl font-bold text-slate-500 mt-1">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">Productos inactivos</p>
+          <p className="mt-1 text-xl font-bold text-slate-500 sm:text-2xl">
             {productCatalog.filter((p) => !p.activo).length}
           </p>
         </div>
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl shadow-sm">
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Productos utilizados en pedidos</p>
-          <p className="text-2xl font-bold text-blue-500 mt-1">
+        <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 sm:text-[10px]">Productos utilizados en pedidos</p>
+          <p className="mt-1 text-xl font-bold text-blue-500 sm:text-2xl">
             {usedInOrdersCount}
           </p>
         </div>

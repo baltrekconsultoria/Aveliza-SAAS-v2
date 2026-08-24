@@ -8,6 +8,7 @@ import {
   Truck,
   Users,
 } from "lucide-react";
+import { SearchableSelect } from "../../components/SearchableSelect";
 import type { AuthUser } from "../../types";
 import type { CreateDriverFleetAssignmentInput } from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
@@ -275,41 +276,41 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
 
       {!isInitialLoading && !isInitialError && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-              <Users className="h-5 w-5 text-[#d455a9]" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+              <Users className="h-4 w-4 text-[#d455a9] sm:h-5 sm:w-5" aria-hidden="true" />
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Choferes activos
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">{kpis.choferesActivos}</p>
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">{kpis.choferesActivos}</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-              <Truck className="h-5 w-5 text-blue-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+              <Truck className="h-4 w-4 text-blue-400 sm:h-5 sm:w-5" aria-hidden="true" />
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Unidades asignadas
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">{kpis.unidadesAsignadas}</p>
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">{kpis.unidadesAsignadas}</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-              <Truck className="h-5 w-5 text-slate-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+              <Truck className="h-4 w-4 text-slate-400 sm:h-5 sm:w-5" aria-hidden="true" />
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Camiones sin chofer
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">{kpis.camionesSinChofer}</p>
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">{kpis.camionesSinChofer}</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
-              <Layers className="h-5 w-5 text-slate-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-2.5 shadow-sm sm:p-4">
+              <Layers className="h-4 w-4 text-slate-400 sm:h-5 sm:w-5" aria-hidden="true" />
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:mt-3 sm:text-[10px]">
                 Carretas sin asignar
               </p>
-              <p className="mt-1 text-2xl font-bold text-slate-100">{kpis.carretasSinAsignar}</p>
+              <p className="mt-1 text-xl font-bold text-slate-100 sm:text-2xl">{kpis.carretasSinAsignar}</p>
             </div>
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 shadow-sm">
-              <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
-              <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-rose-300">
+            <div className="col-span-2 min-w-0 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 shadow-sm sm:p-4 lg:col-span-1">
+              <AlertTriangle className="h-4 w-4 text-rose-400 sm:h-5 sm:w-5" aria-hidden="true" />
+              <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-rose-300 sm:mt-3 sm:text-[10px]">
                 Asignaciones vencidas
               </p>
-              <p className="mt-1 text-2xl font-bold text-rose-300">{kpis.asignacionesVencidas}</p>
+              <p className="mt-1 text-xl font-bold text-rose-300 sm:text-2xl">{kpis.asignacionesVencidas}</p>
             </div>
           </div>
 
@@ -338,18 +339,20 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
               <option value="temporal">Temporal</option>
               <option value="vencida">Vencida</option>
             </select>
-            <select
+            <SearchableSelect
               value={carrierFilter}
-              onChange={(event) => setCarrierFilter(event.target.value)}
+              onChange={setCarrierFilter}
+              placeholder="Transportista: Todos"
+              options={[
+                { value: "all", label: "Transportista: Todos" },
+                ...carriersHook.carriers.map((carrier) => ({
+                  value: carrier.supabaseId,
+                  label: carrier.nombre,
+                  searchText: carrier.id_transportista,
+                })),
+              ]}
               className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-            >
-              <option value="all">Transportista: Todos</option>
-              {carriersHook.carriers.map((carrier) => (
-                <option key={carrier.supabaseId} value={carrier.supabaseId}>
-                  {carrier.nombre}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           {isEmpty ? (

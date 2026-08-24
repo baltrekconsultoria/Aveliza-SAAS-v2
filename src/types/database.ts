@@ -1685,6 +1685,10 @@ export type Database = {
         Returns: Json
       }
       purchase_order_commercial_list: { Args: never; Returns: Json[] }
+      purchase_order_latest_supplier_product_price: {
+        Args: { p_product_id: string; p_supplier_id: string }
+        Returns: Json
+      }
       purchase_order_operational_detail: {
         Args: { p_purchase_order_id: string }
         Returns: Json

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
+  PurchaseOrderLatestSupplierProductPrice,
   UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
 import type { PurchaseOrderRepositoryError } from "./purchaseOrderRepositorySupport";
@@ -19,6 +20,7 @@ import {
 import {
   createCommercialPurchaseOrder,
   getCommercialPurchaseOrder,
+  getLatestSupplierProductPrice,
   listCommercialPurchaseOrders,
   updateCommercialPurchaseOrder,
 } from "./purchaseOrdersRepository";
@@ -41,6 +43,11 @@ export interface UseCommercialPurchaseOrdersResult {
   updatePurchaseOrder: (
     input: UpdatePurchaseOrderCommercialInput,
   ) => Promise<CommercialPurchaseOrder>;
+  /** Reference only for the "Nuevo pedido de compra" form; never a validation rule. */
+  getLatestSupplierProductPrice: (
+    supplierId: string,
+    productId: string,
+  ) => Promise<PurchaseOrderLatestSupplierProductPrice | null>;
 }
 
 export interface UseCommercialPurchaseOrdersOptions
@@ -388,6 +395,19 @@ export function useCommercialPurchaseOrders(
     },
   ), [runMutation]);
 
+  const getLatestPrice = useCallback(
+    (
+      supplierId: string,
+      productId: string,
+    ): Promise<PurchaseOrderLatestSupplierProductPrice | null> => {
+      if (!enabledRef.current) {
+        return Promise.reject(purchaseOrderHookUnavailableError());
+      }
+      return getLatestSupplierProductPrice(supplierId, productId);
+    },
+    [],
+  );
+
   return {
     orders,
     status,
@@ -402,5 +422,6 @@ export function useCommercialPurchaseOrders(
     clearMutationError,
     createPurchaseOrder,
     updatePurchaseOrder,
+    getLatestSupplierProductPrice: getLatestPrice,
   };
 }

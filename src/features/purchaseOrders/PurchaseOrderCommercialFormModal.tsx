@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, X } from "lucide-react";
@@ -13,6 +14,7 @@ import type { ProductMaster } from "../../types/products";
 import type {
   CommercialPurchaseOrder,
   CreatePurchaseOrderCommercialInput,
+  PurchaseOrderLatestSupplierProductPrice,
   UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
 import type { SupplierMaster } from "../../types/suppliers";
@@ -30,6 +32,7 @@ import {
   getPurchaseOrderHistoricalItem,
   isSelectablePurchaseOrderProduct,
   isSelectablePurchaseOrderSupplier,
+  numberAsDraftText,
   resolvePurchaseOrderProductContext,
   revalidatePurchaseOrderProductSelectionErrors,
   type PurchaseOrderCommercialDraft,
@@ -65,6 +68,16 @@ interface PurchaseOrderCommercialFormCommonProps {
     reloadError: string | null;
     onDiscardAndReload: () => Promise<void>;
   } | null;
+  /**
+   * Reference-only lookup of the last price_per_kg negotiated with a
+   * supplier for a product. Optional so the modal degrades gracefully
+   * (no suggestion, no crash) if the caller doesn't wire it up. Never
+   * treated as validation - the price field always stays editable.
+   */
+  onFetchLatestPrice?: (
+    supplierId: string,
+    productId: string,
+  ) => Promise<PurchaseOrderLatestSupplierProductPrice | null>;
 }
 
 interface PurchaseOrderCommercialCreateFormProps
@@ -192,6 +205,23 @@ function PurchaseOrderCommercialFormSession(
   const [localSubmitError, setLocalSubmitError] = useState<string | null>(null);
   const [isAwaitingSubmit, setIsAwaitingSubmit] = useState(false);
   const editBase = initialStateRef.current.editBase;
+
+  // Last-price reference (Objetivo: sugerir último precio proveedor/producto).
+  // Session-scoped cache so revisiting the same supplier+product combination
+  // across lines/edits during this modal's lifetime never re-queries.
+  const priceReferenceCacheRef = useRef(
+    new Map<string, PurchaseOrderLatestSupplierProductPrice | null>(),
+  );
+  // Per-line monotonic token: a response only gets applied if it is still the
+  // most recently issued request for that draftKey, so a fast product/product
+  // switch can never let a stale response clobber a newer selection.
+  const priceRequestTokenRef = useRef(new Map<string, number>());
+  const [priceReferences, setPriceReferences] = useState<
+    Record<string, PurchaseOrderLatestSupplierProductPrice | null>
+  >({});
+  const [priceLoadingLines, setPriceLoadingLines] = useState<
+    Record<string, boolean>
+  >({});
   const supplierCatalogAvailable = props.supplierCatalogAvailable ?? true;
   const productCatalogAvailable = props.productCatalogAvailable ?? true;
   const controlsDisabled =
@@ -355,6 +385,98 @@ function PurchaseOrderCommercialFormSession(
     clearLineError(draftKey, field);
   };
 
+  const clearLinePriceReferenceState = (draftKey: string) => {
+    setPriceReferences((current) => {
+      if (!(draftKey in current)) return current;
+      const next = { ...current };
+      delete next[draftKey];
+      return next;
+    });
+    setPriceLoadingLines((current) => {
+      if (!current[draftKey]) return current;
+      const next = { ...current };
+      delete next[draftKey];
+      return next;
+    });
+  };
+
+  const applyPriceReference = (
+    draftKey: string,
+    token: number,
+    result: PurchaseOrderLatestSupplierProductPrice | null,
+  ) => {
+    // Stale response (a newer product/supplier selection already superseded
+    // this request for this line) - discard silently.
+    if (priceRequestTokenRef.current.get(draftKey) !== token) return;
+    setPriceLoadingLines((current) => {
+      if (!current[draftKey]) return current;
+      const next = { ...current };
+      delete next[draftKey];
+      return next;
+    });
+    setPriceReferences((current) => ({ ...current, [draftKey]: result }));
+    setDraft((current) => ({
+      ...current,
+      items: current.items.map((line) =>
+        line.draftKey === draftKey
+          ? {
+              ...line,
+              pricePerKg: result
+                ? numberAsDraftText(result.lastPricePerKg)
+                : "",
+            }
+          : line,
+      ),
+    }));
+  };
+
+  // Only called when both supplierId and productId are known for this line
+  // (4B/4C/4D). A fresh token is issued on every call so an in-flight
+  // response from a superseded selection can never win.
+  const refreshLinePriceReference = (
+    draftKey: string,
+    supplierId: string,
+    productId: string,
+  ) => {
+    const token = (priceRequestTokenRef.current.get(draftKey) ?? 0) + 1;
+    priceRequestTokenRef.current.set(draftKey, token);
+
+    const fetchLatestPrice = props.onFetchLatestPrice;
+    if (!fetchLatestPrice || !supplierId || !productId) {
+      clearLinePriceReferenceState(draftKey);
+      return;
+    }
+
+    const cacheKey = `${supplierId}:${productId}`;
+    if (priceReferenceCacheRef.current.has(cacheKey)) {
+      applyPriceReference(
+        draftKey,
+        token,
+        priceReferenceCacheRef.current.get(cacheKey) ?? null,
+      );
+      return;
+    }
+
+    setPriceLoadingLines((current) => ({ ...current, [draftKey]: true }));
+    void fetchLatestPrice(supplierId, productId)
+      .then((result) => {
+        priceReferenceCacheRef.current.set(cacheKey, result);
+        applyPriceReference(draftKey, token, result);
+      })
+      .catch(() => {
+        // Reference lookup is informational only; a failed lookup must not
+        // block the form or clobber whatever price is already in the field.
+        if (priceRequestTokenRef.current.get(draftKey) === token) {
+          setPriceLoadingLines((current) => {
+            if (!current[draftKey]) return current;
+            const next = { ...current };
+            delete next[draftKey];
+            return next;
+          });
+        }
+      });
+  };
+
   const selectProduct = (draftKey: string, productId: string) => {
     setLocalSubmitError(null);
     const product = selectableProducts.find(
@@ -366,11 +488,12 @@ function PurchaseOrderCommercialFormSession(
     const historicalItem = selectedLine
       ? getPurchaseOrderHistoricalItem(selectedLine, editBase)
       : null;
+    const isHistoricalRestore = historicalItem?.productId === productId;
     const nextDraft: PurchaseOrderCommercialDraft = {
       ...draft,
       items: draft.items.map((line) => {
         if (line.draftKey !== draftKey) return line;
-        if (historicalItem?.productId === productId) {
+        if (isHistoricalRestore) {
           return applyPurchaseOrderHistoricalProductSelection(
             line,
             historicalItem,
@@ -397,6 +520,12 @@ function PurchaseOrderCommercialFormSession(
         { ...current, lines: nextLines, form: undefined },
       );
     });
+    // Historical restore already carries its own (possibly manually edited
+    // at save time) price and must not be overwritten by a global "last
+    // price" lookup; a genuinely new product selection refreshes it.
+    if (!isHistoricalRestore) {
+      refreshLinePriceReference(draftKey, nextDraft.supplierId, productId);
+    }
   };
 
   const addLine = () => {
@@ -438,6 +567,8 @@ function PurchaseOrderCommercialFormSession(
         current,
       ),
     );
+    priceRequestTokenRef.current.delete(draftKey);
+    clearLinePriceReferenceState(draftKey);
   };
 
   const submit = async () => {
@@ -617,6 +748,7 @@ function PurchaseOrderCommercialFormSession(
                   value={draft.supplierId}
                   onChange={(value) => {
                     setLocalSubmitError(null);
+                    const previousSupplierId = draft.supplierId;
                     setDraft((current) => ({
                       ...current,
                       supplierId: value,
@@ -626,6 +758,21 @@ function PurchaseOrderCommercialFormSession(
                       supplierId: undefined,
                       form: undefined,
                     }));
+                    // 4D: the supplier changed, so every line's price
+                    // reference is tied to the wrong supplier now - recompute
+                    // each line that already has a product selected against
+                    // the new supplier.
+                    if (value !== previousSupplierId) {
+                      for (const line of draft.items) {
+                        if (line.productId) {
+                          refreshLinePriceReference(
+                            line.draftKey,
+                            value,
+                            line.productId,
+                          );
+                        }
+                      }
+                    }
                   }}
                   disabled={
                     controlsDisabled ||
@@ -756,6 +903,12 @@ function PurchaseOrderCommercialFormSession(
                       .filter(Boolean),
                   );
                   const prefix = `purchase-order-${line.draftKey}`;
+                  const isPriceLoading = Boolean(
+                    priceLoadingLines[line.draftKey],
+                  );
+                  const hasPriceReferenceInfo =
+                    line.draftKey in priceReferences;
+                  const priceReference = priceReferences[line.draftKey];
 
                   return (
                     <fieldset
@@ -891,6 +1044,24 @@ function PurchaseOrderCommercialFormSession(
                           error={lineErrors.pricePerKg}
                           draftKey={line.draftKey}
                           onChange={updateLineField}
+                          helper={
+                            isPriceLoading ? (
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Buscando referencia…
+                              </p>
+                            ) : hasPriceReferenceInfo ? (
+                              priceReference ? (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Último precio con este proveedor:{" "}
+                                  {formatPen(priceReference.lastPricePerKg)}
+                                </p>
+                              ) : (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Sin precio anterior registrado.
+                                </p>
+                              )
+                            ) : null
+                          }
                         />
                       </div>
 
@@ -965,6 +1136,8 @@ interface DraftNumberFieldProps {
   error?: string;
   draftKey: string;
   onChange: (draftKey: string, field: DraftLineField, value: string) => void;
+  /** Discrete, non-blocking reference info rendered below the input (e.g. last price). Never a validation message. */
+  helper?: ReactNode;
 }
 
 function DraftNumberField({
@@ -976,6 +1149,7 @@ function DraftNumberField({
   error,
   draftKey,
   onChange,
+  helper,
 }: DraftNumberFieldProps) {
   const inputId = `${prefix}-${field}`;
   const descriptionId = errorDescriptionId(draftKey, field);
@@ -997,6 +1171,7 @@ function DraftNumberField({
         aria-describedby={fieldErrorId(error, descriptionId)}
         className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-right font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
       />
+      {helper}
       {error && (
         <p id={descriptionId} className="mt-1 text-xs text-rose-300">
           {error}

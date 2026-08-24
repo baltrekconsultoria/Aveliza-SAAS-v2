@@ -4,6 +4,7 @@ import type {
   CreatePurchaseOrderCommercialInput,
   CreatePurchaseOrderItemInput,
   OperationalPurchaseOrder,
+  PurchaseOrderLatestSupplierProductPrice,
   UpdatePurchaseOrderCommercialInput,
   UpdatePurchaseOrderItemInput,
   UpdatePurchaseOrderLogisticsInput,
@@ -14,6 +15,7 @@ import {
   normalizePurchaseOrderRepositoryError,
   parseCommercialPurchaseOrder,
   parseCommercialPurchaseOrderList,
+  parseLatestSupplierProductPrice,
   parseOperationalPurchaseOrder,
   parseOperationalPurchaseOrderList,
   PurchaseOrderRepositoryError,
@@ -221,6 +223,29 @@ export async function updatePurchaseOrderLogistics(
     );
     if (error) throw error;
     return parseOperationalPurchaseOrder(data);
+  } catch (error) {
+    throw normalizePurchaseOrderRepositoryError(error);
+  }
+}
+
+/**
+ * Reference only for the commercial form (Administrator/Buyer): the last
+ * price_per_kg negotiated with `supplierId` for `productId`, or null when
+ * there is no history. Never throws for a merely-missing combination; the
+ * RPC itself enforces the administrator/buyer role gate.
+ */
+export async function getLatestSupplierProductPrice(
+  supplierId: string,
+  productId: string,
+): Promise<PurchaseOrderLatestSupplierProductPrice | null> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase.rpc(
+      "purchase_order_latest_supplier_product_price",
+      { p_supplier_id: trimmed(supplierId), p_product_id: trimmed(productId) },
+    );
+    if (error) throw error;
+    return parseLatestSupplierProductPrice(data);
   } catch (error) {
     throw normalizePurchaseOrderRepositoryError(error);
   }

@@ -3,6 +3,7 @@ import type {
   OperationalPurchaseOrder,
   PurchaseOrderItem,
   PurchaseOrderItemCoverage,
+  PurchaseOrderLatestSupplierProductPrice,
   PurchaseOrderOperationalStatus,
   PurchaseOrderSyncStatus,
 } from "../../types/purchaseOrdersCloud";
@@ -388,6 +389,21 @@ export function parseOperationalPurchaseOrderList(
 ): OperationalPurchaseOrder[] {
   if (!Array.isArray(value)) invalidResponse();
   return value.map(parseOperationalPurchaseOrder);
+}
+
+export function parseLatestSupplierProductPrice(
+  value: unknown,
+): PurchaseOrderLatestSupplierProductPrice | null {
+  if (value === null) return null;
+  if (!isRecord(value)) invalidResponse();
+  return {
+    supplierId: stringValue(value, "supplier_id"),
+    productId: stringValue(value, "product_id"),
+    lastPricePerKg: positiveFiniteNumber(value, "last_price_per_kg"),
+    sourcePurchaseOrderId: stringValue(value, "source_purchase_order_id"),
+    sourcePurchaseOrderCode: stringValue(value, "source_purchase_order_code"),
+    sourceDate: stringValue(value, "source_date"),
+  };
 }
 
 export function normalizePurchaseOrderId(value: string): string {

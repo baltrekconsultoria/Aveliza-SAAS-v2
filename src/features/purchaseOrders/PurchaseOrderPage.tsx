@@ -506,6 +506,7 @@ function PurchaseOrderCommercialController({
           sessionRevision={formSessionRevision}
           supplierCatalogAvailable={supplierCatalogAvailable}
           productCatalogAvailable={productCatalogAvailable}
+          onFetchLatestPrice={commercialHook.getLatestSupplierProductPrice}
         />
       )}
 
@@ -522,6 +523,7 @@ function PurchaseOrderCommercialController({
           sessionRevision={formSessionRevision}
           supplierCatalogAvailable={supplierCatalogAvailable}
           productCatalogAvailable={productCatalogAvailable}
+          onFetchLatestPrice={commercialHook.getLatestSupplierProductPrice}
           submitBlocked={hasConflict}
           catalogAvailabilityNotice={
             supplierCatalogAvailable && productCatalogAvailable

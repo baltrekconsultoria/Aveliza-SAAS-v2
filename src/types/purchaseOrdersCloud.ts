@@ -119,3 +119,13 @@ export interface UpdatePurchaseOrderLogisticsInput {
   carrierId: string | null;
   destination: string | null;
 }
+
+/** Reference-only: the last price_per_kg negotiated with a supplier for a product. Never a validation rule. */
+export interface PurchaseOrderLatestSupplierProductPrice {
+  supplierId: string;
+  productId: string;
+  lastPricePerKg: number;
+  sourcePurchaseOrderId: string;
+  sourcePurchaseOrderCode: string;
+  sourceDate: string;
+}

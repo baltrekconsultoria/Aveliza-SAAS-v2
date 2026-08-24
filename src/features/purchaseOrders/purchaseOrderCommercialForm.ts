@@ -155,7 +155,7 @@ function isValidCivilDate(value: string): boolean {
   );
 }
 
-function numberAsDraftText(value: number): string {
+export function numberAsDraftText(value: number): string {
   return String(value);
 }
 

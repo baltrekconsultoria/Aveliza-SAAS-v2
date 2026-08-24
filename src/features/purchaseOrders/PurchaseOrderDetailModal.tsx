@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Pencil, Route, X } from "lucide-react";
 import type {
@@ -124,9 +124,49 @@ export function PurchaseOrderDetailModal({
   const showLogistics =
     projection === "operational" && operationalOrder !== null;
 
+  const actionEntries: { key: string; node: ReactNode }[] = [];
+  if (onEdit) {
+    actionEntries.push({
+      key: "edit",
+      node: (
+        <CommercialEditAction
+          order={order}
+          locked={buyerLockActive && order.hasRoutes}
+          onEdit={onEdit}
+          className="w-full justify-center sm:w-auto"
+        />
+      ),
+    });
+  }
+  if (onEditLogistics && operationalOrder) {
+    actionEntries.push({
+      key: "edit-logistics",
+      node: (
+        <LogisticsEditAction
+          order={operationalOrder}
+          onEditLogistics={onEditLogistics}
+          className="w-full justify-center sm:w-auto"
+        />
+      ),
+    });
+  }
+  if (onAssignRoute && operationalOrder) {
+    actionEntries.push({
+      key: "assign-route",
+      node: (
+        <AssignRouteAction
+          order={operationalOrder}
+          onAssignRoute={onAssignRoute}
+          className="w-full justify-center sm:w-auto"
+        />
+      ),
+    });
+  }
+  const hasOddTrailingAction = actionEntries.length % 2 === 1;
+
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -138,11 +178,11 @@ export function PurchaseOrderDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="purchase-order-detail-title"
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-5xl min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
       >
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="font-mono text-xs font-bold text-[#d455a9]">
+        <header className="flex flex-wrap items-start gap-3 border-b border-slate-800 px-4 py-4 sm:flex-nowrap sm:justify-between sm:gap-4 sm:px-6">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-xs font-bold text-[#d455a9]">
               {order.code}
             </p>
             <h2
@@ -155,73 +195,70 @@ export function PurchaseOrderDetailModal({
               Información confirmada · Solo lectura
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {onEdit && (
-              <CommercialEditAction
-                order={order}
-                locked={buyerLockActive && order.hasRoutes}
-                onEdit={onEdit}
-              />
-            )}
-            {onEditLogistics && operationalOrder && (
-              <LogisticsEditAction
-                order={operationalOrder}
-                onEditLogistics={onEditLogistics}
-              />
-            )}
-            {onAssignRoute && operationalOrder && (
-              <AssignRouteAction
-                order={operationalOrder}
-                onAssignRoute={onAssignRoute}
-              />
-            )}
-            <button
-              ref={closeButtonRef}
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar detalle"
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar detalle"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:order-3"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          {actionEntries.length > 0 && (
+            <div className="grid w-full grid-cols-2 gap-2 sm:order-2 sm:flex sm:w-auto sm:flex-nowrap sm:items-center">
+              {actionEntries.map((entry, index) => (
+                <div
+                  key={entry.key}
+                  className={
+                    hasOddTrailingAction && index === actionEntries.length - 1
+                      ? "col-span-2"
+                      : undefined
+                  }
+                >
+                  {entry.node}
+                </div>
+              ))}
+            </div>
+          )}
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-          <dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
+          <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 lg:grid-cols-4">
+            <div className="min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Despacho
               </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-200">
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-200">
                 {formatPurchaseOrderDate(order.dispatchDate)}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Proveedor
               </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-200">
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-200">
                 {order.supplierName}
               </dd>
-              <dd className="mt-0.5 font-mono text-[11px] text-slate-500">
+              <dd className="mt-0.5 break-words font-mono text-[11px] text-slate-500">
                 {order.supplierCode}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Estado
               </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-200">
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-200">
                 {purchaseOrderStatusLabel(order.operationalStatus)}
               </dd>
             </div>
             {showFinancials && (
-              <div>
+              <div className="min-w-0">
                 <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   Referencia
                 </dt>
-                <dd className="mt-1 text-sm font-bold text-emerald-400">
+                <dd className="mt-1 break-words text-sm font-bold text-emerald-400">
                   {formatPen(order.referenceTotal ?? 0)}
                 </dd>
               </div>
@@ -233,37 +270,37 @@ export function PurchaseOrderDetailModal({
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                 Logística
               </h3>
-              <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
+              <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="min-w-0">
                   <dt className="text-[10px] uppercase text-slate-500">Granja</dt>
-                  <dd className="mt-1 text-sm text-slate-200">
+                  <dd className="mt-1 break-words text-sm text-slate-200">
                     {operationalOrder.farmName || "Por completar"}
                   </dd>
                   {operationalOrder.farmZone && (
-                    <dd className="mt-0.5 text-xs text-slate-500">
+                    <dd className="mt-0.5 break-words text-xs text-slate-500">
                       {operationalOrder.farmZone}
                     </dd>
                   )}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[10px] uppercase text-slate-500">
                     Transportista
                   </dt>
-                  <dd className="mt-1 text-sm text-slate-200">
+                  <dd className="mt-1 break-words text-sm text-slate-200">
                     {operationalOrder.carrierName || "Por definir"}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[10px] uppercase text-slate-500">Destino</dt>
-                  <dd className="mt-1 text-sm text-slate-200">
+                  <dd className="mt-1 break-words text-sm text-slate-200">
                     {operationalOrder.destination || "Por completar"}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-[10px] uppercase text-slate-500">
                     Sincronización
                   </dt>
-                  <dd className="mt-1 text-sm text-slate-200">
+                  <dd className="mt-1 break-words text-sm text-slate-200">
                     {purchaseOrderSyncStatusLabel(order.syncStatus)}
                   </dd>
                 </div>
@@ -271,7 +308,57 @@ export function PurchaseOrderDetailModal({
             </div>
           )}
 
-          <div className="mt-5 overflow-x-auto rounded-xl border border-slate-800">
+          {/* Mobile <= sm: each item becomes a card, derived from the same `order.items` as the table below. */}
+          <div className="mt-5 space-y-3 sm:hidden">
+            {order.items.map((item) => (
+              <article
+                key={item.id}
+                className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5"
+              >
+                <p className="break-words text-sm font-semibold text-slate-200">
+                  {item.productName}
+                </p>
+                <p className="mt-0.5 break-words font-mono text-[10px] text-slate-500">
+                  {item.productCode}
+                </p>
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
+                  <div className="min-w-0">
+                    <dt className="text-slate-500">Jabas</dt>
+                    <dd className="mt-0.5 text-slate-200">{item.crates}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-slate-500">Aves/jaba</dt>
+                    <dd className="mt-0.5 text-slate-200">{item.birdsPerCrate}</dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-slate-500">Rango solicitado</dt>
+                    <dd className="mt-0.5 break-words text-slate-200">
+                      {item.requestedMinWeight.toFixed(3)}–{item.requestedMaxWeight.toFixed(3)} kg
+                    </dd>
+                  </div>
+                  {showFinancials && (
+                    <>
+                      <div className="min-w-0">
+                        <dt className="text-slate-500">Precio/kg</dt>
+                        <dd className="mt-0.5 text-slate-200">
+                          {formatPen(item.pricePerKg ?? 0)}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-slate-500">Referencia</dt>
+                        <dd className="mt-0.5 break-words font-semibold text-emerald-400">
+                          {formatPen(item.referenceAmount ?? 0)}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop/tablet > sm: existing table, unchanged. */}
+          <div className="mt-5 hidden overflow-x-auto rounded-xl border border-slate-800 sm:block">
             <table className="w-full min-w-[840px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -324,28 +411,28 @@ export function PurchaseOrderDetailModal({
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
               <p className="text-[10px] uppercase text-slate-500">Líneas</p>
               <p className="mt-1 text-lg font-bold text-slate-200">
                 {order.itemCount}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
               <p className="text-[10px] uppercase text-slate-500">Jabas</p>
               <p className="mt-1 text-lg font-bold text-slate-200">
                 {order.totalCrates}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+            <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
               <p className="text-[10px] uppercase text-slate-500">Aves</p>
               <p className="mt-1 text-lg font-bold text-slate-200">
                 {purchaseOrderTotalBirds(order)}
               </p>
             </div>
             {showFinancials && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+              <div className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5">
                 <p className="text-[10px] uppercase text-slate-500">Total PEN</p>
-                <p className="mt-1 text-lg font-bold text-emerald-400">
+                <p className="mt-1 break-words text-lg font-bold text-emerald-400">
                   {formatPen(order.referenceTotal ?? 0)}
                 </p>
               </div>
@@ -363,10 +450,12 @@ function CommercialEditAction({
   order,
   locked,
   onEdit,
+  className,
 }: {
   order: CommercialPurchaseOrder;
   locked: boolean;
   onEdit: (order: CommercialPurchaseOrder) => void;
+  className?: string;
 }) {
   return (
     <>
@@ -376,7 +465,7 @@ function CommercialEditAction({
         disabled={locked}
         aria-describedby={locked ? "purchase-order-detail-commercial-locked" : undefined}
         title={locked ? "Bloqueado: el Pedido ya tiene programación de rutas." : undefined}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ""}`}
       >
         <Pencil className="h-4 w-4" aria-hidden="true" />
         Editar
@@ -393,9 +482,11 @@ function CommercialEditAction({
 function LogisticsEditAction({
   order,
   onEditLogistics,
+  className,
 }: {
   order: OperationalPurchaseOrder;
   onEditLogistics: (order: OperationalPurchaseOrder) => void;
+  className?: string;
 }) {
   const isTerminal =
     order.operationalStatus === "completed" ||
@@ -408,7 +499,7 @@ function LogisticsEditAction({
         onClick={() => onEditLogistics(order)}
         disabled={isTerminal}
         aria-describedby={isTerminal ? "purchase-order-detail-logistics-terminal" : undefined}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ""}`}
       >
         <Pencil className="h-4 w-4" aria-hidden="true" />
         Editar logística
@@ -425,9 +516,11 @@ function LogisticsEditAction({
 function AssignRouteAction({
   order,
   onAssignRoute,
+  className,
 }: {
   order: OperationalPurchaseOrder;
   onAssignRoute: (order: OperationalPurchaseOrder) => void;
+  className?: string;
 }) {
   const isTerminal =
     order.operationalStatus === "completed" ||
@@ -440,7 +533,7 @@ function AssignRouteAction({
         onClick={() => onAssignRoute(order)}
         disabled={isTerminal}
         aria-describedby={isTerminal ? "purchase-order-detail-assign-route-terminal" : undefined}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-3 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-3 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50 ${className ?? ""}`}
       >
         <Route className="h-4 w-4" aria-hidden="true" />
         Asignar ruta

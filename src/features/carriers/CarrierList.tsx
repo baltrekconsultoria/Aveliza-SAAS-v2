@@ -148,33 +148,26 @@ export function CarrierList({
         </div>
       </div>
 
-      <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[620px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              <th className="px-4 py-4">Código</th>
-              <th className="px-4 py-4">Nombre / Razón social</th>
-              <th className="px-4 py-4">Estado</th>
-              {canManage && (
-                <th className="px-4 py-4 text-right">Acciones</th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
+      {isLoading && totalCarrierCount === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">Cargando transportistas…</p>
+      ) : hasLoadError && carriers.length === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">No se pudo cargar el catálogo de transportistas.</p>
+      ) : carriers.length === 0 && totalCarrierCount === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">No hay transportistas registrados.</p>
+      ) : carriers.length === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">No se encontraron transportistas con los filtros seleccionados.</p>
+      ) : (
+        <>
+          {/* Mobile <= sm: cards derived from the same `carriers` dataset as the table below. */}
+          <div className="space-y-3 sm:hidden">
             {carriers.map((carrier) => (
-              <tr
-                key={carrier.supabaseId}
-                className="transition-colors hover:bg-slate-800/60"
-              >
-                <td className="px-4 py-4 font-mono text-xs font-bold tracking-wider text-[#e772bb]">
-                  {carrier.id_transportista}
-                </td>
-                <td className="max-w-xs break-words px-4 py-4 font-medium text-slate-200">
-                  {carrier.nombre}
-                </td>
-                <td className="px-4 py-4">
+              <article key={carrier.supabaseId} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-xs font-bold tracking-wider text-[#e772bb]">
+                    {carrier.id_transportista}
+                  </span>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                    className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
                       carrier.activo
                         ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                         : "border-rose-500/30 bg-rose-500/10 text-rose-300"
@@ -182,72 +175,99 @@ export function CarrierList({
                   >
                     {carrier.activo ? "Activo" : "Inactivo"}
                   </span>
-                </td>
+                </div>
+                <p className="mt-1.5 break-words font-medium text-slate-100">{carrier.nombre}</p>
                 {canManage && (
-                  <td className="px-4 py-4 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onEdit(carrier.supabaseId)}
-                        disabled={isMutating}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 hover:text-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onToggleActive(carrier)}
-                        disabled={isMutating}
-                        className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {carrier.activo ? "Desactivar" : "Activar"}
-                      </button>
-                    </div>
-                  </td>
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => onEdit(carrier.supabaseId)}
+                      disabled={isMutating}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 hover:text-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleActive(carrier)}
+                      disabled={isMutating}
+                      className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {carrier.activo ? "Desactivar" : "Activar"}
+                    </button>
+                  </div>
                 )}
-              </tr>
+              </article>
             ))}
-            {isLoading && totalCarrierCount === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 4 : 3}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  Cargando transportistas…
-                </td>
-              </tr>
-            ) : hasLoadError && carriers.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 4 : 3}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  No se pudo cargar el catálogo de transportistas.
-                </td>
-              </tr>
-            ) : carriers.length === 0 && totalCarrierCount === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 4 : 3}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  No hay transportistas registrados.
-                </td>
-              </tr>
-            ) : carriers.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 4 : 3}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  No se encontraron transportistas con los filtros seleccionados.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          {/* Desktop/tablet > sm: existing table, unchanged. */}
+          <div className="hidden max-w-full overflow-x-auto rounded-xl border border-slate-800 sm:block">
+            <table className="w-full min-w-[620px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-4">Código</th>
+                  <th className="px-4 py-4">Nombre / Razón social</th>
+                  <th className="px-4 py-4">Estado</th>
+                  {canManage && (
+                    <th className="px-4 py-4 text-right">Acciones</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {carriers.map((carrier) => (
+                  <tr
+                    key={carrier.supabaseId}
+                    className="transition-colors hover:bg-slate-800/60"
+                  >
+                    <td className="px-4 py-4 font-mono text-xs font-bold tracking-wider text-[#e772bb]">
+                      {carrier.id_transportista}
+                    </td>
+                    <td className="max-w-xs break-words px-4 py-4 font-medium text-slate-200">
+                      {carrier.nombre}
+                    </td>
+                    <td className="px-4 py-4">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                          carrier.activo
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                        }`}
+                      >
+                        {carrier.activo ? "Activo" : "Inactivo"}
+                      </span>
+                    </td>
+                    {canManage && (
+                      <td className="px-4 py-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEdit(carrier.supabaseId)}
+                            disabled={isMutating}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 hover:text-pink-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleActive(carrier)}
+                            disabled={isMutating}
+                            className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-300 underline decoration-slate-600 underline-offset-4 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {carrier.activo ? "Desactivar" : "Activar"}
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

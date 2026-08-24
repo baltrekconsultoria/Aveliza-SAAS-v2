@@ -179,123 +179,216 @@ export const ProductList: React.FC<ProductListProps> = ({
         </div>
       </div>
 
-      {/* Products Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto shadow-sm">
-        <table className="w-full min-w-[960px] text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
-              <th className="px-6 py-4 w-32">ID Producto</th>
-              <th className="px-6 py-4 w-52">Producto</th>
-              <th className="px-6 py-4">Descripción</th>
-              <th className="px-6 py-4 w-28 text-right">Peso Min</th>
-              <th className="px-6 py-4 w-28 text-right">Peso Max</th>
-              <th className="px-6 py-4 w-32 text-center">Estado</th>
-              <th className="px-6 py-4 w-32 text-center">Uso</th>
-              <th className="px-6 py-4 w-40 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 text-xs">
+      {/* Products list */}
+      {isLoading && productCatalog.length === 0 ? (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-500 font-medium shadow-sm">
+          Cargando catálogo de productos…
+        </div>
+      ) : filteredProducts.length === 0 ? (
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-500 font-medium shadow-sm">
+          No se encontraron productos con el filtro ingresado.
+        </div>
+      ) : (
+        <>
+          {/* Mobile <= sm: cards derived from the same `filteredProducts` dataset as the table below. */}
+          <div className="space-y-3 sm:hidden">
             {filteredProducts.map((p) => {
               const isUsed = isProductUsed(p.id_producto);
               return (
-                <tr key={p.id_producto} className="hover:bg-slate-850 transition-colors">
-                  <td className="px-6 py-4 font-bold text-slate-400 font-mono tracking-wider">{p.id_producto}</td>
-                  <td className="px-6 py-4 font-bold text-slate-200 text-sm">{p.producto}</td>
-                  <td className="px-6 py-4 text-slate-400 font-medium max-w-xs truncate" title={p.descripcion}>
-                    {p.descripcion || <span className="text-slate-600 italic">Sin descripción</span>}
-                  </td>
-                  <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                    {(p.pesoMin ?? 1.00).toFixed(2)} kg
-                  </td>
-                  <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
-                    {(p.pesoMax ?? 5.00).toFixed(2)} kg
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
+                <article key={p.id_producto} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-3 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-mono text-xs font-bold tracking-wider text-slate-400">{p.id_producto}</span>
+                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${
                       p.activo
                         ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                         : "bg-slate-800 text-slate-500 border-slate-700"
                     }`}>
                       {p.activo ? "Activo" : "Inactivo"}
                     </span>
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                      isUsed
-                        ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
-                        : "bg-slate-800/50 text-slate-500 border-slate-800"
-                    }`}>
-                      {isUsed ? "En uso" : "No usado"}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex justify-end gap-2">
-                      {isAdmin ? (
-                        <>
-                          <button
-                            onClick={() => onEditProduct(p)}
-                            disabled={isMutating}
-                            className="min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                            title="Editar"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => onToggleProductStatus(p.id_producto)}
-                            disabled={isMutating}
-                            className={`min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                              p.activo ? "text-slate-400 hover:text-amber-500" : "text-slate-400 hover:text-emerald-500"
-                            }`}
-                            title={p.activo ? "Desactivar" : "Activar"}
-                          >
-                            <RefreshCw className="w-4 h-4" />
-                          </button>
-                          {!isSupabaseMode && onDeleteProduct && (
-                            <button
-                              onClick={() => onDeleteProduct(p.id_producto)}
-                              disabled={isUsed || isMutating}
-                              className={`min-h-11 min-w-11 p-1.5 rounded-lg transition-all ${
-                                isUsed || isMutating
-                                  ? "text-slate-600 cursor-not-allowed opacity-40"
-                                  : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
-                              }`}
-                              title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </>
-                      ) : (
+                  </div>
+                  <p className="mt-1.5 break-words text-sm font-bold text-slate-200">{p.producto}</p>
+                  <p className="mt-1 break-words text-xs font-medium text-slate-400">
+                    {p.descripcion || <span className="italic text-slate-600">Sin descripción</span>}
+                  </p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
+                    <div className="min-w-0">
+                      <dt className="text-slate-500">Peso Min</dt>
+                      <dd className="mt-0.5 font-mono font-semibold text-slate-300">{(p.pesoMin ?? 1.0).toFixed(2)} kg</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-slate-500">Peso Max</dt>
+                      <dd className="mt-0.5 font-mono font-semibold text-slate-300">{(p.pesoMax ?? 5.0).toFixed(2)} kg</dd>
+                    </div>
+                    <div className="col-span-2 min-w-0">
+                      <dt className="text-slate-500">Uso</dt>
+                      <dd className="mt-0.5">
+                        <span className={`inline-flex rounded px-2 py-0.5 text-[10px] font-bold border ${
+                          isUsed
+                            ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                            : "bg-slate-800/50 text-slate-500 border-slate-800"
+                        }`}>
+                          {isUsed ? "En uso" : "No usado"}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
+                    {isAdmin ? (
+                      <>
                         <button
                           onClick={() => onEditProduct(p)}
-                          className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                          title="Ver detalle"
+                          disabled={isMutating}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-bold text-slate-300 hover:bg-slate-800 hover:text-slate-100 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          <Info className="w-3.5 h-3.5" />
-                          Ver detalle
+                          <Edit2 className="w-3.5 h-3.5" />
+                          Editar
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                        <button
+                          onClick={() => onToggleProductStatus(p.id_producto)}
+                          disabled={isMutating}
+                          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            p.activo ? "text-amber-400" : "text-emerald-400"
+                          }`}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {p.activo ? "Desactivar" : "Activar"}
+                        </button>
+                        {!isSupabaseMode && onDeleteProduct && (
+                          <button
+                            onClick={() => onDeleteProduct(p.id_producto)}
+                            disabled={isUsed || isMutating}
+                            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-bold transition-all ${
+                              isUsed || isMutating
+                                ? "text-slate-600 cursor-not-allowed opacity-40"
+                                : "text-red-400 hover:bg-slate-800 cursor-pointer"
+                            }`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Eliminar
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => onEditProduct(p)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-slate-100 transition-all cursor-pointer"
+                      >
+                        <Info className="w-3.5 h-3.5" />
+                        Ver detalle
+                      </button>
+                    )}
+                  </div>
+                </article>
               );
             })}
-            {isLoading && productCatalog.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-6 py-10 text-center text-slate-500 font-medium">
-                  Cargando catálogo de productos…
-                </td>
-              </tr>
-            ) : filteredProducts.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-6 py-10 text-center text-slate-500 font-medium">
-                  No se encontraron productos con el filtro ingresado.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          {/* Desktop/tablet > sm: existing table, unchanged. */}
+          <div className="hidden bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto shadow-sm sm:block">
+            <table className="w-full min-w-[960px] text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-950 text-[10px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-800">
+                  <th className="px-6 py-4 w-32">ID Producto</th>
+                  <th className="px-6 py-4 w-52">Producto</th>
+                  <th className="px-6 py-4">Descripción</th>
+                  <th className="px-6 py-4 w-28 text-right">Peso Min</th>
+                  <th className="px-6 py-4 w-28 text-right">Peso Max</th>
+                  <th className="px-6 py-4 w-32 text-center">Estado</th>
+                  <th className="px-6 py-4 w-32 text-center">Uso</th>
+                  <th className="px-6 py-4 w-40 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-xs">
+                {filteredProducts.map((p) => {
+                  const isUsed = isProductUsed(p.id_producto);
+                  return (
+                    <tr key={p.id_producto} className="hover:bg-slate-850 transition-colors">
+                      <td className="px-6 py-4 font-bold text-slate-400 font-mono tracking-wider">{p.id_producto}</td>
+                      <td className="px-6 py-4 font-bold text-slate-200 text-sm">{p.producto}</td>
+                      <td className="px-6 py-4 text-slate-400 font-medium max-w-xs truncate" title={p.descripcion}>
+                        {p.descripcion || <span className="text-slate-600 italic">Sin descripción</span>}
+                      </td>
+                      <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
+                        {(p.pesoMin ?? 1.00).toFixed(2)} kg
+                      </td>
+                      <td className="px-6 py-4 text-right font-semibold text-slate-300 font-mono">
+                        {(p.pesoMax ?? 5.00).toFixed(2)} kg
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
+                          p.activo
+                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                            : "bg-slate-800 text-slate-500 border-slate-700"
+                        }`}>
+                          {p.activo ? "Activo" : "Inactivo"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          isUsed
+                            ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                            : "bg-slate-800/50 text-slate-500 border-slate-800"
+                        }`}>
+                          {isUsed ? "En uso" : "No usado"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex justify-end gap-2">
+                          {isAdmin ? (
+                            <>
+                              <button
+                                onClick={() => onEditProduct(p)}
+                                disabled={isMutating}
+                                className="min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-200 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                title="Editar"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => onToggleProductStatus(p.id_producto)}
+                                disabled={isMutating}
+                                className={`min-h-11 min-w-11 p-1.5 hover:bg-slate-800 rounded-lg transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                  p.activo ? "text-slate-400 hover:text-amber-500" : "text-slate-400 hover:text-emerald-500"
+                                }`}
+                                title={p.activo ? "Desactivar" : "Activar"}
+                              >
+                                <RefreshCw className="w-4 h-4" />
+                              </button>
+                              {!isSupabaseMode && onDeleteProduct && (
+                                <button
+                                  onClick={() => onDeleteProduct(p.id_producto)}
+                                  disabled={isUsed || isMutating}
+                                  className={`min-h-11 min-w-11 p-1.5 rounded-lg transition-all ${
+                                    isUsed || isMutating
+                                      ? "text-slate-600 cursor-not-allowed opacity-40"
+                                      : "text-red-500 hover:bg-slate-800 hover:text-red-400 cursor-pointer"
+                                  }`}
+                                  title={isUsed ? "No se puede eliminar (en uso)" : "Eliminar"}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <button
+                              onClick={() => onEditProduct(p)}
+                              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                              title="Ver detalle"
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                              Ver detalle
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 };

@@ -1,16 +1,21 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Package, RefreshCw } from "lucide-react";
+import { AlertTriangle, Package, RefreshCw, Search } from "lucide-react";
 import type { AuthUser } from "../../types";
 import type {
   OperationalPurchaseOrder,
   PurchaseOrderItemCoverage,
+  PurchaseOrderOperationalStatus,
 } from "../../types/purchaseOrdersCloud";
 import { purchaseOrderAccessForUser } from "../purchaseOrders/purchaseOrderPermissions";
 import {
+  addIsoDays,
   formatPurchaseOrderDate,
+  normalizedPurchaseOrderSearch,
+  purchaseOrderMatchesSearch,
   purchaseOrderStatusClasses,
   purchaseOrderStatusLabel,
+  purchaseOrderTodayIsoDate,
 } from "../purchaseOrders/purchaseOrderUiAdapters";
 import { useOperationalPurchaseOrders } from "../purchaseOrders/useOperationalPurchaseOrders";
 import { AssignRouteModal } from "./AssignRouteModal";
@@ -24,6 +29,32 @@ import {
 interface TrasladoT1PageProps {
   currentUser: AuthUser | null;
 }
+
+// Mirrors the status set PurchaseOrderPage already filters on (Compras MP) -
+// no new operational statuses are introduced here.
+type TrasladoStatusFilter = PurchaseOrderOperationalStatus | "all";
+
+function isTrasladoStatusFilter(value: string): value is TrasladoStatusFilter {
+  return (
+    value === "all" ||
+    value === "unrouted" ||
+    value === "scheduled" ||
+    value === "partial" ||
+    value === "completed" ||
+    value === "cancelled"
+  );
+}
+
+type TrasladoDateFilterMode = "all" | "today" | "tomorrow" | "specific";
+
+const TRASLADO_DATE_FILTER_LABELS: Record<
+  Exclude<TrasladoDateFilterMode, "specific">,
+  string
+> = {
+  all: "Todos",
+  today: "Hoy",
+  tomorrow: "Mañana",
+};
 
 // Mirrors the Routes Cloud contract's route_assigned_coverage() helper:
 // cancelled/annulled routes never count toward an order's assigned crates.
@@ -89,6 +120,61 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
     }
     return map;
   }, [routesHook.items]);
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<TrasladoStatusFilter>("all");
+  const [dateFilterMode, setDateFilterMode] = useState<TrasladoDateFilterMode>("all");
+  const [specificDate, setSpecificDate] = useState("");
+
+  // Reuses Compras MP's field-matching search (code/proveedor/producto/
+  // granja/transportista/destino) and additionally matches assigned route
+  // codes (RT-...), which only exist on this screen's routesByOrderId join.
+  const filteredOrders = useMemo(() => {
+    const normalizedSearch = normalizedPurchaseOrderSearch(search);
+    const today = purchaseOrderTodayIsoDate();
+    const tomorrow = addIsoDays(today, 1);
+    const activeDateValue =
+      dateFilterMode === "today"
+        ? today
+        : dateFilterMode === "tomorrow"
+          ? tomorrow
+          : dateFilterMode === "specific" && specificDate
+            ? specificDate
+            : null;
+    return ordersHook.orders.filter((order) => {
+      if (statusFilter !== "all" && order.operationalStatus !== statusFilter) {
+        return false;
+      }
+      if (activeDateValue !== null && order.dispatchDate !== activeDateValue) {
+        return false;
+      }
+      if (!normalizedSearch) return true;
+      if (purchaseOrderMatchesSearch(order, normalizedSearch)) return true;
+      const routes = routesByOrderId.get(order.supabaseId) ?? [];
+      return routes.some((route) =>
+        normalizedPurchaseOrderSearch(route.code).includes(normalizedSearch),
+      );
+    });
+  }, [
+    dateFilterMode,
+    ordersHook.orders,
+    routesByOrderId,
+    search,
+    specificDate,
+    statusFilter,
+  ]);
+
+  const hasActiveFilters =
+    normalizedPurchaseOrderSearch(search) !== "" ||
+    statusFilter !== "all" ||
+    dateFilterMode !== "all";
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setDateFilterMode("all");
+    setSpecificDate("");
+  };
 
   if (!allowed) {
     return (
@@ -206,8 +292,112 @@ export function TrasladoT1Page({ currentUser }: TrasladoT1PageProps) {
       )}
 
       {isReady && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm">
+          <label className="relative min-w-0">
+            <span className="sr-only">Buscar pedidos</span>
+            <Search
+              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar pedido, proveedor, destino o ruta…"
+              className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-10 pr-4 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Filtrar por fecha de despacho"
+              className="flex flex-wrap gap-1.5"
+            >
+              {(
+                Object.keys(TRASLADO_DATE_FILTER_LABELS) as Array<
+                  keyof typeof TRASLADO_DATE_FILTER_LABELS
+                >
+              ).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={dateFilterMode === mode}
+                  onClick={() => {
+                    setDateFilterMode(mode);
+                    setSpecificDate("");
+                  }}
+                  className={`min-h-11 rounded-xl border px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] ${
+                    dateFilterMode === mode
+                      ? "border-[#971d75]/60 bg-[#971d75]/15 text-[#e17cbd]"
+                      : "border-slate-700 text-slate-300 hover:border-[#971d75]/40 hover:text-[#e17cbd]"
+                  }`}
+                >
+                  {TRASLADO_DATE_FILTER_LABELS[mode]}
+                </button>
+              ))}
+              <label className="relative">
+                <span className="sr-only">Fecha específica de despacho</span>
+                <input
+                  type="date"
+                  value={dateFilterMode === "specific" ? specificDate : ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSpecificDate(value);
+                    setDateFilterMode(value ? "specific" : "all");
+                  }}
+                  className={`min-h-11 rounded-xl border bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] ${
+                    dateFilterMode === "specific"
+                      ? "border-[#971d75]/60"
+                      : "border-slate-700"
+                  }`}
+                />
+              </label>
+            </div>
+
+            <label>
+              <span className="sr-only">Filtrar por estado</span>
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  if (isTrasladoStatusFilter(event.target.value)) {
+                    setStatusFilter(event.target.value);
+                  }
+                }}
+                className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:w-auto"
+              >
+                <option value="all">Todos los estados</option>
+                <option value="unrouted">Sin ruta</option>
+                <option value="scheduled">Programado</option>
+                <option value="partial">Parcial</option>
+                <option value="completed">Completado</option>
+                <option value="cancelled">Cancelado</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={resetFilters}
+              disabled={!hasActiveFilters}
+              className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-400 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              Limpiar filtros
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isReady && filteredOrders.length === 0 && (
+        <div className="flex min-h-[240px] items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-900 p-6 text-center">
+          <p className="text-sm text-slate-400">
+            No se encontraron pedidos con los filtros seleccionados.
+          </p>
+        </div>
+      )}
+
+      {isReady && filteredOrders.length > 0 && (
         <TrasladoOrderTable
-          orders={ordersHook.orders}
+          orders={filteredOrders}
           routesByOrderId={routesByOrderId}
           assignRoutesEnabled={assignRoutesEnabled}
           onAssignRoute={setAssigningOrder}

@@ -255,23 +255,110 @@ export function FleetUnitList({
         </div>
       </div>
 
-      <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[1020px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              <th className="px-4 py-4">Código</th>
-              <th className="px-4 py-4">Placa</th>
-              <th className="px-4 py-4">Tipo</th>
-              <th className="px-4 py-4">Descripción</th>
-              <th className="px-4 py-4">Transportista</th>
-              <th className="px-4 py-4">Capacidad</th>
-              <th className="px-4 py-4">Estado</th>
-              {canManage && (
-                <th className="px-4 py-4 text-right">Acciones</th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
+      {isLoading && totalFleetUnits === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">Cargando unidades…</p>
+      ) : hasLoadError && fleetUnits.length === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">No se pudo cargar el catálogo de unidades.</p>
+      ) : fleetUnits.length === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">
+          {totalFleetUnits === 0
+            ? "No hay unidades registradas."
+            : "No se encontraron unidades con los filtros aplicados."}
+        </p>
+      ) : (
+        <>
+          {/* Mobile <= sm: cards derived from the same `fleetUnits` dataset as the table below. */}
+          <div className="space-y-3 sm:hidden">
+            {fleetUnits.map((fleetUnit) => (
+              <article key={fleetUnit.supabaseId} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-xs font-bold tracking-wider text-[#e772bb]">{fleetUnit.codigo}</span>
+                  <span className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${STATUS_CLASSES[fleetUnit.estado]}`}>
+                    {STATUS_LABELS[fleetUnit.estado]}
+                  </span>
+                </div>
+                <p className="mt-1.5 break-words font-mono text-sm font-bold text-slate-100">{fleetUnit.placa}</p>
+                <p className="mt-0.5 text-xs text-slate-400">{VEHICLE_TYPE_LABELS[fleetUnit.tipoVehiculo]}</p>
+                {fleetUnit.descripcion && (
+                  <p className="mt-1 break-words text-xs text-slate-400">{fleetUnit.descripcion}</p>
+                )}
+                <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-slate-500">Transportista</dt>
+                    <dd className="mt-0.5 break-words text-slate-300">{carrierLabel(fleetUnit.carrierId, carrierDirectory)}</dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-slate-500">Capacidad</dt>
+                    <dd className="mt-0.5 text-slate-300">
+                      {fleetUnit.tipoVehiculo === "tractor" ? (
+                        <span className="text-slate-500">Sin capacidad propia</span>
+                      ) : capacitySummary(fleetUnit).length > 0 ? (
+                        <div className="space-y-0.5">
+                          {capacitySummary(fleetUnit).map((line) => (
+                            <p key={line}>{line}</p>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">Sin definir</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                {canManage && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
+                    <button type="button" onClick={() => onEdit(fleetUnit)} disabled={isMutating} aria-label={`Editar ${fleetUnit.placa}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-700 px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                      <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                      Editar
+                    </button>
+                    {fleetUnit.estado === "active" && (
+                      <>
+                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "maintenance")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                          Enviar a mantenimiento
+                        </button>
+                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                          Desactivar
+                        </button>
+                      </>
+                    )}
+                    {fleetUnit.estado === "maintenance" && (
+                      <>
+                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                          Activar
+                        </button>
+                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                          Desactivar
+                        </button>
+                      </>
+                    )}
+                    {fleetUnit.estado === "inactive" && (
+                      <button type="button" onClick={() => onChangeStatus(fleetUnit, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                        Activar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop/tablet > sm: existing table, unchanged. */}
+          <div className="hidden max-w-full overflow-x-auto rounded-xl border border-slate-800 sm:block">
+            <table className="w-full min-w-[1020px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-4">Código</th>
+                  <th className="px-4 py-4">Placa</th>
+                  <th className="px-4 py-4">Tipo</th>
+                  <th className="px-4 py-4">Descripción</th>
+                  <th className="px-4 py-4">Transportista</th>
+                  <th className="px-4 py-4">Capacidad</th>
+                  <th className="px-4 py-4">Estado</th>
+                  {canManage && (
+                    <th className="px-4 py-4 text-right">Acciones</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
             {fleetUnits.map((fleetUnit) => (
               <tr
                 key={fleetUnit.supabaseId}
@@ -399,39 +486,11 @@ export function FleetUnitList({
                 )}
               </tr>
             ))}
-            {isLoading && totalFleetUnits === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 8 : 7}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  Cargando unidades…
-                </td>
-              </tr>
-            ) : hasLoadError && fleetUnits.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 8 : 7}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  No se pudo cargar el catálogo de unidades.
-                </td>
-              </tr>
-            ) : fleetUnits.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={canManage ? 8 : 7}
-                  className="px-4 py-10 text-center text-slate-400"
-                >
-                  {totalFleetUnits === 0
-                    ? "No hay unidades registradas."
-                    : "No se encontraron unidades con los filtros aplicados."}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

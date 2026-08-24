@@ -371,7 +371,19 @@ function PurchaseOrderCommercialController({
     ]);
   };
 
-  const notices = (
+  // Rendered unconditionally further down inside a `flex flex-col gap-*`
+  // column; an always-present-but-empty wrapper div still consumes a full
+  // flex gap on both sides even with nothing visible inside, which is what
+  // produced the large empty gap on mobile between the header actions and
+  // the KPI row. Render null instead when there is nothing to show.
+  const hasNotices = Boolean(
+    successNotice ||
+      refreshWarning ||
+      catalogsLoading ||
+      (!catalogsLoading && catalogsHaveError) ||
+      (catalogsReady && (activeSupplierCount === 0 || activeProductCount === 0)),
+  );
+  const notices = !hasNotices ? null : (
     <div className="space-y-3">
       {successNotice && (
         <div
@@ -741,7 +753,10 @@ function PurchaseOrderLogisticsController({
       .catch(() => undefined);
   };
 
-  const notices = (
+  // Same rationale as the commercial `notices` above: avoid an always-mounted
+  // empty div eating a flex gap on both sides in the mobile column layout.
+  const hasNotices = Boolean(logisticsSuccessNotice || logisticsRefreshWarning);
+  const notices = !hasNotices ? null : (
     <div className="space-y-3">
       {logisticsSuccessNotice && (
         <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">

@@ -102,7 +102,6 @@ export function DriverList({
   onChangeStatus,
   onRefresh,
 }: DriverListProps) {
-  const columnCount = canManage ? 8 : 7;
   const resultCount = hasActiveFilters
     ? `${drivers.length} de ${totalDrivers} choferes`
     : totalDrivers === 1
@@ -178,28 +177,86 @@ export function DriverList({
         </div>
       </div>
 
-      <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[1040px] border-collapse text-left">
-          <thead><tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            <th className="px-4 py-4">Código</th><th className="px-4 py-4">Nombre completo</th><th className="px-4 py-4">Documento</th><th className="px-4 py-4">Licencia</th><th className="px-4 py-4">Categoría</th><th className="px-4 py-4">Transportista</th><th className="px-4 py-4">Estado</th>{canManage && <th className="px-4 py-4 text-right">Acciones</th>}
-          </tr></thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
-            {drivers.map((driver) => <tr key={driver.supabaseId} className="transition-colors hover:bg-slate-800/60">
-              <td className="px-4 py-4 font-mono text-xs font-bold tracking-wider text-[#e772bb]">{driver.codigo}</td>
-              <td className="max-w-xs break-words px-4 py-4 font-medium text-slate-200"><span className="block">{driver.nombreCompleto}</span>{driver.telefono && <span className="mt-1 block break-all text-xs font-normal text-slate-500">{driver.telefono}</span>}</td>
-              <td className="break-words px-4 py-4 font-mono text-xs text-slate-300">{driver.numeroDocumento}</td><td className="break-words px-4 py-4 font-mono text-xs text-slate-300">{driver.numeroLicencia}</td><td className="break-words px-4 py-4 text-slate-300">{driver.categoriaLicencia}</td><td className="max-w-xs break-words px-4 py-4 text-slate-300">{carrierLabel(driver.carrierId, carrierDirectory)}</td>
-              <td className="px-4 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${STATUS_CLASSES[driver.estado]}`}>{STATUS_LABELS[driver.estado]}</span></td>
-              {canManage && <td className="px-4 py-4 text-right"><div className="inline-flex flex-wrap justify-end gap-1">
-                <button type="button" onClick={() => onEdit(driver)} disabled={isMutating} aria-label={`Editar ${driver.nombreCompleto}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Editar</button>
-                {driver.estado === "active" && <><button type="button" onClick={() => onChangeStatus(driver, "suspended")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Suspender</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
-                {driver.estado === "suspended" && <><button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
-                {driver.estado === "inactive" && <button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button>}
-              </div></td>}
-            </tr>)}
-            {isLoading && totalDrivers === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-slate-400">Cargando choferes…</td></tr> : hasLoadError && totalDrivers === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-slate-400">No se pudo cargar el catálogo de choferes.</td></tr> : drivers.length === 0 ? <tr><td colSpan={columnCount} className="px-4 py-10 text-center text-slate-400">{totalDrivers === 0 ? "No hay choferes registrados." : "No se encontraron choferes con los filtros aplicados."}</td></tr> : null}
-          </tbody>
-        </table>
-      </div>
+      {isLoading && totalDrivers === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">Cargando choferes…</p>
+      ) : hasLoadError && totalDrivers === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">No se pudo cargar el catálogo de choferes.</p>
+      ) : drivers.length === 0 ? (
+        <p className="px-4 py-10 text-center text-slate-400">
+          {totalDrivers === 0 ? "No hay choferes registrados." : "No se encontraron choferes con los filtros aplicados."}
+        </p>
+      ) : (
+        <>
+          {/* Mobile <= sm: cards derived from the same `drivers` dataset as the table below. */}
+          <div className="space-y-3 sm:hidden">
+            {drivers.map((driver) => (
+              <article key={driver.supabaseId} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-mono text-xs font-bold tracking-wider text-[#e772bb]">{driver.codigo}</span>
+                  <span className={`inline-flex shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${STATUS_CLASSES[driver.estado]}`}>
+                    {STATUS_LABELS[driver.estado]}
+                  </span>
+                </div>
+                <p className="mt-1.5 break-words font-medium text-slate-100">{driver.nombreCompleto}</p>
+                {(driver.numeroDocumento || driver.telefono) && (
+                  <p className="mt-0.5 break-words font-mono text-xs text-slate-400">
+                    {driver.numeroDocumento}
+                    {driver.numeroDocumento && driver.telefono ? " · " : ""}
+                    {driver.telefono}
+                  </p>
+                )}
+                <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
+                  <div className="min-w-0">
+                    <dt className="text-slate-500">Licencia</dt>
+                    <dd className="mt-0.5 break-words font-mono text-slate-300">{driver.numeroLicencia}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-slate-500">Categoría</dt>
+                    <dd className="mt-0.5 break-words text-slate-300">{driver.categoriaLicencia}</dd>
+                  </div>
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-slate-500">Transportista</dt>
+                    <dd className="mt-0.5 break-words text-slate-300">{carrierLabel(driver.carrierId, carrierDirectory)}</dd>
+                  </div>
+                </dl>
+                {canManage && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
+                    <button type="button" onClick={() => onEdit(driver)} disabled={isMutating} aria-label={`Editar ${driver.nombreCompleto}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-700 px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                      <Pencil aria-hidden="true" className="h-3.5 w-3.5" />Editar
+                    </button>
+                    {driver.estado === "active" && <><button type="button" onClick={() => onChangeStatus(driver, "suspended")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Suspender</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
+                    {driver.estado === "suspended" && <><button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
+                    {driver.estado === "inactive" && <button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button>}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop/tablet > sm: existing table, unchanged. */}
+          <div className="hidden max-w-full overflow-x-auto rounded-xl border border-slate-800 sm:block">
+            <table className="w-full min-w-[1040px] border-collapse text-left">
+              <thead><tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-4 py-4">Código</th><th className="px-4 py-4">Nombre completo</th><th className="px-4 py-4">Documento</th><th className="px-4 py-4">Licencia</th><th className="px-4 py-4">Categoría</th><th className="px-4 py-4">Transportista</th><th className="px-4 py-4">Estado</th>{canManage && <th className="px-4 py-4 text-right">Acciones</th>}
+              </tr></thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {drivers.map((driver) => <tr key={driver.supabaseId} className="transition-colors hover:bg-slate-800/60">
+                  <td className="px-4 py-4 font-mono text-xs font-bold tracking-wider text-[#e772bb]">{driver.codigo}</td>
+                  <td className="max-w-xs break-words px-4 py-4 font-medium text-slate-200"><span className="block">{driver.nombreCompleto}</span>{driver.telefono && <span className="mt-1 block break-all text-xs font-normal text-slate-500">{driver.telefono}</span>}</td>
+                  <td className="break-words px-4 py-4 font-mono text-xs text-slate-300">{driver.numeroDocumento}</td><td className="break-words px-4 py-4 font-mono text-xs text-slate-300">{driver.numeroLicencia}</td><td className="break-words px-4 py-4 text-slate-300">{driver.categoriaLicencia}</td><td className="max-w-xs break-words px-4 py-4 text-slate-300">{carrierLabel(driver.carrierId, carrierDirectory)}</td>
+                  <td className="px-4 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${STATUS_CLASSES[driver.estado]}`}>{STATUS_LABELS[driver.estado]}</span></td>
+                  {canManage && <td className="px-4 py-4 text-right"><div className="inline-flex flex-wrap justify-end gap-1">
+                    <button type="button" onClick={() => onEdit(driver)} disabled={isMutating} aria-label={`Editar ${driver.nombreCompleto}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Editar</button>
+                    {driver.estado === "active" && <><button type="button" onClick={() => onChangeStatus(driver, "suspended")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Suspender</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
+                    {driver.estado === "suspended" && <><button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button><button type="button" onClick={() => onChangeStatus(driver, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Desactivar</button></>}
+                    {driver.estado === "inactive" && <button type="button" onClick={() => onChangeStatus(driver, "active")} disabled={isMutating} className="min-h-11 rounded-lg px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">Activar</button>}
+                  </div></td>}
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

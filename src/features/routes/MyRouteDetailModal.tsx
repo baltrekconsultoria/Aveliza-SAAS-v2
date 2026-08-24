@@ -373,20 +373,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                   </dl>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Planificación
-                  </h3>
-                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <Field label="ETA granja" value={formatMinutes(route.estimatedToFarmMinutes)} />
-                    <Field
-                      label="ETA destino"
-                      value={formatMinutes(route.estimatedToDestinationMinutes)}
-                    />
-                    <Field label="Distancia" value={formatDistanceKm(route.distanceKm)} />
-                  </dl>
-                </div>
-
                 {route.observations && (
                   <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">

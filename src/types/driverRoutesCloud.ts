@@ -66,9 +66,6 @@ export interface DriverRouteDetail {
   trailerPlate: string | null;
   assignedCratesTotal: number;
   observations: string | null;
-  estimatedToFarmMinutes: number | null;
-  estimatedToDestinationMinutes: number | null;
-  distanceKm: number | null;
   departedOriginAt: string | null;
   arrivedFarmAt: string | null;
   loadingStartedAt: string | null;

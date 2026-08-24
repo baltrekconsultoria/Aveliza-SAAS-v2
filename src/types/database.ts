@@ -1146,12 +1146,9 @@ export type Database = {
           departed_origin_at: string | null
           departure_order: number
           destination_snapshot: string
-          distance_km: number | null
           driver_code_snapshot: string | null
           driver_id: string | null
           driver_name_snapshot: string | null
-          estimated_to_destination_minutes: number | null
-          estimated_to_farm_minutes: number | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
@@ -1206,12 +1203,9 @@ export type Database = {
           departed_origin_at?: string | null
           departure_order: number
           destination_snapshot: string
-          distance_km?: number | null
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
-          estimated_to_destination_minutes?: number | null
-          estimated_to_farm_minutes?: number | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
@@ -1266,12 +1260,9 @@ export type Database = {
           departed_origin_at?: string | null
           departure_order?: number
           destination_snapshot?: string
-          distance_km?: number | null
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
-          estimated_to_destination_minutes?: number | null
-          estimated_to_farm_minutes?: number | null
           farm_code_snapshot?: string
           farm_id?: string
           farm_name_snapshot?: string

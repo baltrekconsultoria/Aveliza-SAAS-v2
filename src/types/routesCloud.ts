@@ -124,9 +124,6 @@ export interface RouteDetail {
   carrierCode: string | null;
   carrierName: string | null;
   defaultPriceCategory: number;
-  estimatedToFarmMinutes: number | null;
-  estimatedToDestinationMinutes: number | null;
-  distanceKm: number | null;
   driverId: string | null;
   driverCode: string | null;
   driverName: string | null;
@@ -257,9 +254,6 @@ export interface CreateRouteParams {
   // null requests auto mode: create_route assigns the next available
   // departure_order for routeDate atomically, under a per-date lock.
   departureOrder: number | null;
-  estimatedToFarmMinutes: number | null;
-  estimatedToDestinationMinutes: number | null;
-  distanceKm: number | null;
   defaultPriceCategory: number;
   driverId: string | null;
   fleetUnitId: string | null;
@@ -300,9 +294,6 @@ export interface UpdateRouteParams {
   expectedRouteVersion: number;
   routeDate: string;
   departureOrder: number;
-  estimatedToFarmMinutes: number | null;
-  estimatedToDestinationMinutes: number | null;
-  distanceKm: number | null;
   defaultPriceCategory: number;
   driverId: string | null;
   fleetUnitId: string | null;

@@ -154,9 +154,6 @@ export async function createRoute(
       origin: params.origin,
       route_date: params.routeDate,
       departure_order: params.departureOrder,
-      estimated_to_farm_minutes: params.estimatedToFarmMinutes,
-      estimated_to_destination_minutes: params.estimatedToDestinationMinutes,
-      distance_km: params.distanceKm,
       default_price_category: params.defaultPriceCategory,
       driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
       fleet_unit_id: params.fleetUnitId
@@ -219,9 +216,6 @@ export async function updateRoute(
       expected_route_version: params.expectedRouteVersion,
       route_date: params.routeDate,
       departure_order: params.departureOrder,
-      estimated_to_farm_minutes: params.estimatedToFarmMinutes,
-      estimated_to_destination_minutes: params.estimatedToDestinationMinutes,
-      distance_km: params.distanceKm,
       default_price_category: params.defaultPriceCategory,
       driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
       fleet_unit_id: params.fleetUnitId

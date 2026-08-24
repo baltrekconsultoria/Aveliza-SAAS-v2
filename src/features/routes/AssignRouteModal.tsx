@@ -220,10 +220,6 @@ export function AssignRouteModal({
   const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
   const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
   const [isAssignmentDetailOpen, setIsAssignmentDetailOpen] = useState(false);
-  const [estimatedToFarmMinutes, setEstimatedToFarmMinutes] = useState("");
-  const [estimatedToDestinationMinutes, setEstimatedToDestinationMinutes] =
-    useState("");
-  const [distanceKm, setDistanceKm] = useState("");
   const [observations, setObservations] = useState("");
   const [lines, setLines] = useState<AssignRouteLineState[]>(() =>
     initialLines(order),
@@ -614,11 +610,6 @@ export function AssignRouteModal({
         routeDate,
         departureOrder:
           departureOrderMode === "auto" ? null : parsedDepartureOrder,
-        estimatedToFarmMinutes: parseIntOrNull(estimatedToFarmMinutes),
-        estimatedToDestinationMinutes: parseIntOrNull(
-          estimatedToDestinationMinutes,
-        ),
-        distanceKm: parseFloatOrNull(distanceKm),
         defaultPriceCategory: parsedDefaultPriceCategory ?? 1,
         driverId: selectedAssignment.driverId,
         fleetUnitId: selectedAssignment.fleetUnitId,
@@ -824,43 +815,6 @@ export function AssignRouteModal({
                   <option value="3">Categoría 3</option>
                   <option value="4">Categoría 4</option>
                 </select>
-              </label>
-              <label>
-                <span className={LABEL_CLASS}>ETA a granja (min)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={estimatedToFarmMinutes}
-                  onChange={(event) =>
-                    setEstimatedToFarmMinutes(event.target.value)
-                  }
-                  className={`mt-1 ${INPUT_CLASS}`}
-                />
-              </label>
-              <label>
-                <span className={LABEL_CLASS}>ETA a destino (min)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={estimatedToDestinationMinutes}
-                  onChange={(event) =>
-                    setEstimatedToDestinationMinutes(event.target.value)
-                  }
-                  className={`mt-1 ${INPUT_CLASS}`}
-                />
-              </label>
-              <label>
-                <span className={LABEL_CLASS}>Distancia (km)</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={distanceKm}
-                  onChange={(event) => setDistanceKm(event.target.value)}
-                  className={`mt-1 ${INPUT_CLASS}`}
-                />
               </label>
             </div>
 

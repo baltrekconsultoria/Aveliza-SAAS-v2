@@ -355,12 +355,6 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     carrierCode: nullableString(route, "carrier_code"),
     carrierName: nullableString(route, "carrier_name"),
     defaultPriceCategory: numberValue(route, "default_price_category"),
-    estimatedToFarmMinutes: nullableNumber(route, "estimated_to_farm_minutes"),
-    estimatedToDestinationMinutes: nullableNumber(
-      route,
-      "estimated_to_destination_minutes",
-    ),
-    distanceKm: nullableNumber(route, "distance_km"),
     driverId: nullableString(route, "driver_id"),
     driverCode: nullableString(route, "driver_code"),
     driverName: nullableString(route, "driver_name"),

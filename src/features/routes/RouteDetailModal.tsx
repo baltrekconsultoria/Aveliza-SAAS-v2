@@ -412,24 +412,6 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                 )}
               </div>
 
-              {/* Bloque 4 — Planificación */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Planificación
-                </h3>
-                <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <Field
-                    label="ETA granja"
-                    value={formatMinutes(route.estimatedToFarmMinutes)}
-                  />
-                  <Field
-                    label="ETA destino"
-                    value={formatMinutes(route.estimatedToDestinationMinutes)}
-                  />
-                  <Field label="Distancia" value={formatDistanceKm(route.distanceKm)} />
-                </dl>
-              </div>
-
               {/* Bloque 4b — Referencia de granja (solo texto, sin mapa ni notas para T1/Admin) */}
               <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">

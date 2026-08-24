@@ -197,12 +197,6 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
     trailerPlate: nullableString(route, "trailer_plate"),
     assignedCratesTotal: numberValue(route, "assigned_crates_total"),
     observations: nullableString(route, "observations"),
-    estimatedToFarmMinutes: nullableNumber(route, "estimated_to_farm_minutes"),
-    estimatedToDestinationMinutes: nullableNumber(
-      route,
-      "estimated_to_destination_minutes",
-    ),
-    distanceKm: nullableNumber(route, "distance_km"),
     departedOriginAt: nullableString(route, "departed_origin_at"),
     arrivedFarmAt: nullableString(route, "arrived_farm_at"),
     loadingStartedAt: nullableString(route, "loading_started_at"),

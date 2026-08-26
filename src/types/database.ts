@@ -105,6 +105,39 @@ export type Database = {
         }
         Relationships: []
       }
+      origins: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       driver_fleet_assignments: {
         Row: {
           carrier_id: string
@@ -1196,6 +1229,7 @@ export type Database = {
           loading_started_by: string | null
           observations: string | null
           origin: string
+          origin_id: string | null
           purchase_order_code_snapshot: string
           purchase_order_id: string
           route_date: string
@@ -1254,6 +1288,7 @@ export type Database = {
           loading_started_by?: string | null
           observations?: string | null
           origin: string
+          origin_id?: string | null
           purchase_order_code_snapshot: string
           purchase_order_id: string
           route_date: string
@@ -1312,6 +1347,7 @@ export type Database = {
           loading_started_by?: string | null
           observations?: string | null
           origin?: string
+          origin_id?: string | null
           purchase_order_code_snapshot?: string
           purchase_order_id?: string
           route_date?: string
@@ -1370,6 +1406,13 @@ export type Database = {
             columns: ["destination_id"]
             isOneToOne: false
             referencedRelation: "destinations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_origin_id_fkey"
+            columns: ["origin_id"]
+            isOneToOne: false
+            referencedRelation: "origins"
             referencedColumns: ["id"]
           },
           {

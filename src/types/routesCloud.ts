@@ -112,6 +112,7 @@ export interface RouteDetail {
   routeDate: string;
   departureOrder: number;
   origin: string;
+  originId: string | null;
   destination: string;
   destinationId: string | null;
   supplierId: string;
@@ -250,7 +251,9 @@ export interface CreateRouteParams {
   requestId: string;
   purchaseOrderId: string;
   expectedCommercialVersion: number;
-  origin: string;
+  // Catalog-backed origin (public.origins). REQUIRED - unlike destinationId,
+  // origin_id has no legacy free-text/Pedido fallback on the backend.
+  originId: string;
   routeDate: string;
   // null requests auto mode: create_route assigns the next available
   // departure_order for routeDate atomically, under a per-date lock.
@@ -313,6 +316,12 @@ export interface UpdateRouteParams {
   // that case - it is kept only as update_route's legacy fallback path.
   destinationId: string | null;
   destination: string | null;
+  // Catalog-backed origin (public.origins); always sent by the current
+  // frontend, which requires a selection even for a historical Route with a
+  // null originId. origin (free text) is sent as null in that case - it is
+  // kept only as update_route's legacy fallback path.
+  originId: string | null;
+  origin: string | null;
   observations: string | null;
   confirmOverallocation: boolean;
   lines: CreateRouteLineInput[];

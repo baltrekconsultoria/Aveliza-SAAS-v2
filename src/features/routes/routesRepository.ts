@@ -151,7 +151,7 @@ export async function createRoute(
       request_id: normalizeRouteId(params.requestId),
       purchase_order_id: normalizeRouteId(params.purchaseOrderId),
       expected_commercial_version: params.expectedCommercialVersion,
-      origin: params.origin,
+      origin_id: normalizeRouteId(params.originId),
       route_date: params.routeDate,
       departure_order: params.departureOrder,
       default_price_category: params.defaultPriceCategory,
@@ -231,6 +231,8 @@ export async function updateRoute(
         ? normalizeRouteId(params.destinationId)
         : null,
       destination: params.destination,
+      origin_id: params.originId ? normalizeRouteId(params.originId) : null,
+      origin: params.origin,
       observations: params.observations,
       confirm_overallocation: params.confirmOverallocation,
       lines: updateRouteLinesPayload(params.lines),

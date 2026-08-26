@@ -11,6 +11,7 @@ import {
 import { SearchableSelect } from "../../components/SearchableSelect";
 import { useCarriers } from "../carriers/useCarriers";
 import { useDestinations } from "../destinations/useDestinations";
+import { useOrigins } from "../origins/useOrigins";
 import type { FarmMaster } from "../../types/farms";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
@@ -165,11 +166,16 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   // modal - the admin must actively pick a catalog destination to save).
   const [logisticsDestinationId, setLogisticsDestinationId] = useState("");
   const [destinationSnapshotText, setDestinationSnapshotText] = useState("");
+  // Catalog-backed (public.origins); same prefill/fallback treatment as
+  // logisticsDestinationId above.
+  const [logisticsOriginId, setLogisticsOriginId] = useState("");
+  const [originSnapshotText, setOriginSnapshotText] = useState("");
   const [supplierFarms, setSupplierFarms] = useState<FarmMaster[]>([]);
   const [isLoadingFarms, setIsLoadingFarms] = useState(false);
   const [farmsError, setFarmsError] = useState<string | null>(null);
   const carrierCatalog = useCarriers();
   const destinationCatalog = useDestinations();
+  const originCatalog = useOrigins();
 
   const [preview, setPreview] = useState<PreviewRouteAllocationResult | null>(
     null,
@@ -207,6 +213,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         setLogisticsCarrierId(detail.carrierId ?? "");
         setLogisticsDestinationId(detail.destinationId ?? "");
         setDestinationSnapshotText(detail.destination);
+        setLogisticsOriginId(detail.originId ?? "");
+        setOriginSnapshotText(detail.origin);
         setIsLoadingFarms(true);
         setFarmsError(null);
         listFarmsBySupplier(detail.supplierId)
@@ -392,10 +400,11 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
     parsedDefaultPriceCategory !== null &&
-    parsedDefaultPriceCategory >= 1 &&
+    parsedDefaultPriceCategory >= 0 &&
     parsedDefaultPriceCategory <= 4 &&
     Boolean(logisticsFarmId) &&
     Boolean(logisticsDestinationId) &&
+    Boolean(logisticsOriginId) &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -458,6 +467,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         carrierId: logisticsCarrierId || null,
         destinationId: logisticsDestinationId,
         destination: null,
+        originId: logisticsOriginId,
+        origin: null,
         observations: observations.trim() || null,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
@@ -591,12 +602,6 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label>
-                <span className={LABEL_CLASS}>Origen</span>
-                <p className="mt-1 flex min-h-11 items-center rounded-xl border border-slate-800 bg-slate-950/50 px-3 text-sm text-slate-400">
-                  {route.origin}
-                </p>
-              </label>
-              <label>
                 <span className={LABEL_CLASS}>Fecha de la ruta</span>
                 <input
                   type="date"
@@ -633,6 +638,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   }}
                   className={`mt-1 ${INPUT_CLASS}`}
                 >
+                  <option value="0">Categoría 0</option>
                   <option value="1">Categoría 1</option>
                   <option value="2">Categoría 2</option>
                   <option value="3">Categoría 3</option>
@@ -683,7 +689,40 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                 B · Logística
               </h3>
-              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label>
+                  <span className={LABEL_CLASS}>Origen</span>
+                  {!logisticsOriginId && originSnapshotText && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      Origen actual (histórico): <span className="font-semibold text-slate-200">{originSnapshotText}</span>. Seleccione uno del catálogo para continuar.
+                    </p>
+                  )}
+                  {originCatalog.isLoading && originCatalog.origins.length === 0 ? (
+                    <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Cargando orígenes…
+                    </p>
+                  ) : (
+                    <SearchableSelect
+                      value={logisticsOriginId}
+                      onChange={(value) => {
+                        setLogisticsOriginId(value);
+                        invalidatePreview();
+                      }}
+                      placeholder="Seleccionar origen"
+                      searchPlaceholder="Buscar por código o nombre"
+                      emptyMessage="Sin orígenes activos"
+                      options={originCatalog.origins
+                        .filter((candidate) => candidate.activo || candidate.supabaseId === logisticsOriginId)
+                        .map((candidate) => ({
+                          value: candidate.supabaseId,
+                          label: `${candidate.id_origen} — ${candidate.nombre}`,
+                          searchText: candidate.id_origen,
+                        }))}
+                      className={`mt-1 ${INPUT_CLASS}`}
+                    />
+                  )}
+                </label>
                 <label>
                   <span className={LABEL_CLASS}>Granja</span>
                   {isLoadingFarms ? (
@@ -930,6 +969,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                           }
                           className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
+                          <option value="0">Categoría 0</option>
                           <option value="1">Categoría 1</option>
                           <option value="2">Categoría 2</option>
                           <option value="3">Categoría 3</option>

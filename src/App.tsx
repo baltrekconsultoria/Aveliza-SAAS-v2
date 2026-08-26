@@ -31,6 +31,7 @@ import { ProductsModuleController } from "./features/products/ProductsModuleCont
 import { SuppliersFarmsPage } from "./features/suppliers/SuppliersFarmsPage";
 import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DestinationsPage } from "./features/destinations/DestinationsPage";
+import { OriginsPage } from "./features/origins/OriginsPage";
 import { DriversPage } from "./features/drivers/DriversPage";
 import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
 import { TrailersPage } from "./features/trailers/TrailersPage";
@@ -4700,6 +4701,9 @@ export default function App() {
 
           {/* ================================== TAB: DESTINOS (CRUD) ================================== */}
           {currentTab === "destinos" && <DestinationsPage currentUser={currentUser} />}
+
+          {/* ================================== TAB: ORÍGENES (CRUD) ================================== */}
+          {currentTab === "origenes" && <OriginsPage currentUser={currentUser} />}
 
           {/* ================================== TAB: PROVEEDORES (CRUD) ================================== */}
           {currentTab === "proveedores" && (isSupabaseSupplierCatalog ? (

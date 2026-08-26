@@ -15,6 +15,7 @@ import type { CarrierMaster } from "../../types/carriers";
 import type { FarmMaster } from "../../types/farms";
 import { useCarriers } from "../carriers/useCarriers";
 import { useDestinations } from "../destinations/useDestinations";
+import { useOrigins } from "../origins/useOrigins";
 import { listFarmsBySupplier } from "../farms/farmsRepository";
 import { listDriverFleetAssignments } from "../fleet/driverFleetAssignmentsRepository";
 import { useEligibleDriverAssignments } from "../fleet/useEligibleDriverAssignments";
@@ -153,8 +154,11 @@ export function AssignRouteModal({
   const eligibleAssignmentsHook = useEligibleDriverAssignments(order.carrierId);
   const carrierCatalog = useCarriers();
   const destinationCatalog = useDestinations();
+  const originCatalog = useOrigins();
 
-  const [origin, setOrigin] = useState(order.farmName ?? "");
+  // Catalog-backed (public.origins); no legacy text prefill exists to seed
+  // it from, mirroring logisticsDestinationId - starts unselected.
+  const [originId, setOriginId] = useState("");
   const [farmReference, setFarmReference] = useState<FarmMaster | null>(null);
   const [isFarmReferenceOpen, setIsFarmReferenceOpen] = useState(false);
 
@@ -525,14 +529,13 @@ export function AssignRouteModal({
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
   const formIsValid =
     Boolean(selectedAssignment) &&
-    origin.trim().length > 0 &&
-    origin.trim().length <= 240 &&
+    Boolean(originId) &&
     routeDate.trim().length > 0 &&
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
     !(orderAvailability !== null && orderAvailability.available === false) &&
     parsedDefaultPriceCategory !== null &&
-    parsedDefaultPriceCategory >= 1 &&
+    parsedDefaultPriceCategory >= 0 &&
     parsedDefaultPriceCategory <= 4 &&
     Boolean(logisticsFarmId) &&
     Boolean(logisticsDestinationId) &&
@@ -606,7 +609,7 @@ export function AssignRouteModal({
         requestId,
         purchaseOrderId: order.supabaseId,
         expectedCommercialVersion: order.commercialVersion,
-        origin: origin.trim(),
+        originId,
         routeDate,
         departureOrder:
           departureOrderMode === "auto" ? null : parsedDepartureOrder,
@@ -747,14 +750,35 @@ export function AssignRouteModal({
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label>
-                <span className={LABEL_CLASS}>Origen</span>
-                <input
-                  type="text"
-                  value={origin}
-                  maxLength={240}
-                  onChange={(event) => setOrigin(event.target.value)}
-                  className={`mt-1 ${INPUT_CLASS}`}
-                />
+                <span className={LABEL_CLASS}>Origen *</span>
+                {originCatalog.isLoading && originCatalog.origins.length === 0 ? (
+                  <p className="mt-1 flex min-h-11 items-center gap-2 text-xs text-slate-500">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Cargando orígenes…
+                  </p>
+                ) : (
+                  <SearchableSelect
+                    value={originId}
+                    onChange={setOriginId}
+                    placeholder="Seleccionar origen"
+                    searchPlaceholder="Buscar por código o nombre"
+                    emptyMessage="Sin orígenes activos"
+                    options={originCatalog.origins
+                      .filter((candidate) => candidate.activo)
+                      .map((candidate) => ({
+                        value: candidate.supabaseId,
+                        label: `${candidate.id_origen} — ${candidate.nombre}`,
+                        searchText: candidate.id_origen,
+                      }))}
+                    className={`mt-1 ${INPUT_CLASS}`}
+                  />
+                )}
+                {!originCatalog.isLoading &&
+                  originCatalog.origins.filter((candidate) => candidate.activo).length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">
+                      No hay orígenes activos registrados en el catálogo. Selecciona un origen.
+                    </p>
+                  )}
               </label>
               <label>
                 <span className={LABEL_CLASS}>Fecha de la ruta</span>
@@ -811,6 +835,7 @@ export function AssignRouteModal({
                   }
                   className={`mt-1 ${INPUT_CLASS}`}
                 >
+                  <option value="0">Categoría 0</option>
                   <option value="1">Categoría 1</option>
                   <option value="2">Categoría 2</option>
                   <option value="3">Categoría 3</option>
@@ -1202,6 +1227,7 @@ export function AssignRouteModal({
                           className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
                           <option value="">Heredar</option>
+                          <option value="0">Categoría 0</option>
                           <option value="1">Categoría 1</option>
                           <option value="2">Categoría 2</option>
                           <option value="3">Categoría 3</option>

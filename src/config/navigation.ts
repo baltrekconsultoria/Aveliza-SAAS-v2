@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Fuel,
   MapPin,
+  Compass,
   LucideIcon
 } from "lucide-react";
 import type { AppRole } from "../types";
@@ -78,6 +79,12 @@ export const navItems: NavItem[] = [
     id: "destinos",
     label: "Destinos",
     icon: MapPin,
+    roles: ["administrator"]
+  },
+  {
+    id: "origenes",
+    label: "Orígenes",
+    icon: Compass,
     roles: ["administrator"]
   },
   {

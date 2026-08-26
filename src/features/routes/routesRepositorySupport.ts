@@ -343,6 +343,7 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     routeDate: stringValue(route, "route_date"),
     departureOrder: numberValue(route, "departure_order"),
     origin: stringValue(route, "origin"),
+    originId: nullableString(route, "origin_id"),
     destination: stringValue(route, "destination"),
     destinationId: nullableString(route, "destination_id"),
     supplierId: stringValue(route, "supplier_id"),

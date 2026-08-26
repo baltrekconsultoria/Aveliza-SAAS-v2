@@ -351,8 +351,8 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm sm:flex-row sm:items-center">
-            <label className="relative min-w-0 flex-1">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
+            <label className="relative min-w-0 flex-1 sm:min-w-[280px]">
               <span className="sr-only">Buscar por chofer, unidad o transportista</span>
               <Search
                 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -369,7 +369,7 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-              className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              className="min-h-11 w-full shrink-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:w-auto sm:min-w-[176px]"
             >
               <option value="all">Estado: Todos</option>
               <option value="activa">Activa</option>
@@ -388,7 +388,8 @@ export function FleetManagementPage({ currentUser }: FleetManagementPageProps) {
                   searchText: carrier.id_transportista,
                 })),
               ]}
-              className="min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              wrapperClassName="relative w-full min-w-0 shrink-0 sm:w-56"
+              className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
             />
           </div>
 

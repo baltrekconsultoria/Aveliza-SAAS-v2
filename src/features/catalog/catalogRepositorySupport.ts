@@ -5,6 +5,8 @@ export type CatalogRepositoryErrorCode =
   | "duplicate_carrier_code"
   | "duplicate_destination_name"
   | "duplicate_destination_code"
+  | "duplicate_origin_name"
+  | "duplicate_origin_code"
   | "duplicate_driver_document"
   | "duplicate_driver_license"
   | "duplicate_driver_code"
@@ -183,6 +185,12 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
     }
     if (constraint === "destinations_code_key" || diagnostic.includes("destinations_code_key")) {
       return new CatalogRepositoryError("duplicate_destination_code", "Ya existe un destino con ese código.");
+    }
+    if (constraint === "origins_name_normalized_key" || diagnostic.includes("origins_name_normalized_key")) {
+      return new CatalogRepositoryError("duplicate_origin_name", "Ya existe un origen con ese nombre.");
+    }
+    if (constraint === "origins_code_key" || diagnostic.includes("origins_code_key")) {
+      return new CatalogRepositoryError("duplicate_origin_code", "Ya existe un origen con ese código.");
     }
     if (constraint === "drivers_document_number_key" || diagnostic.includes("drivers_document_number_key")) {
       return new CatalogRepositoryError("duplicate_driver_document", "Ya existe un chofer con ese documento.");

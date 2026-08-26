@@ -1,5 +1,7 @@
 # Fundación Cloud de maestros de Flota
 
+> **Historical document.** Covers only the initial `drivers`/`fleet_units`/`trailers` migration, before `driver_fleet_assignments` and reactivation existed. For the current source of truth see [docs/FLEET.md](FLEET.md). Kept for its historical record of the original table/field design.
+
 ## Alcance
 
 La migración `20260730143114_fleet_master_foundation.sql` define exclusivamente

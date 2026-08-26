@@ -1,5 +1,7 @@
 # Gestión de Flota: decisiones funcionales para la fundación Cloud
 
+> **Historical document.** Conceptual pre-migration proposal ("no contiene SQL ejecutable") — Flota (choferes/unidades/carretas/asignaciones, incluida la reactivación que este documento no llega a cubrir) está hoy completamente implementado. For the current source of truth see [docs/FLEET.md](FLEET.md). Kept for its historical record of the four-independent-entities design decision.
+
 ## Estado del documento
 
 Este documento registra la propuesta funcional que debe aprobarse antes de

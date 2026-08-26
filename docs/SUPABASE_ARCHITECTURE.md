@@ -1,5 +1,7 @@
 # Arquitectura de Base de Datos — Aveliza SaaS (Supabase / PostgreSQL)
 
+> **Historical document.** Written 2026-07-27 (v5), when "ninguna tabla de negocio existe todavía en el esquema remoto". Cloud today has 25 business tables, 60 RPCs and full RLS across every domain listed in this document's pending-decisions section. For the current source of truth see [docs/DATABASE.md](DATABASE.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md). Kept for its historical record of the approved general/Auth decisions (§ confirmed decisions table).
+
 **Estado:** Aprobada — primera migración aplicada en Cloud; segunda migración validada en local
 **Fase actual:** 3 (Auth y roles) — migraciones Auth completadas; pendiente frontend Fase 3
 **Versión del documento:** v5 (segunda migración `auth_function_privilege_hardening` documentada)

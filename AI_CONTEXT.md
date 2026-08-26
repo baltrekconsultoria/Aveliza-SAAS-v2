@@ -1,5 +1,7 @@
 # AI_CONTEXT.md
 
+> **Historical document.** Written 2026-07-27, when Supabase was not yet connected and the schema was empty. It reflects an earlier implementation state — Cloud today has 25 tables, 60 RPCs and full RLS. For the current source of truth see [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md). Kept for its historical record of Phase 1 modularization and early role/module design.
+
 ## 1. Proyecto
 
 **Nombre:** Aveliza SaaS  

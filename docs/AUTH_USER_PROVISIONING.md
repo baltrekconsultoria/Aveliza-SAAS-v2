@@ -1,6 +1,10 @@
 # Aprovisionamiento administrativo de usuarios
 
-`admin-invite-user` es una Edge Function sin desplegar que permite a un administrador activo invitar usuarios operativos.
+Ver también: [AUTH_BOOTSTRAP.md](AUTH_BOOTSTRAP.md) · [DATABASE.md](DATABASE.md#extensions--edge-functions) · [FLEET.md](FLEET.md)
+
+> **Corrección (2026-08-28):** este documento decía que `admin-invite-user` estaba "sin desplegar". Confirmado vía Supabase MCP: está **desplegada (versión 7, `verify_jwt: true`)**. Existe además una segunda Edge Function desplegada, **`admin-create-driver-user` (versión 3, `verify_jwt: true`)**, no documentada aquí — su contrato exacto no se pudo confirmar en esta auditoría (no se leyó su código fuente); documentarla en una próxima revisión antes de asumir su comportamiento.
+
+`admin-invite-user` es una Edge Function **desplegada** que permite a un administrador activo invitar usuarios operativos.
 
 ## Contrato
 

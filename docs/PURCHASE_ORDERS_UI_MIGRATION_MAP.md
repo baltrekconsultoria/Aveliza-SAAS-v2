@@ -1,5 +1,7 @@
 # Mapa de migración de la UI de Pedidos de compra
 
+> **Historical document.** Checkpoint 6C.1 — describes the legacy localStorage-backed PO UI and an integration plan ("No conecta hooks, no activa escrituras Cloud") that has since been executed; the PO UI is Cloud-connected today. For the current source of truth see [docs/PURCHASE_ORDERS.md](PURCHASE_ORDERS.md). Kept for its historical record of the file/state-ownership mapping at that checkpoint.
+
 ## 1. Estado actual
 
 Este documento corresponde al checkpoint 6C.1. Describe la pantalla legacy de

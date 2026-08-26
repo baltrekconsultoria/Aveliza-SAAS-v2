@@ -1,5 +1,7 @@
 # Routing y guards — Aveliza SaaS
 
+Ver también: [ARCHITECTURE.md](ARCHITECTURE.md) · [BUSINESS_RULES.md](BUSINESS_RULES.md#roles) · [DEPLOYMENT.md](DEPLOYMENT.md)
+
 Versión de React Router: **`react-router-dom@7.18.1`** (`BrowserRouter` vía `<Routes>`/`<Route>`).
 
 ---
@@ -81,8 +83,14 @@ Todos los módulos de negocio se resuelven mediante `ModuleRoute`, que hace look
 | `/transportistas` | `transportistas` | `"transportistas"` |
 | `/proveedores` | `proveedores` | `"proveedores"` |
 | `/productos` | `productos` | `"productos"` |
+| `/destinos` | `destinos` | `"destinos"` |
+| `/origenes` | `origenes` | `"origenes"` |
 | `/mi-carga` | `chofer-carga` | `"chofer-carga"` |
+| `/kilometraje-combustible` | `kilometraje-combustible` | `"kilometraje-combustible"` |
 | `/power-bi` | `powerbi` | `"powerbi"` |
+| `/users` | `users` | (ruta propia con su propio `RoleGuard` en `AppRouter.tsx`, no pasa por `ModuleRoute`/`currentTab`) |
+
+> **Corrección (2026-08-28):** esta tabla tenía solo 12 de las 16 entradas reales de `moduleRoutes.ts` — faltaban `destinos`, `origenes`, `kilometraje-combustible` y `users`. El módulo Orígenes llegó a estar sin registrar en `moduleRoutes.ts` (causaba 404 al navegar/recargar `/origenes`), ya corregido en el código; esta tabla ahora refleja las 16 entradas vigentes.
 
 **Relación URL → currentTab:**
 1. `moduleIdFromPath(location.pathname)` lee la tabla y devuelve el `moduleId`.
@@ -184,16 +192,8 @@ Flujo completo:
 
 ---
 
-## Despliegue en Vercel — configuración pendiente
+## Fallback SPA en producción (Hostinger)
 
-La app usa `BrowserRouter`. Cuando un usuario accede directamente a una URL de módulo (por ejemplo `/compras`), Vercel sirve el archivo en esa ruta. Como no existe ningún archivo estático en esa ruta, el servidor devuelve 404 en lugar de `index.html`.
+> **Corrección (2026-08-28):** esta sección describía una configuración de Vercel. El frontend productivo actual **no se despliega en Vercel** — es un build estático de Vite servido desde Hostinger (`public_html/`). Ver [DEPLOYMENT.md](DEPLOYMENT.md).
 
-**Solución necesaria:** agregar un archivo `vercel.json` con una regla de reescritura que envíe todas las rutas al entry point de la SPA:
-
-```json
-{
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
-}
-```
-
-**Estado actual:** la regla no ha sido implementada. Cualquier acceso directo a una ruta de módulo desde un navegador (bookmark, compartir enlace, recarga) fallará con 404 en el despliegue de Vercel hasta que se agregue esta configuración. La revisión y aprobación de este archivo debe coordinarse con el equipo de hosting antes de aplicarlo.
+La app usa `BrowserRouter`: cuando un usuario accede directamente a una URL de módulo (por ejemplo `/compras`, o recarga la página estando ahí), el servidor debe devolver `index.html` para esa ruta en vez de un 404, ya que no existe un archivo físico `/compras`. En Hostinger esto se resuelve con una regla de reescritura en `.htaccess` que envía toda ruta no encontrada a `index.html` — ver el detalle y la trampa conocida (un ZIP mal generado puede hacer que `/assets/*` tampoco exista, y ese fallback SPA entonces enmascara el problema real sirviendo HTML donde se esperaba JS/CSS) en [DEPLOYMENT.md](DEPLOYMENT.md#lección-del-último-despliegue-zip-mal-generado-en-windows).

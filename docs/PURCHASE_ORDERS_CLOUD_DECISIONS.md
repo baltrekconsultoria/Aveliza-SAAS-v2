@@ -1,5 +1,7 @@
 # Decisiones Cloud: Pedidos de compra
 
+> **Historical document.** Approved pre-migration contract ("no existe todavía una migración de Pedidos"). Purchase Orders is now fully implemented; this document also models farm/carrier/destino as Pedido-level fields, which changed — logistics moved to the Route level (see [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md)). For the current source of truth see [docs/PURCHASE_ORDERS.md](PURCHASE_ORDERS.md). Kept for its historical record of the role-based access decisions.
+
 ## Estado del documento
 
 Este documento registra el contrato funcional aprobado para la futura

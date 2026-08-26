@@ -1,0 +1,55 @@
+# Architecture
+
+Ver también: [DATABASE.md](DATABASE.md) · [PWA_OFFLINE.md](PWA_OFFLINE.md) · [DEPLOYMENT.md](DEPLOYMENT.md) · [BUSINESS_RULES.md](BUSINESS_RULES.md)
+
+## Componentes reales
+
+- **Frontend:** React 19 + Vite 6 + TypeScript + Tailwind CSS 4 (CSS-first, sin `tailwind.config` separado). Router: `react-router-dom` 7.
+- **Backend:** Supabase — Postgres, Auth, Row Level Security, RPC (`SECURITY DEFINER`), Storage, 2 Edge Functions (`admin-invite-user`, `admin-create-driver-user`).
+- **PWA:** `vite-plugin-pwa` (Workbox) — precachea el bundle de la app (JS/CSS/HTML/íconos/fuentes); explícitamente **nunca** intercepta `/rest/*` ni `supabase.co` (los datos operacionales viven en IndexedDB del Chofer, no en la caché del service worker).
+- **Offline (Chofer):** cola de operaciones persistida en IndexedDB vía `idb`, con ejecución "online-first, cola si falla por red" y sincronización al reconectar. Ver [PWA_OFFLINE.md](PWA_OFFLINE.md).
+- **Hosting frontend:** build estático en Hostinger (`public_html/`). No hay backend Node en producción (`express`/`server.js` están en `package.json` pero no se despliegan — `npm run clean` los referencia como build artifact local, no como servicio productivo).
+
+No existen: microservicios propios, cola de mensajería externa, CDN propio gestionado por el equipo (Hostinger puede tener su propio CDN/caché, ver [DEPLOYMENT.md](DEPLOYMENT.md)), backend Node en producción, Vercel.
+
+## Flujo conceptual
+
+```mermaid
+flowchart LR
+  Browser["Browser / PWA<br/>(React + Vite, Hostinger)"]
+  Auth["Supabase Auth"]
+  RPC["RPC layer<br/>(SECURITY DEFINER functions)"]
+  RLS["RLS policies"]
+  PG[("Postgres")]
+  Storage["Supabase Storage"]
+  Queue[("IndexedDB<br/>offline queue")]
+
+  Browser -->|"sign in"| Auth
+  Auth -->|"JWT"| Browser
+  Browser -->|"supabase.rpc(...)"| RPC
+  Browser -->|"SELECT (read-only tables)"| RLS
+  RPC --> RLS
+  RLS --> PG
+  Browser -->|"upload evidence"| Storage
+  Browser -.->|"network fails"| Queue
+  Queue -.->|"reconnect: replay"| RPC
+```
+
+## Rol de cada capa
+
+| Capa | Responsabilidad |
+|---|---|
+| Auth | Emite el JWT; `profiles.role` (no un claim del JWT) es la fuente del rol de negocio, leído por `current_user_role()` |
+| RLS | Filtra filas por rol/propiedad en tablas de solo-lectura para el cliente; en tablas operacionales bloquea toda escritura directa |
+| RPC (`SECURITY DEFINER`) | Único camino de escritura para dominios operacionales (Pedidos, Rutas, Flota, Mi Carga, Kilometraje); valida payload, aplica reglas de negocio, gestiona idempotencia |
+| Postgres | Constraints, triggers de snapshot/auditoría, secuencias de código de catálogo |
+| Storage | Evidencia fotográfica (referencia de granja, odómetro) |
+| IndexedDB (cliente) | Cache de solo-lectura para el Chofer offline + cola de escrituras pendientes |
+
+## Módulos de aplicación
+
+Cada módulo de `src/config/navigation.ts` corresponde a un folder en `src/features/`. Ver [PROJECT_STATUS.md](PROJECT_STATUS.md) para el estado de cada uno y [BUSINESS_RULES.md](BUSINESS_RULES.md) para sus reglas.
+
+## Decisiones que gobiernan esta arquitectura
+
+Ver [docs/adr/](adr/README.md) — en particular [0001](adr/0001-route-level-logistics.md) (logística por Ruta), [0002](adr/0002-catalog-snapshots.md) (snapshots), [0005](adr/0005-rpc-rls-boundary.md) (frontera RPC/RLS).

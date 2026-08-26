@@ -1,5 +1,7 @@
 # Catálogo de Proveedores y Granjas: fundación Supabase
 
+> **Historical document.** Pre-migration design doc — Proveedores/Granjas are now fully implemented and connected to the UI. For the current source of truth see [docs/CATALOGS.md](CATALOGS.md). Kept for its historical record of the original design rationale.
+
 ## Alcance
 
 La migración `20260728230132_catalog_suppliers_farms_foundation.sql` crea solamente el contrato de base de datos para proveedores y granjas. No aplica cambios a Supabase Cloud, no modifica la interfaz ni `App.tsx`, no crea repositorios o hooks y no carga seeds ni datos demo.

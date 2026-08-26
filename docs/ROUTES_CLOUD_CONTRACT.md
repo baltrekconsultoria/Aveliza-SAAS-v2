@@ -17,6 +17,22 @@ del cliente y `docs/CLIENT_OBSERVATIONS_DECISIONS.md` para trazabilidad completa
 
 ---
 
+## ⚠️ Fe de erratas (2026-08-28)
+
+Este documento sigue siendo la referencia técnica más profunda del contrato físico/RPC de Rutas, pero **antecede varios cambios ya aplicados a Cloud**. Para el estado de negocio vigente ver [BUSINESS_RULES.md](BUSINESS_RULES.md) y [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md); para el schema/RPC vigente ver [DATABASE.md](DATABASE.md). Cambios posteriores a este documento no reflejados de forma exhaustiva en el resto del texto:
+
+| Este documento dice | Estado real vigente |
+|---|---|
+| `default_price_category`/`price_category` `CHECK BETWEEN 1 AND 4` | `CHECK` amplía a **0 a 4** (`20260826120000_route_price_category_zero.sql`) |
+| `routes.estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km` como columnas vigentes | **Retiradas** (`20260824200000_remove_legacy_route_eta_distance.sql`); la referencia de viaje vive ahora en `farms` |
+| Sin mención de `destination_id`/`origin_id` | `routes.destination_id` (catálogo `destinations`) y `routes.origin_id` (catálogo `origins`, obligatorio al crear) existen y son campos propios de la Ruta (`20260824210000`, `20260826130000`) |
+| Sin mención de `gross_weight_kg` | `routes.gross_weight_kg` (Peso Bruto, `numeric(10,3)`, nullable) existe desde `20260827100000_driver_route_gross_weight.sql` — ver [DRIVER_APP.md](DRIVER_APP.md) |
+| Máquina de estados del Chofer con hitos `start_route`→`arrive_at_farm`→`start_loading`→`complete_route` como flujo vigente | Desde `20260819130000_driver_direct_load_registration.sql`, la única acción real es `finish_loading_and_depart` (directo a `completed` desde cualquier estado activo); las RPCs de hitos quedan solo por compatibilidad con Rutas ya en curso bajo el flujo anterior |
+
+Las tablas de contrato físico de `routes`/`route_lines` y las firmas de `create_route`/`update_route` más abajo fueron corregidas puntualmente para reflejar lo anterior. El resto de la prosa narrativa (ejemplos JSON, secciones de ETA derivada, tokens de proyección) puede seguir mencionando los campos retirados en su forma original — se conserva como contexto histórico de por qué se diseñó así, no como contrato vigente.
+
+---
+
 ## 1. Glosario
 
 | Término | Definición contractual |
@@ -105,11 +121,14 @@ append-only y se escribe en la misma transacción de cada mutación.
 | `trailer_capacity_crates_snapshot` | `integer` | Sí | check `> 0` cuando no nulo; nulo si tráiler nulo o sin capacidad registrada | Snapshot de `trailers.capacity_crates` al asignar; editable solo en `scheduled`. |
 | `route_date` | `date` | No | índice; parte de `UNIQUE(route_date, departure_order)` | Fecha civil del traslado. La UI propone la fecha mínima válida: `greatest(fecha_civil_actual_lima, purchase_orders.dispatch_date)`. El usuario puede seleccionar esa fecha o una fecha futura. La RPC es la autoridad; editable solo en `scheduled` con `expected_route_version`. |
 | `departure_order` | `integer` | No | check `>= 1`; parte de `UNIQUE(route_date, departure_order)` | Número ordinal de salida dentro de la jornada; global entre todas las Rutas del día; no se reutiliza tras `cancelled` o `annulled`; editable solo en `scheduled` con `expected_route_version`. |
-| `estimated_to_farm_minutes` | `integer` | Sí | check `>= 0` | Minutos estimados del tramo origen→granja; editable en `scheduled`; base para ETA y retraso del primer tramo. |
-| `estimated_to_destination_minutes` | `integer` | Sí | check `>= 0` | Minutos estimados del tramo granja→destino; editable en `scheduled`; base para ETA y retraso del segundo tramo. |
-| `distance_km` | `numeric(10,2)` | Sí | check `>= 0` | Estimación manual de distancia total; sin GPS. |
+| ~~`estimated_to_farm_minutes`~~ | ~~`integer`~~ | — | — | **RETIRADA** (`20260824200000`). Ver fe de erratas al inicio del documento; la referencia de viaje vive ahora en `farms`. |
+| ~~`estimated_to_destination_minutes`~~ | ~~`integer`~~ | — | — | **RETIRADA** (`20260824200000`). |
+| ~~`distance_km`~~ | ~~`numeric(10,2)`~~ | — | — | **RETIRADA** (`20260824200000`). |
+| `destination_id` | `uuid` | Sí | FK → `destinations(id)`, `ON UPDATE/DELETE RESTRICT` | Catálogo de Destinos; snapshot en `destination_snapshot`. Añadido `20260824210000`. |
+| `origin_id` | `uuid` | Sí | FK → `origins(id)`, `ON UPDATE/DELETE RESTRICT` | Catálogo de Orígenes; snapshot en `origin`. **Obligatorio en `create_route`**. Añadido `20260826130000`. |
+| `gross_weight_kg` | `numeric(10,3)` | Sí | check `IS NULL OR > 0` | Peso Bruto de la carga (Chofer, una vez por Ruta). Añadido `20260827100000`. |
 | `status` | `text DEFAULT 'scheduled'` | No | check en `('scheduled','moving','at_farm','loading','completed','cancelled','annulled')`; índice `(status, route_date, departure_order)` | Estado de la única máquina; ver sección 7. |
-| `default_price_category` | `smallint` | No | check `BETWEEN 1 AND 4` | Categoría por defecto del viaje; editable solo en `scheduled`; cada línea hereda este valor al crearse y puede sobrescribirlo de forma independiente. |
+| `default_price_category` | `smallint` | No | check `BETWEEN 0 AND 4` (ampliado desde `1 AND 4` por `20260826120000`) | Categoría por defecto del viaje; editable solo en `scheduled`; cada línea hereda este valor al crearse y puede sobrescribirlo de forma independiente. |
 | `version` | `integer DEFAULT 1` | No | check `> 0` | Concurrencia de Ruta; trigger/RPC incrementa exactamente una vez por mutación. |
 | `observations` | `text` | Sí | trim; longitud máxima 2000 | Editable solo en `scheduled`. |
 | `departed_origin_at` | `timestamptz` | Sí | requerido desde `moving` inicial; no cambia | Salida base. |
@@ -185,7 +204,7 @@ existe `scheduled_departure_at` como campo de input.
 | `minimum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= 0` | Inmutable. |
 | `maximum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= minimum_weight_kg_snapshot` | Inmutable. |
 | `price_per_kg_snapshot` | `numeric(14,4)` | No | check `>= 0` | Inmutable; no se entrega en la proyección Driver. |
-| `price_category` | `smallint` | No | check `BETWEEN 1 AND 4` | Categoría efectiva de la línea; hereda `default_price_category` al crear; editable en `scheduled`; no se entrega en la proyección Driver. |
+| `price_category` | `smallint` | No | check `BETWEEN 0 AND 4` (ampliado desde `1 AND 4` por `20260826120000`) | Categoría efectiva de la línea; hereda `default_price_category` al crear; editable en `scheduled`; no se entrega en la proyección Driver. |
 | `planned_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` y dentro del rango snapshot cuando no nulo | Editable solo en `scheduled`. |
 | `actual_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` | Actualizable en carga; se congela al completar o anular. |
 | `observations` | `text` | Sí | trim; longitud máxima 2000 | Actualizable antes de completar o anular. |
@@ -736,8 +755,8 @@ esquema, la migración se detiene con un error claro de precondición.
 
 | Operación | Campos exactos del payload canónico |
 |---|---|
-| `create_route` | `purchase_order_id`, `expected_commercial_version`, `origin`, `route_date`, `departure_order`, `estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km`, `default_price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. |
-| `update_route` | `route_id`, `expected_route_version`, `route_date`, `departure_order`, `estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km`, `default_price_category`, `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. |
+| `create_route` | *(vigente, ver fe de erratas)* `purchase_order_id`, `expected_commercial_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id` (o `destination` texto legacy), `origin_id` (**obligatorio**), `default_price_category` (0–4), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Ya **no** recibe `estimated_to_farm_minutes`/`estimated_to_destination_minutes`/`distance_km` (retirados) ni `origin` como texto obligatorio (reemplazado por `origin_id`). |
+| `update_route` | *(vigente, ver fe de erratas)* `route_id`, `expected_route_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id`, `origin_id`, `default_price_category` (0–4), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Puede recibir también `gross_weight_kg` a través de `finish_loading_and_depart`/`update_completed_route_actuals` (RPCs de Chofer, no de este `update_route` de administrator/t1_programmer). |
 | `cancel_route` | `route_id`, `expected_route_version`, `cancel_reason`. |
 | `annul_route` | `route_id`, `expected_route_version`, `annul_reason`. |
 | `start_route`, `arrive_at_farm`, `start_loading`, `complete_route` | `route_id`, `expected_route_version`. |

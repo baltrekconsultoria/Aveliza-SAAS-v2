@@ -1,5 +1,7 @@
 # Fundación Cloud proyectada: Pedidos de compra
 
+> **Historical document.** Pre-migration technical schema projection ("No existe una migración de Pedidos aplicada a Cloud"). Also models farm/carrier/destino as Pedido-level fields, which changed — see [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md). For the current source of truth see [docs/PURCHASE_ORDERS.md](PURCHASE_ORDERS.md) and [docs/DATABASE.md](DATABASE.md).
+
 ## Estado y alcance
 
 Este es el contrato técnico previo a la migración. Proyecta `public.purchase_orders`

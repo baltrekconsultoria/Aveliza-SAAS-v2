@@ -1,5 +1,7 @@
 # Catálogo de Productos: fundación Supabase
 
+> **Historical document.** Pre-migration design doc — the catalog described here is now fully implemented and connected to the UI. For the current source of truth see [docs/CATALOGS.md](CATALOGS.md). Kept for its historical record of the original design rationale and the audited legacy demo-product data.
+
 ## Alcance
 
 La migración `20260728154710_catalog_products_foundation.sql` crea únicamente el contrato de base de datos para el maestro de productos. No aplica cambios a Supabase Cloud, no carga datos desde navegadores y no conecta la interfaz actual.

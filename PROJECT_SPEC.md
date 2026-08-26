@@ -1,5 +1,7 @@
 # PROJECT_SPEC.md
 
+> **Historical document.** This is the original functional spec baseline, written when the target phase (Supabase) was still aspirational. Several items in its "decisiones pendientes" section (§17) are already resolved in code (e.g. farm/carrier/destino now belong to the Route, not only the Purchase Order). For the current source of truth see [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) and [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md). Kept as the historical record of original scope/vision.
+
 ## 1. Resumen ejecutivo
 
 Aveliza SaaS es una plataforma web para gestionar el abastecimiento de materia prima avícola, la planificación de traslados T1, la asignación de flota, el seguimiento de carga y la visualización de indicadores operativos.

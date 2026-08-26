@@ -6,6 +6,8 @@ Este documento define las reglas obligatorias de desarrollo, colaboración, vers
 
 Aplica a todas las personas y asistentes de inteligencia artificial que trabajen sobre el repositorio.
 
+Para el estado real del sistema (schema, RPCs, módulos, reglas de negocio, deployment), ver [README.md](README.md), que enlaza a la documentación canónica en `docs/`. Este documento cubre solo flujo de trabajo/convenciones, no arquitectura ni reglas de negocio.
+
 ---
 
 ## 2. Stack oficial
@@ -25,8 +27,8 @@ Aplica a todas las personas y asistentes de inteligencia artificial que trabajen
 - Row Level Security (RLS)
 
 ### Archivos
-- Cloudflare R2 para fotos, PDF, evidencias y archivos pesados
-- Supabase conservará metadatos, referencias y URLs firmadas
+- Supabase Storage para fotos, evidencias y archivos pesados (`farm_reference_media`, evidencia fotográfica de kilometraje) — implementado vía `supabase.storage`, no Cloudflare R2 (R2 fue la intención original en este documento pero nunca se implementó; ver §13)
+- Postgres conserva metadatos, referencias (`storage_bucket`/`storage_path`) y URLs firmadas
 
 ### Integraciones
 - Power BI público embebido
@@ -261,15 +263,17 @@ db: crear tablas de rutas y cargas
 
 ---
 
-## 13. Reglas de Cloudflare R2
+## 13. Reglas de almacenamiento de archivos (Supabase Storage)
 
-- R2 guardará fotos, PDF, comprobantes y evidencias.
-- La base de datos guardará metadatos y claves de objeto.
+> **Corrección (2026-08-28):** este documento originalmente especificaba Cloudflare R2 como backend de archivos. Eso nunca se implementó — el código real (`farmMediaRepository.ts`, evidencia de kilometraje) usa `supabase.storage`. Las reglas siguientes son las mismas intenciones de seguridad, aplicadas al backend real.
+
+- Supabase Storage guarda fotos, comprobantes y evidencias (referencia de granja, odómetro de kilometraje/combustible).
+- La base de datos guarda metadatos y la ruta del objeto (`storage_bucket`/`storage_path`), nunca el archivo en sí.
 - Los buckets no deben quedar públicos por defecto.
-- El acceso debe realizarse mediante URLs firmadas.
+- El acceso debe realizarse mediante URLs firmadas o RPCs que validen autorización (ver `mileage_log_photo_path_authorized`, `farm_driver_can_upload_media`).
 - Los nombres de archivos deben ser seguros y únicos.
-- Validar tamaño, extensión y MIME type.
-- No guardar credenciales R2 en el repositorio.
+- Validar tamaño, extensión y MIME type antes de subir.
+- No guardar credenciales de Storage en el repositorio.
 
 ---
 
@@ -279,13 +283,17 @@ Debe existir `.env.example` sin valores reales.
 
 Variables previstas:
 
+Variables reales (ver `.env.example` en la raíz del repo):
+
 ```env
 VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-VITE_POWER_BI_PUBLIC_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
+VITE_AUTH_MODE=mock
 ```
 
-Los secretos de servidor deben vivir únicamente en el entorno seguro correspondiente.
+> **Corrección (2026-08-28):** el nombre real leído por `src/lib/supabase.ts` es `VITE_SUPABASE_PUBLISHABLE_KEY` (terminología actual de Supabase para la clave pública), no `VITE_SUPABASE_ANON_KEY`. `VITE_AUTH_MODE` alterna entre `mock` (datos locales, sin Supabase) y `supabase` (Cloud real) — ver `docs/AUTH_BOOTSTRAP.md`. `VITE_POWER_BI_PUBLIC_URL` no se pudo confirmar en el código auditado; si el módulo Power BI lo usa, documentarlo aquí cuando se verifique.
+
+Los secretos de servidor (service role key, etc.) deben vivir únicamente en el entorno seguro correspondiente (Supabase Dashboard / Edge Function secrets) y nunca en el repositorio ni en `.env` versionado.
 
 ---
 
@@ -328,7 +336,7 @@ Una tarea está terminada solo cuando:
 
 Los asistentes deben:
 
-- Leer `AI_CONTEXT.md`, `PROJECT_SPEC.md` y este archivo antes de modificar código.
+- Leer `README.md`, `docs/PROJECT_STATUS.md`, `docs/BUSINESS_RULES.md` y este archivo antes de modificar código (`AI_CONTEXT.md`/`PROJECT_SPEC.md` son la base histórica del proyecto y quedan marcados como tal — ver banners en cada uno).
 - Analizar el repositorio real.
 - No inventar rutas ni archivos.
 - No eliminar código sin explicar el impacto.
@@ -336,4 +344,4 @@ Los asistentes deben:
 - Indicar archivos involucrados.
 - Mantener compatibilidad con datos existentes.
 - Solicitar confirmación antes de acciones destructivas.
-- Actualizar `AI_CONTEXT.md` cuando una decisión funcional o técnica cambie.
+- Actualizar `docs/PROJECT_STATUS.md` y/o `docs/BUSINESS_RULES.md` (según corresponda) cuando una decisión funcional o técnica cambie.

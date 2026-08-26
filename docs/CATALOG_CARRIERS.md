@@ -1,5 +1,7 @@
 # Catálogo de Transportistas
 
+> **Historical document.** Pre-migration design doc — Transportistas is now fully implemented and connected to the UI. For the current source of truth see [docs/CATALOGS.md](CATALOGS.md). Kept for its historical record of the original code-generation/immutability design rationale.
+
 ## Objetivo
 
 `public.carriers` es el catálogo Cloud canónico de empresas transportistas. Usa

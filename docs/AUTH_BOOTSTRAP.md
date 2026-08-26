@@ -1,5 +1,7 @@
 # AUTH_BOOTSTRAP.md
 
+See also: [BUSINESS_RULES.md](BUSINESS_RULES.md) · [DATABASE.md](DATABASE.md) · [AUTH_USER_PROVISIONING.md](AUTH_USER_PROVISIONING.md) (invite-based provisioning for every subsequent user, once an administrator exists)
+
 Conceptual procedure for provisioning the **first administrator** of Aveliza.
 
 > This document contains **no** real UUIDs, emails, passwords, or executable
@@ -118,3 +120,36 @@ service/owner role, then records it in `profile_access_audit`.
 
 Those are supplied by the operator at execution time, in the trusted
 environment, and discarded afterwards.
+
+---
+
+## 7. Driver profile linkage
+
+Bootstrapping an `administrator` (above) is a separate concern from linking a
+`driver` profile to an actual `public.drivers` row — the latter is not a
+one-time bootstrap, it happens for every driver onboarded.
+
+A `driver` sign-up (via `admin-create-driver-user` or `admin-invite-user`,
+see [AUTH_USER_PROVISIONING.md](AUTH_USER_PROVISIONING.md)) creates the
+`auth.users` + `profiles` row exactly like any other role. That alone is
+**not** enough for the person to use Mi Carga: every Chofer-facing RPC
+resolves `auth.uid()` to a `public.drivers` row via `drivers.profile_id`, and
+if no such row exists, every one of those RPCs raises the domain error
+`driver.profile_not_linked` (mapped to a friendly message in the frontend,
+never a raw 400). This was confirmed against a real case during QA: a
+`driver` profile existed with no matching `drivers.profile_id` — code and
+RPC behaved correctly (a data-integrity error, not a bug); the fix is
+linking (or creating) the correct `drivers` row, done deliberately by an
+administrator with real evidence of which driver the profile belongs to,
+never inferred automatically.
+
+Chain that must hold for Mi Carga to work for a given person:
+
+```
+auth.users (id)
+  → profiles.id = auth.users.id, profiles.role = 'driver', profiles.is_active = true
+    → drivers.profile_id = auth.users.id
+```
+
+See [DRIVER_APP.md](DRIVER_APP.md#login-y-vínculo-choferperfil) for the
+user-facing behavior.

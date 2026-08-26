@@ -90,6 +90,7 @@ export async function applyOptimisticTransition(
   operationType: DriverOfflineOperationType,
   nextVersion: number,
   lines?: DriverRouteActualLineInput[],
+  grossWeightKg?: number,
 ): Promise<void> {
   const now = nowIso();
   const nextStatus = OPTIMISTIC_STATUS[operationType];
@@ -125,6 +126,7 @@ export async function applyOptimisticTransition(
       status: nextStatus,
       version: nextVersion,
       lines: updatedLines,
+      grossWeightKg: grossWeightKg ?? detailSnapshot.detail.grossWeightKg,
     };
     await cacheRouteDetail(driverProfileId, routeId, patchedDetail);
   }

@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Camera, RefreshCw, X } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
-import type { DriverRouteSummary } from "../../types/driverRoutesCloud";
 import type { FuelUnit, MileageLogVehicleOption, TripDirection } from "../../types/mileageFuel";
-import { listMyRoutes } from "../routes/driverRoutesRepository";
+import { useMyRoutes } from "../routes/useMyRoutes";
 import { createMileageFuelLog, getMileageLogVehicleOptions } from "./mileageFuelRepository";
 import { isAllowedOdometerPhotoFile, uploadOdometerPhoto } from "./mileageFuelMediaRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
@@ -47,8 +46,9 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
   const [tripDirection, setTripDirection] = useState<TripDirection | "">("");
   const [notes, setNotes] = useState("");
 
-  const [routes, setRoutes] = useState<DriverRouteSummary[]>([]);
-  const [isLoadingRoutes, setIsLoadingRoutes] = useState(true);
+  const myRoutesHook = useMyRoutes(true);
+  const routes = myRoutesHook.items;
+  const isLoadingRoutes = myRoutesHook.isLoading;
   const [selectedRouteIds, setSelectedRouteIds] = useState<string[]>([]);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -92,21 +92,6 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
       })
       .finally(() => {
         if (!cancelled) setIsLoadingVehicles(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    listMyRoutes()
-      .then((items) => {
-        if (!cancelled) setRoutes(items);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setIsLoadingRoutes(false);
       });
     return () => {
       cancelled = true;

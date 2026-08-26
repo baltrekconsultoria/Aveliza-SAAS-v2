@@ -41,6 +41,10 @@ export interface DriverRouteLine {
   actualCrates: number;
   birdsPerCrate: number;
   plannedAverageWeightKg: number | null;
+  // Legacy per-line field, superseded by DriverRouteDetail.grossWeightKg
+  // (a single value per Route/load, not per product). No longer collected
+  // by the current Driver UI - kept only so historical Routes that already
+  // have it keep displaying correctly.
   actualAverageWeightKg: number | null;
   observations: string | null;
   displayOrder: number;
@@ -65,6 +69,10 @@ export interface DriverRouteDetail {
   trailerCode: string | null;
   trailerPlate: string | null;
   assignedCratesTotal: number;
+  // Total weight of the loaded truck per the guía, registered once per
+  // Route (never per line) by finish_loading_and_depart /
+  // update_completed_route_actuals. NULL until the Driver registers a load.
+  grossWeightKg: number | null;
   observations: string | null;
   departedOriginAt: string | null;
   arrivedFarmAt: string | null;
@@ -91,5 +99,9 @@ export interface DriverRouteTransitionResult {
 export interface DriverRouteActualLineInput {
   purchaseOrderItemId: string;
   actualCrates: number;
+  // Legacy - the current Driver UI always sends null (see
+  // DriverRouteLine.actualAverageWeightKg above); Peso Bruto is submitted
+  // once per Route via finishLoadingAndDepart/updateCompletedRouteActuals'
+  // own grossWeightKg parameter, not per line.
   actualAverageWeightKg: number | null;
 }

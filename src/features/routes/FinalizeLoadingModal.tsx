@@ -35,7 +35,6 @@ interface LineDraft {
   birdsPerCrate: number;
   plannedAverageWeightKg: number | null;
   actualCratesInput: string;
-  actualAverageWeightKgInput: string;
 }
 
 function parseNonNegativeInteger(input: string): number | null {
@@ -45,11 +44,14 @@ function parseNonNegativeInteger(input: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
-function parseOptionalNonNegativeWeight(input: string): number | null | undefined {
+// Peso Bruto: strictly positive, never zero/negative/NaN, and always
+// required from this form - unlike the retired per-line weight input it
+// replaces, there is no "leave it empty" option here.
+function parsePositiveWeight(input: string): number | null {
   const trimmed = input.trim();
   if (trimmed.length === 0) return null;
   const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) return undefined;
+  if (!Number.isFinite(value) || value <= 0) return null;
   return value;
 }
 
@@ -65,11 +67,14 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
       // "finalize": nothing recorded yet, default to what was assigned.
       // "editActuals": start from what's already on record, ready to correct.
       actualCratesInput: String(mode === "editActuals" ? line.actualCrates : line.assignedCrates),
-      actualAverageWeightKgInput:
-        mode === "editActuals" && line.actualAverageWeightKg !== null
-          ? String(line.actualAverageWeightKg)
-          : "",
     })),
+  );
+  // Peso Bruto: one value for the whole load, not per product line.
+  // "editActuals" prefills whatever is already on record so it can be
+  // corrected; "finalize" always starts empty and requires an explicit,
+  // strictly positive entry.
+  const [grossWeightKgInput, setGrossWeightKgInput] = useState(
+    mode === "editActuals" && route.grossWeightKg !== null ? String(route.grossWeightKg) : "",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,23 +95,24 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
         setError(`Ingrese un número entero válido de jabas reales para ${line.productName}.`);
         return;
       }
-      const actualAverageWeightKg = parseOptionalNonNegativeWeight(line.actualAverageWeightKgInput);
-      if (actualAverageWeightKg === undefined) {
-        setError(`Ingrese un peso promedio real válido para ${line.productName}, o deje el campo vacío.`);
-        return;
-      }
       parsedLines.push({
         purchaseOrderItemId: line.purchaseOrderItemId,
         actualCrates,
-        actualAverageWeightKg,
+        // Legacy per-line field - this form no longer collects it.
+        actualAverageWeightKg: null,
       });
+    }
+    const grossWeightKg = parsePositiveWeight(grossWeightKgInput);
+    if (grossWeightKg === null) {
+      setError("Ingrese el peso bruto (kg) del camión cargado. Debe ser mayor a cero.");
+      return;
     }
     setIsSubmitting(true);
     try {
       const outcome =
         mode === "finalize"
-          ? await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code)
-          : await updateCompletedRouteActuals(route.supabaseId, route.version, parsedLines, route.code);
+          ? await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg)
+          : await updateCompletedRouteActuals(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg);
       onSuccess(outcome);
     } catch (caughtError) {
       const normalized =
@@ -142,8 +148,8 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
               </h2>
               <p className="mt-1 text-xs text-slate-400">
                 {mode === "finalize"
-                  ? "Registra las cantidades reales recogidas y el peso promedio."
-                  : "Corrija las cantidades reales registradas para esta Ruta ya completada."}
+                  ? "Registra las jabas reales recogidas y el peso bruto del camión."
+                  : "Corrija las jabas reales y el peso bruto registrados para esta Ruta ya completada."}
               </p>
             </div>
             <button
@@ -189,7 +195,7 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
                         </dd>
                       </div>
                     </dl>
-                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="mt-3 max-w-xs">
                       <label className="block">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                           Jabas reales
@@ -207,24 +213,6 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
                           className="mt-1 w-full min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         />
                       </label>
-                      <label className="block">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                          Peso promedio real (kg)
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="0.001"
-                          placeholder="—"
-                          value={line.actualAverageWeightKgInput}
-                          disabled={isSubmitting}
-                          onChange={(event) =>
-                            updateLine(index, { actualAverageWeightKgInput: event.target.value })
-                          }
-                          className="mt-1 w-full min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                        />
-                      </label>
                     </div>
                     {differsFromAssigned && (
                       <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
@@ -235,6 +223,28 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
                   </div>
                 );
               })}
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+              <label className="block">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Peso bruto (kg)
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.001"
+                  placeholder="0.000"
+                  value={grossWeightKgInput}
+                  disabled={isSubmitting}
+                  onChange={(event) => setGrossWeightKgInput(event.target.value)}
+                  className="mt-1 w-full min-h-11 max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                />
+              </label>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Peso total del camión cargado según la guía.
+              </p>
             </div>
 
             {error && (

@@ -1223,6 +1223,7 @@ export type Database = {
           fleet_unit_code_snapshot: string | null
           fleet_unit_id: string | null
           fleet_unit_plate_snapshot: string | null
+          gross_weight_kg: number | null
           id: string
           loading_completed_at: string | null
           loading_started_at: string | null
@@ -1282,6 +1283,7 @@ export type Database = {
           fleet_unit_code_snapshot?: string | null
           fleet_unit_id?: string | null
           fleet_unit_plate_snapshot?: string | null
+          gross_weight_kg?: number | null
           id?: string
           loading_completed_at?: string | null
           loading_started_at?: string | null
@@ -1341,6 +1343,7 @@ export type Database = {
           fleet_unit_code_snapshot?: string | null
           fleet_unit_id?: string | null
           fleet_unit_plate_snapshot?: string | null
+          gross_weight_kg?: number | null
           id?: string
           loading_completed_at?: string | null
           loading_started_at?: string | null

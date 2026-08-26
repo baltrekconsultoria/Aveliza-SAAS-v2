@@ -216,6 +216,9 @@ interface TransitionRpcConfig {
   expectedRouteVersion: number;
   payload: Record<string, unknown>;
   lines?: DriverRouteActualLineInput[];
+  /** Only for finish_loading_and_depart/update_completed_route_actuals -
+   * used to patch the cached detail's route-level value optimistically. */
+  grossWeightKg?: number;
 }
 
 async function executeTransition(config: TransitionRpcConfig): Promise<DriverTransitionOutcome> {
@@ -244,6 +247,7 @@ async function executeTransition(config: TransitionRpcConfig): Promise<DriverTra
       expectedRouteVersion: config.expectedRouteVersion,
       payload: config.payload,
       lines: config.lines,
+      grossWeightKg: config.grossWeightKg,
       call,
     });
     return outcome;
@@ -317,6 +321,7 @@ export async function finishLoadingAndDepart(
   expectedRouteVersion: number,
   lines: DriverRouteActualLineInput[],
   routeCode: string,
+  grossWeightKg: number,
 ): Promise<DriverTransitionOutcome> {
   const normalizedRouteId = normalizeRouteId(routeId);
   return executeTransition({
@@ -326,10 +331,12 @@ export async function finishLoadingAndDepart(
     routeCode,
     expectedRouteVersion,
     lines,
+    grossWeightKg,
     payload: {
       request_id: crypto.randomUUID(),
       route_id: normalizedRouteId,
       expected_route_version: expectedRouteVersion,
+      gross_weight_kg: grossWeightKg,
       lines: lines.map((line) => ({
         purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
         actual_crates: line.actualCrates,
@@ -339,16 +346,17 @@ export async function finishLoadingAndDepart(
   });
 }
 
-// Driver-only correction of actual_crates/actual_average_weight_kg on a
-// Route that is already 'completed' (checkpoint DRIVER ROUTE LIFECYCLE
-// SIMPLIFICATION, section 8-11/19). Never reopens the lifecycle - status,
-// completed_at and every other lifecycle timestamp stay exactly as they
-// are; only the lines change.
+// Driver-only correction of actual_crates/gross_weight_kg on a Route that
+// is already 'completed' (checkpoint DRIVER ROUTE LIFECYCLE SIMPLIFICATION,
+// section 8-11/19). Never reopens the lifecycle - status, completed_at and
+// every other lifecycle timestamp stay exactly as they are; only the lines
+// and gross_weight_kg change.
 export async function updateCompletedRouteActuals(
   routeId: string,
   expectedRouteVersion: number,
   lines: DriverRouteActualLineInput[],
   routeCode: string,
+  grossWeightKg: number,
 ): Promise<DriverTransitionOutcome> {
   const normalizedRouteId = normalizeRouteId(routeId);
   return executeTransition({
@@ -358,10 +366,12 @@ export async function updateCompletedRouteActuals(
     routeCode,
     expectedRouteVersion,
     lines,
+    grossWeightKg,
     payload: {
       request_id: crypto.randomUUID(),
       route_id: normalizedRouteId,
       expected_route_version: expectedRouteVersion,
+      gross_weight_kg: grossWeightKg,
       lines: lines.map((line) => ({
         purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
         actual_crates: line.actualCrates,

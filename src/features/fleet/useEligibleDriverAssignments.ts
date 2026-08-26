@@ -12,10 +12,13 @@ export interface EligibleDriverAssignment {
   driverId: string;
   driverCode: string;
   driverName: string;
-  // The Driver's own carrier (drivers.carrier_id), not the fleet assignment's
-  // carrier_id - see the filtering note below. NULL means a "flexible"
-  // Driver with no fixed Transportista.
+  // The assigned fleet Unidad's own carrier (fleet_units.carrier_id), shown
+  // as "Transportista" on the vigente assignment - never the Trailer's and
+  // never the Driver's own carrier_id (that field only gates eligibility,
+  // see the filtering note below). NULL means the Unidad has no fixed
+  // Transportista.
   carrierId: string | null;
+  carrierCode: string | null;
   carrierName: string | null;
   fleetUnitId: string;
   fleetUnitCode: string;
@@ -133,8 +136,14 @@ export function useEligibleDriverAssignments(
       if (carrierId && driver.carrierId !== null && driver.carrierId !== carrierId) {
         continue;
       }
-      const driverCarrier = driver.carrierId
-        ? carriersById.get(driver.carrierId)
+      // Displayed "Transportista" for the vigente assignment is the fleet
+      // Unidad's own carrier (fleet_units.carrier_id), never the Trailer's
+      // and never the Driver's own carrier_id (that field only gates
+      // eligibility above - a "flexible" Driver can be paired with a Unidad
+      // that does have a Transportista, and the assignment block must show
+      // that Unidad's real Transportista, not "Sin transportista").
+      const unitCarrier = fleetUnit.carrierId
+        ? carriersById.get(fleetUnit.carrierId)
         : undefined;
 
       eligible.push({
@@ -142,8 +151,9 @@ export function useEligibleDriverAssignments(
         driverId: driver.supabaseId,
         driverCode: driver.codigo,
         driverName: driver.nombreCompleto,
-        carrierId: driverCarrier?.supabaseId ?? null,
-        carrierName: driverCarrier?.nombre ?? null,
+        carrierId: unitCarrier?.supabaseId ?? null,
+        carrierCode: unitCarrier?.id_transportista ?? null,
+        carrierName: unitCarrier?.nombre ?? null,
         fleetUnitId: fleetUnit.supabaseId,
         fleetUnitCode: fleetUnit.codigo,
         fleetUnitPlate: fleetUnit.placa,

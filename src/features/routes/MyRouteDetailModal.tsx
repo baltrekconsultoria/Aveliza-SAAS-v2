@@ -370,6 +370,12 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                       label="Jabas asignadas"
                       value={formatCrateCapacity(route.assignedCratesTotal, null)}
                     />
+                    <Field
+                      label="Peso bruto"
+                      value={
+                        route.grossWeightKg === null ? "—" : formatWeightKg(route.grossWeightKg)
+                      }
+                    />
                   </dl>
                 </div>
 
@@ -565,13 +571,12 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                         <th className="px-4 py-3 text-right">Reales</th>
                         <th className="px-4 py-3 text-right">Aves/jaba</th>
                         <th className="px-4 py-3 text-right">Peso planificado</th>
-                        <th className="px-4 py-3 text-right">Peso real</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
                       {route.lines.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                          <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
                             Esta Ruta no tiene líneas asignadas.
                           </td>
                         </tr>
@@ -595,9 +600,6 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                           </td>
                           <td className="px-4 py-3 text-right text-slate-300">
                             {formatWeightKg(line.plannedAverageWeightKg)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-slate-300">
-                            {formatWeightKg(line.actualAverageWeightKg)}
                           </td>
                         </tr>
                       ))}

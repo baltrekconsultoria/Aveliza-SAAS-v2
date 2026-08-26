@@ -18,6 +18,9 @@ export interface ExecuteDriverOperationInput<TResult> {
   /** Only for finish_loading_and_depart - used to patch the cached
    * detail's lines optimistically. */
   lines?: DriverRouteActualLineInput[];
+  /** Only for finish_loading_and_depart/update_completed_route_actuals -
+   * used to patch the cached detail's route-level value optimistically. */
+  grossWeightKg?: number;
   call: () => Promise<TResult>;
 }
 
@@ -52,6 +55,7 @@ export async function executeDriverOperation<TResult>(
       input.operationType,
       input.expectedRouteVersion + 1,
       input.lines,
+      input.grossWeightKg,
     );
     return { mode: "queued", clientOperationId: input.clientOperationId };
   }

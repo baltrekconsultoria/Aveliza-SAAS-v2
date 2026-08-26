@@ -1056,10 +1056,14 @@ export function AssignRouteModal({
                       {selectedAssignment.driverCode}
                     </dd>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <dt className={LABEL_CLASS}>Transportista</dt>
-                    <dd className="mt-1 text-sm font-semibold text-slate-200">
-                      {selectedAssignment.carrierName ?? "Sin transportista"}
+                    <dd className="mt-1 truncate text-sm font-semibold text-slate-200">
+                      {selectedAssignment.carrierName
+                        ? [selectedAssignment.carrierCode, selectedAssignment.carrierName]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "Sin transportista"}
                     </dd>
                   </div>
                   <div>

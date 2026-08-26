@@ -146,6 +146,16 @@ export function DriverFormModal({
       const dialog = dialogRef.current;
       if (!dialog || !(event.target instanceof Node)) return;
       if (dialog.contains(event.target)) return;
+      // SearchableSelect (and any similar combobox) portals its dropdown to
+      // document.body to escape overflow/z-index clipping, so it is never a
+      // DOM descendant of `dialog` even while logically part of this form -
+      // never snap focus away from it.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-searchable-select-panel]")
+      ) {
+        return;
+      }
 
       const firstFocusable = focusableElements(dialog)[0];
       (firstFocusable ?? dialog).focus();

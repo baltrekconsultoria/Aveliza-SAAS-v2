@@ -274,6 +274,15 @@ function SearchableSelectImpl(
           <div
             ref={panelRef}
             style={panelStyle}
+            // Host dialogs with a "focus must stay inside my own DOM subtree"
+            // trap (see keepFocusInDialog in DriverFormModal/TrailerFormModal/
+            // FleetUnitFormModal) can't see this panel via containment, since
+            // it's portaled to document.body rather than nested under the
+            // trigger. This marker lets that focus-trap logic recognize the
+            // panel as still "inside" the dialog instead of snapping focus
+            // back to the dialog's first field the instant the search input
+            // below receives focus.
+            data-searchable-select-panel="true"
             className="z-[100] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-2xl"
           >
             <div className="flex items-center gap-2 border-b border-slate-800 px-3 py-2">

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Pencil, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Ban, Pencil, RefreshCw, X } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isProgrammer } from "../../config/roles";
 import type { RouteDetail, RouteOperationalStatus } from "../../types/routesCloud";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import { FarmMediaGallery } from "../farms/FarmMediaGallery";
-import { getRouteDetail } from "./routesRepository";
+import { annulRoute, cancelRoute, getRouteDetail } from "./routesRepository";
+import { canAnnulRoutes, canCancelRoutes } from "./routePermissions";
 import { normalizeRouteRepositoryError, RouteRepositoryError } from "./routesRepositorySupport";
 import {
   displayOrDash,
@@ -28,6 +30,10 @@ interface RouteDetailModalProps {
   onClose: () => void;
   canEdit?: boolean;
   onEdit?: (routeId: string) => void;
+  // Called after cancel_route/annul_route succeeds, so the caller (e.g. the
+  // Programación T1 list) can refresh its own data - this modal already
+  // reloads its own detail on success, this is only for the parent list.
+  onTerminalTransition?: () => void;
 }
 
 const EDITABLE_STATUSES: ReadonlySet<RouteOperationalStatus> = new Set([
@@ -36,6 +42,22 @@ const EDITABLE_STATUSES: ReadonlySet<RouteOperationalStatus> = new Set([
   "at_farm",
   "loading",
 ]);
+
+// Cancelar: the Route never left origin (status scheduled). Anular: the
+// Route already left origin but must be closed without completing the
+// traslado (moving/at_farm/loading, and only if no actual_crates exist yet -
+// enforced server-side by annul_route, not duplicated here). These sets are
+// mutually exclusive by construction - a given status enables at most one.
+const CANCELLABLE_STATUSES: ReadonlySet<RouteOperationalStatus> = new Set([
+  "scheduled",
+]);
+const ANNULLABLE_STATUSES: ReadonlySet<RouteOperationalStatus> = new Set([
+  "moving",
+  "at_farm",
+  "loading",
+]);
+
+type TerminalAction = "cancel" | "annul";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -75,7 +97,8 @@ function LifecycleRow({
   );
 }
 
-export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = false, onEdit }: RouteDetailModalProps) {
+export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = false, onEdit, onTerminalTransition }: RouteDetailModalProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const showFinancials = !isProgrammer(currentUser?.role);
   const [route, setRoute] = useState<RouteDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -84,6 +107,15 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
   const dialogRef = useRef<HTMLElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(false);
+  const terminalPanelRef = useRef<HTMLDivElement>(null);
+
+  // Cancelar/Anular ruta: inline confirmation panel state (same modal, no
+  // second modal system - matches the project's existing pattern).
+  const [terminalAction, setTerminalAction] = useState<TerminalAction | null>(null);
+  const [terminalReason, setTerminalReason] = useState("");
+  const [isSubmittingTerminal, setIsSubmittingTerminal] = useState(false);
+  const [terminalError, setTerminalError] = useState<string | null>(null);
+  const terminalSubmitLockRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -128,6 +160,95 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
     };
   }, [routeId]);
 
+  // Closing/reopening the modal on a different Route must not leak the
+  // cancel/anular panel or a stale reason/error from the previous one.
+  useEffect(() => {
+    setTerminalAction(null);
+    setTerminalReason("");
+    setTerminalError(null);
+  }, [routeId]);
+
+  // The panel renders at the top of a potentially long, already-scrolled
+  // detail body - without this it can open entirely out of the viewport.
+  useEffect(() => {
+    if (!terminalAction) return;
+    terminalPanelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [terminalAction]);
+
+  // Re-fetches the Route detail in place after cancel_route/annul_route
+  // succeeds, so the modal never keeps showing the pre-transition status,
+  // Chofer or available actions (no stale data left on screen).
+  const reloadRoute = async () => {
+    if (!routeId) return;
+    try {
+      const detail = await getRouteDetail(routeId);
+      if (mountedRef.current) setRoute(detail);
+    } catch (caughtError: unknown) {
+      if (mountedRef.current) setError(normalizeRouteRepositoryError(caughtError));
+    }
+  };
+
+  const submitTerminalTransition = async () => {
+    if (!route || !terminalAction || terminalSubmitLockRef.current) return;
+    const reason = terminalReason.trim();
+    if (reason.length === 0) {
+      setTerminalError(
+        terminalAction === "cancel"
+          ? "Debe indicar un motivo de cancelación."
+          : "Debe indicar un motivo de anulación.",
+      );
+      return;
+    }
+    terminalSubmitLockRef.current = true;
+    setIsSubmittingTerminal(true);
+    setTerminalError(null);
+    try {
+      const requestId = crypto.randomUUID();
+      if (terminalAction === "cancel") {
+        await cancelRoute({
+          requestId,
+          routeId: route.supabaseId,
+          expectedRouteVersion: route.version,
+          cancelReason: reason,
+        });
+      } else {
+        await annulRoute({
+          requestId,
+          routeId: route.supabaseId,
+          expectedRouteVersion: route.version,
+          annulReason: reason,
+        });
+      }
+      // Captured before resetting terminalAction below, so the toast copy
+      // reflects the action that actually just succeeded.
+      const completedAction = terminalAction;
+      setTerminalAction(null);
+      setTerminalReason("");
+      await reloadRoute();
+      onTerminalTransition?.();
+      showCreationSuccess(
+        completedAction === "cancel"
+          ? {
+              title: "Ruta cancelada correctamente",
+              message: "La ruta fue cancelada correctamente.",
+            }
+          : {
+              title: "Ruta anulada correctamente",
+              message: "La ruta fue anulada correctamente.",
+            },
+      );
+    } catch (caughtError: unknown) {
+      const normalized =
+        caughtError instanceof RouteRepositoryError
+          ? caughtError
+          : normalizeRouteRepositoryError(caughtError);
+      setTerminalError(normalized.message);
+    } finally {
+      terminalSubmitLockRef.current = false;
+      setIsSubmittingTerminal(false);
+    }
+  };
+
   useEffect(() => {
     if (!routeId) return;
     const activeElement = document.activeElement;
@@ -154,7 +275,7 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        if (!isSubmittingTerminal) onClose();
         return;
       }
       if (event.key !== "Tab") return;
@@ -183,16 +304,23 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
         previouslyFocusedElement.focus();
       }
     };
-  }, [onClose, routeId]);
+  }, [onClose, routeId, isSubmittingTerminal]);
 
   if (!routeId) return null;
+
+  const isCancellable = Boolean(
+    route && canCancelRoutes(currentUser) && CANCELLABLE_STATUSES.has(route.status),
+  );
+  const isAnnullable = Boolean(
+    route && canAnnulRoutes(currentUser) && ANNULLABLE_STATUSES.has(route.status),
+  );
 
   return createPortal(
     <div
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !isSubmittingTerminal) onClose();
       }}
     >
       <div className="flex min-h-full items-start justify-center sm:items-center">
@@ -229,12 +357,43 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                 Editar ruta
               </button>
             )}
+            {isCancellable && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTerminalError(null);
+                  setTerminalReason("");
+                  setTerminalAction("cancel");
+                }}
+                disabled={isSubmittingTerminal}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                Cancelar ruta
+              </button>
+            )}
+            {isAnnullable && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTerminalError(null);
+                  setTerminalReason("");
+                  setTerminalAction("annul");
+                }}
+                disabled={isSubmittingTerminal}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <Ban className="h-4 w-4" aria-hidden="true" />
+                Anular ruta
+              </button>
+            )}
             <button
               ref={closeButtonRef}
               type="button"
               onClick={onClose}
+              disabled={isSubmittingTerminal}
               aria-label="Cerrar detalle"
-              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -255,6 +414,72 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
               <p className="text-sm font-semibold text-red-300">
                 {error.message}
               </p>
+            </div>
+          )}
+
+          {!isLoading && !error && route && terminalAction && (
+            <div
+              ref={terminalPanelRef}
+              role="alertdialog"
+              aria-labelledby="route-terminal-title"
+              className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/5 p-4"
+            >
+              <h3 id="route-terminal-title" className="text-sm font-bold text-rose-300">
+                {terminalAction === "cancel"
+                  ? `Cancelar ruta ${route.code}`
+                  : `Anular ruta ${route.code}`}
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">
+                {terminalAction === "cancel"
+                  ? "Esta acción retirará la ruta de la programación y notificará al chofer asignado. La ruta y su historial se conservan."
+                  : "Esta acción cerrará la ruta sin completar el traslado y notificará al chofer asignado. La ruta y su historial se conservan."}
+              </p>
+              <label className="mt-3 block">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {terminalAction === "cancel" ? "Motivo de cancelación" : "Motivo de anulación"}
+                </span>
+                <textarea
+                  value={terminalReason}
+                  onChange={(event) => {
+                    setTerminalReason(event.target.value);
+                    setTerminalError(null);
+                  }}
+                  rows={2}
+                  disabled={isSubmittingTerminal}
+                  className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
+                  placeholder="Explique brevemente el motivo…"
+                />
+              </label>
+              {terminalError && (
+                <p role="alert" className="mt-2 text-xs text-rose-300">
+                  {terminalError}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTerminalAction(null);
+                    setTerminalReason("");
+                    setTerminalError(null);
+                  }}
+                  disabled={isSubmittingTerminal}
+                  className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                >
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void submitTerminalTransition()}
+                  disabled={isSubmittingTerminal || terminalReason.trim().length === 0}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-600 px-5 text-xs font-bold text-white transition-colors hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                >
+                  {isSubmittingTerminal && (
+                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  )}
+                  {terminalAction === "cancel" ? "Confirmar cancelación" : "Confirmar anulación"}
+                </button>
+              </div>
             </div>
           )}
 

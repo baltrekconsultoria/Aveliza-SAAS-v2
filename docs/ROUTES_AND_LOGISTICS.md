@@ -41,6 +41,15 @@ Estados: `scheduled` → (`moving` → `at_farm` → `loading`, opcional según 
 
 Una Ruta `completed` puede corregirse (`update_completed_route_actuals`) sin reabrir su lifecycle.
 
+## Cancelación y anulación (Programador T1 / Administrador)
+
+No existe `DELETE` de Rutas — está bloqueado por diseño (FKs `ON DELETE RESTRICT` de `route_events`/`route_operation_requests` hacia `routes`, además de que borrar destruiría trazabilidad). Dos transiciones terminales distintas, cada una con su propio verbo en la UI:
+
+- **`cancel_route`**: `scheduled → cancelled`. Solo para una Ruta que nunca salió de origen. Requiere `cancel_reason`.
+- **`annul_route`**: `moving`/`at_farm`/`loading` → `annulled`. Solo para una Ruta que ya salió de origen (`departed_farm_at` nulo) y sin carga real registrada (ninguna `route_lines.actual_crates > 0`); si existe carga real, rechaza — no hay mecanismo para descartarla. Requiere `annul_reason`.
+
+Ambas preservan `routes`, `route_lines`, `route_events`, `driver_id` y todos los snapshots sin cambios; solo el `status` y las columnas `cancelled_*`/`annulled_*` cambian. Ambas exigen `expected_route_version` (mismo optimistic locking que `update_route`), están restringidas server-side a `administrator`/`t1_programmer`, y notifican al Chofer asignado (`route_cancelled`/`route_annulled`) solo si la Ruta tenía uno. Detalle completo del contrato en `docs/ROUTES_CLOUD_CONTRACT.md` (sección 7 y tabla de payloads) — implementado en `supabase/migrations/20260902130000_route_cancel_and_annul.sql`.
+
 ## Snapshots y por qué importan
 
 Cada Ruta congela en el momento relevante: código/nombre de proveedor, granja, transportista, destino, origen; código/nombre de chofer; código/placa/capacidad de unidad y carreta. Esto preserva la historia exacta de cómo se ejecutó la Ruta incluso si el catálogo cambia después (transportista renombrado, chofer con nueva unidad, destino desactivado). Ver ADR [0002](adr/0002-catalog-snapshots.md).

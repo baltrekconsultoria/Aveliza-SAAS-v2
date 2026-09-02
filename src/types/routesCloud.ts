@@ -324,7 +324,13 @@ export interface UpdateRouteParams {
   origin: string | null;
   observations: string | null;
   confirmOverallocation: boolean;
-  lines: CreateRouteLineInput[];
+  // Omit entirely (not an empty array - that means "delete every line") for
+  // a header-only edit that never touched jabas/peso/categoría/observaciones
+  // de línea. update_route (20260902150000_update_route_partial_lines.sql)
+  // then leaves route_lines completely untouched - no DELETE, no UPDATE -
+  // which also sidesteps the line-immutability trigger entirely for this
+  // call, since it never fires without a route_lines write.
+  lines?: CreateRouteLineInput[];
 }
 
 export interface UpdateRouteResult {
@@ -337,4 +343,27 @@ export interface UpdateRouteResult {
   } | null;
   allocation: RouteAllocationData;
   warnings: RouteAllocationWarning[];
+}
+
+export interface CancelRouteParams {
+  requestId: string;
+  routeId: string;
+  expectedRouteVersion: number;
+  cancelReason: string;
+}
+
+export interface AnnulRouteParams {
+  requestId: string;
+  routeId: string;
+  expectedRouteVersion: number;
+  annulReason: string;
+}
+
+export interface RouteTerminalTransitionResult {
+  route: {
+    supabaseId: string;
+    code: string;
+    status: RouteOperationalStatus;
+    version: number;
+  };
 }

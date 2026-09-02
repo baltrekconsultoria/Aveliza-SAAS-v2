@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, ChevronDown, RefreshCw, Truck, X } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
+import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type { OperationalPurchaseOrder } from "../../types/purchaseOrdersCloud";
 import type { RouteOperationalStatus } from "../../types/routesCloud";
@@ -62,6 +63,7 @@ function readDateParam(
 }
 
 export function RoutesPage({ currentUser }: RoutesPageProps) {
+  const { showSuccess: showCreationSuccess } = useCreationSuccess();
   const allowed = canViewRoutes(currentUser);
   const purchaseOrderAccess = purchaseOrderAccessForUser(currentUser);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -330,6 +332,7 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
           setSelectedRouteId(null);
           setEditingRouteId(routeId);
         }}
+        onTerminalTransition={refresh_}
       />
 
       {editingRouteId && (
@@ -337,8 +340,17 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
           routeId={editingRouteId}
           onClose={() => setEditingRouteId(null)}
           onUpdated={() => {
+            // Called only after updateRoute has actually resolved
+            // successfully (never on error/requires_confirmation) - see
+            // EditRouteModal.handleSave. showCreationSuccess is the global,
+            // app-root-mounted confirmation (main.tsx), so it keeps
+            // rendering after EditRouteModal unmounts below.
             setEditingRouteId(null);
             refresh_();
+            showCreationSuccess({
+              title: "Cambios guardados correctamente",
+              message: "La ruta fue actualizada correctamente.",
+            });
           }}
         />
       )}

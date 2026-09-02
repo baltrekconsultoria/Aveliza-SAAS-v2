@@ -56,8 +56,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (!notification.routeId) return;
     setShowNotifications(false);
     // Notifications only ever go to a Driver (route_updated/route_assigned/
-    // route_unassigned) or to a T1/administrator (route_completed) - never
-    // both for the same notification - so routing by the *viewer's* role is
+    // route_unassigned/route_cancelled/route_annulled) or to a T1/
+    // administrator (route_completed/route_actuals_updated) - never both for
+    // the same notification - so routing by the *viewer's* role is
     // equivalent to routing by the notification's intended audience.
     const destination =
       currentUser.role === "driver"

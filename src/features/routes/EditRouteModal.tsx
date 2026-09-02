@@ -393,18 +393,46 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
   const isActiveRoute = route !== null && route.status !== "scheduled";
   const minRouteDate = route && route.status === "scheduled" ? todayIsoDate() : undefined;
+
+  // Grandfather rule: a route_date left untouched (still equal to the
+  // Route's own current value) was already valid when it was last saved and
+  // stays valid even if it has since fallen behind today's Lima date - a
+  // header-only edit (Chofer, Origen, etc.) must not be forced to also bump
+  // the date. Only an actual change re-runs the "today or later" rule.
+  // Mirrors update_route's own grandfather check (20260902150000).
+  const dateChanged = routeDate !== (route?.routeDate ?? "");
+  const dateIsValid =
+    !dateChanged || minRouteDate === undefined || routeDate >= minRouteDate;
+
+  // A historical Route created before origin_id/destination_id were
+  // catalog-backed can have originId/destinationId = null while still
+  // carrying a frozen snapshot text (route.origin/route.destination, always
+  // non-null - routes_snapshots_length enforces 1-240 chars regardless of
+  // whether the *_id is set). That Route must stay editable for unrelated
+  // fields (Chofer included) without forcing T1 to pick a catalog value for
+  // a field nobody asked to change. Distinguish "untouched" (valid even
+  // while empty - the legacy snapshot is preserved as-is on save, see
+  // handleSave) from "the user actually changed it" (must resolve to a real
+  // catalog id, exactly like before). A modern Route's *_id starts non-empty
+  // (prefilled from route.originId/destinationId), so Boolean(...) is always
+  // true there regardless of these flags - no behavior change for it.
+  const originChanged = logisticsOriginId !== (route?.originId ?? "");
+  const destinationChanged = logisticsDestinationId !== (route?.destinationId ?? "");
+  const originIsValid = Boolean(logisticsOriginId) || !originChanged;
+  const destinationIsValid = Boolean(logisticsDestinationId) || !destinationChanged;
+
   const formIsValid =
     route !== null &&
     routeDate.trim().length > 0 &&
-    (minRouteDate === undefined || routeDate >= minRouteDate) &&
+    dateIsValid &&
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
     parsedDefaultPriceCategory !== null &&
     parsedDefaultPriceCategory >= 0 &&
     parsedDefaultPriceCategory <= 4 &&
     Boolean(logisticsFarmId) &&
-    Boolean(logisticsDestinationId) &&
-    Boolean(logisticsOriginId) &&
+    destinationIsValid &&
+    originIsValid &&
     linesAreValid;
 
   const runPreview = async () => {
@@ -438,13 +466,57 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   };
 
   const requiresConfirmation = preview?.status === "requires_confirmation";
+
+  // Real per-field dirty-check. `linesChanged` is its own flag (not just a
+  // sub-expression of hasChanges) because it also decides whether `lines`
+  // is sent to updateRoute at all - see handleSave. route.lines and the
+  // `lines` state are always the same length/order (both derived 1:1 from
+  // the same detail fetch, never reordered/added/removed by this modal), so
+  // an index-paired comparison is safe.
+  const linesChanged = lines.some((line, index) => {
+    const original = route?.lines?.[index];
+    if (!original || original.purchaseOrderItemId !== line.purchaseOrderItemId) {
+      return true;
+    }
+    return (
+      parseIntOrNull(line.assignedCrates) !== original.assignedCrates ||
+      parseFloatOrNull(line.plannedAverageWeightKg) !== original.plannedAverageWeightKg ||
+      parseIntOrNull(line.priceCategoryOverride) !== original.priceCategory ||
+      (line.observations.trim() || null) !== original.observations
+    );
+  });
+
+  const hasChanges =
+    route !== null &&
+    (dateChanged ||
+      parsedDepartureOrder !== route.departureOrder ||
+      parsedDefaultPriceCategory !== route.defaultPriceCategory ||
+      effectiveDriverId !== route.driverId ||
+      effectiveFleetUnitId !== route.fleetUnitId ||
+      effectiveTrailerId !== route.trailerId ||
+      logisticsFarmId !== route.farmId ||
+      (logisticsCarrierId || null) !== route.carrierId ||
+      destinationChanged ||
+      originChanged ||
+      (observations.trim() || null) !== route.observations ||
+      linesChanged);
+
+  // Guardar cambios needs the form to be structurally valid AND actually
+  // dirty. It does NOT require a preview to already exist: previously this
+  // gated on `preview !== null`, but every field change (chofer included,
+  // via invalidatePreview() in selectAssignment/updateLineField) resets
+  // preview to null, so a pure Chofer reassignment left Guardar permanently
+  // disabled until the user separately clicked "Ver vista previa" first - a
+  // hidden, unrelated extra step for what should be an immediate action.
+  // handleSave now fetches a fresh preview itself when one isn't available.
   const canSubmit =
     route !== null &&
     !isBlocked &&
     formIsValid &&
-    preview !== null &&
+    hasChanges &&
     (!requiresConfirmation || confirmOverallocation) &&
-    !isSubmitting;
+    !isSubmitting &&
+    !isPreviewing;
 
   const handleSave = async () => {
     if (submitLockRef.current || !canSubmit || !route) return;
@@ -452,6 +524,45 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     setIsSubmitting(true);
     setSubmitError(null);
     try {
+      // A prior edit (Chofer reassignment included) invalidates the last
+      // capacity preview. Fetch a fresh one here instead of requiring a
+      // separate manual "Ver vista previa" click before every save.
+      let currentPreview = preview;
+      if (!currentPreview) {
+        try {
+          currentPreview = await previewRouteAllocation({
+            purchaseOrderId: route.purchaseOrderId,
+            routeId: route.supabaseId,
+            fleetUnitId: effectiveFleetUnitId,
+            trailerId: effectiveTrailerId,
+            lines: parsedLines.map((line) => ({
+              purchaseOrderItemId: line.purchaseOrderItemId,
+              assignedCrates: line.assignedCrates ?? 0,
+              plannedAverageWeightKg: line.plannedAverageWeightKg,
+            })),
+          });
+          setPreview(currentPreview);
+        } catch (previewErr) {
+          const normalized =
+            previewErr instanceof RouteRepositoryError
+              ? previewErr
+              : normalizeRouteRepositoryError(previewErr);
+          if (isTerminalBlockError(normalized)) setIsBlocked(true);
+          setSubmitError(editRouteErrorMessage(normalized));
+          return;
+        }
+      }
+      if (
+        currentPreview.status === "requires_confirmation" &&
+        !confirmOverallocation
+      ) {
+        setConfirmOverallocation(false);
+        setSubmitError(
+          "Esta Ruta excede la capacidad asignada. Revise la vista previa y confirme para continuar.",
+        );
+        return;
+      }
+
       const requestId = crypto.randomUUID();
       const result = await updateRoute({
         requestId,
@@ -465,20 +576,39 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         trailerId: effectiveTrailerId,
         farmId: logisticsFarmId,
         carrierId: logisticsCarrierId || null,
-        destinationId: logisticsDestinationId,
-        destination: null,
-        originId: logisticsOriginId,
-        origin: null,
+        // update_route requires a non-null destination_id OR a non-blank
+        // legacy `destination` text (never both absent) - it does not
+        // support a partial payload that just omits the field to mean
+        // "leave it alone". When the catalog id is untouched-and-still-null
+        // (legacy Route, destinationIsValid's exemption above), fall back to
+        // the Route's own current snapshot text so the value is preserved
+        // byte-for-byte rather than rejected or blanked out.
+        destinationId: logisticsDestinationId || null,
+        destination: logisticsDestinationId ? null : route.destination,
+        originId: logisticsOriginId || null,
+        origin: logisticsOriginId ? null : route.origin,
         observations: observations.trim() || null,
         confirmOverallocation,
-        lines: parsedLines.map((line, index) => ({
-          purchaseOrderItemId: line.purchaseOrderItemId,
-          assignedCrates: line.assignedCrates ?? 0,
-          plannedAverageWeightKg: line.plannedAverageWeightKg ?? 0,
-          priceCategory: line.priceCategoryOverride,
-          observations: line.observations.trim() || null,
-          displayOrder: index + 1,
-        })),
+        // Omitted entirely when the user never touched a line - see
+        // linesChanged and UpdateRouteParams.lines. Sending them back
+        // unchanged would still be logically a no-op, but the route_lines
+        // UPDATE that no-op requires is exactly what a known backend
+        // trigger regression rejects (route.line_immutable) regardless of
+        // whether any value actually differs - not sending the key at all
+        // sidesteps that route_lines write completely for a header-only
+        // edit.
+        ...(linesChanged
+          ? {
+              lines: parsedLines.map((line, index) => ({
+                purchaseOrderItemId: line.purchaseOrderItemId,
+                assignedCrates: line.assignedCrates ?? 0,
+                plannedAverageWeightKg: line.plannedAverageWeightKg ?? 0,
+                priceCategory: line.priceCategoryOverride,
+                observations: line.observations.trim() || null,
+                displayOrder: index + 1,
+              })),
+            }
+          : {}),
       });
       if (result.status === "requires_confirmation") {
         setPreview({
@@ -682,6 +812,11 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   )}
                   Ver asignación
                 </button>
+                {route && effectiveDriverId !== route.driverId && (
+                  <p className="mt-1.5 text-[11px] text-amber-300/90">
+                    El chofer anterior y el nuevo recibirán una notificación.
+                  </p>
+                )}
               </label>
             </div>
 

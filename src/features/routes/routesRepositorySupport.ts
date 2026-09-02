@@ -13,6 +13,7 @@ import type {
   RouteOperationalListItem,
   RouteOperationalListResult,
   RouteOperationalStatus,
+  RouteTerminalTransitionResult,
   RouteVehicleType,
   UpdateRouteResult,
 } from "../../types/routesCloud";
@@ -55,7 +56,9 @@ export type RouteRepositoryErrorCode =
   | "route_date_in_past"
   | "route_date_before_dispatch_date"
   | "tractor_requires_trailer"
-  | "actual_line_immutable";
+  | "actual_line_immutable"
+  | "cancel_reason_required"
+  | "annul_reason_required";
 
 export class RouteRepositoryError extends Error {
   constructor(
@@ -118,6 +121,8 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
     "El tracto seleccionado no tiene una carreta asignada y no dispone de capacidad de carga.",
   actual_line_immutable:
     "No se puede quitar una línea que ya tiene recojo real registrado por el Chofer.",
+  cancel_reason_required: "Debe indicar un motivo de cancelación.",
+  annul_reason_required: "Debe indicar un motivo de anulación.",
 };
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<RouteRepositoryErrorCode>(
@@ -616,6 +621,24 @@ export function parseUpdateRouteResult(value: unknown): UpdateRouteResult {
         })(),
     allocation: parseRouteAllocationData(data.allocation),
     warnings: parseAllocationWarnings(value.warnings),
+  };
+}
+
+export function parseRouteTerminalTransitionResult(
+  value: unknown,
+): RouteTerminalTransitionResult {
+  if (!isRecord(value)) invalidResponse();
+  const data = value.data;
+  if (!isRecord(data)) invalidResponse();
+  const routeValue = data.route;
+  if (!isRecord(routeValue)) invalidResponse();
+  return {
+    route: {
+      supabaseId: stringValue(routeValue, "id"),
+      code: stringValue(routeValue, "code"),
+      status: routeStatus(routeValue.status),
+      version: numberValue(routeValue, "version"),
+    },
   };
 }
 

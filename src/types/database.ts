@@ -1716,6 +1716,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      annul_route: { Args: { p_payload: Json }; Returns: Json }
       arrive_at_farm: { Args: { p_payload: Json }; Returns: Json }
       assert_purchase_order_payload: {
         Args: { p_allowed: string[]; p_payload: Json; p_required: string[] }
@@ -1734,6 +1735,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cancel_route: { Args: { p_payload: Json }; Returns: Json }
       complete_route: { Args: { p_payload: Json }; Returns: Json }
       create_route: { Args: { p_payload: Json }; Returns: Json }
       current_user_role: {

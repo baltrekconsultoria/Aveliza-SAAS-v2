@@ -14,6 +14,8 @@ Si el perfil no tiene ese vínculo, toda RPC de Chofer (`driver_my_routes`, `dri
 
 Devuelve las Rutas asignadas al chofer resuelto desde `auth.uid()`. El frontend la consume a través del hook `useMyRoutes` (`src/features/routes/useMyRoutes.ts`), que expone `{ items, status, isFromCache, cachedAt, refresh }` — cualquier otro consumidor debe usar este hook en vez de reimplementar el fetch (una reimplementación ad-hoc en `NewMileageLogForm.tsx` asignó por error el objeto resultado completo en vez de `result.items`, causando `routes.map is not a function`; corregido reutilizando el hook).
 
+`driver_my_routes` filtra estrictamente por `driver_id` **actual** — sin excepción histórica. Si Programación reasigna el Chofer de una Ruta (`update_route`), el chofer saliente deja de recibirla en la siguiente lectura (nada que ocultar en UI: ya no es su Ruta). Si Programación cancela (`cancel_route`) o anula (`annul_route`) una Ruta, esta sigue devolviéndose (mismo `driver_id`) pero con `status = 'cancelled'`/`'annulled'` — `MiCargaPage.tsx` ya clasifica y filtra ambos estados (`statusClasses`, filtro "Cancelada"/"Anulada") como no-activos; el Chofer los ve como historial, nunca como carga activa. El caché IndexedDB (`driverOfflineRouteCache.ts`) se sobrescribe completo en cada `listMyRoutes()` online exitoso, así que ninguno de estos cambios deja residuo tras la siguiente sincronización.
+
 ## Detalle de Ruta (`driver_route_detail`)
 
 Devuelve cabecera, líneas, referencia de granja (notas + media) e hitos de lifecycle de una Ruta propia. Incluye `gross_weight_kg` (Peso Bruto, nullable — siempre presente en la respuesta, aunque sea `null`, nunca ausente; ver nota de compatibilidad de contrato en [PROJECT_STATUS.md](PROJECT_STATUS.md)).

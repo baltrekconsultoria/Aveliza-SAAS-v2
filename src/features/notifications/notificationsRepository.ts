@@ -11,6 +11,9 @@ const NOTIFICATION_TYPES: ReadonlySet<string> = new Set<NotificationType>([
   "route_assigned",
   "route_unassigned",
   "route_completed",
+  "route_actuals_updated",
+  "route_cancelled",
+  "route_annulled",
 ]);
 const LIST_LIMIT = 30;
 

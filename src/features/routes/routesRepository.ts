@@ -1,5 +1,7 @@
 import type { Json } from "../../types/database";
 import type {
+  AnnulRouteParams,
+  CancelRouteParams,
   CreateRouteParams,
   CreateRouteResult,
   NextRouteDepartureOrderResult,
@@ -7,6 +9,7 @@ import type {
   PreviewRouteAllocationResult,
   RouteDetail,
   RouteOperationalListResult,
+  RouteTerminalTransitionResult,
   UpdateRouteParams,
   UpdateRouteResult,
 } from "../../types/routesCloud";
@@ -19,6 +22,7 @@ import {
   parsePreviewRouteAllocationResult,
   parseRouteDetail,
   parseRouteOperationalListResult,
+  parseRouteTerminalTransitionResult,
   parseUpdateRouteResult,
   RouteRepositoryError,
 } from "./routesRepositorySupport";
@@ -235,13 +239,59 @@ export async function updateRoute(
       origin: params.origin,
       observations: params.observations,
       confirm_overallocation: params.confirmOverallocation,
-      lines: updateRouteLinesPayload(params.lines),
+      // Key omitted entirely (not sent as null/[]) when the caller never
+      // touched the lines - update_route treats an absent `lines` key as
+      // "leave route_lines untouched" as of 20260902150000, distinct from
+      // an explicit empty array (which still means "delete every line").
+      ...(params.lines ? { lines: updateRouteLinesPayload(params.lines) } : {}),
     };
     const { data, error } = await supabase.rpc("update_route", {
       p_payload: payload,
     });
     if (error) throw error;
     return parseUpdateRouteResult(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+export async function cancelRoute(
+  params: CancelRouteParams,
+): Promise<RouteTerminalTransitionResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload: Json = {
+      request_id: normalizeRouteId(params.requestId),
+      route_id: normalizeRouteId(params.routeId),
+      expected_route_version: params.expectedRouteVersion,
+      cancel_reason: params.cancelReason,
+    };
+    const { data, error } = await supabase.rpc("cancel_route", {
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return parseRouteTerminalTransitionResult(data);
+  } catch (error) {
+    throw normalizeRouteRepositoryError(error);
+  }
+}
+
+export async function annulRoute(
+  params: AnnulRouteParams,
+): Promise<RouteTerminalTransitionResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload: Json = {
+      request_id: normalizeRouteId(params.requestId),
+      route_id: normalizeRouteId(params.routeId),
+      expected_route_version: params.expectedRouteVersion,
+      annul_reason: params.annulReason,
+    };
+    const { data, error } = await supabase.rpc("annul_route", {
+      p_payload: payload,
+    });
+    if (error) throw error;
+    return parseRouteTerminalTransitionResult(data);
   } catch (error) {
     throw normalizeRouteRepositoryError(error);
   }

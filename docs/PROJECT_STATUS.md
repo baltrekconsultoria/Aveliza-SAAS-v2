@@ -1,8 +1,14 @@
 # Project Status
 
-Estado real al 2026-08-28, sobre la rama `development` (commit `195335d` como referencia). Basado en el código, `supabase/migrations/`, y el schema/RPC vigente en Supabase Cloud verificado vía MCP — no en lo que el código "debería" hacer.
+Estado real al 2026-09-02, sobre la rama `development`. Basado en el código, `supabase/migrations/`, y el schema/RPC vigente en Supabase Cloud verificado vía MCP — no en lo que el código "debería" hacer.
 
 Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada regla.
+
+## PENDIENTE DE APLICAR A CLOUD (implementado local, no desplegado)
+
+- `supabase/migrations/20260902130000_route_cancel_and_annul.sql`: crea `public.cancel_route(jsonb)` y `public.annul_route(jsonb)` (nunca existieron pese a que el esquema y `docs/ROUTES_CLOUD_CONTRACT.md` ya los contemplaban desde la migración fundacional) y amplía `notifications_type_check` con `route_cancelled`/`route_annulled`. **No aplicada aún a Supabase Cloud** — pendiente de checkpoint de revisión antes de `supabase db push`.
+- Fix en `EditRouteModal.tsx`: "Guardar cambios" no se habilitaba tras reasignar Chofer porque dependía de una vista previa (`preview !== null`) que cualquier edición invalidaba sin volver a pedirla automáticamente. `handleSave` ahora obtiene la vista previa on-demand si falta, en vez de exigir un clic manual previo en "Ver vista previa".
+- UI de "Cancelar ruta"/"Anular ruta" en `RouteDetailModal.tsx` (Programador T1/Administrador), con panel de motivo obligatorio inline (sin `window.confirm`, sin modal nuevo).
 
 ## DONE
 
@@ -26,6 +32,10 @@ Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada reg
 
 - `VITE_POWER_BI_PUBLIC_URL` (referenciado en `DEVELOPMENT_RULES.md`) no pudo confirmarse en el código auditado — verificar si el módulo Power BI la usa realmente antes de darla por vigente.
 - Formalización de `docs/specs/` y `docs/adr/` como proceso vivo hacia adelante (la estructura ya existe desde esta auditoría — falta que el equipo la use en el próximo cambio funcional real).
+
+## BUSINESS_RULE_REVIEW_PENDING
+
+- **Reasignación de Chofer durante operación física** (`update_route` con la Ruta en `moving`/`at_farm`/`loading`): el comportamiento vigente (heredado, sin cambios en este checkpoint) permite reasignar chofer/unidad/tráiler incluso con la Ruta ya en curso, sujeto solo a `route_active_resource_conflict` (no duplicar el nuevo recurso en otra Ruta activa). No hay una regla de negocio explícita que decida si esto debería restringirse más (p. ej. bloquear reasignación una vez que la Ruta llegó a granja o inició carga). Se documenta como pendiente de decisión de negocio; no se modificó en este checkpoint.
 
 ## KNOWN DATA ISSUE (no es bug de código)
 

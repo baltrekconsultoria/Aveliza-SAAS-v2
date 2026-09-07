@@ -392,6 +392,14 @@ deno_version = 2
 [functions.r2-health]
 verify_jwt = true
 
+# Fase 2 incremento 1 - file_assets write-once upload (admin-only,
+# entity_type=farm). See docs/R2_INTEGRATION.md.
+[functions.r2-upload-init]
+verify_jwt = true
+
+[functions.r2-upload-finalize]
+verify_jwt = true
+
 [analytics]
 enabled = false
 port = 54327

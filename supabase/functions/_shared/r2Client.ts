@@ -1,14 +1,16 @@
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 
-// Minimal, server-side-only R2 client foundation. This module only builds a
-// signed S3-compatible client from Supabase Edge Function secrets - it does
-// not implement upload/download/delete/list. Those will be added as separate
-// functions that import getR2Client() from here, once this foundation is
-// approved and validated. See docs/R2_INTEGRATION.md for the evolution plan.
+// Server-side-only R2 client. Builds a signed S3-compatible client from
+// Supabase Edge Function secrets and exposes a purpose-built presigned-PUT
+// helper for the write-once upload flow (r2-upload-init/r2-upload-finalize).
+// Does not implement download/delete/list - those remain separate future
+// functions that will import getR2Client() from here. See
+// docs/R2_INTEGRATION.md for the current state and the evolution plan.
 
 export type R2ErrorCategory =
   | "configuration_missing"
-  | "configuration_invalid";
+  | "configuration_invalid"
+  | "presign_signed_headers_incomplete";
 
 export class R2ConfigurationError extends Error {
   readonly category: R2ErrorCategory;
@@ -19,10 +21,30 @@ export class R2ConfigurationError extends Error {
   }
 }
 
+// Single source of truth for the one bucket this increment operates on.
+// r2-upload-init/r2-upload-finalize compare getR2Client().bucketName against
+// this constant and refuse to sign or touch R2 if they differ - r2Client.ts
+// itself does not enforce this, since r2-health intentionally works against
+// whatever bucket R2_BUCKET_NAME names.
+export const EXPECTED_BUCKET_NAME = "aveliza-files";
+
 export interface R2Client {
   client: AwsClient;
   bucketUrl: string;
+  // Exposed so callers can verify the configured bucket matches what they
+  // expect (e.g. "aveliza-files") before signing or performing any file
+  // operation - this function does not enforce a specific bucket name
+  // itself, since r2-health intentionally works against whatever bucket is
+  // configured.
+  bucketName: string;
 }
+
+// Fixed, non-configurable parameters of the write-once upload flow, exactly
+// as validated empirically against Cloudflare R2 (see
+// docs/R2_INTEGRATION.md): signQuery + allHeaders binding Content-Type and
+// If-None-Match: * into the SigV4 signature itself, 300 second expiry.
+const PRESIGNED_PUT_EXPIRES_SECONDS = 300;
+const REQUIRED_PRESIGNED_PUT_SIGNED_HEADERS = ["host", "content-type", "if-none-match"];
 
 const R2_ENDPOINT_HOST_PATTERN = /^[a-z0-9-]+\.r2\.cloudflarestorage\.com$/i;
 const R2_BUCKET_NAME_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -95,5 +117,61 @@ export function getR2Client(): R2Client {
     service: "s3",
   });
 
-  return { client, bucketUrl: `${endpoint}/${bucketName}` };
+  return { client, bucketUrl: `${endpoint}/${bucketName}`, bucketName };
+}
+
+export interface PresignedPutResult {
+  url: string;
+  requiredHeaders: { "content-type": string; "if-none-match": "*" };
+  expiresIn: number;
+}
+
+// Purpose-built presigned PUT for the write-once upload flow validated
+// empirically against R2 (conditional PUT via a signed If-None-Match: *).
+// This is NOT a general-purpose signer: method, signQuery, allHeaders, the
+// conditional header, and the expiry are all fixed here, never
+// caller-configurable. Only objectKey and contentType vary per call.
+//
+// Fails closed (throws R2ConfigurationError, category
+// "presign_signed_headers_incomplete") if the resulting presigned URL's
+// X-Amz-SignedHeaders does not include host, content-type and
+// if-none-match - i.e. if the write-once guarantee is not actually bound
+// into the SigV4 signature, this function refuses to return a URL at all.
+export async function createPresignedPutUrl(
+  client: AwsClient,
+  bucketUrl: string,
+  objectKey: string,
+  contentType: string,
+): Promise<PresignedPutResult> {
+  const url = new URL(`${bucketUrl}/${objectKey}`);
+  url.searchParams.set("X-Amz-Expires", String(PRESIGNED_PUT_EXPIRES_SECONDS));
+
+  const headers: Record<string, string> = {
+    "content-type": contentType,
+    "if-none-match": "*",
+  };
+
+  const signedRequest = await client.sign(url.toString(), {
+    method: "PUT",
+    headers,
+    aws: { signQuery: true, allHeaders: true },
+  });
+
+  const signedUrl = signedRequest.url;
+  const signedHeadersParam = new URL(signedUrl).searchParams.get("X-Amz-SignedHeaders") ?? "";
+  const signedHeaderList = signedHeadersParam.split(";").filter(Boolean);
+
+  const missing = REQUIRED_PRESIGNED_PUT_SIGNED_HEADERS.filter((header) => !signedHeaderList.includes(header));
+  if (missing.length > 0) {
+    throw new R2ConfigurationError(
+      "presign_signed_headers_incomplete",
+      `Presigned PUT is missing required signed headers: ${missing.join(", ")}`,
+    );
+  }
+
+  return {
+    url: signedUrl,
+    requiredHeaders: { "content-type": contentType, "if-none-match": "*" },
+    expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
+  };
 }

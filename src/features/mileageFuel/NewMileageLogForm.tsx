@@ -1,16 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Camera, RefreshCw, X } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import type { FuelUnit, MileageLogVehicleOption, TripDirection } from "../../types/mileageFuel";
 import { useMyRoutes } from "../routes/useMyRoutes";
 import { createMileageFuelLog, getMileageLogVehicleOptions } from "./mileageFuelRepository";
-import { isAllowedOdometerPhotoFile, uploadOdometerPhoto } from "./mileageFuelMediaRepository";
+import {
+  isAllowedMileageFuelEvidenceFile,
+  MILEAGE_FUEL_EVIDENCE_MAX_BYTES,
+  uploadMileageFuelEvidence,
+} from "./mileageFuelMediaRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
+
+export interface NewMileageLogCreatedResult {
+  evidenceWarnings: string[];
+}
 
 interface NewMileageLogFormProps {
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (result: NewMileageLogCreatedResult) => void;
 }
 
 const INPUT_CLASS =
@@ -30,9 +38,92 @@ function parseNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function validateEvidenceFile(file: File): string | null {
+  if (isAllowedMileageFuelEvidenceFile(file)) return null;
+  if (file.size > MILEAGE_FUEL_EVIDENCE_MAX_BYTES) {
+    return "La imagen supera el tamaño máximo permitido (10 MB).";
+  }
+  return "Formato no permitido. Usa JPEG, PNG o WEBP.";
+}
+
+interface EvidenceUploadFieldProps {
+  title: string;
+  description: string;
+  file: File | null;
+  previewUrl: string | null;
+  error: string | null;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onChange: (file: File | null) => void;
+}
+
+function EvidenceUploadField({ title, description, file, previewUrl, error, inputRef, onChange }: EvidenceUploadFieldProps) {
+  return (
+    <div>
+      <span className={LABEL_CLASS}>{title}</span>
+      <p className="mt-1 text-[11px] text-slate-500">{description}</p>
+      <div className="mt-2">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(event) => onChange(event.target.files?.[0] ?? null)}
+          className="hidden"
+        />
+        {!file ? (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            aria-label={`${title}: tomar o seleccionar foto`}
+            className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/40 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            <Camera className="h-4 w-4" aria-hidden="true" />
+            Tomar / seleccionar foto
+          </button>
+        ) : (
+          <div className="flex items-center gap-3">
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt={`Vista previa: ${title}`}
+                className="h-20 w-20 rounded-xl border border-slate-800 object-cover"
+              />
+            )}
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="text-xs font-bold text-[#e17cbd] hover:underline"
+              >
+                Cambiar imagen
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(null);
+                  if (inputRef.current) inputRef.current.value = "";
+                }}
+                className="text-xs font-bold text-red-400 hover:underline"
+              >
+                Quitar imagen
+              </button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-1.5 text-xs font-semibold text-red-300">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const odometerFileInputRef = useRef<HTMLInputElement>(null);
+  const fuelReceiptFileInputRef = useRef<HTMLInputElement>(null);
 
   const [vehicles, setVehicles] = useState<MileageLogVehicleOption[]>([]);
   const [isLoadingVehicles, setIsLoadingVehicles] = useState(true);
@@ -51,13 +142,16 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
   const isLoadingRoutes = myRoutesHook.isLoading;
   const [selectedRouteIds, setSelectedRouteIds] = useState<string[]>([]);
 
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [odometerEvidenceFile, setOdometerEvidenceFile] = useState<File | null>(null);
+  const [odometerEvidencePreviewUrl, setOdometerEvidencePreviewUrl] = useState<string | null>(null);
+  const [odometerEvidenceError, setOdometerEvidenceError] = useState<string | null>(null);
+
+  const [fuelReceiptEvidenceFile, setFuelReceiptEvidenceFile] = useState<File | null>(null);
+  const [fuelReceiptEvidencePreviewUrl, setFuelReceiptEvidencePreviewUrl] = useState<string | null>(null);
+  const [fuelReceiptEvidenceError, setFuelReceiptEvidenceError] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [photoUploadWarning, setPhotoUploadWarning] = useState<string | null>(null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -112,31 +206,53 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
   }, [selectedVehicle]);
 
   useEffect(() => {
-    if (!photoFile) {
-      setPhotoPreviewUrl(null);
+    if (!odometerEvidenceFile) {
+      setOdometerEvidencePreviewUrl(null);
       return;
     }
-    const url = URL.createObjectURL(photoFile);
-    setPhotoPreviewUrl(url);
+    const url = URL.createObjectURL(odometerEvidenceFile);
+    setOdometerEvidencePreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [photoFile]);
+  }, [odometerEvidenceFile]);
 
-  const handlePhotoChange = (selected: File | null) => {
-    setPhotoError(null);
+  useEffect(() => {
+    if (!fuelReceiptEvidenceFile) {
+      setFuelReceiptEvidencePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(fuelReceiptEvidenceFile);
+    setFuelReceiptEvidencePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [fuelReceiptEvidenceFile]);
+
+  const handleOdometerEvidenceChange = (selected: File | null) => {
+    setOdometerEvidenceError(null);
     if (!selected) {
-      setPhotoFile(null);
+      setOdometerEvidenceFile(null);
       return;
     }
-    if (!isAllowedOdometerPhotoFile(selected)) {
-      setPhotoFile(null);
-      if (selected.size > 10 * 1024 * 1024) {
-        setPhotoError("La imagen supera el tamaño máximo permitido (10 MB).");
-      } else {
-        setPhotoError("Formato no permitido. Usa JPEG, PNG o WEBP.");
-      }
+    const error = validateEvidenceFile(selected);
+    if (error) {
+      setOdometerEvidenceFile(null);
+      setOdometerEvidenceError(error);
       return;
     }
-    setPhotoFile(selected);
+    setOdometerEvidenceFile(selected);
+  };
+
+  const handleFuelReceiptEvidenceChange = (selected: File | null) => {
+    setFuelReceiptEvidenceError(null);
+    if (!selected) {
+      setFuelReceiptEvidenceFile(null);
+      return;
+    }
+    const error = validateEvidenceFile(selected);
+    if (error) {
+      setFuelReceiptEvidenceFile(null);
+      setFuelReceiptEvidenceError(error);
+      return;
+    }
+    setFuelReceiptEvidenceFile(selected);
   };
 
   const toggleRoute = (routeId: string) => {
@@ -166,15 +282,27 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
     parsedOdometer !== null &&
     parsedOdometer >= 0 &&
     parsedFuelQuantity !== null &&
-    parsedFuelQuantity > 0;
+    parsedFuelQuantity > 0 &&
+    odometerEvidenceFile !== null &&
+    fuelReceiptEvidenceFile !== null;
 
   const handleSubmit = async () => {
-    if (!canSubmit || !selectedVehicle || parsedOdometer === null || parsedFuelQuantity === null) return;
+    if (
+      !canSubmit ||
+      !selectedVehicle ||
+      parsedOdometer === null ||
+      parsedFuelQuantity === null ||
+      !odometerEvidenceFile ||
+      !fuelReceiptEvidenceFile
+    ) {
+      return;
+    }
     setSubmitError(null);
-    setPhotoUploadWarning(null);
     setIsSubmitting(true);
+
+    let result: Awaited<ReturnType<typeof createMileageFuelLog>>;
     try {
-      const result = await createMileageFuelLog({
+      result = await createMileageFuelLog({
         fleetUnitId: selectedVehicle.fleetUnitId,
         odometerKm: parsedOdometer,
         fuelTypeId: selectedFuelTypeId,
@@ -184,29 +312,34 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
         routeIds: selectedRouteIds,
         notes: notes.trim() || null,
       });
-
-      if (photoFile) {
-        try {
-          await uploadOdometerPhoto(result.id, result.fleetUnitId, photoFile);
-        } catch (photoError_) {
-          const normalized =
-            photoError_ instanceof MileageFuelRepositoryError
-              ? photoError_
-              : normalizeMileageFuelRepositoryError(photoError_);
-          setPhotoUploadWarning(
-            `El registro se guardó correctamente, pero no fue posible subir la fotografía: ${normalized.message}`,
-          );
-        }
-      }
-
-      onCreated();
     } catch (error) {
-      const normalized =
-        error instanceof MileageFuelRepositoryError ? error : normalizeMileageFuelRepositoryError(error);
+      const normalized = error instanceof MileageFuelRepositoryError ? error : normalizeMileageFuelRepositoryError(error);
       setSubmitError(normalized.message);
-    } finally {
       setIsSubmitting(false);
+      return;
     }
+
+    // The log row already exists at this point (create-first). Evidence
+    // upload failures below are collected as warnings and must never be
+    // presented as a CREATE failure — the record was already saved.
+    const evidenceWarnings: string[] = [];
+
+    try {
+      await uploadMileageFuelEvidence(result.id, "odometer", odometerEvidenceFile);
+    } catch (error) {
+      const normalized = error instanceof MileageFuelRepositoryError ? error : normalizeMileageFuelRepositoryError(error);
+      evidenceWarnings.push(`No fue posible subir la evidencia del odómetro: ${normalized.message}`);
+    }
+
+    try {
+      await uploadMileageFuelEvidence(result.id, "fuel_receipt", fuelReceiptEvidenceFile);
+    } catch (error) {
+      const normalized = error instanceof MileageFuelRepositoryError ? error : normalizeMileageFuelRepositoryError(error);
+      evidenceWarnings.push(`No fue posible subir la boleta de galonaje: ${normalized.message}`);
+    }
+
+    setIsSubmitting(false);
+    onCreated({ evidenceWarnings });
   };
 
   return createPortal(
@@ -431,63 +564,25 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
                   )}
                 </div>
 
-                <div>
-                  <span className={LABEL_CLASS}>Foto del odómetro (opcional)</span>
-                  <div className="mt-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={(event) => handlePhotoChange(event.target.files?.[0] ?? null)}
-                      className="hidden"
-                    />
-                    {!photoFile ? (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/40 hover:text-[#e17cbd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
-                      >
-                        <Camera className="h-4 w-4" aria-hidden="true" />
-                        Tomar / seleccionar foto
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        {photoPreviewUrl && (
-                          <img
-                            src={photoPreviewUrl}
-                            alt="Vista previa de la fotografía"
-                            className="h-20 w-20 rounded-xl border border-slate-800 object-cover"
-                          />
-                        )}
-                        <div className="flex flex-col gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="text-xs font-bold text-[#e17cbd] hover:underline"
-                          >
-                            Cambiar imagen
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPhotoFile(null);
-                              if (fileInputRef.current) fileInputRef.current.value = "";
-                            }}
-                            className="text-xs font-bold text-red-400 hover:underline"
-                          >
-                            Quitar imagen
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {photoError && (
-                      <p role="alert" className="mt-1.5 text-xs font-semibold text-red-300">
-                        {photoError}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                <EvidenceUploadField
+                  title="Evidencia del odómetro"
+                  description="Fotografía clara de la lectura actual del odómetro."
+                  file={odometerEvidenceFile}
+                  previewUrl={odometerEvidencePreviewUrl}
+                  error={odometerEvidenceError}
+                  inputRef={odometerFileInputRef}
+                  onChange={handleOdometerEvidenceChange}
+                />
+
+                <EvidenceUploadField
+                  title="Boleta de galonaje"
+                  description="Fotografía clara de la boleta o comprobante del abastecimiento."
+                  file={fuelReceiptEvidenceFile}
+                  previewUrl={fuelReceiptEvidencePreviewUrl}
+                  error={fuelReceiptEvidenceError}
+                  inputRef={fuelReceiptFileInputRef}
+                  onChange={handleFuelReceiptEvidenceChange}
+                />
 
                 <label className="block">
                   <span className={LABEL_CLASS}>Notas (opcional)</span>
@@ -505,11 +600,6 @@ export function NewMileageLogForm({ onClose, onCreated }: NewMileageLogFormProps
             {submitError && (
               <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-300">
                 {submitError}
-              </p>
-            )}
-            {photoUploadWarning && (
-              <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300">
-                {photoUploadWarning}
               </p>
             )}
           </div>

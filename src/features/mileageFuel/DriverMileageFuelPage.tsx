@@ -261,10 +261,18 @@ export function DriverMileageFuelPage() {
       {isFormOpen && (
         <NewMileageLogForm
           onClose={() => setIsFormOpen(false)}
-          onCreated={() => {
+          onCreated={(result) => {
             setIsFormOpen(false);
             refresh_();
-            showCreationSuccess({ title: "Registro guardado correctamente" });
+            if (result.evidenceWarnings.length === 0) {
+              showCreationSuccess({ title: "Registro guardado correctamente" });
+            } else {
+              showCreationSuccess({
+                title: "Registro guardado con observaciones",
+                message: `El recorrido fue registrado, pero una o más evidencias no pudieron cargarse. ${result.evidenceWarnings.join(" ")}`,
+                durationMs: 7000,
+              });
+            }
           }}
         />
       )}

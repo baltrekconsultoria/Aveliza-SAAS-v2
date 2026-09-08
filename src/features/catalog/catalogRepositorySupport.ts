@@ -61,6 +61,11 @@ export type CatalogRepositoryErrorCode =
   | "fleet_assignment_conflict"
   | "fleet_assignment_unauthorized"
   | "fleet_assignment_invalid_payload"
+  | "fleet_unit_not_found"
+  | "fleet_unit_fuel_empty_selection"
+  | "fleet_unit_fuel_duplicate_fuel_type"
+  | "fleet_unit_fuel_invalid_selection"
+  | "fleet_unit_fuel_no_active_fuel"
   | "unknown";
 
 export class CatalogRepositoryError extends Error {
@@ -161,6 +166,56 @@ export function normalizeCatalogRepositoryError(error: unknown): CatalogReposito
         return new CatalogRepositoryError(
           "fleet_assignment_invalid_payload",
           "Los datos enviados para la reactivación no son válidos.",
+        );
+      default:
+        break;
+    }
+  }
+
+  // admin_fleet_unit_fuel_config/admin_set_fleet_unit_fuel_types (errcode
+  // P0001) - the shared route.* gate every RPC in this backend uses, plus
+  // this pair's own fleet_unit.*/fleet_unit_fuel.* domain codes. Never
+  // surfaced to the user as raw SQL.
+  const routeMatch = /^route\.(unauthenticated|forbidden|invalid_payload)$/.exec(databaseMessage ?? "");
+  if (routeMatch) {
+    switch (routeMatch[1]) {
+      case "unauthenticated":
+        return new CatalogRepositoryError("unauthenticated", "Tu sesión no es válida o ha expirado.");
+      case "forbidden":
+        return new CatalogRepositoryError("forbidden", "No tienes permisos para realizar esta operación.");
+      case "invalid_payload":
+        return new CatalogRepositoryError("invalid_response", "Los datos enviados no tienen un formato válido.");
+      default:
+        break;
+    }
+  }
+  if (databaseMessage === "fleet_unit.not_found") {
+    return new CatalogRepositoryError("fleet_unit_not_found", "La unidad seleccionada ya no existe.");
+  }
+  const fleetUnitFuelMatch = /^fleet_unit_fuel\.(empty_selection|duplicate_fuel_type|invalid_selection|no_active_fuel)$/.exec(
+    databaseMessage ?? "",
+  );
+  if (fleetUnitFuelMatch) {
+    switch (fleetUnitFuelMatch[1]) {
+      case "empty_selection":
+        return new CatalogRepositoryError(
+          "fleet_unit_fuel_empty_selection",
+          "Seleccione al menos un tipo de combustible.",
+        );
+      case "duplicate_fuel_type":
+        return new CatalogRepositoryError(
+          "fleet_unit_fuel_duplicate_fuel_type",
+          "No puede seleccionar el mismo tipo de combustible más de una vez.",
+        );
+      case "invalid_selection":
+        return new CatalogRepositoryError(
+          "fleet_unit_fuel_invalid_selection",
+          "Uno de los combustibles seleccionados no es válido para esta unidad.",
+        );
+      case "no_active_fuel":
+        return new CatalogRepositoryError(
+          "fleet_unit_fuel_no_active_fuel",
+          "Debe seleccionar al menos un combustible activo.",
         );
       default:
         break;

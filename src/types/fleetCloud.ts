@@ -73,6 +73,21 @@ export interface CreateFleetUnitInput {
 
 export interface UpdateFleetUnitInput extends CreateFleetUnitInput {}
 
+// Loaded on-demand only when the Admin opens Editar unidad - never as part
+// of FleetUnitMaster/listFleetUnits, to avoid weighing down the fleet list.
+export interface FleetUnitFuelTypeOption {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+  selected: boolean;
+}
+
+export interface FleetUnitFuelConfig {
+  fleetUnitId: string;
+  fuelTypes: FleetUnitFuelTypeOption[];
+}
+
 export interface TrailerMaster {
   supabaseId: string;
   codigo: string;

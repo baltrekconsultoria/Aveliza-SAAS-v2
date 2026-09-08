@@ -1,25 +1,46 @@
 import { createClient } from "npm:@supabase/supabase-js@2.110.8";
 import { createPresignedPutUrl, EXPECTED_BUCKET_NAME, getR2Client, R2ConfigurationError } from "../_shared/r2Client.ts";
 
-// Fase 2 incremento 1 (admin-only, entity_type=farm). Initiates a write-once
-// upload to R2: validates the caller and the entity via the caller client
-// (never service_role for that decision), creates a 'pending' file_assets
-// row via the internal RPC (service_role, only reachable after the caller
-// is already authorized), and returns a presigned PUT URL. Never persists
-// or logs the presigned URL. See docs/R2_INTEGRATION.md.
+// Fase 2 incremento 2 (checkpoint 2D). V1 (entity_type=farm, admin-only) es
+// preservada exactamente. Se agrega entity_type=mileage_fuel_log
+// (purpose=odometer|fuel_receipt, Driver dueno del log) sin tocar el
+// contrato/comportamiento de farm: mismo patron de autorizacion (caller
+// client, nunca service_role, para decidir), misma creacion de fila
+// 'pending' via RPC interna, mismo presigned PUT write-once. Ver
+// docs/R2_INTEGRATION.md.
 
-type InitInput = {
+type MimeType = "image/jpeg" | "image/png" | "image/webp";
+type MileageFuelPurpose = "odometer" | "fuel_receipt";
+
+type FarmInitInput = {
   entity_type: "farm";
   entity_id: string;
-  mime_type: "image/jpeg" | "image/png" | "image/webp";
+  mime_type: MimeType;
   declared_size_bytes: number;
   original_filename: string | null;
 };
 
+type MileageFuelLogInitInput = {
+  entity_type: "mileage_fuel_log";
+  entity_id: string;
+  purpose: MileageFuelPurpose;
+  mime_type: MimeType;
+  declared_size_bytes: number;
+  original_filename: string | null;
+};
+
+type InitInput = FarmInitInput | MileageFuelLogInitInput;
+
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+const ALLOWED_MILEAGE_FUEL_PURPOSES = ["odometer", "fuel_receipt"] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DECLARED_SIZE_BYTES = 10485760;
 const CONTROL_CHAR_PATTERN = /[\x00-\x1F\x7F]/;
+
+const FARM_ALLOWED_KEYS = ["entity_type", "entity_id", "mime_type", "declared_size_bytes", "original_filename"];
+const MILEAGE_FUEL_LOG_ALLOWED_KEYS = [
+  "entity_type", "entity_id", "purpose", "mime_type", "declared_size_bytes", "original_filename",
+];
 
 const json = (body: Record<string, unknown>, status: number, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -34,16 +55,17 @@ function logEvent(correlationId: string, category: string, httpStatus: number | 
   }));
 }
 
-function parseInitInput(value: unknown): InitInput | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const body = value as Record<string, unknown>;
+// Shared field validation for both branches - identical rules regardless of
+// entity_type: strict UUID, jpeg/png/webp mime, integer size 1..10MiB,
+// filename <=255 chars without control characters.
+type SharedFields = {
+  entityId: string;
+  mimeType: MimeType;
+  declaredSizeBytes: number;
+  originalFilename: string | null;
+};
 
-  const allowedKeys = ["entity_type", "entity_id", "mime_type", "declared_size_bytes", "original_filename"];
-  const keys = Object.keys(body);
-  if (keys.length !== allowedKeys.length || !keys.every((key) => allowedKeys.includes(key))) return null;
-
-  if (body.entity_type !== "farm") return null;
-
+function parseSharedFields(body: Record<string, unknown>): SharedFields | null {
   if (typeof body.entity_id !== "string" || !UUID_PATTERN.test(body.entity_id)) return null;
 
   if (typeof body.mime_type !== "string" || !(ALLOWED_MIME_TYPES as readonly string[]).includes(body.mime_type)) {
@@ -62,12 +84,63 @@ function parseInitInput(value: unknown): InitInput | null {
   }
 
   return {
-    entity_type: "farm",
-    entity_id: body.entity_id,
-    mime_type: body.mime_type as InitInput["mime_type"],
-    declared_size_bytes: body.declared_size_bytes,
-    original_filename: originalFilename,
+    entityId: body.entity_id,
+    mimeType: body.mime_type as MimeType,
+    declaredSizeBytes: body.declared_size_bytes,
+    originalFilename,
   };
+}
+
+// Discriminated, strict parse: exactly the keys the entity_type expects, no
+// more, no less. farm never accepts a purpose key (not even null) -
+// mileage_fuel_log always requires a valid, non-null purpose.
+function parseInitInput(value: unknown): InitInput | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+
+  if (body.entity_type === "farm") {
+    const keys = Object.keys(body);
+    if (keys.length !== FARM_ALLOWED_KEYS.length || !keys.every((key) => FARM_ALLOWED_KEYS.includes(key))) {
+      return null;
+    }
+    const shared = parseSharedFields(body);
+    if (!shared) return null;
+    return {
+      entity_type: "farm",
+      entity_id: shared.entityId,
+      mime_type: shared.mimeType,
+      declared_size_bytes: shared.declaredSizeBytes,
+      original_filename: shared.originalFilename,
+    };
+  }
+
+  if (body.entity_type === "mileage_fuel_log") {
+    const keys = Object.keys(body);
+    if (
+      keys.length !== MILEAGE_FUEL_LOG_ALLOWED_KEYS.length ||
+      !keys.every((key) => MILEAGE_FUEL_LOG_ALLOWED_KEYS.includes(key))
+    ) {
+      return null;
+    }
+    if (
+      typeof body.purpose !== "string" ||
+      !(ALLOWED_MILEAGE_FUEL_PURPOSES as readonly string[]).includes(body.purpose)
+    ) {
+      return null;
+    }
+    const shared = parseSharedFields(body);
+    if (!shared) return null;
+    return {
+      entity_type: "mileage_fuel_log",
+      entity_id: shared.entityId,
+      purpose: body.purpose as MileageFuelPurpose,
+      mime_type: shared.mimeType,
+      declared_size_bytes: shared.declaredSizeBytes,
+      original_filename: shared.originalFilename,
+    };
+  }
+
+  return null;
 }
 
 Deno.serve(async (request) => {
@@ -118,7 +191,11 @@ Deno.serve(async (request) => {
 
   // 2. Authorization decision, made with the caller client (auth.uid()
   // resolves to userId inside the RPC). The browser never supplies an
-  // actor id.
+  // actor id. Same RPC/mapping for both entity_type branches - purpose is
+  // never part of the authorization decision, only entity_type/entity_id.
+  // For mileage_fuel_log, the DB RPC already fails closed for a Driver
+  // (foreign or nonexistent log both -> forbidden) - no extra existence
+  // probing is done here.
   const { data: authorizationResult, error: authorizationError } = await caller.rpc("file_asset_can_upload", {
     p_entity_type: input.entity_type,
     p_entity_id: input.entity_id,
@@ -152,14 +229,28 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: pendingResult, error: pendingError } = await admin.rpc("file_asset_create_pending_internal", {
-    p_actor_user_id: userId,
-    p_entity_type: input.entity_type,
-    p_entity_id: input.entity_id,
-    p_mime_type: input.mime_type,
-    p_declared_size_bytes: input.declared_size_bytes,
-    p_original_filename: input.original_filename,
-  });
+  // farm keeps calling the LEGACY 6-argument signature (no purpose) to
+  // minimize any regression risk to the deployed farm flow. mileage_fuel_log
+  // calls exclusively the NEW 7-argument overload (with p_purpose) - named
+  // args let Postgres resolve the correct overload deterministically.
+  const { data: pendingResult, error: pendingError } = input.entity_type === "farm"
+    ? await admin.rpc("file_asset_create_pending_internal", {
+      p_actor_user_id: userId,
+      p_entity_type: input.entity_type,
+      p_entity_id: input.entity_id,
+      p_mime_type: input.mime_type,
+      p_declared_size_bytes: input.declared_size_bytes,
+      p_original_filename: input.original_filename,
+    })
+    : await admin.rpc("file_asset_create_pending_internal", {
+      p_actor_user_id: userId,
+      p_entity_type: input.entity_type,
+      p_entity_id: input.entity_id,
+      p_purpose: input.purpose,
+      p_mime_type: input.mime_type,
+      p_declared_size_bytes: input.declared_size_bytes,
+      p_original_filename: input.original_filename,
+    });
 
   if (pendingError) {
     // 42501: the internal RPC's own re-check of current role/authorization
@@ -169,13 +260,20 @@ Deno.serve(async (request) => {
       return json({ ok: false, status: "forbidden", correlation_id: correlationId }, 403, cors);
     }
     // 22023: the RPC's own defense-in-depth input revalidation rejected a
-    // value (mime_type/declared_size_bytes/original_filename). Defense in
-    // depth: a JS-vs-Postgres validation mismatch must map to 400, never
-    // surface as a 500. pendingError.message/details/hint/code are never
-    // exposed to the client nor logged.
+    // value (mime_type/declared_size_bytes/original_filename/purpose
+    // pairing). Defense in depth: a JS-vs-Postgres validation mismatch must
+    // map to 400, never surface as a 500. pendingError.message/details/
+    // hint/code are never exposed to the client nor logged.
     if (pendingError.code === "22023") {
       logEvent(correlationId, "invalid_input", 400, performance.now() - startedAt);
       return json({ ok: false, status: "invalid_input", correlation_id: correlationId }, 400, cors);
+    }
+    // 23505 (evidence_already_exists) only ever comes from the
+    // mileage_fuel_log branch of the internal RPC - the legacy 6-arg farm
+    // overload has no such pre-check. Mapped only here, never for farm.
+    if (input.entity_type === "mileage_fuel_log" && pendingError.code === "23505") {
+      logEvent(correlationId, "evidence_already_exists", 409, performance.now() - startedAt);
+      return json({ ok: false, status: "evidence_already_exists", correlation_id: correlationId }, 409, cors);
     }
     logEvent(correlationId, "unexpected", 500, performance.now() - startedAt);
     return json({ ok: false, status: "unexpected", correlation_id: correlationId }, 500, cors);

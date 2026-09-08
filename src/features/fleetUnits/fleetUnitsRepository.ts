@@ -2,6 +2,8 @@ import type { Database } from "../../types/database";
 import type {
   CreateFleetUnitInput,
   FleetAssetStatus,
+  FleetUnitFuelConfig,
+  FleetUnitFuelTypeOption,
   FleetUnitMaster,
   FleetUnitVehicleType,
   UpdateFleetUnitInput,
@@ -329,6 +331,150 @@ export async function setFleetUnitStatus(
       );
     }
     return mapFleetUnitRowToDomain(data);
+  } catch (error) {
+    throw normalizeCatalogRepositoryError(error);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+const FUEL_CONFIG_INVALID_RESPONSE_MESSAGE =
+  "La configuración de combustible tiene un formato inválido.";
+
+// Shared by both RPC response shapes below - only whether "selected" is a
+// required field on each item differs (the read RPC always includes it; the
+// write RPC's response is implicitly all-selected, see
+// parseFleetUnitFuelSetResponse).
+function parseFleetUnitFuelTypeItem(
+  value: unknown,
+  requireSelected: boolean,
+): FleetUnitFuelTypeOption {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value.id) ||
+    !isNonEmptyString(value.code) ||
+    !isNonEmptyString(value.name) ||
+    typeof value.is_active !== "boolean" ||
+    (requireSelected && typeof value.selected !== "boolean")
+  ) {
+    throw new CatalogRepositoryError("invalid_response", FUEL_CONFIG_INVALID_RESPONSE_MESSAGE);
+  }
+  return {
+    id: value.id,
+    code: value.code,
+    name: value.name,
+    isActive: value.is_active,
+    selected: requireSelected ? (value.selected as boolean) : true,
+  };
+}
+
+// admin_fleet_unit_fuel_config: every active fuel_type, plus any fuel_type
+// currently associated with this unit even if inactive - each item always
+// carries its own "selected" flag from the server.
+function parseFleetUnitFuelConfigResponse(
+  data: unknown,
+  expectedFleetUnitId: string,
+): FleetUnitFuelConfig {
+  if (
+    !isRecord(data) ||
+    data.status !== "ok" ||
+    !isRecord(data.data) ||
+    data.data.fleet_unit_id !== expectedFleetUnitId ||
+    !Array.isArray(data.data.fuel_types)
+  ) {
+    throw new CatalogRepositoryError("invalid_response", FUEL_CONFIG_INVALID_RESPONSE_MESSAGE);
+  }
+  return {
+    fleetUnitId: expectedFleetUnitId,
+    fuelTypes: data.data.fuel_types.map((item) => parseFleetUnitFuelTypeItem(item, true)),
+  };
+}
+
+// admin_set_fleet_unit_fuel_types: only the final selected fuel_types are
+// returned (no "selected" key in the payload - every item in this response
+// is, by definition, currently selected).
+function parseFleetUnitFuelSetResponse(
+  data: unknown,
+  expectedFleetUnitId: string,
+): FleetUnitFuelConfig {
+  if (
+    !isRecord(data) ||
+    data.status !== "ok" ||
+    !isRecord(data.data) ||
+    data.data.fleet_unit_id !== expectedFleetUnitId ||
+    !Array.isArray(data.data.fuel_types)
+  ) {
+    throw new CatalogRepositoryError("invalid_response", FUEL_CONFIG_INVALID_RESPONSE_MESSAGE);
+  }
+  return {
+    fleetUnitId: expectedFleetUnitId,
+    fuelTypes: data.data.fuel_types.map((item) => parseFleetUnitFuelTypeItem(item, false)),
+  };
+}
+
+// Read-only. Never queries fuel_types/fleet_unit_fuel_types directly - the
+// SECURITY DEFINER RPC is the only contract (see
+// 20260908230350_admin_fleet_unit_fuel_configuration.sql).
+export async function getFleetUnitFuelConfig(
+  fleetUnitId: string,
+): Promise<FleetUnitFuelConfig> {
+  try {
+    const supabase = await getSupabaseClient();
+    assertTechnicalUuid(fleetUnitId, "unidad");
+    const { data, error } = await supabase.rpc("admin_fleet_unit_fuel_config", {
+      p_payload: { fleet_unit_id: fleetUnitId },
+    });
+    if (error) throw error;
+    return parseFleetUnitFuelConfigResponse(data, fleetUnitId);
+  } catch (error) {
+    throw normalizeCatalogRepositoryError(error);
+  }
+}
+
+// Replaces the full set of compatible fuel types for a fleet_unit. Local
+// validation mirrors what the RPC itself enforces authoritatively (the
+// backend remains the final source of truth) - never writes
+// fuel_types/fleet_unit_fuel_types directly.
+export async function setFleetUnitFuelTypes(
+  fleetUnitId: string,
+  fuelTypeIds: string[],
+): Promise<FleetUnitFuelConfig> {
+  try {
+    const supabase = await getSupabaseClient();
+    assertTechnicalUuid(fleetUnitId, "unidad");
+    if (!Array.isArray(fuelTypeIds) || fuelTypeIds.length < 1) {
+      throw new CatalogRepositoryError(
+        "fleet_unit_fuel_empty_selection",
+        "Seleccione al menos un tipo de combustible.",
+      );
+    }
+    const seen = new Set<string>();
+    for (const fuelTypeId of fuelTypeIds) {
+      if (typeof fuelTypeId !== "string" || !UUID_PATTERN.test(fuelTypeId)) {
+        throw new CatalogRepositoryError(
+          "invalid_id",
+          "El identificador técnico de un tipo de combustible no es válido.",
+        );
+      }
+      if (seen.has(fuelTypeId)) {
+        throw new CatalogRepositoryError(
+          "fleet_unit_fuel_duplicate_fuel_type",
+          "No puede seleccionar el mismo tipo de combustible más de una vez.",
+        );
+      }
+      seen.add(fuelTypeId);
+    }
+    const { data, error } = await supabase.rpc("admin_set_fleet_unit_fuel_types", {
+      p_payload: { fleet_unit_id: fleetUnitId, fuel_type_ids: fuelTypeIds },
+    });
+    if (error) throw error;
+    return parseFleetUnitFuelSetResponse(data, fleetUnitId);
   } catch (error) {
     throw normalizeCatalogRepositoryError(error);
   }

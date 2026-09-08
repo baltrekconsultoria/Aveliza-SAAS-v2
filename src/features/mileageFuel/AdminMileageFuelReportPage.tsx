@@ -17,7 +17,7 @@ import type { DriverMaster, FleetUnitMaster } from "../../types/fleetCloud";
 import { listDrivers } from "../drivers/driversRepository";
 import { listFleetUnits } from "../fleetUnits/fleetUnitsRepository";
 import { PhotoLightbox } from "../../components/PhotoLightbox";
-import { resolveOdometerPhotoSignedUrl } from "./mileageFuelMediaRepository";
+import { resolveMileageFuelEvidenceAccessUrl, resolveOdometerPhotoSignedUrl } from "./mileageFuelMediaRepository";
 import { getMonthlyMileageFuelReport } from "./mileageFuelRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
 
@@ -52,36 +52,103 @@ const TRIP_DIRECTION_LABELS: Record<string, string> = {
   round_trip: "Ida y vuelta",
 };
 
-function EvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
+// Generic on-demand evidence viewer: resolves an access URL only when "Ver"
+// is pressed (never eagerly for the whole table, so the 60s R2 TTL is never
+// wasted on rows the admin never opens), shows a small loading/error state,
+// and clears the URL from state as soon as the lightbox closes.
+function EvidenceViewButton({ resolve, caption }: { resolve: () => Promise<string>; caption: string }) {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-
-  if (!row.odometerPhotoBucket || !row.odometerPhotoPath) {
-    return <span className="text-slate-600">—</span>;
-  }
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleOpen = () => {
-    resolveOdometerPhotoSignedUrl(row.odometerPhotoBucket as string, row.odometerPhotoPath as string)
+    setError(null);
+    setIsLoading(true);
+    resolve()
       .then((url) => {
         setSignedUrl(url);
         setIsLightboxOpen(true);
       })
-      .catch(() => undefined);
+      .catch((caughtError: unknown) => {
+        const normalized =
+          caughtError instanceof MileageFuelRepositoryError ? caughtError : normalizeMileageFuelRepositoryError(caughtError);
+        setError(normalized.message);
+      })
+      .finally(() => setIsLoading(false));
+  };
+
+  const handleClose = () => {
+    setIsLightboxOpen(false);
+    setSignedUrl(null);
   };
 
   return (
-    <>
+    <div className="flex flex-col items-start gap-1">
       <button
         type="button"
         onClick={handleOpen}
-        className="flex items-center gap-1 text-[#e17cbd] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+        disabled={isLoading}
+        className="flex items-center gap-1 text-[#e17cbd] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-wait disabled:opacity-60"
       >
-        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+        {isLoading ? (
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        ) : (
+          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
         Ver
       </button>
-      <PhotoLightbox imageUrl={isLightboxOpen ? signedUrl : null} onClose={() => setIsLightboxOpen(false)} />
-    </>
+      {error && (
+        <span role="alert" className="text-[10px] font-semibold text-red-300">
+          {error}
+        </span>
+      )}
+      <PhotoLightbox imageUrl={isLightboxOpen ? signedUrl : null} caption={caption} onClose={handleClose} />
+    </div>
   );
+}
+
+async function resolveLegacyOdometerPhotoUrl(bucket: string, path: string): Promise<string> {
+  const url = await resolveOdometerPhotoSignedUrl(bucket, path);
+  if (!url) {
+    throw new MileageFuelRepositoryError("invalid_response", "No fue posible abrir la evidencia en este momento.");
+  }
+  return url;
+}
+
+// R2 (odometerFileId) always takes priority over the legacy Storage
+// fallback (odometerPhotoBucket/odometerPhotoPath) - never both at once.
+function OdometerEvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
+  if (row.odometerFileId) {
+    const fileId = row.odometerFileId;
+    return (
+      <EvidenceViewButton
+        resolve={() => resolveMileageFuelEvidenceAccessUrl(fileId)}
+        caption="Evidencia del odómetro"
+      />
+    );
+  }
+  if (row.odometerPhotoBucket && row.odometerPhotoPath) {
+    const bucket = row.odometerPhotoBucket;
+    const path = row.odometerPhotoPath;
+    return (
+      <EvidenceViewButton
+        resolve={() => resolveLegacyOdometerPhotoUrl(bucket, path)}
+        caption="Evidencia del odómetro"
+      />
+    );
+  }
+  return <span className="text-slate-600">—</span>;
+}
+
+// No legacy Storage fallback for the fuel receipt - it only ever exists as
+// R2 evidence.
+function FuelReceiptEvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
+  if (!row.fuelReceiptFileId) {
+    return <span className="text-slate-600">—</span>;
+  }
+  const fileId = row.fuelReceiptFileId;
+  return <EvidenceViewButton resolve={() => resolveMileageFuelEvidenceAccessUrl(fileId)} caption="Boleta de galonaje" />;
 }
 
 export function AdminMileageFuelReportPage() {
@@ -321,7 +388,7 @@ export function AdminMileageFuelReportPage() {
 
           <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[1180px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Fecha</th>
@@ -334,13 +401,14 @@ export function AdminMileageFuelReportPage() {
                     <th className="px-4 py-3 text-right">Recorrido</th>
                     <th className="px-4 py-3 text-right">Consumo</th>
                     <th className="px-4 py-3 text-right">Rendimiento</th>
-                    <th className="px-4 py-3">Evidencia</th>
+                    <th className="px-4 py-3">Odómetro</th>
+                    <th className="px-4 py-3">Boleta</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {report.details.length === 0 && (
                     <tr>
-                      <td colSpan={11} className="px-4 py-6 text-center text-slate-500">
+                      <td colSpan={12} className="px-4 py-6 text-center text-slate-500">
                         No hay registros para los filtros seleccionados.
                       </td>
                     </tr>
@@ -383,7 +451,10 @@ export function AdminMileageFuelReportPage() {
                         {formatEfficiency(row.efficiencyKmPerLiter)}
                       </td>
                       <td className="px-4 py-3">
-                        <EvidenceCell row={row} />
+                        <OdometerEvidenceCell row={row} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <FuelReceiptEvidenceCell row={row} />
                       </td>
                     </tr>
                   ))}

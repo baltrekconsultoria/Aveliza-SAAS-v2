@@ -111,6 +111,8 @@ export interface MileageFuelReportDetailRow {
   efficiencyKmPerLiter: number | null;
   odometerPhotoBucket: string | null;
   odometerPhotoPath: string | null;
+  odometerFileId: string | null;
+  fuelReceiptFileId: string | null;
   routes: MileageLogRouteLink[];
 }
 

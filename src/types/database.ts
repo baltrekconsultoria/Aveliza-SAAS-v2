@@ -1699,7 +1699,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_fleet_unit_fuel_config: { Args: { p_payload: Json }; Returns: Json }
       admin_monthly_mileage_fuel_report: { Args: { p_payload: Json }; Returns: Json }
+      admin_set_fleet_unit_fuel_types: { Args: { p_payload: Json }; Returns: Json }
       admin_set_user_active: {
         Args: {
           active: boolean

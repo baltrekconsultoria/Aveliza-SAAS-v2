@@ -251,6 +251,8 @@ function parseDetailRow(value: unknown): MileageFuelReportDetailRow {
     efficiencyKmPerLiter: nullableNumber(value, "efficiency_km_per_liter"),
     odometerPhotoBucket: nullableString(value, "odometer_photo_bucket"),
     odometerPhotoPath: nullableString(value, "odometer_photo_path"),
+    odometerFileId: nullableString(value, "odometer_file_id"),
+    fuelReceiptFileId: nullableString(value, "fuel_receipt_file_id"),
     routes: routes.map(parseRouteLink),
   };
 }

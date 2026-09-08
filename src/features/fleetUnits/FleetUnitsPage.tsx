@@ -4,6 +4,8 @@ import type { AuthUser } from "../../types";
 import type {
   CreateFleetUnitInput,
   FleetAssetStatus,
+  FleetUnitFuelConfig,
+  FleetUnitFuelTypeOption,
   FleetUnitMaster,
 } from "../../types/fleetCloud";
 import { useCarriers } from "../carriers/useCarriers";
@@ -65,6 +67,17 @@ function fleetUnitErrorMessage(
     code_sequence_exhausted:
       "No se pudo generar un nuevo código de unidad.",
     no_result: "La unidad ya no existe o fue modificada.",
+    fleet_unit_not_found: "La unidad ya no existe o fue modificada.",
+    fleet_unit_fuel_empty_selection:
+      "Seleccione al menos un tipo de combustible.",
+    fleet_unit_fuel_duplicate_fuel_type:
+      "No puede seleccionar el mismo tipo de combustible más de una vez.",
+    fleet_unit_fuel_invalid_selection:
+      "Uno de los combustibles seleccionados no es válido para esta unidad.",
+    fleet_unit_fuel_no_active_fuel:
+      "Debe seleccionar al menos un combustible activo.",
+    invalid_response:
+      "No fue posible leer la configuración de combustible.",
     unauthenticated:
       "Su sesión ya no es válida. Inicie sesión nuevamente.",
     forbidden: "No tiene permisos para realizar esta operación.",
@@ -197,6 +210,28 @@ function validateForm(
   };
 }
 
+// Set comparison, not array-order comparison - a re-ordered but otherwise
+// identical selection must never count as a change.
+function sameIdSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  return b.every((id) => setA.has(id));
+}
+
+function fleetUnitGeneralDataChanged(
+  current: FleetUnitMaster,
+  input: CreateFleetUnitInput,
+): boolean {
+  return (
+    (current.carrierId ?? null) !== (input.carrierId ?? null) ||
+    current.placa !== input.placa ||
+    (current.descripcion ?? null) !== (input.descripcion ?? null) ||
+    current.tipoVehiculo !== input.tipoVehiculo ||
+    (current.capacidadJabas ?? null) !== (input.capacidadJabas ?? null) ||
+    (current.capacidadMaximaKg ?? null) !== (input.capacidadMaximaKg ?? null)
+  );
+}
+
 export function FleetUnitsPage({
   currentUser,
 }: FleetUnitsPageProps) {
@@ -212,6 +247,8 @@ export function FleetUnitsPage({
     createFleetUnit,
     updateFleetUnit,
     setFleetUnitStatus,
+    getFleetUnitFuelConfig,
+    setFleetUnitFuelTypes,
   } = useFleetUnits();
   const {
     carriers,
@@ -239,6 +276,13 @@ export function FleetUnitsPage({
   const [errorSource, setErrorSource] =
     useState<"load" | "action">("load");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fuelConfig, setFuelConfig] = useState<FleetUnitFuelConfig | null>(null);
+  const [selectedFuelTypeIds, setSelectedFuelTypeIds] = useState<string[]>([]);
+  const [originalFuelTypeIds, setOriginalFuelTypeIds] = useState<string[]>([]);
+  const [isLoadingFuelConfig, setIsLoadingFuelConfig] = useState(false);
+  const [fuelConfigError, setFuelConfigError] = useState<string | null>(null);
+  const [fuelSelectionError, setFuelSelectionError] = useState<string | null>(null);
+  const fuelConfigRequestIdRef = useRef(0);
   const mutationLockRef = useRef(false);
   const isMountedRef = useRef(true);
   const successTimeoutRef =
@@ -413,6 +457,44 @@ export function FleetUnitsPage({
     setEditingFleetUnit(null);
     setFormValues({ ...EMPTY_FORM });
     setFormErrors({});
+    // Invalidate any in-flight fuel config request so a late response can
+    // never be applied to a different unit (or after the modal closed).
+    fuelConfigRequestIdRef.current += 1;
+    setFuelConfig(null);
+    setSelectedFuelTypeIds([]);
+    setOriginalFuelTypeIds([]);
+    setIsLoadingFuelConfig(false);
+    setFuelConfigError(null);
+    setFuelSelectionError(null);
+  };
+
+  const loadFuelConfig = (fleetUnitId: string) => {
+    const requestId = ++fuelConfigRequestIdRef.current;
+    setIsLoadingFuelConfig(true);
+    setFuelConfigError(null);
+    getFleetUnitFuelConfig(fleetUnitId)
+      .then((config) => {
+        if (!isMountedRef.current || fuelConfigRequestIdRef.current !== requestId) {
+          return;
+        }
+        const selectedIds = config.fuelTypes
+          .filter((option) => option.selected)
+          .map((option) => option.id);
+        setFuelConfig(config);
+        setSelectedFuelTypeIds(selectedIds);
+        setOriginalFuelTypeIds(selectedIds);
+        setIsLoadingFuelConfig(false);
+      })
+      .catch((caughtError: unknown) => {
+        if (!isMountedRef.current || fuelConfigRequestIdRef.current !== requestId) {
+          return;
+        }
+        setFuelConfigError(
+          fleetUnitErrorMessage(normalizeCatalogRepositoryError(caughtError)) ??
+            "No se pudo cargar la configuración de combustible.",
+        );
+        setIsLoadingFuelConfig(false);
+      });
   };
 
   const openCreateForm = () => {
@@ -423,6 +505,14 @@ export function FleetUnitsPage({
     setFormValues({ ...EMPTY_FORM });
     setEditingFleetUnit(null);
     setFormMode("create");
+    // "Nueva unidad" never shows or loads fuel configuration.
+    fuelConfigRequestIdRef.current += 1;
+    setFuelConfig(null);
+    setSelectedFuelTypeIds([]);
+    setOriginalFuelTypeIds([]);
+    setIsLoadingFuelConfig(false);
+    setFuelConfigError(null);
+    setFuelSelectionError(null);
   };
 
   const openEditForm = (fleetUnit: FleetUnitMaster) => {
@@ -446,6 +536,26 @@ export function FleetUnitsPage({
           : String(fleetUnit.capacidadMaximaKg),
     });
     setFormMode("edit");
+    setFuelConfig(null);
+    setSelectedFuelTypeIds([]);
+    setOriginalFuelTypeIds([]);
+    setFuelConfigError(null);
+    setFuelSelectionError(null);
+    loadFuelConfig(fleetUnit.supabaseId);
+  };
+
+  const retryFuelConfig = () => {
+    if (!editingFleetUnit) return;
+    loadFuelConfig(editingFleetUnit.supabaseId);
+  };
+
+  const toggleFuelType = (fuelTypeId: string) => {
+    setFuelSelectionError(null);
+    setSelectedFuelTypeIds((current) =>
+      current.includes(fuelTypeId)
+        ? current.filter((id) => id !== fuelTypeId)
+        : [...current, fuelTypeId],
+    );
   };
 
   const closeForm = () => {
@@ -490,30 +600,129 @@ export function FleetUnitsPage({
     setFormErrors(validation.errors);
     if (!validation.input) return;
 
+    // Fuel selection: edit mode only, validated locally before any RPC. The
+    // backend remains the final source of truth.
+    let baseChanged = false;
+    let fuelChanged = false;
+    if (currentMode === "edit" && fleetUnitToUpdate) {
+      if (isLoadingFuelConfig || fuelConfigError) return;
+
+      if (selectedFuelTypeIds.length === 0) {
+        setFuelSelectionError("Seleccione al menos un tipo de combustible.");
+        return;
+      }
+      const optionsById = new Map<string, FleetUnitFuelTypeOption>(
+        (fuelConfig?.fuelTypes ?? []).map((option) => [option.id, option]),
+      );
+      const hasActiveSelected = selectedFuelTypeIds.some(
+        (id) => optionsById.get(id)?.isActive === true,
+      );
+      if (!hasActiveSelected) {
+        setFuelSelectionError("Debe seleccionar al menos un combustible activo.");
+        return;
+      }
+      setFuelSelectionError(null);
+
+      const stillExists = fleetUnits.some(
+        (fleetUnit) => fleetUnit.supabaseId === fleetUnitToUpdate.supabaseId,
+      );
+      if (!stillExists) {
+        setFormErrors({ general: "La unidad ya no existe o fue modificada." });
+        return;
+      }
+
+      // Diffed against fleetUnitToUpdate (== editingFleetUnit), not the
+      // global fleetUnits list: after a partial-failure retry, editingFleetUnit
+      // is advanced to the already-saved general data (see below), so this
+      // stays correct even before the list has resynchronized via refresh().
+      baseChanged = fleetUnitGeneralDataChanged(fleetUnitToUpdate, validation.input);
+      fuelChanged = !sameIdSet(originalFuelTypeIds, selectedFuelTypeIds);
+
+      if (!baseChanged && !fuelChanged) {
+        resetForm();
+        setErrorSource("load");
+        return;
+      }
+    }
+
     mutationLockRef.current = true;
     setErrorSource("action");
     setActionError(null);
     setIsSubmitting(true);
     try {
       if (currentMode === "edit" && fleetUnitToUpdate) {
-        const currentFleetUnit = fleetUnits.find(
-          (fleetUnit) =>
-            fleetUnit.supabaseId ===
-            fleetUnitToUpdate.supabaseId,
-        );
-        if (!currentFleetUnit) {
+        let updatedFleetUnit = fleetUnitToUpdate;
+        if (baseChanged) {
+          updatedFleetUnit = await updateFleetUnit(fleetUnitToUpdate.supabaseId, {
+            ...validation.input,
+            estado: fleetUnitToUpdate.estado,
+          });
           if (isMountedRef.current) {
-            setFormErrors({
-              general:
-                "La unidad ya no existe o fue modificada.",
+            // Advance the baseline immediately so a retry after a
+            // downstream fuel-config failure never re-sends this same
+            // general-data update.
+            setEditingFleetUnit(updatedFleetUnit);
+            setFormValues({
+              placa: updatedFleetUnit.placa,
+              descripcion: updatedFleetUnit.descripcion ?? "",
+              carrierId: updatedFleetUnit.carrierId ?? "",
+              tipoVehiculo: updatedFleetUnit.tipoVehiculo,
+              capacidadJabas:
+                updatedFleetUnit.capacidadJabas === null
+                  ? ""
+                  : String(updatedFleetUnit.capacidadJabas),
+              capacidadMaximaKg:
+                updatedFleetUnit.capacidadMaximaKg === null
+                  ? ""
+                  : String(updatedFleetUnit.capacidadMaximaKg),
             });
           }
-          return;
         }
-        await updateFleetUnit(currentFleetUnit.supabaseId, {
-          ...validation.input,
-          estado: currentFleetUnit.estado,
-        });
+
+        if (fuelChanged) {
+          try {
+            const savedConfig = await setFleetUnitFuelTypes(
+              fleetUnitToUpdate.supabaseId,
+              selectedFuelTypeIds,
+            );
+            if (isMountedRef.current) {
+              const savedIds = savedConfig.fuelTypes.map((option) => option.id);
+              setOriginalFuelTypeIds(savedIds);
+              setSelectedFuelTypeIds(savedIds);
+              setFuelConfig((current) =>
+                current
+                  ? {
+                      ...current,
+                      fuelTypes: current.fuelTypes.map((option) => ({
+                        ...option,
+                        selected: savedIds.includes(option.id),
+                      })),
+                    }
+                  : current,
+              );
+            }
+          } catch (fuelError) {
+            if (isMountedRef.current) {
+              const normalizedFuelError = normalizeCatalogRepositoryError(fuelError);
+              if (baseChanged) {
+                // Two independent contracts, no fake atomicity: the general
+                // data already saved successfully - never claim success, and
+                // never close the modal, but never re-send it either.
+                setFormErrors({
+                  general:
+                    "Los datos generales se guardaron, pero no se pudo actualizar el tipo de combustible. Reintente guardar la configuración de combustible.",
+                });
+              } else {
+                setFuelSelectionError(
+                  fleetUnitErrorMessage(normalizedFuelError) ??
+                    "No se pudo actualizar el tipo de combustible.",
+                );
+              }
+            }
+            return;
+          }
+        }
+
         if (isMountedRef.current) {
           resetForm();
           setErrorSource("load");
@@ -734,6 +943,13 @@ export function FleetUnitsPage({
         onValueChange={changeFormValue}
         onSave={() => void submitFleetUnit()}
         onCancel={closeForm}
+        fuelTypeOptions={fuelConfig?.fuelTypes ?? []}
+        selectedFuelTypeIds={selectedFuelTypeIds}
+        isLoadingFuelConfig={isLoadingFuelConfig}
+        fuelConfigError={fuelConfigError}
+        fuelSelectionError={fuelSelectionError}
+        onToggleFuelType={toggleFuelType}
+        onRetryFuelConfig={retryFuelConfig}
       />
     </div>
   );

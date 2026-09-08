@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
+import type { FleetUnitFuelTypeOption } from "../../types/fleetCloud";
 
 export type FleetUnitFormField =
   | "placa"
@@ -43,6 +44,14 @@ interface FleetUnitFormModalProps {
   onValueChange: (field: FleetUnitFormField, value: string) => void;
   onSave: () => void;
   onCancel: () => void;
+  // Fuel type configuration - mode === "edit" only, loaded on-demand.
+  fuelTypeOptions: FleetUnitFuelTypeOption[];
+  selectedFuelTypeIds: string[];
+  isLoadingFuelConfig: boolean;
+  fuelConfigError: string | null;
+  fuelSelectionError: string | null;
+  onToggleFuelType: (fuelTypeId: string) => void;
+  onRetryFuelConfig: () => void;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -67,6 +76,13 @@ export function FleetUnitFormModal({
   onValueChange,
   onSave,
   onCancel,
+  fuelTypeOptions,
+  selectedFuelTypeIds,
+  isLoadingFuelConfig,
+  fuelConfigError,
+  fuelSelectionError,
+  onToggleFuelType,
+  onRetryFuelConfig,
 }: FleetUnitFormModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -142,6 +158,12 @@ export function FleetUnitFormModal({
   };
 
   if (!open) return null;
+
+  // Guardar stays disabled while the fuel configuration is loading or failed
+  // to load - there is no safe baseline to diff against otherwise (edit
+  // mode only; create mode never loads fuel configuration).
+  const disableSave =
+    isSaving || (mode === "edit" && (isLoadingFuelConfig || fuelConfigError !== null));
 
   return createPortal(
     <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm sm:p-4">
@@ -243,6 +265,76 @@ export function FleetUnitFormModal({
                 </p>
               )}
             </div>
+
+            {mode === "edit" && (
+              <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Tipo(s) de combustible
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Seleccione los combustibles compatibles con esta unidad.
+                  </p>
+                </div>
+
+                {isLoadingFuelConfig && (
+                  <p role="status" className="text-xs text-slate-400">
+                    Cargando tipos de combustible…
+                  </p>
+                )}
+
+                {!isLoadingFuelConfig && fuelConfigError && (
+                  <div className="space-y-2">
+                    <p role="alert" className="text-xs text-rose-300">
+                      {fuelConfigError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onRetryFuelConfig}
+                      disabled={isSaving}
+                      className="min-h-9 rounded-lg border border-slate-700 px-3 text-xs font-bold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                )}
+
+                {!isLoadingFuelConfig && !fuelConfigError && (
+                  <div className="space-y-1">
+                    {fuelTypeOptions.map((option) => {
+                      const isChecked = selectedFuelTypeIds.includes(option.id);
+                      return (
+                        <label
+                          key={option.id}
+                          className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 hover:bg-slate-800/40"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={isSaving}
+                            onChange={() => onToggleFuelType(option.id)}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 text-[#971d75] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb]"
+                          />
+                          <span className="text-sm text-slate-200">
+                            {option.name}
+                            {!option.isActive && (
+                              <span className="block text-[11px] font-normal text-amber-300">
+                                Inactivo · asignación existente
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                    {fuelSelectionError && (
+                      <p role="alert" className="text-xs text-rose-300">
+                        {fuelSelectionError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label
@@ -443,7 +535,7 @@ export function FleetUnitFormModal({
             <button
               type="button"
               onClick={onSave}
-              disabled={isSaving}
+              disabled={disableSave}
               className="min-h-11 rounded-xl bg-[#971d75] px-5 text-sm font-bold text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving

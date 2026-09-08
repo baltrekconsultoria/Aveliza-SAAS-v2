@@ -175,3 +175,54 @@ export async function createPresignedPutUrl(
     expiresIn: PRESIGNED_PUT_EXPIRES_SECONDS,
   };
 }
+
+// Fixed, non-configurable parameters of the temporary-read flow (r2-access):
+// 60 second expiry, GET only, never caller-configurable. objectKey must
+// always come from a value already read from file_assets by the caller --
+// never from request input.
+const PRESIGNED_GET_EXPIRES_SECONDS = 60;
+const REQUIRED_PRESIGNED_GET_SIGNED_HEADERS = ["host"];
+
+export interface PresignedGetResult {
+  url: string;
+  expiresIn: number;
+}
+
+// Purpose-built presigned GET for short-lived read access. Not a
+// general-purpose signer: method, signQuery, allHeaders, and the expiry are
+// all fixed here, never caller-configurable. Only objectKey varies per call.
+//
+// Fails closed (throws R2ConfigurationError, category
+// "presign_signed_headers_incomplete") if the resulting presigned URL's
+// X-Amz-SignedHeaders does not include host -- i.e. if host is not actually
+// bound into the SigV4 signature, this function refuses to return a URL.
+export async function createPresignedGetUrl(
+  client: AwsClient,
+  bucketUrl: string,
+  objectKey: string,
+): Promise<PresignedGetResult> {
+  const url = new URL(`${bucketUrl}/${objectKey}`);
+  url.searchParams.set("X-Amz-Expires", String(PRESIGNED_GET_EXPIRES_SECONDS));
+
+  const signedRequest = await client.sign(url.toString(), {
+    method: "GET",
+    aws: { signQuery: true, allHeaders: true },
+  });
+
+  const signedUrl = signedRequest.url;
+  const signedHeadersParam = new URL(signedUrl).searchParams.get("X-Amz-SignedHeaders") ?? "";
+  const signedHeaderList = signedHeadersParam.split(";").filter(Boolean);
+
+  const missing = REQUIRED_PRESIGNED_GET_SIGNED_HEADERS.filter((header) => !signedHeaderList.includes(header));
+  if (missing.length > 0) {
+    throw new R2ConfigurationError(
+      "presign_signed_headers_incomplete",
+      `Presigned GET is missing required signed headers: ${missing.join(", ")}`,
+    );
+  }
+
+  return {
+    url: signedUrl,
+    expiresIn: PRESIGNED_GET_EXPIRES_SECONDS,
+  };
+}

@@ -1,6 +1,7 @@
 import type {
   CreateFleetUnitInput,
   FleetAssetStatus,
+  FleetUnitFuelConfig,
   FleetUnitMaster,
   UpdateFleetUnitInput,
 } from "../../types/fleetCloud";
@@ -8,8 +9,10 @@ import type { CatalogRepositoryError } from "../catalog/catalogRepositorySupport
 import { useFleetMaster } from "../fleet/useFleetMaster";
 import {
   createFleetUnit as createRemoteFleetUnit,
+  getFleetUnitFuelConfig as getRemoteFleetUnitFuelConfig,
   isFleetUnitsSupabaseMode,
   listFleetUnits,
+  setFleetUnitFuelTypes as setRemoteFleetUnitFuelTypes,
   setFleetUnitStatus as setRemoteFleetUnitStatus,
   sortFleetUnits,
   updateFleetUnit as updateRemoteFleetUnit,
@@ -34,6 +37,13 @@ export interface UseFleetUnitsResult {
     supabaseId: string,
     status: FleetAssetStatus,
   ) => Promise<FleetUnitMaster>;
+  getFleetUnitFuelConfig: (
+    fleetUnitId: string,
+  ) => Promise<FleetUnitFuelConfig>;
+  setFleetUnitFuelTypes: (
+    fleetUnitId: string,
+    fuelTypeIds: string[],
+  ) => Promise<FleetUnitFuelConfig>;
 }
 
 export function useFleetUnits(): UseFleetUnitsResult {
@@ -62,5 +72,7 @@ export function useFleetUnits(): UseFleetUnitsResult {
     createFleetUnit: result.createItem,
     updateFleetUnit: result.updateItem,
     setFleetUnitStatus: result.setItemStatus,
+    getFleetUnitFuelConfig: getRemoteFleetUnitFuelConfig,
+    setFleetUnitFuelTypes: setRemoteFleetUnitFuelTypes,
   };
 }

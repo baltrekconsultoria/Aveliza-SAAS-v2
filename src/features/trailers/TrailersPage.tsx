@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_PAGE_SIZE, usePagination } from "../../components/Pagination";
 import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type {
@@ -347,6 +348,21 @@ export function TrailersPage({
       typeFilter,
     ],
   );
+  // Pagination is applied AFTER search + filters, over filteredTrailers -
+  // never before. Resets to page 1 on any search/filter/pageSize change;
+  // clamps back into range on its own if the filtered set shrinks (a
+  // create/deactivate/refresh) so a stale page index can never render empty.
+  const [trailerPageSize, setTrailerPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const {
+    page: trailerPage,
+    pageItems: paginatedTrailers,
+    setPage: setTrailerPage,
+  } = usePagination<TrailerMaster>(filteredTrailers, trailerPageSize, [
+    normalizedSearch,
+    statusFilter,
+    typeFilter,
+    carrierFilter,
+  ]);
   const hasActiveFilters =
     normalizedSearch !== "" ||
     statusFilter !== "all" ||
@@ -721,8 +737,9 @@ export function TrailersPage({
       )}
 
       <TrailerList
-        trailers={filteredTrailers}
+        trailers={paginatedTrailers}
         totalTrailers={trailers.length}
+        filteredCount={filteredTrailers.length}
         hasActiveFilters={hasActiveFilters}
         search={search}
         statusFilter={statusFilter}
@@ -745,6 +762,10 @@ export function TrailersPage({
           void changeTrailerStatus(trailer, status)
         }
         onRefresh={refreshTrailers}
+        page={trailerPage}
+        pageSize={trailerPageSize}
+        onPageChange={setTrailerPage}
+        onPageSizeChange={setTrailerPageSize}
       />
 
       <TrailerFormModal

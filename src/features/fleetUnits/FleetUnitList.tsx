@@ -1,4 +1,5 @@
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { Ban, Pencil, Plus, Power, RefreshCw, Wrench } from "lucide-react";
+import { PageSizeSelect, PaginationControls } from "../../components/Pagination";
 import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 import type {
@@ -22,6 +23,10 @@ export interface FleetUnitCarrierFilterOption {
 interface FleetUnitListProps {
   fleetUnits: FleetUnitMaster[];
   totalFleetUnits: number;
+  // Count after search+filters, before pagination - fleetUnits above is
+  // already the current page's slice, so this is what the result count and
+  // "Mostrando X-Y de Z" text must use, never fleetUnits.length.
+  filteredCount: number;
   hasActiveFilters: boolean;
   search: string;
   statusFilter: FleetUnitStatusFilter;
@@ -43,6 +48,10 @@ interface FleetUnitListProps {
     status: FleetAssetStatus,
   ) => void;
   onRefresh: () => void;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
 }
 
 const STATUS_LABELS: Record<FleetAssetStatus, string> = {
@@ -102,6 +111,7 @@ function carrierFilterValue(
 export function FleetUnitList({
   fleetUnits,
   totalFleetUnits,
+  filteredCount,
   hasActiveFilters,
   search,
   statusFilter,
@@ -120,9 +130,13 @@ export function FleetUnitList({
   onEdit,
   onChangeStatus,
   onRefresh,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
 }: FleetUnitListProps) {
   const resultCount = hasActiveFilters
-    ? `${fleetUnits.length} de ${totalFleetUnits} unidades`
+    ? `${filteredCount} de ${totalFleetUnits} unidades`
     : totalFleetUnits === 1
       ? "1 unidad registrada"
       : `${totalFleetUnits} unidades registradas`;
@@ -253,13 +267,16 @@ export function FleetUnitList({
             className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40"
           />
         </div>
+        <div className="sm:w-32">
+          <PageSizeSelect id="fleet-unit-page-size" value={pageSize} onChange={onPageSizeChange} />
+        </div>
       </div>
 
       {isLoading && totalFleetUnits === 0 ? (
         <p className="px-4 py-10 text-center text-slate-400">Cargando unidades…</p>
-      ) : hasLoadError && fleetUnits.length === 0 ? (
+      ) : hasLoadError && filteredCount === 0 ? (
         <p className="px-4 py-10 text-center text-slate-400">No se pudo cargar el catálogo de unidades.</p>
-      ) : fleetUnits.length === 0 ? (
+      ) : filteredCount === 0 ? (
         <p className="px-4 py-10 text-center text-slate-400">
           {totalFleetUnits === 0
             ? "No hay unidades registradas."
@@ -277,66 +294,113 @@ export function FleetUnitList({
                     {STATUS_LABELS[fleetUnit.estado]}
                   </span>
                 </div>
-                <p className="mt-1.5 break-words font-mono text-sm font-bold text-slate-100">{fleetUnit.placa}</p>
-                <p className="mt-0.5 text-xs text-slate-400">{VEHICLE_TYPE_LABELS[fleetUnit.tipoVehiculo]}</p>
-                {fleetUnit.descripcion && (
-                  <p className="mt-1 break-words text-xs text-slate-400">{fleetUnit.descripcion}</p>
-                )}
-                <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
-                  <div className="col-span-2 min-w-0">
-                    <dt className="text-slate-500">Transportista</dt>
-                    <dd className="mt-0.5 break-words text-slate-300">{carrierLabel(fleetUnit.carrierId, carrierDirectory)}</dd>
-                  </div>
-                  <div className="col-span-2 min-w-0">
-                    <dt className="text-slate-500">Capacidad</dt>
-                    <dd className="mt-0.5 text-slate-300">
-                      {fleetUnit.tipoVehiculo === "tractor" ? (
-                        <span className="text-slate-500">Sin capacidad propia</span>
-                      ) : capacitySummary(fleetUnit).length > 0 ? (
-                        <div className="space-y-0.5">
-                          {capacitySummary(fleetUnit).map((line) => (
-                            <p key={line}>{line}</p>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-500">Sin definir</span>
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-                {canManage && (
-                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-800 pt-3">
-                    <button type="button" onClick={() => onEdit(fleetUnit)} disabled={isMutating} aria-label={`Editar ${fleetUnit.placa}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-700 px-3 text-xs font-bold text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
-                      <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                      Editar
-                    </button>
-                    {fleetUnit.estado === "active" && (
-                      <>
-                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "maintenance")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
-                          Enviar a mantenimiento
-                        </button>
-                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
-                          Desactivar
-                        </button>
-                      </>
+
+                {/* Content (left) + compact action column (right) side by side,
+                    so the card's height is driven by whichever is taller -
+                    never by a bottom action row added on top of the content. */}
+                <div className="mt-1.5 flex min-w-0 items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-mono text-sm font-bold text-slate-100">{fleetUnit.placa}</p>
+                    <p className="mt-0.5 text-xs text-slate-400">{VEHICLE_TYPE_LABELS[fleetUnit.tipoVehiculo]}</p>
+                    {fleetUnit.descripcion && (
+                      <p className="mt-1 break-words text-xs text-slate-400">{fleetUnit.descripcion}</p>
                     )}
-                    {fleetUnit.estado === "maintenance" && (
-                      <>
-                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
+                    <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2 text-xs">
+                      <div className="col-span-2 min-w-0">
+                        <dt className="text-slate-500">Transportista</dt>
+                        <dd className="mt-0.5 break-words text-slate-300">{carrierLabel(fleetUnit.carrierId, carrierDirectory)}</dd>
+                      </div>
+                      <div className="col-span-2 min-w-0">
+                        <dt className="text-slate-500">Capacidad</dt>
+                        <dd className="mt-0.5 text-slate-300">
+                          {fleetUnit.tipoVehiculo === "tractor" ? (
+                            <span className="text-slate-500">Sin capacidad propia</span>
+                          ) : capacitySummary(fleetUnit).length > 0 ? (
+                            <div className="space-y-0.5">
+                              {capacitySummary(fleetUnit).map((line) => (
+                                <p key={line}>{line}</p>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-slate-500">Sin definir</span>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {canManage && (
+                    <div className="flex w-20 shrink-0 flex-col gap-1.5 border-l border-slate-800 pl-2">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(fleetUnit)}
+                        disabled={isMutating}
+                        aria-label={`Editar ${fleetUnit.placa}`}
+                        className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-[#e772bb] transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil aria-hidden="true" className="h-4 w-4" />
+                        Editar
+                      </button>
+                      {fleetUnit.estado === "active" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onChangeStatus(fleetUnit, "maintenance")}
+                            disabled={isMutating}
+                            title="Enviar a mantenimiento"
+                            aria-label="Enviar a mantenimiento"
+                            className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-amber-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Wrench aria-hidden="true" className="h-4 w-4" />
+                            Mant.
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onChangeStatus(fleetUnit, "inactive")}
+                            disabled={isMutating}
+                            className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Ban aria-hidden="true" className="h-4 w-4" />
+                            Desactivar
+                          </button>
+                        </>
+                      )}
+                      {fleetUnit.estado === "maintenance" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onChangeStatus(fleetUnit, "active")}
+                            disabled={isMutating}
+                            className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Power aria-hidden="true" className="h-4 w-4" />
+                            Activar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onChangeStatus(fleetUnit, "inactive")}
+                            disabled={isMutating}
+                            className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Ban aria-hidden="true" className="h-4 w-4" />
+                            Desactivar
+                          </button>
+                        </>
+                      )}
+                      {fleetUnit.estado === "inactive" && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeStatus(fleetUnit, "active")}
+                          disabled={isMutating}
+                          className="flex min-h-11 flex-col items-center justify-center gap-0.5 break-words rounded-lg border border-slate-700 px-1 py-1.5 text-center text-[10px] font-bold leading-tight text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Power aria-hidden="true" className="h-4 w-4" />
                           Activar
                         </button>
-                        <button type="button" onClick={() => onChangeStatus(fleetUnit, "inactive")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-rose-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
-                          Desactivar
-                        </button>
-                      </>
-                    )}
-                    {fleetUnit.estado === "inactive" && (
-                      <button type="button" onClick={() => onChangeStatus(fleetUnit, "active")} disabled={isMutating} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs font-bold text-emerald-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-50">
-                        Activar
-                      </button>
-                    )}
-                  </div>
-                )}
+                      )}
+                    </div>
+                  )}
+                </div>
               </article>
             ))}
           </div>
@@ -489,6 +553,15 @@ export function FleetUnitList({
               </tbody>
             </table>
           </div>
+
+          <PaginationControls
+            page={page}
+            pageSize={pageSize}
+            totalItems={filteredCount}
+            itemLabelSingular="unidad"
+            itemLabelPlural="unidades"
+            onPageChange={onPageChange}
+          />
         </>
       )}
     </section>

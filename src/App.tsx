@@ -33,8 +33,7 @@ import { CarriersPage } from "./features/carriers/CarriersPage";
 import { DestinationsPage } from "./features/destinations/DestinationsPage";
 import { OriginsPage } from "./features/origins/OriginsPage";
 import { DriversPage } from "./features/drivers/DriversPage";
-import { FleetUnitsPage } from "./features/fleetUnits/FleetUnitsPage";
-import { TrailersPage } from "./features/trailers/TrailersPage";
+import { FleetUnitsManagementPage } from "./features/fleetUnits/FleetUnitsManagementPage";
 import { PurchaseOrderPage } from "./features/purchaseOrders/PurchaseOrderPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { isPurchaseOrdersSupabaseMode } from "./features/purchaseOrders/purchaseOrderRepositorySupport";
@@ -616,6 +615,10 @@ export default function App() {
   // State variables loaded from localStorage or initialized with premium mock data matching screenshots
   const [currentTab, setCurrentTab] = useState<string>(() => moduleIdFromPath(location.pathname) ?? "dashboard");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Desktop-only sidebar collapse (icons-only rail). Independent of
+  // isMobileMenuOpen by design - never read/written together - and starts
+  // expanded every session (no persistence yet, per current scope).
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const selectTab = useCallback((tabId: string) => {
     const path = pathForModule(tabId);
@@ -3076,6 +3079,7 @@ export default function App() {
       <AppShell
       isMobileMenuOpen={isMobileMenuOpen}
       onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
+      isSidebarCollapsed={isSidebarCollapsed}
       header={
         <AppHeader
           currentUser={currentUser}
@@ -3097,6 +3101,8 @@ export default function App() {
           canAccessTab={canAccessTab}
           onSelectTab={selectTab}
           onCloseMobileMenu={() => setIsMobileMenuOpen(false)}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
           onOpenNewOrderModal={
             isPurchaseOrdersCloudMode
               ? undefined
@@ -4435,10 +4441,7 @@ export default function App() {
 
           {/* ================================== TAB: UNIDADES (CRUD) ================================== */}
           {currentTab === "unidades" && (isSupabaseFleetUnitCatalog ? (
-            <div className="min-w-0 space-y-8">
-              <FleetUnitsPage currentUser={currentUser} />
-              <TrailersPage currentUser={currentUser} />
-            </div>
+            <FleetUnitsManagementPage currentUser={currentUser} />
           ) : (
             <div className="flex flex-col gap-8 animate-fadeIn">
               {/* Header */}

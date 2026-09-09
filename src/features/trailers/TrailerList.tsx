@@ -1,4 +1,5 @@
 import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { PageSizeSelect, PaginationControls } from "../../components/Pagination";
 import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type { CarrierMaster } from "../../types/carriers";
 import type {
@@ -23,6 +24,10 @@ export interface TrailerCarrierFilterOption {
 interface TrailerListProps {
   trailers: TrailerMaster[];
   totalTrailers: number;
+  // Count after search+filters, before pagination - trailers above is
+  // already the current page's slice, so this is what the result count and
+  // "Mostrando X-Y de Z" text must use, never trailers.length.
+  filteredCount: number;
   hasActiveFilters: boolean;
   search: string;
   statusFilter: TrailerStatusFilter;
@@ -46,6 +51,10 @@ interface TrailerListProps {
     status: FleetAssetStatus,
   ) => void;
   onRefresh: () => void;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
 }
 
 export const TRAILER_TYPE_LABELS: Record<
@@ -96,6 +105,7 @@ function carrierFilterValue(filter: TrailerCarrierFilter): string {
 export function TrailerList({
   trailers,
   totalTrailers,
+  filteredCount,
   hasActiveFilters,
   search,
   statusFilter,
@@ -116,9 +126,13 @@ export function TrailerList({
   onEdit,
   onChangeStatus,
   onRefresh,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
 }: TrailerListProps) {
   const resultCount = hasActiveFilters
-    ? `${trailers.length} de ${totalTrailers} activos`
+    ? `${filteredCount} de ${totalTrailers} activos`
     : totalTrailers === 1
       ? "1 activo registrado"
       : `${totalTrailers} activos registrados`;
@@ -168,7 +182,7 @@ export function TrailerList({
         </div>
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_12rem_12rem_15rem] xl:items-end">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1fr)_10rem_10rem_13rem_8rem] xl:items-end">
         <div className="min-w-0 space-y-1.5">
           <label
             htmlFor="trailer-search"
@@ -273,6 +287,7 @@ export function TrailerList({
             className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus:border-[#971d75] focus:outline-none focus:ring-2 focus:ring-[#971d75]/40"
           />
         </div>
+        <PageSizeSelect id="trailer-page-size" value={pageSize} onChange={onPageSizeChange} />
       </div>
 
       <div className="max-w-full overflow-x-auto rounded-xl border border-slate-800">
@@ -429,7 +444,7 @@ export function TrailerList({
                   Cargando activos…
                 </td>
               </tr>
-            ) : hasLoadError && trailers.length === 0 ? (
+            ) : hasLoadError && filteredCount === 0 ? (
               <tr>
                 <td
                   colSpan={columnCount}
@@ -438,7 +453,7 @@ export function TrailerList({
                   No se pudo cargar el catálogo de activos.
                 </td>
               </tr>
-            ) : trailers.length === 0 ? (
+            ) : filteredCount === 0 ? (
               <tr>
                 <td
                   colSpan={columnCount}
@@ -453,6 +468,17 @@ export function TrailerList({
           </tbody>
         </table>
       </div>
+
+      {filteredCount > 0 && (
+        <PaginationControls
+          page={page}
+          pageSize={pageSize}
+          totalItems={filteredCount}
+          itemLabelSingular="activo"
+          itemLabelPlural="activos"
+          onPageChange={onPageChange}
+        />
+      )}
     </section>
   );
 }

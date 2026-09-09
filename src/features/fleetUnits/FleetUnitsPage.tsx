@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_PAGE_SIZE, usePagination } from "../../components/Pagination";
 import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import type { AuthUser } from "../../types";
 import type {
@@ -375,6 +376,20 @@ export function FleetUnitsPage({
       statusFilter,
     ],
   );
+  // Pagination is applied AFTER search + filters, over filteredFleetUnits -
+  // never before. Resets to page 1 on any search/filter/pageSize change;
+  // clamps back into range on its own if the filtered set shrinks (a
+  // create/deactivate/refresh) so a stale page index can never render empty.
+  const [fleetUnitPageSize, setFleetUnitPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const {
+    page: fleetUnitPage,
+    pageItems: paginatedFleetUnits,
+    setPage: setFleetUnitPage,
+  } = usePagination<FleetUnitMaster>(filteredFleetUnits, fleetUnitPageSize, [
+    normalizedSearch,
+    statusFilter,
+    carrierFilter,
+  ]);
   const hasActiveFilters =
     normalizedSearch !== "" ||
     statusFilter !== "all" ||
@@ -906,8 +921,9 @@ export function FleetUnitsPage({
       )}
 
       <FleetUnitList
-        fleetUnits={filteredFleetUnits}
+        fleetUnits={paginatedFleetUnits}
         totalFleetUnits={fleetUnits.length}
+        filteredCount={filteredFleetUnits.length}
         hasActiveFilters={hasActiveFilters}
         search={search}
         statusFilter={statusFilter}
@@ -928,6 +944,10 @@ export function FleetUnitsPage({
           void changeFleetUnitStatus(fleetUnit, status)
         }
         onRefresh={refreshFleetUnits}
+        page={fleetUnitPage}
+        pageSize={fleetUnitPageSize}
+        onPageChange={setFleetUnitPage}
+        onPageSizeChange={setFleetUnitPageSize}
       />
 
       <FleetUnitFormModal

@@ -1,6 +1,6 @@
 # Auditoría de gaps SaaS para migración BI Compras
 
-Fecha de auditoría: 2026-09-09  
+Fecha de auditoría: 2026-09-09
 Rama auditada: `feature/bi-compras-source-migration` (base `origin/development` en `0ca9fc7`).
 
 ## 1. Resumen

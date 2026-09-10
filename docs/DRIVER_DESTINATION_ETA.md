@@ -28,8 +28,22 @@ sea posterior a la hora de confirmación del Chofer para operaciones online; la
 consistencia server-side se evaluará cuando exista una señal operacional
 confiable y diseñada para offline.
 
-La UI de Chofer (SAAS-2B) será responsable de exigir y presentar el dato en
-`America/Lima`. Esta fase no modifica UI.
+SAAS-2B captura el dato en el mismo formulario **Registrar carga** del
+Chofer. Es obligatorio para operaciones nuevas, usa fecha y hora sin segundos
+y se interpreta explícitamente en `America/Lima`, incluso si el dispositivo
+tiene otra zona configurada. Antes de confirmar, la UI convierte la hora civil
+de Lima a un instante ISO 8601 con `Z` y exige que sea posterior al momento de
+confirmación del Chofer. No limita una fecha máxima y permite seleccionar el
+día siguiente, por ejemplo 23:30 → 00:45.
+
+Al quedar offline, ese instante ya convertido se guarda dentro del mismo
+payload de IndexedDB junto con su `request_id`. El sincronizador lo reenvía sin
+recalcularlo ni compararlo de nuevo con su propio reloj; por eso una ETA que ya
+pasó cuando se recupera la conexión sigue siendo válida para el replay.
+
+La acción **Editar datos reales** no muestra ni cambia esta ETA. La ETA queda
+inmutable desde esta UI hasta que exista una decisión funcional explícita para
+permitir su corrección posterior.
 
 ## Persistencia, auditoría e idempotencia
 

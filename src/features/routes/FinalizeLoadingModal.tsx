@@ -11,6 +11,7 @@ import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
+import { limaLocalDateTimeToIso } from "./driverDestinationEta";
 
 // "finalize" records the Route's first real collection and completes it in
 // the same step; "editActuals" corrects those same fields afterwards on a
@@ -76,9 +77,15 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
   const [grossWeightKgInput, setGrossWeightKgInput] = useState(
     mode === "editActuals" && route.grossWeightKg !== null ? String(route.grossWeightKg) : "",
   );
+  // This is intentionally only part of the initial registration flow. A
+  // completed Route's real-data correction does not change the ETA declared
+  // when the Driver left the farm.
+  const [estimatedDestinationArrivalInput, setEstimatedDestinationArrivalInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const isFinalizeEtaMissing =
+    mode === "finalize" && estimatedDestinationArrivalInput.trim().length === 0;
 
   const updateLine = (index: number, patch: Partial<LineDraft>) => {
     setLines((previous) =>
@@ -107,11 +114,38 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
       setError("Ingrese el peso bruto (kg) del camión cargado. Debe ser mayor a cero.");
       return;
     }
+    const estimatedDestinationArrivalAt =
+      mode === "finalize" ? limaLocalDateTimeToIso(estimatedDestinationArrivalInput) : null;
+    if (mode === "finalize" && estimatedDestinationArrivalInput.trim().length === 0) {
+      setError("Ingrese la llegada estimada al destino.");
+      return;
+    }
+    if (mode === "finalize" && estimatedDestinationArrivalAt === null) {
+      setError("Ingrese una fecha y hora válidas para la llegada estimada al destino.");
+      return;
+    }
+    // Capture-time validation only. Queued work is replayed verbatim later,
+    // so it must never be compared again with the synchronization clock.
+    if (
+      mode === "finalize" &&
+      estimatedDestinationArrivalAt !== null &&
+      new Date(estimatedDestinationArrivalAt).getTime() <= Date.now()
+    ) {
+      setError("La llegada estimada debe ser posterior a la hora actual.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const outcome =
         mode === "finalize"
-          ? await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg)
+          ? await finishLoadingAndDepart(
+              route.supabaseId,
+              route.version,
+              parsedLines,
+              route.code,
+              grossWeightKg,
+              estimatedDestinationArrivalAt,
+            )
           : await updateCompletedRouteActuals(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg);
       onSuccess(outcome);
     } catch (caughtError) {
@@ -247,6 +281,29 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
               </p>
             </div>
 
+            {mode === "finalize" && (
+              <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <label className="block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Llegada estimada al destino
+                  </span>
+                  <input
+                    type="datetime-local"
+                    step={60}
+                    required
+                    value={estimatedDestinationArrivalInput}
+                    disabled={isSubmitting}
+                    aria-describedby="estimated-destination-arrival-help"
+                    onChange={(event) => setEstimatedDestinationArrivalInput(event.target.value)}
+                    className="mt-1 w-full min-h-11 max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                  />
+                </label>
+                <p id="estimated-destination-arrival-help" className="mt-1.5 text-[11px] text-slate-500">
+                  Indica la hora aproximada en que llegarás al destino. Campo obligatorio.
+                </p>
+              </div>
+            )}
+
             {error && (
               <div
                 role="alert"
@@ -269,7 +326,7 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
             <button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isFinalizeEtaMissing}
               className="min-h-11 rounded-xl bg-[#971d75] px-5 text-xs font-bold text-white transition-colors hover:bg-[#801862] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
             >
               {isSubmitting ? "Guardando…" : mode === "finalize" ? "Confirmar carga" : "Guardar cambios"}

@@ -35,6 +35,10 @@ export interface CommercialPurchaseOrder {
   supplierId: string;
   supplierCode: string;
   supplierName: string;
+  /** Frozen RS_COMPRA identity returned by the commercial order RPC. */
+  buyingLegalEntityId: string | null;
+  buyingLegalEntityCode: string | null;
+  buyingLegalEntityName: string | null;
   currencyCode: PurchaseOrderCurrencyCode;
   operationalStatus: PurchaseOrderOperationalStatus;
   commercialVersion: number;
@@ -101,6 +105,8 @@ export interface UpdatePurchaseOrderItemInput
 export interface CreatePurchaseOrderCommercialInput {
   dispatchDate: string;
   supplierId: string;
+  /** Omit only while the buying-legal-entity catalogue is unavailable. */
+  buyingLegalEntityId?: string | null;
   items: CreatePurchaseOrderItemInput[];
 }
 
@@ -109,6 +115,8 @@ export interface UpdatePurchaseOrderCommercialInput {
   expectedCommercialVersion: number;
   dispatchDate: string;
   supplierId: string;
+  /** Undefined preserves the current assignment; null is an explicit clear. */
+  buyingLegalEntityId?: string | null;
   items: UpdatePurchaseOrderItemInput[];
 }
 

@@ -83,6 +83,19 @@ function nullableString(
   return invalidResponse();
 }
 
+/**
+ * The remote schema intentionally remains on the pre-RS_COMPRA version until
+ * its migration is applied. Missing snapshot keys therefore mean unassigned
+ * during this compatibility window; explicit null has the same domain value.
+ */
+function optionalNullableString(
+  record: Record<string, unknown>,
+  key: string,
+): string | null {
+  if (!(key in record)) return null;
+  return nullableString(record, key);
+}
+
 function cancellationReasonValue(value: string): string {
   const characterCount = Array.from(value).length;
   if (
@@ -290,6 +303,9 @@ export function parseCommercialPurchaseOrder(
     supplierId: stringValue(value, "supplier_id"),
     supplierCode: stringValue(value, "supplier_code"),
     supplierName: stringValue(value, "supplier_name"),
+    buyingLegalEntityId: optionalNullableString(value, "buying_legal_entity_id"),
+    buyingLegalEntityCode: optionalNullableString(value, "buying_legal_entity_code"),
+    buyingLegalEntityName: optionalNullableString(value, "buying_legal_entity_name"),
     currencyCode,
     operationalStatus: currentOperationalStatus,
     commercialVersion,

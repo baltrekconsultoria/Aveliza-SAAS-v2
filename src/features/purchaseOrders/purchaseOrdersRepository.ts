@@ -76,24 +76,36 @@ function updateItemPayload(item: UpdatePurchaseOrderItemInput): Json {
 function createCommercialPayload(
   input: CreatePurchaseOrderCommercialInput,
 ): Json {
-  return {
+  const payload: Record<string, Json | undefined> = {
     dispatch_date: trimmed(input.dispatchDate),
     supplier_id: trimmed(input.supplierId),
     currency_code: "PEN",
     items: input.items.map(createItemPayload),
   };
+  if (input.buyingLegalEntityId !== undefined) {
+    payload.buying_legal_entity_id = input.buyingLegalEntityId === null
+      ? null
+      : trimmed(input.buyingLegalEntityId);
+  }
+  return payload;
 }
 
 function updateCommercialPayload(
   input: UpdatePurchaseOrderCommercialInput,
 ): Json {
-  return {
+  const payload: Record<string, Json | undefined> = {
     purchase_order_id: normalizePurchaseOrderId(input.purchaseOrderId),
     expected_commercial_version: input.expectedCommercialVersion,
     dispatch_date: trimmed(input.dispatchDate),
     supplier_id: trimmed(input.supplierId),
     items: input.items.map(updateItemPayload),
   };
+  if (input.buyingLegalEntityId !== undefined) {
+    payload.buying_legal_entity_id = input.buyingLegalEntityId === null
+      ? null
+      : trimmed(input.buyingLegalEntityId);
+  }
+  return payload;
 }
 
 function updateLogisticsPayload(

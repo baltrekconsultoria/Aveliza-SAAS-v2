@@ -267,6 +267,19 @@ export function PurchaseOrderDetailModal({
             </div>
             <div className="min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Razón social compradora
+              </dt>
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-200">
+                {order.buyingLegalEntityName ?? "Sin asignar"}
+              </dd>
+              {order.buyingLegalEntityCode && (
+                <dd className="mt-0.5 break-words font-mono text-[11px] text-slate-500">
+                  {order.buyingLegalEntityCode}
+                </dd>
+              )}
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Estado
               </dt>
               <dd className="mt-1 break-words text-sm font-semibold text-slate-200">

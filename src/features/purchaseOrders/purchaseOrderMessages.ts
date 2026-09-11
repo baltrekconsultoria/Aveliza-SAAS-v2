@@ -133,7 +133,7 @@ type CommercialCatalogError =
   | null;
 
 export function purchaseOrderCatalogErrorMessage(
-  catalogLabel: "Proveedores" | "Productos",
+  catalogLabel: "Proveedores" | "Productos" | "Razones sociales compradoras",
   error: CommercialCatalogError,
 ): string | null {
   if (!error) return null;

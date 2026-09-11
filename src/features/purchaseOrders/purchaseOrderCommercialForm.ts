@@ -7,6 +7,7 @@ import type {
   UpdatePurchaseOrderItemInput,
 } from "../../types/purchaseOrdersCloud";
 import type { SupplierMaster } from "../../types/suppliers";
+import type { BuyingLegalEntity } from "../../types/buyingLegalEntities";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,6 +30,7 @@ export interface PurchaseOrderCommercialDraftLine {
 
 export interface PurchaseOrderCommercialDraft {
   supplierId: string;
+  buyingLegalEntityId: string;
   dispatchDate: string;
   /** El orden de este arreglo es el orden visual y origina displayOrder. */
   items: PurchaseOrderCommercialDraftLine[];
@@ -47,6 +49,7 @@ export interface PurchaseOrderCommercialEditBase {
   expectedCommercialVersion: number;
   originalSupplierId: string;
   originalSupplierName: string;
+  originalBuyingLegalEntityId: string | null;
   historicalItems: readonly PurchaseOrderCommercialHistoricalItem[];
 }
 
@@ -66,6 +69,7 @@ export interface PurchaseOrderCommercialLineErrors {
 
 export interface PurchaseOrderCommercialFormErrors {
   supplierId?: string;
+  buyingLegalEntityId?: string;
   dispatchDate?: string;
   items?: string;
   form?: string;
@@ -75,6 +79,7 @@ export interface PurchaseOrderCommercialFormErrors {
 export interface PurchaseOrderCommercialFormCatalogs {
   suppliers: readonly SupplierMaster[];
   products: readonly ProductMaster[];
+  buyingLegalEntities: readonly BuyingLegalEntity[];
 }
 
 export interface PurchaseOrderCommercialProductContext {
@@ -165,7 +170,7 @@ function hasLineErrors(errors: PurchaseOrderCommercialLineErrors): boolean {
 
 function hasFormErrors(errors: PurchaseOrderCommercialFormErrors): boolean {
   return (
-    Boolean(errors.supplierId || errors.dispatchDate || errors.items || errors.form) ||
+    Boolean(errors.supplierId || errors.buyingLegalEntityId || errors.dispatchDate || errors.items || errors.form) ||
     Object.keys(errors.lines).length > 0
   );
 }
@@ -247,6 +252,7 @@ export function createEmptyPurchaseOrderCommercialDraft(
 ): PurchaseOrderCommercialDraft {
   return {
     supplierId: "",
+    buyingLegalEntityId: "",
     dispatchDate,
     items: [createEmptyPurchaseOrderCommercialLine(draftKey)],
   };
@@ -259,6 +265,7 @@ export function createPurchaseOrderCommercialEditState(
   return {
     draft: {
       supplierId: order.supplierId,
+      buyingLegalEntityId: order.buyingLegalEntityId ?? "",
       dispatchDate: order.dispatchDate,
       items: order.items.map((item, index) => ({
         draftKey: draftKeys[index] ?? `draft-line-${index + 1}`,
@@ -276,6 +283,7 @@ export function createPurchaseOrderCommercialEditState(
       expectedCommercialVersion: order.commercialVersion,
       originalSupplierId: order.supplierId,
       originalSupplierName: order.supplierName,
+      originalBuyingLegalEntityId: order.buyingLegalEntityId,
       historicalItems: order.items.map((item) => ({
         itemId: item.id,
         productId: item.productId,
@@ -392,6 +400,20 @@ function supplierSelectionError(
   return undefined;
 }
 
+function buyingLegalEntitySelectionError(
+  buyingLegalEntityId: string,
+  catalogs: PurchaseOrderCommercialFormCatalogs,
+  base: PurchaseOrderCommercialEditBase | null,
+): string | undefined {
+  if (!buyingLegalEntityId) {
+    return base?.originalBuyingLegalEntityId === null ? undefined : "Seleccione una razón social compradora.";
+  }
+  if (base && buyingLegalEntityId === base.originalBuyingLegalEntityId) return undefined;
+  return catalogs.buyingLegalEntities.some((entity) => entity.supabaseId === buyingLegalEntityId)
+    ? undefined
+    : "Seleccione una razón social compradora activa disponible.";
+}
+
 function productSelectionError(
   line: PurchaseOrderCommercialDraftLine,
   catalogs: PurchaseOrderCommercialFormCatalogs,
@@ -444,6 +466,7 @@ export function validatePurchaseOrderCommercialDraft(
 ): PurchaseOrderCommercialFormErrors {
   const errors: PurchaseOrderCommercialFormErrors = { lines: {} };
   errors.supplierId = supplierSelectionError(draft.supplierId, catalogs, base);
+  errors.buyingLegalEntityId = buyingLegalEntitySelectionError(draft.buyingLegalEntityId, catalogs, base);
 
   if (!draft.dispatchDate) {
     errors.dispatchDate = "Seleccione la fecha de despacho.";
@@ -509,6 +532,7 @@ export function validatePurchaseOrderCommercialDraft(
   });
 
   if (errors.supplierId === undefined) delete errors.supplierId;
+  if (errors.buyingLegalEntityId === undefined) delete errors.buyingLegalEntityId;
   return errors;
 }
 
@@ -523,6 +547,7 @@ export function buildCreatePurchaseOrderCommercialInput(
     ok: true,
     input: {
       supplierId: draft.supplierId,
+      buyingLegalEntityId: draft.buyingLegalEntityId,
       dispatchDate: draft.dispatchDate,
       items: lines.map((line, index) => createItemInput(line, index)),
     },
@@ -553,6 +578,9 @@ export function buildUpdatePurchaseOrderCommercialInput(
       supplierId: draft.supplierId,
       dispatchDate: draft.dispatchDate,
       items: lines.map((line, index) => createUpdateItemInput(line, index)),
+      ...(draft.buyingLegalEntityId !== (base.originalBuyingLegalEntityId ?? "")
+        ? { buyingLegalEntityId: draft.buyingLegalEntityId || null }
+        : {}),
     },
   };
 }

@@ -18,6 +18,7 @@ import type {
   UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
 import type { SupplierMaster } from "../../types/suppliers";
+import type { BuyingLegalEntity } from "../../types/buyingLegalEntities";
 import {
   applyPurchaseOrderHistoricalProductSelection,
   applyPurchaseOrderProductSelection,
@@ -55,6 +56,7 @@ const FOCUSABLE_SELECTOR = [
 interface PurchaseOrderCommercialFormCommonProps {
   suppliers: readonly SupplierMaster[];
   products: readonly ProductMaster[];
+  buyingLegalEntities: readonly BuyingLegalEntity[];
   onCancel: () => void;
   isSubmitting: boolean;
   submitError?: string | null;
@@ -62,6 +64,7 @@ interface PurchaseOrderCommercialFormCommonProps {
   submitBlocked?: boolean;
   supplierCatalogAvailable?: boolean;
   productCatalogAvailable?: boolean;
+  buyingLegalEntityCatalogAvailable?: boolean;
   catalogAvailabilityNotice?: string | null;
   conflict?: {
     isReloading: boolean;
@@ -224,6 +227,7 @@ function PurchaseOrderCommercialFormSession(
   >({});
   const supplierCatalogAvailable = props.supplierCatalogAvailable ?? true;
   const productCatalogAvailable = props.productCatalogAvailable ?? true;
+  const buyingLegalEntityCatalogAvailable = props.buyingLegalEntityCatalogAvailable ?? true;
   const controlsDisabled =
     props.isSubmitting || isAwaitingSubmit || props.conflict?.isReloading === true;
   interactionDisabledRef.current = controlsDisabled;
@@ -255,6 +259,10 @@ function PurchaseOrderCommercialFormSession(
       },
     ];
   }, [editBase, selectableSuppliers]);
+  const buyingLegalEntityOptions = useMemo(() => props.buyingLegalEntities.map((entity) => ({
+    id: entity.supabaseId,
+    label: `${entity.code} — ${entity.name}`,
+  })), [props.buyingLegalEntities]);
   const totalPreview = calculatePurchaseOrderTotalPreview(draft.items);
 
   useEffect(() => {
@@ -515,7 +523,7 @@ function PurchaseOrderCommercialFormSession(
       }
       return revalidatePurchaseOrderProductSelectionErrors(
         nextDraft,
-        { suppliers: props.suppliers, products: props.products },
+        { suppliers: props.suppliers, products: props.products, buyingLegalEntities: props.buyingLegalEntities },
         editBase,
         { ...current, lines: nextLines, form: undefined },
       );
@@ -562,7 +570,7 @@ function PurchaseOrderCommercialFormSession(
     setErrors((current) =>
       revalidatePurchaseOrderProductSelectionErrors(
         nextDraft,
-        { suppliers: props.suppliers, products: props.products },
+        { suppliers: props.suppliers, products: props.products, buyingLegalEntities: props.buyingLegalEntities },
         editBase,
         current,
       ),
@@ -580,6 +588,7 @@ function PurchaseOrderCommercialFormSession(
     const catalogs = {
       suppliers: props.suppliers,
       products: props.products,
+      buyingLegalEntities: props.buyingLegalEntities,
     };
     if (props.mode === "create") {
       setLocalSubmitError(null);
@@ -737,6 +746,27 @@ function PurchaseOrderCommercialFormSession(
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
+                <label htmlFor="purchase-order-buying-legal-entity" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Razón social compradora
+                </label>
+                <SearchableSelect
+                  id="purchase-order-buying-legal-entity"
+                  value={draft.buyingLegalEntityId}
+                  onChange={(value) => {
+                    setLocalSubmitError(null);
+                    setDraft((current) => ({ ...current, buyingLegalEntityId: value }));
+                    setErrors((current) => ({ ...current, buyingLegalEntityId: undefined, form: undefined }));
+                  }}
+                  disabled={controlsDisabled || !buyingLegalEntityCatalogAvailable || buyingLegalEntityOptions.length === 0}
+                  aria-describedby={fieldErrorId(errors.buyingLegalEntityId, "purchase-order-buying-legal-entity-error")}
+                  placeholder={props.mode === "edit" && editBase?.originalBuyingLegalEntityId === null ? "Sin asignar" : "Seleccione una razón social compradora"}
+                  options={buyingLegalEntityOptions.map((entity) => ({ value: entity.id, label: entity.label }))}
+                  className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
+                />
+                {buyingLegalEntityOptions.length === 0 && <p className="mt-1 text-xs text-amber-300">No hay razones sociales compradoras activas disponibles.</p>}
+                {errors.buyingLegalEntityId && <p id="purchase-order-buying-legal-entity-error" className="mt-1 text-xs text-rose-300">{errors.buyingLegalEntityId}</p>}
+              </div>
+              <div>
                 <label
                   htmlFor="purchase-order-supplier"
                   className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400"
@@ -892,7 +922,7 @@ function PurchaseOrderCommercialFormSession(
                   );
                   const productContext = resolvePurchaseOrderProductContext(
                     line,
-                    { suppliers: props.suppliers, products: props.products },
+                    { suppliers: props.suppliers, products: props.products, buyingLegalEntities: props.buyingLegalEntities },
                     editBase,
                   );
                   const linePreview = calculatePurchaseOrderLinePreview(line);

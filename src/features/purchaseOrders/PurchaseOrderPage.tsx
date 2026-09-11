@@ -32,6 +32,7 @@ import type {
 } from "../../types/purchaseOrdersCloud";
 import { useProducts } from "../products/useProducts";
 import { useSuppliers } from "../suppliers/useSuppliers";
+import { useBuyingLegalEntities } from "../buyingLegalEntities/useBuyingLegalEntities";
 import { PurchaseOrderCommercialFormModal } from "./PurchaseOrderCommercialFormModal";
 import {
   isSelectablePurchaseOrderProduct,
@@ -121,6 +122,7 @@ function PurchaseOrderCommercialController({
 }: PurchaseOrderCommercialControllerProps) {
   const supplierCatalog = useSuppliers();
   const productCatalog = useProducts();
+  const buyingLegalEntityCatalog = useBuyingLegalEntities();
   const { showSuccess } = useCreationSuccess();
   const mountedRef = useRef(false);
   const operationEpochRef = useRef(0);
@@ -162,15 +164,20 @@ function PurchaseOrderCommercialController({
     "Productos",
     productCatalog.error,
   );
+  const buyingLegalEntityError = purchaseOrderCatalogErrorMessage(
+    "Razones sociales compradoras",
+    buyingLegalEntityCatalog.error,
+  );
   const catalogsLoading =
-    !catalogsStarted || supplierCatalog.isLoading || productCatalog.isLoading;
-  const catalogsHaveError = supplierError !== null || productError !== null;
+    !catalogsStarted || supplierCatalog.isLoading || productCatalog.isLoading || buyingLegalEntityCatalog.isLoading;
+  const catalogsHaveError = supplierError !== null || productError !== null || buyingLegalEntityError !== null;
   const activeSupplierCount = supplierCatalog.suppliers.filter(
     isSelectablePurchaseOrderSupplier,
   ).length;
   const activeProductCount = productCatalog.products.filter(
     isSelectablePurchaseOrderProduct,
   ).length;
+  const activeBuyingLegalEntityCount = buyingLegalEntityCatalog.entities.length;
   const catalogsReady = catalogsStarted && !catalogsLoading && !catalogsHaveError;
   const supplierCatalogAvailable =
     catalogsStarted && !supplierCatalog.isLoading && supplierError === null;
@@ -179,15 +186,16 @@ function PurchaseOrderCommercialController({
   const canOpenCreate =
     catalogsReady &&
     activeSupplierCount > 0 &&
-    activeProductCount > 0;
+    activeProductCount > 0 &&
+    activeBuyingLegalEntityCount > 0;
   const canOpenEdit =
     !commercialHook.isMutating && formMode === null;
   const createUnavailableReason = canOpenCreate && !commercialHook.isMutating && formMode === null
     ? null
     : !catalogsReady
       ? "Los catálogos comerciales deben terminar de cargar correctamente antes de crear un pedido."
-      : activeSupplierCount === 0 || activeProductCount === 0
-        ? "Se requiere al menos un proveedor y un producto activos para crear un pedido."
+      : activeSupplierCount === 0 || activeProductCount === 0 || activeBuyingLegalEntityCount === 0
+        ? "Se requiere al menos un proveedor, producto y razón social compradora activos para crear un pedido."
         : commercialHook.isMutating
           ? "Hay una operación comercial en curso."
           : "Cierre el formulario comercial actual antes de crear otro pedido.";
@@ -362,6 +370,7 @@ function PurchaseOrderCommercialController({
     void Promise.allSettled([
       supplierCatalog.refresh(),
       productCatalog.refresh(),
+      buyingLegalEntityCatalog.refresh(),
     ]);
   };
 
@@ -375,7 +384,7 @@ function PurchaseOrderCommercialController({
       refreshWarning ||
       catalogsLoading ||
       (!catalogsLoading && catalogsHaveError) ||
-      (catalogsReady && (activeSupplierCount === 0 || activeProductCount === 0)),
+      (catalogsReady && (activeSupplierCount === 0 || activeProductCount === 0 || activeBuyingLegalEntityCount === 0)),
   );
   const notices = !hasNotices ? null : (
     <div className="space-y-3">
@@ -447,6 +456,7 @@ function PurchaseOrderCommercialController({
         >
           {supplierError && <p>{supplierError}</p>}
           {productError && <p className={supplierError ? "mt-1" : ""}>{productError}</p>}
+          {buyingLegalEntityError && <p className={supplierError || productError ? "mt-1" : ""}>{buyingLegalEntityError}</p>}
           <button
             type="button"
             onClick={refreshCatalogs}
@@ -458,7 +468,7 @@ function PurchaseOrderCommercialController({
       )}
 
       {catalogsReady &&
-        (activeSupplierCount === 0 || activeProductCount === 0) && (
+        (activeSupplierCount === 0 || activeProductCount === 0 || activeBuyingLegalEntityCount === 0) && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
             {activeSupplierCount === 0 && (
               <p>No hay proveedores activos disponibles para pedidos nuevos.</p>
@@ -466,6 +476,11 @@ function PurchaseOrderCommercialController({
             {activeProductCount === 0 && (
               <p className={activeSupplierCount === 0 ? "mt-1" : ""}>
                 No hay productos activos disponibles para pedidos nuevos.
+              </p>
+            )}
+            {activeBuyingLegalEntityCount === 0 && (
+              <p className={activeSupplierCount === 0 || activeProductCount === 0 ? "mt-1" : ""}>
+                No hay razones sociales compradoras activas disponibles para pedidos nuevos.
               </p>
             )}
             <p className="mt-2 text-xs text-amber-300/80">
@@ -493,6 +508,7 @@ function PurchaseOrderCommercialController({
           mode="create"
           suppliers={supplierCatalog.suppliers}
           products={productCatalog.products}
+          buyingLegalEntities={buyingLegalEntityCatalog.entities}
           onCancel={closeForm}
           onSubmit={submitCreate}
           isSubmitting={commercialHook.isMutating}
@@ -500,6 +516,7 @@ function PurchaseOrderCommercialController({
           sessionRevision={formSessionRevision}
           supplierCatalogAvailable={supplierCatalogAvailable}
           productCatalogAvailable={productCatalogAvailable}
+          buyingLegalEntityCatalogAvailable={catalogsStarted && !buyingLegalEntityCatalog.isLoading && buyingLegalEntityError === null}
           onFetchLatestPrice={commercialHook.getLatestSupplierProductPrice}
         />
       )}
@@ -510,6 +527,7 @@ function PurchaseOrderCommercialController({
           editingOrder={editingOrder}
           suppliers={supplierCatalog.suppliers}
           products={productCatalog.products}
+          buyingLegalEntities={buyingLegalEntityCatalog.entities}
           onCancel={closeForm}
           onSubmit={submitUpdate}
           isSubmitting={commercialHook.isMutating}
@@ -517,10 +535,11 @@ function PurchaseOrderCommercialController({
           sessionRevision={formSessionRevision}
           supplierCatalogAvailable={supplierCatalogAvailable}
           productCatalogAvailable={productCatalogAvailable}
+          buyingLegalEntityCatalogAvailable={catalogsStarted && !buyingLegalEntityCatalog.isLoading && buyingLegalEntityError === null}
           onFetchLatestPrice={commercialHook.getLatestSupplierProductPrice}
           submitBlocked={hasConflict}
           catalogAvailabilityNotice={
-            supplierCatalogAvailable && productCatalogAvailable
+            supplierCatalogAvailable && productCatalogAvailable && !buyingLegalEntityCatalog.isLoading && buyingLegalEntityError === null
               ? null
               : "Algunas opciones del catálogo no están disponibles. Puede conservar las relaciones actuales, pero no seleccionar nuevas opciones hasta actualizar el catálogo."
           }

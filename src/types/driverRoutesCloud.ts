@@ -1,5 +1,13 @@
 import type { FarmReference } from "./farmReference";
 
+export type DriverLoadLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  captured_at: string;
+  source: "device_geolocation";
+};
+
 export type DriverRouteStatus =
   | "scheduled"
   | "moving"

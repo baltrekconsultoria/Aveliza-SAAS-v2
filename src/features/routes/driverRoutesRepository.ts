@@ -4,6 +4,7 @@ import type {
   DriverRouteDetail,
   DriverRouteSummary,
   DriverRouteTransitionResult,
+  DriverLoadLocation,
 } from "../../types/driverRoutesCloud";
 import {
   DriverRouteRepositoryError,
@@ -322,6 +323,7 @@ export async function finishLoadingAndDepart(
   lines: DriverRouteActualLineInput[],
   routeCode: string,
   grossWeightKg: number,
+  location: DriverLoadLocation,
 ): Promise<DriverTransitionOutcome> {
   const normalizedRouteId = normalizeRouteId(routeId);
   return executeTransition({
@@ -337,6 +339,7 @@ export async function finishLoadingAndDepart(
       route_id: normalizedRouteId,
       expected_route_version: expectedRouteVersion,
       gross_weight_kg: grossWeightKg,
+      location,
       lines: lines.map((line) => ({
         purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
         actual_crates: line.actualCrates,

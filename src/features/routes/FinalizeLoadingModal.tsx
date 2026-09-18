@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import type { DriverRouteDetail } from "../../types/driverRoutesCloud";
+import { DriverGeolocationError, requestDriverLocation } from "./driverGeolocation";
 import {
   finishLoadingAndDepart,
   updateCompletedRouteActuals,
@@ -109,14 +110,30 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
     }
     setIsSubmitting(true);
     try {
-      const outcome =
-        mode === "finalize"
-          ? await finishLoadingAndDepart(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg)
-          : await updateCompletedRouteActuals(route.supabaseId, route.version, parsedLines, route.code, grossWeightKg);
+      let outcome: DriverTransitionOutcome;
+      if (mode === "finalize") {
+        const location = await requestDriverLocation();
+        outcome = await finishLoadingAndDepart(
+          route.supabaseId,
+          route.version,
+          parsedLines,
+          route.code,
+          grossWeightKg,
+          location,
+        );
+      } else {
+        outcome = await updateCompletedRouteActuals(
+          route.supabaseId,
+          route.version,
+          parsedLines,
+          route.code,
+          grossWeightKg,
+        );
+      }
       onSuccess(outcome);
     } catch (caughtError) {
       const normalized =
-        caughtError instanceof DriverRouteRepositoryError
+        caughtError instanceof DriverRouteRepositoryError || caughtError instanceof DriverGeolocationError
           ? caughtError
           : normalizeDriverRouteRepositoryError(caughtError);
       setError(normalized.message);

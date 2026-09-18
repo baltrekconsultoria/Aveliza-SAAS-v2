@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Ban, Pencil, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Ban, MapPin, Pencil, RefreshCw, X } from "lucide-react";
 import type { AuthUser } from "../../types";
 import { isProgrammer } from "../../config/roles";
 import type { RouteDetail, RouteOperationalStatus } from "../../types/routesCloud";
 import { useCreationSuccess } from "../../components/creationSuccess/CreationSuccessContext";
 import { FarmMediaGallery } from "../farms/FarmMediaGallery";
+import { FarmMap } from "../../components/FarmMap";
 import { annulRoute, cancelRoute, getRouteDetail } from "./routesRepository";
-import { canAnnulRoutes, canCancelRoutes } from "./routePermissions";
+import { canAnnulRoutes, canCancelRoutes, canViewRoutes } from "./routePermissions";
+import { getRouteCompletionLocation } from "./routeCompletionLocation";
 import { normalizeRouteRepositoryError, RouteRepositoryError } from "./routesRepositorySupport";
 import {
   displayOrDash,
@@ -95,6 +97,10 @@ function LifecycleRow({
       </span>
     </div>
   );
+}
+
+function formatCoordinate(value: number): string {
+  return value.toFixed(6);
 }
 
 export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = false, onEdit, onTerminalTransition }: RouteDetailModalProps) {
@@ -314,6 +320,8 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
   const isAnnullable = Boolean(
     route && canAnnulRoutes(currentUser) && ANNULLABLE_STATUSES.has(route.status),
   );
+  const completionLocation = route ? getRouteCompletionLocation(route.events) : null;
+  const canViewCompletionLocation = canViewRoutes(currentUser);
 
   return createPortal(
     <div
@@ -765,6 +773,62 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                   </tbody>
                 </table>
               </div>
+
+              {canViewCompletionLocation && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Ubicación de cierre
+                  </h3>
+                  {completionLocation ? (
+                    <>
+                      <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300">
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
+                        Ubicación registrada
+                      </div>
+                      <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <Field
+                          label="Capturada"
+                          value={formatRouteTimestamp(completionLocation.capturedAt)}
+                        />
+                        <Field
+                          label="Precisión"
+                          value={`${completionLocation.accuracyM} m`}
+                        />
+                        <Field
+                          label="Latitud"
+                          value={formatCoordinate(completionLocation.latitude)}
+                        />
+                        <Field
+                          label="Longitud"
+                          value={formatCoordinate(completionLocation.longitude)}
+                        />
+                      </dl>
+                      <div className="mt-4">
+                        <FarmMap
+                          latitude={completionLocation.latitude}
+                          longitude={completionLocation.longitude}
+                          readOnly
+                          ariaLabel="Mapa de ubicación de cierre de ruta"
+                          heightClassName="h-64"
+                        />
+                      </div>
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${completionLocation.latitude},${completionLocation.longitude}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#971d75]/40 bg-[#971d75]/10 px-4 text-xs font-bold text-[#e17cbd] transition-colors hover:bg-[#971d75]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                      >
+                        <MapPin className="h-4 w-4" aria-hidden="true" />
+                        Ver en mapa
+                      </a>
+                    </>
+                  ) : (
+                    <p className="mt-3 text-sm text-slate-400">
+                      No se registró ubicación para esta ruta.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Ciclo de vida (secundario) */}
               <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">

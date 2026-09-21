@@ -30,6 +30,7 @@ export interface FarmMapProps {
   readOnly?: boolean;
   onLocationChange?: (latitude: number, longitude: number) => void;
   heightClassName?: string;
+  ariaLabel?: string;
   // Set to false while a parent accordion/tab keeps this mounted but
   // display:none's it, then back to true on reopen - Leaflet cannot measure
   // a hidden container, so invalidateSize() must re-run once it is visible
@@ -48,6 +49,7 @@ export function FarmMap({
   readOnly = false,
   onLocationChange,
   heightClassName = "h-56",
+  ariaLabel = "Mapa de ubicación de la granja",
   isVisible = true,
 }: FarmMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -128,7 +130,7 @@ export function FarmMap({
     <div
       ref={containerRef}
       role={readOnly ? "img" : undefined}
-      aria-label={readOnly ? "Mapa de ubicación de la granja" : undefined}
+      aria-label={readOnly ? ariaLabel : undefined}
       className={`w-full ${heightClassName} overflow-hidden rounded-xl border border-slate-700`}
     />
   );

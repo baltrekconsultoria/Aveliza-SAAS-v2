@@ -2,6 +2,8 @@
 
 Fuente: inventario en vivo de Supabase Cloud (proyecto `tvwjtuotawpamkgtiote`) vía Supabase MCP en modo solo lectura, cruzado con `supabase/migrations/`. Última verificación: 2026-08-28, con schema hasta la migración `20260827100000_driver_route_gross_weight.sql` aplicada.
 
+> Vigencia: el catálogo `purchasing_companies` y sus columnas de Pedido están implementados y verificados en local en la rama `feature/purchasing-companies`; siguen pendientes de despliegue a Cloud.
+
 No es un dump completo del schema — para el detalle exacto de columnas/tipos, la fuente autoritativa siempre es `supabase/migrations/` y el propio Cloud (`list_tables`, `execute_sql` de solo lectura). Este documento explica la forma y las convenciones.
 
 Ver también: [ARCHITECTURE.md](ARCHITECTURE.md) · [AUTH_BOOTSTRAP.md](AUTH_BOOTSTRAP.md) · [BUSINESS_RULES.md](BUSINESS_RULES.md)
@@ -12,6 +14,7 @@ Ver también: [ARCHITECTURE.md](ARCHITECTURE.md) · [AUTH_BOOTSTRAP.md](AUTH_BOO
 - **Catálogos con soft-deactivate**: `carriers`, `destinations`, `origins`, `products`, `suppliers`, `farms` usan `is_active boolean`, nunca DELETE físico — ninguna tiene política RLS de `delete`, así que el borrado físico está bloqueado a nivel de base de datos, no solo de UI.
 - **Fleet con `status` (texto/enum), no `is_active`**: `drivers`, `fleet_units`, `trailers` usan `status`.
 - **Snapshots para integridad histórica**: `purchase_orders`, `route_lines` y sobre todo `routes` congelan copias de código/nombre en el momento relevante (`supplier_code_snapshot`, `farm_name_snapshot`, `destination_snapshot`, `driver_code_snapshot`, etc.). Renombrar un catálogo después nunca reescribe el historial — ver ADR [0002](adr/0002-catalog-snapshots.md).
+- **Razón social compradora en Pedidos**: `purchasing_companies` es un catálogo con `code`, `name` e `is_active`. `purchase_orders` conserva la FK `purchasing_company_id` y los snapshots `purchasing_company_code_snapshot`/`purchasing_company_name_snapshot`. Las tres columnas pueden ser `NULL` sólo en Pedidos históricos anteriores a la mejora; su backfill será manual con decisión de negocio.
 - **Códigos de negocio inmutables generados por trigger**: cada catálogo tiene su secuencia + trigger `tg_<tabla>_assign_code` (`PROD-nnn`, `PROV-nnn`, `GRAN-nnn`, `TR-nnn`, `DRV-nnn`, `UNT-nnn`, `TRL-nnn`, `DEST-nnn`, `ORG-nnn`, códigos de Ruta/Pedido propios). El código nunca se reutiliza ni se edita.
 - **Escritura solo vía RPC**: las tablas operacionales (`routes`, `route_lines`, `purchase_orders`, `purchase_order_items`) tienen políticas RLS de **solo SELECT** para los roles de negocio — todo INSERT/UPDATE pasa por una función `SECURITY DEFINER`. `route_operation_requests` tiene RLS activo con **cero políticas**: es deliberadamente inaccesible salvo desde dentro de una RPC.
 - **Idempotencia**: `route_operation_requests` guarda `request_id` + hash del payload canónico por operación (`create_route`, `update_route`, `finish_loading_and_depart`, etc.) — un reintento con el mismo `request_id` devuelve la respuesta original en vez de repetir el efecto (crítico para la cola offline del Chofer, ver [PWA_OFFLINE.md](PWA_OFFLINE.md)).
@@ -28,8 +31,9 @@ Ver también: [ARCHITECTURE.md](ARCHITECTURE.md) · [AUTH_BOOTSTRAP.md](AUTH_BOO
 | Tabla | Notas |
 |---|---|
 | `suppliers` | Catálogo `PROV-nnn`. |
+| `purchasing_companies` | Catálogo `PCO-nnn` de razones sociales compradoras. |
 | `products` | Catálogo `PROD-nnn`, `weight_min_kg`/`weight_max_kg`. |
-| `purchase_orders` | 27 columnas. `supplier_id`/`farm_id`/`carrier_id` + sus snapshots, `destination` (texto plano — **de nivel Pedido**, distinto de `routes.destination_id`, ver [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md)), `operational_status`, `commercial_version`/`synced_commercial_version` (control de concurrencia optimista), cancelación con actor/motivo. |
+| `purchase_orders` | `supplier_id`/`purchasing_company_id`/`farm_id`/`carrier_id` + sus snapshots; la razón social compradora es inmutable tras crear el Pedido. `destination` (texto plano — **de nivel Pedido**, distinto de `routes.destination_id`, ver [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md)), `operational_status`, `commercial_version`/`synced_commercial_version` (control de concurrencia optimista), cancelación con actor/motivo. |
 | `purchase_order_items` | Líneas del Pedido: `product_id` + snapshot, `configured_min/max_weight_snapshot`, `crates`, `birds_per_crate`, `requested_min/max_weight`, `price_per_kg`, `reference_amount`, `display_order`. |
 
 ### Logística / Rutas

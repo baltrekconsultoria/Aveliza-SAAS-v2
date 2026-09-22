@@ -18,6 +18,7 @@ import type {
   UpdatePurchaseOrderCommercialInput,
 } from "../../types/purchaseOrdersCloud";
 import type { SupplierMaster } from "../../types/suppliers";
+import type { PurchasingCompanyMaster } from "../../types/purchasingCompanies";
 import {
   applyPurchaseOrderHistoricalProductSelection,
   applyPurchaseOrderProductSelection,
@@ -32,6 +33,7 @@ import {
   getPurchaseOrderHistoricalItem,
   isSelectablePurchaseOrderProduct,
   isSelectablePurchaseOrderSupplier,
+  isSelectablePurchasingCompany,
   numberAsDraftText,
   resolvePurchaseOrderProductContext,
   revalidatePurchaseOrderProductSelectionErrors,
@@ -55,6 +57,7 @@ const FOCUSABLE_SELECTOR = [
 interface PurchaseOrderCommercialFormCommonProps {
   suppliers: readonly SupplierMaster[];
   products: readonly ProductMaster[];
+  purchasingCompanies: readonly PurchasingCompanyMaster[];
   onCancel: () => void;
   isSubmitting: boolean;
   submitError?: string | null;
@@ -62,6 +65,7 @@ interface PurchaseOrderCommercialFormCommonProps {
   submitBlocked?: boolean;
   supplierCatalogAvailable?: boolean;
   productCatalogAvailable?: boolean;
+  purchasingCompanyCatalogAvailable?: boolean;
   catalogAvailabilityNotice?: string | null;
   conflict?: {
     isReloading: boolean;
@@ -224,6 +228,7 @@ function PurchaseOrderCommercialFormSession(
   >({});
   const supplierCatalogAvailable = props.supplierCatalogAvailable ?? true;
   const productCatalogAvailable = props.productCatalogAvailable ?? true;
+  const purchasingCompanyCatalogAvailable = props.purchasingCompanyCatalogAvailable ?? true;
   const controlsDisabled =
     props.isSubmitting || isAwaitingSubmit || props.conflict?.isReloading === true;
   interactionDisabledRef.current = controlsDisabled;
@@ -236,6 +241,14 @@ function PurchaseOrderCommercialFormSession(
     () => props.products.filter(isSelectablePurchaseOrderProduct),
     [props.products],
   );
+  const selectablePurchasingCompanies = useMemo(
+    () => props.purchasingCompanies.filter(isSelectablePurchasingCompany),
+    [props.purchasingCompanies],
+  );
+  const purchasingCompanyOptions = useMemo(() => selectablePurchasingCompanies.map((company) => ({
+    id: company.supabaseId,
+    label: `${company.code} — ${company.name}`,
+  })), [selectablePurchasingCompanies]);
   const supplierOptions = useMemo(() => {
     const activeOptions = selectableSuppliers.map((supplier) => ({
       id: supplier.supabaseId,
@@ -515,7 +528,7 @@ function PurchaseOrderCommercialFormSession(
       }
       return revalidatePurchaseOrderProductSelectionErrors(
         nextDraft,
-        { suppliers: props.suppliers, products: props.products },
+        { suppliers: props.suppliers, products: props.products, purchasingCompanies: props.purchasingCompanies },
         editBase,
         { ...current, lines: nextLines, form: undefined },
       );
@@ -562,7 +575,7 @@ function PurchaseOrderCommercialFormSession(
     setErrors((current) =>
       revalidatePurchaseOrderProductSelectionErrors(
         nextDraft,
-        { suppliers: props.suppliers, products: props.products },
+      { suppliers: props.suppliers, products: props.products, purchasingCompanies: props.purchasingCompanies },
         editBase,
         current,
       ),
@@ -580,6 +593,7 @@ function PurchaseOrderCommercialFormSession(
     const catalogs = {
       suppliers: props.suppliers,
       products: props.products,
+      purchasingCompanies: props.purchasingCompanies,
     };
     if (props.mode === "create") {
       setLocalSubmitError(null);
@@ -736,6 +750,49 @@ function PurchaseOrderCommercialFormSession(
             )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {props.mode === "create" && (
+                <div>
+                  <label
+                    htmlFor="purchase-order-purchasing-company"
+                    className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400"
+                  >
+                    Razón social compradora *
+                  </label>
+                  <SearchableSelect
+                    id="purchase-order-purchasing-company"
+                    value={draft.purchasingCompanyId}
+                    onChange={(value) => {
+                      setLocalSubmitError(null);
+                      setDraft((current) => ({ ...current, purchasingCompanyId: value }));
+                      setErrors((current) => ({ ...current, purchasingCompanyId: undefined, form: undefined }));
+                    }}
+                    disabled={controlsDisabled || !purchasingCompanyCatalogAvailable || purchasingCompanyOptions.length === 0}
+                    aria-describedby={fieldErrorId(errors.purchasingCompanyId, "purchase-order-purchasing-company-error")}
+                    placeholder="Seleccione una razón social"
+                    options={purchasingCompanyOptions.map((company) => ({ value: company.id, label: company.label }))}
+                    className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  {selectablePurchasingCompanies.length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">No hay razones sociales activas disponibles.</p>
+                  )}
+                  {errors.purchasingCompanyId && (
+                    <p id="purchase-order-purchasing-company-error" className="mt-1 text-xs text-rose-300">
+                      {errors.purchasingCompanyId}
+                    </p>
+                  )}
+                </div>
+              )}
+              {props.mode === "edit" && (
+                <div>
+                  <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">Razón social</p>
+                  <p className="text-sm font-semibold text-slate-200">
+                    {props.editingOrder.purchasingCompanyName ?? "Pendiente de asignación histórica"}
+                  </p>
+                  {props.editingOrder.purchasingCompanyCode && (
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-500">{props.editingOrder.purchasingCompanyCode}</p>
+                  )}
+                </div>
+              )}
               <div>
                 <label
                   htmlFor="purchase-order-supplier"
@@ -892,7 +949,7 @@ function PurchaseOrderCommercialFormSession(
                   );
                   const productContext = resolvePurchaseOrderProductContext(
                     line,
-                    { suppliers: props.suppliers, products: props.products },
+        { suppliers: props.suppliers, products: props.products, purchasingCompanies: props.purchasingCompanies },
                     editBase,
                   );
                   const linePreview = calculatePurchaseOrderLinePreview(line);

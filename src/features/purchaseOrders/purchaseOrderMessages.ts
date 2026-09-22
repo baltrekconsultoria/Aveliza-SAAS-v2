@@ -42,6 +42,8 @@ export function purchaseOrderMutationErrorMessage(
       return "No tiene permisos para modificar este pedido.";
     case "invalid_supplier":
       return "El proveedor seleccionado ya no está disponible.";
+    case "invalid_purchasing_company":
+      return "La razón social seleccionada no está disponible. Actualice el catálogo y vuelva a intentarlo.";
     case "invalid_product":
       return "Uno de los productos seleccionados ya no existe.";
     case "inactive_product":
@@ -133,7 +135,7 @@ type CommercialCatalogError =
   | null;
 
 export function purchaseOrderCatalogErrorMessage(
-  catalogLabel: "Proveedores" | "Productos",
+  catalogLabel: "Proveedores" | "Productos" | "Razones sociales",
   error: CommercialCatalogError,
 ): string | null {
   if (!error) return null;

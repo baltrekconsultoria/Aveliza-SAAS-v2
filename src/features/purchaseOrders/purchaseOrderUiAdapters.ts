@@ -125,6 +125,8 @@ export function purchaseOrderMatchesSearch(
   const commonValues = [
     order.code,
     order.supplierName,
+    order.purchasingCompanyName ?? "",
+    order.purchasingCompanyCode ?? "",
     ...order.items.map((item) => item.productName),
   ];
   const operationalValues = isOperationalPurchaseOrder(order)

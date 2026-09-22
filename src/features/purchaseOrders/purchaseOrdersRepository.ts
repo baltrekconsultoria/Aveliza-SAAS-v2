@@ -79,6 +79,7 @@ function createCommercialPayload(
   return {
     dispatch_date: trimmed(input.dispatchDate),
     supplier_id: trimmed(input.supplierId),
+    purchasing_company_id: trimmed(input.purchasingCompanyId),
     currency_code: "PEN",
     items: input.items.map(createItemPayload),
   };

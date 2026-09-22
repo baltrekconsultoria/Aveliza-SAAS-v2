@@ -30,7 +30,7 @@ Fuente: `src/config/navigation.ts`, enforced por `RoleGuard` (`src/features/rout
 
 ### Autorización backend (RLS + RPC)
 
-- **Catálogos** (`suppliers`, `farms`, `products`, `carriers`, `destinations`, `origins`): SELECT para roles autorizados (`destinations`/`origins` excluyen `buyer`); INSERT/UPDATE solo `administrator` (`is_admin()`); sin política de DELETE — borrado físico bloqueado a nivel de base de datos.
+- **Catálogos** (`suppliers`, `purchasing_companies`, `farms`, `products`, `carriers`, `destinations`, `origins`): SELECT para roles autorizados (`destinations`/`origins` excluyen `buyer`); INSERT/UPDATE solo `administrator` (`is_admin()`); sin política de DELETE — borrado físico bloqueado a nivel de base de datos.
 - **Flota** (`drivers`, `fleet_units`, `trailers`, `driver_fleet_assignments`): SELECT/INSERT/UPDATE solo `administrator` + `t1_programmer`.
 - **Operacionales** (`routes`, `route_lines`, `purchase_orders`, `purchase_order_items`): SELECT para `administrator` + `t1_programmer` (+ `buyer` en `purchase_orders`); **toda escritura pasa por RPC**, nunca INSERT/UPDATE directo.
 - **Mi Carga / Chofer**: acceso exclusivamente a través de RPCs que resuelven `auth.uid()` → `drivers.profile_id` → filas propias; sin acceso directo a tablas operacionales de otros choferes.
@@ -54,6 +54,8 @@ Regla confirmada, implementada en `route_effective_capacity()` y validada en `cr
 Ver detalle en [PURCHASE_ORDERS.md](PURCHASE_ORDERS.md). Resumen:
 
 - El Pedido es el **acuerdo comercial** (proveedor, líneas, precios) — la ejecución logística vive en la Ruta, no en el Pedido (ver más abajo).
+- Un Pedido nuevo selecciona una razón social compradora activa (`purchasing_companies`); se guardan su FK y snapshots de código/nombre. Esta elección no es editable después de crear el Pedido.
+- Pedidos históricos previos a la mejora pueden tener `purchasing_company_id` y ambos snapshots en `NULL`; se muestran como **“Pendiente de asignación histórica”**. Su backfill será manual cuando negocio determine la razón social correcta.
 - Cada línea (`purchase_order_items`) referencia un producto con snapshot de código/nombre, rango de peso solicitado, `birds_per_crate`, `price_per_kg`, `reference_amount`.
 - `commercial_version` es control de concurrencia optimista: toda edición comercial exige la versión esperada.
 - `buyer` no participa de la logística del Pedido/Ruta (farm/carrier/destino quedan fuera de su alcance comercial).

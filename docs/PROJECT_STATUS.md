@@ -1,11 +1,12 @@
 # Project Status
 
-Estado real al 2026-09-02, sobre la rama `development`. Basado en el código, `supabase/migrations/`, y el schema/RPC vigente en Supabase Cloud verificado vía MCP — no en lo que el código "debería" hacer.
+Estado real al 2026-09-22, sobre la rama `feature/purchasing-companies`. Basado en el código, `supabase/migrations/` y QA local; no implica que los cambios locales estén desplegados en Supabase Cloud.
 
 Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada regla.
 
 ## PENDIENTE DE APLICAR A CLOUD (implementado local, no desplegado)
 
+- `supabase/migrations/20260922204549_purchasing_companies_compatibility.sql`: crea el catálogo `purchasing_companies`, agrega la FK y snapshots de razón social compradora a `purchase_orders`, y actualiza las RPC comerciales. Durante el rollout local, la RPC acepta temporalmente payloads sin `purchasing_company_id` para no romper el frontend anterior. **Pendiente post-deploy:** volver obligatorio el campo en backend; esta compatibilidad no es una regla funcional definitiva.
 - `supabase/migrations/20260902130000_route_cancel_and_annul.sql`: crea `public.cancel_route(jsonb)` y `public.annul_route(jsonb)` (nunca existieron pese a que el esquema y `docs/ROUTES_CLOUD_CONTRACT.md` ya los contemplaban desde la migración fundacional) y amplía `notifications_type_check` con `route_cancelled`/`route_annulled`. **No aplicada aún a Supabase Cloud** — pendiente de checkpoint de revisión antes de `supabase db push`.
 - Fix en `EditRouteModal.tsx`: "Guardar cambios" no se habilitaba tras reasignar Chofer porque dependía de una vista previa (`preview !== null`) que cualquier edición invalidaba sin volver a pedirla automáticamente. `handleSave` ahora obtiene la vista previa on-demand si falta, en vez de exigir un clic manual previo en "Ver vista previa".
 - UI de "Cancelar ruta"/"Anular ruta" en `RouteDetailModal.tsx` (Programador T1/Administrador), con panel de motivo obligatorio inline (sin `window.confirm`, sin modal nuevo).
@@ -14,6 +15,7 @@ Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada reg
 
 - Catálogo de Destinos (`destinations`, `DEST-nnn`), catalog-backed, soft-deactivate, snapshot en `routes.destination_snapshot`.
 - Catálogo de Orígenes (`origins`, `ORG-nnn`), `origin_id` obligatorio en Ruta nueva, snapshot en `routes.origin`, seed desde datos históricos reales.
+- Razón social compradora en Pedidos: catálogo `purchasing_companies` (`PCO-nnn`), FK + snapshots inmutables al crear; históricos sin la terna se muestran como “Pendiente de asignación histórica” y esperan backfill manual de negocio.
 - Categoría de precio ampliada de 1–4 a **0–4**, default 1.
 - Logística por Ruta (farm/carrier/destination/origin propios de `routes`, no solo heredados del Pedido).
 - Reactivación de asignación de flota (crea fila nueva vía `reactivated_from_assignment_id`, nunca reabre la histórica).

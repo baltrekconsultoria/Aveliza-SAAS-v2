@@ -9,6 +9,7 @@ Todos los catálogos siguen el mismo patrón: código de negocio inmutable gener
 | Catálogo | Código | Quién administra | Quién consume | Snapshot en |
 |---|---|---|---|---|
 | Proveedores (`suppliers`) | `PROV-nnn` | administrator | administrator, buyer, t1_programmer | `purchase_orders.supplier_*_snapshot` |
+| Razones sociales compradoras (`purchasing_companies`) | `PCO-nnn` | administrator | administrator, buyer, t1_programmer | `purchase_orders.purchasing_company_*_snapshot` |
 | Granjas (`farms`) | `GRAN-nnn` | administrator | administrator, buyer, t1_programmer | `purchase_orders`/`routes` `farm_*_snapshot` |
 | Productos (`products`) | `PROD-nnn` | administrator | administrator, t1_programmer, buyer | `purchase_order_items.product_*_snapshot` |
 | Transportistas (`carriers`) | `TR-nnn` | administrator | administrator, t1_programmer (+ buyer si `VITE_AUTH_MODE=supabase`) | `routes`/`purchase_orders` `carrier_*_snapshot`, `fleet_units.carrier_id`, `drivers.carrier_id` |
@@ -19,6 +20,7 @@ Choferes/Unidades/Carretas son catálogos de Flota, administrados por `administr
 
 ## Particularidades
 
+- **Razones sociales compradoras**: se seleccionan al crear un Pedido nuevo y se guardan como FK más snapshots de código/nombre. No se reasignan mediante edición comercial; los Pedidos históricos sin valor se presentan como “Pendiente de asignación histórica” hasta un backfill manual definido por negocio. Catálogo inicial: `PCO-001 DIST. EKA`, `PCO-002 Carlos Andres Pareces Merino`, `PCO-003 R&R Corporación`, `PCO-004 E&K Transporta SAC`, `PCO-005 Avícola Oasis`, `PCO-006 Sagrada Atalaya`.
 - **Granjas** dependen de un Proveedor activo (`tg_farms_require_active_supplier`); un Proveedor con granjas activas no puede desactivarse (`tg_suppliers_prevent_deactivation_with_active_farms`).
 - **Granjas** también son la fuente de referencia de viaje (`estimated_outbound/return_minutes`, `outbound/return_distance_km`) desde que se retiraron los campos manuales de ETA/distancia de la Ruta.
 - **Destinos/Orígenes** excluyen a `buyer` de su política de SELECT (no participan en logística de Ruta) — a diferencia de Proveedores/Granjas/Productos, que sí son visibles para `buyer` por su rol comercial.

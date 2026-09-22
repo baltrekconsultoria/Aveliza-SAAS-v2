@@ -10,13 +10,15 @@ Acuerdo comercial con un proveedor: código de negocio propio, fecha de despacho
 
 ## Tablas
 
-- `purchase_orders` — cabecera. `supplier_id`+snapshot, `farm_id`+snapshot, `carrier_id`+snapshot, `destination` (texto — **nivel Pedido**, legado; no confundir con el catálogo `destinations`/`origins` que usan las Rutas), `currency_code`, `operational_status`, `commercial_version`/`synced_commercial_version` (concurrencia optimista), cancelación con actor/motivo/timestamp.
+- `purchase_orders` — cabecera. `supplier_id`+snapshot, `purchasing_company_id`+snapshots de razón social compradora, `farm_id`+snapshot, `carrier_id`+snapshot, `destination` (texto — **nivel Pedido**, legado; no confundir con el catálogo `destinations`/`origins` que usan las Rutas), `currency_code`, `operational_status`, `commercial_version`/`synced_commercial_version` (concurrencia optimista), cancelación con actor/motivo/timestamp.
 - `purchase_order_items` — líneas. `product_id`+snapshot, `configured_min/max_weight_snapshot`, `crates`, `birds_per_crate`, `requested_min_weight`/`requested_max_weight`, `price_per_kg`, `reference_amount`, `display_order`.
 
 ## Reglas de negocio
 
 - **Buyer no administra logística**: el rol `buyer` puede crear/editar el lado comercial del Pedido (proveedor, líneas, precios) pero no participa en farm/carrier/destino de la Ruta — esa logística es responsabilidad de `administrator`/`t1_programmer` al crear la Ruta.
 - **Último precio proveedor/producto**: `purchase_order_latest_supplier_product_price` sugiere el último precio pagado a ese proveedor por ese producto, como ayuda al capturar una línea nueva — no fuerza el valor.
+- **Razón social compradora**: todo Pedido nuevo selecciona una razón social activa del catálogo `purchasing_companies`. La creación persiste `purchasing_company_id` y congela `purchasing_company_code_snapshot`/`purchasing_company_name_snapshot`; no se puede editar después de crear el Pedido.
+- **Históricos**: Pedidos creados antes de esta mejora pueden tener la terna de razón social en `NULL`. La UI los muestra como **“Pendiente de asignación histórica”**; el backfill será manual cuando negocio indique la razón social que corresponde.
 - **Peso solicitado por línea**: `requested_min_weight`/`requested_max_weight` son un rango, no un valor único — cada Ruta que cubre esa línea define su propio `planned_average_weight_kg` dentro de ese rango.
 - **Bloqueo/inmutabilidad comercial**: un Pedido con Rutas activas tiene restricciones sobre qué puede seguir editándose comercialmente (ver `tg_purchase_orders_audit_immutable`); el detalle exacto de qué campo se bloquea en qué estado operacional vive en el schema/RPC vigente, no se repite aquí para evitar duplicar y desincronizar dos fuentes.
 - **`commercial_version`**: toda edición comercial exige la versión esperada — evita sobrescribir un cambio concurrente sin darse cuenta.

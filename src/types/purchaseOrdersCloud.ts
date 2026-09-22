@@ -35,6 +35,9 @@ export interface CommercialPurchaseOrder {
   supplierId: string;
   supplierCode: string;
   supplierName: string;
+  purchasingCompanyId: string | null;
+  purchasingCompanyCode: string | null;
+  purchasingCompanyName: string | null;
   currencyCode: PurchaseOrderCurrencyCode;
   operationalStatus: PurchaseOrderOperationalStatus;
   commercialVersion: number;
@@ -101,6 +104,7 @@ export interface UpdatePurchaseOrderItemInput
 export interface CreatePurchaseOrderCommercialInput {
   dispatchDate: string;
   supplierId: string;
+  purchasingCompanyId: string;
   items: CreatePurchaseOrderItemInput[];
 }
 

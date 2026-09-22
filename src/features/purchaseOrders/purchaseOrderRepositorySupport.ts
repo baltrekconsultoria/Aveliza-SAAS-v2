@@ -10,7 +10,7 @@ import type {
 
 export type PurchaseOrderRepositoryErrorCode =
   | "invalid_response" | "invalid_id" | "invalid_dispatch_date"
-  | "invalid_supplier" | "invalid_farm" | "farm_supplier_mismatch"
+  | "invalid_supplier" | "invalid_purchasing_company" | "invalid_farm" | "farm_supplier_mismatch"
   | "invalid_carrier" | "invalid_destination" | "invalid_currency"
   | "invalid_operational_status" | "invalid_items" | "empty_items"
   | "duplicate_product" | "invalid_product" | "inactive_product"
@@ -35,7 +35,7 @@ export class PurchaseOrderRepositoryError extends Error {
 }
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCode>([
-  "invalid_id", "invalid_dispatch_date", "invalid_supplier", "invalid_farm",
+  "invalid_id", "invalid_dispatch_date", "invalid_supplier", "invalid_purchasing_company", "invalid_farm",
   "farm_supplier_mismatch", "invalid_carrier", "invalid_destination",
   "invalid_currency", "invalid_operational_status", "invalid_items",
   "empty_items", "duplicate_product", "invalid_product", "inactive_product",
@@ -81,6 +81,23 @@ function nullableString(
   if (value === null) return null;
   if (typeof value === "string") return value;
   return invalidResponse();
+}
+
+function purchasingCompanyTuple(record: Record<string, unknown>): {
+  id: string | null;
+  code: string | null;
+  name: string | null;
+} {
+  const id = nullableString(record, "purchasing_company_id");
+  const code = nullableString(record, "purchasing_company_code");
+  const name = nullableString(record, "purchasing_company_name");
+  const isHistorical = id === null && code === null && name === null;
+  const isComplete =
+    typeof id === "string" && id.trim() !== "" &&
+    typeof code === "string" && code.trim() !== "" &&
+    typeof name === "string" && name.trim() !== "";
+  if (!isHistorical && !isComplete) invalidResponse();
+  return { id, code, name };
 }
 
 function cancellationReasonValue(value: string): string {
@@ -276,6 +293,7 @@ export function parseCommercialPurchaseOrder(
     invalidResponse();
   }
   const cancellationReason = nullableString(value, "cancellation_reason");
+  const purchasingCompany = purchasingCompanyTuple(value);
   const cancelledAt = nullableString(value, "cancelled_at");
   if (currentOperationalStatus === "cancelled") {
     if (cancelledAt === null || cancellationReason === null) invalidResponse();
@@ -290,6 +308,9 @@ export function parseCommercialPurchaseOrder(
     supplierId: stringValue(value, "supplier_id"),
     supplierCode: stringValue(value, "supplier_code"),
     supplierName: stringValue(value, "supplier_name"),
+    purchasingCompanyId: purchasingCompany.id,
+    purchasingCompanyCode: purchasingCompany.code,
+    purchasingCompanyName: purchasingCompany.name,
     currencyCode,
     operationalStatus: currentOperationalStatus,
     commercialVersion,

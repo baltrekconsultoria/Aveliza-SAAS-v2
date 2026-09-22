@@ -92,6 +92,15 @@ export function PurchaseOrderList({
                   </dd>
                 </div>
                 <div>
+                  <dt className="text-slate-500">Razón social</dt>
+                  <dd className="mt-1 text-slate-300">
+                    {order.purchasingCompanyName ?? "Pendiente de asignación histórica"}
+                  </dd>
+                  {order.purchasingCompanyCode && (
+                    <dd className="mt-0.5 font-mono text-[10px] text-slate-500">{order.purchasingCompanyCode}</dd>
+                  )}
+                </div>
+                <div>
                   <dt className="text-slate-500">Jabas</dt>
                   <dd className="mt-1 font-semibold text-slate-300">
                     {order.totalCrates}
@@ -187,6 +196,7 @@ export function PurchaseOrderList({
               <th className="px-5 py-4">Pedido</th>
               <th className="px-5 py-4">Despacho</th>
               <th className="px-5 py-4">Proveedor / productos</th>
+              <th className="px-5 py-4">Razón social</th>
               <th className="px-5 py-4 text-right">Jabas</th>
               {showFinancials && (
                 <th className="px-5 py-4 text-right">Referencia</th>
@@ -224,6 +234,14 @@ export function PurchaseOrderList({
                     <p className="mt-1 truncate text-[11px] text-slate-500">
                       {purchaseOrderProductSummary(order) || "Sin productos"}
                     </p>
+                  </td>
+                  <td className="max-w-[200px] px-5 py-4">
+                    <p className="truncate font-semibold text-slate-200">
+                      {order.purchasingCompanyName ?? "Pendiente de asignación histórica"}
+                    </p>
+                    {order.purchasingCompanyCode && (
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">{order.purchasingCompanyCode}</p>
+                    )}
                   </td>
                   <td className="px-5 py-4 text-right font-semibold text-slate-300">
                     {order.totalCrates}

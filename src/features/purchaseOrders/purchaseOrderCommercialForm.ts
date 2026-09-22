@@ -7,6 +7,7 @@ import type {
   UpdatePurchaseOrderItemInput,
 } from "../../types/purchaseOrdersCloud";
 import type { SupplierMaster } from "../../types/suppliers";
+import type { PurchasingCompanyMaster } from "../../types/purchasingCompanies";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,6 +30,7 @@ export interface PurchaseOrderCommercialDraftLine {
 
 export interface PurchaseOrderCommercialDraft {
   supplierId: string;
+  purchasingCompanyId: string;
   dispatchDate: string;
   /** El orden de este arreglo es el orden visual y origina displayOrder. */
   items: PurchaseOrderCommercialDraftLine[];
@@ -66,6 +68,7 @@ export interface PurchaseOrderCommercialLineErrors {
 
 export interface PurchaseOrderCommercialFormErrors {
   supplierId?: string;
+  purchasingCompanyId?: string;
   dispatchDate?: string;
   items?: string;
   form?: string;
@@ -75,6 +78,7 @@ export interface PurchaseOrderCommercialFormErrors {
 export interface PurchaseOrderCommercialFormCatalogs {
   suppliers: readonly SupplierMaster[];
   products: readonly ProductMaster[];
+  purchasingCompanies: readonly PurchasingCompanyMaster[];
 }
 
 export interface PurchaseOrderCommercialProductContext {
@@ -165,7 +169,7 @@ function hasLineErrors(errors: PurchaseOrderCommercialLineErrors): boolean {
 
 function hasFormErrors(errors: PurchaseOrderCommercialFormErrors): boolean {
   return (
-    Boolean(errors.supplierId || errors.dispatchDate || errors.items || errors.form) ||
+    Boolean(errors.supplierId || errors.purchasingCompanyId || errors.dispatchDate || errors.items || errors.form) ||
     Object.keys(errors.lines).length > 0
   );
 }
@@ -247,6 +251,7 @@ export function createEmptyPurchaseOrderCommercialDraft(
 ): PurchaseOrderCommercialDraft {
   return {
     supplierId: "",
+    purchasingCompanyId: "",
     dispatchDate,
     items: [createEmptyPurchaseOrderCommercialLine(draftKey)],
   };
@@ -259,6 +264,7 @@ export function createPurchaseOrderCommercialEditState(
   return {
     draft: {
       supplierId: order.supplierId,
+      purchasingCompanyId: order.purchasingCompanyId ?? "",
       dispatchDate: order.dispatchDate,
       items: order.items.map((item, index) => ({
         draftKey: draftKeys[index] ?? `draft-line-${index + 1}`,
@@ -297,6 +303,24 @@ export function isSelectablePurchaseOrderSupplier(
   supplier: SupplierMaster,
 ): boolean {
   return supplier.activo && hasTechnicalUuid(supplier.supabaseId);
+}
+
+export function isSelectablePurchasingCompany(
+  company: PurchasingCompanyMaster,
+): boolean {
+  return company.isActive && hasTechnicalUuid(company.supabaseId);
+}
+
+function purchasingCompanySelectionError(
+  purchasingCompanyId: string,
+  catalogs: PurchaseOrderCommercialFormCatalogs,
+): string | undefined {
+  if (!purchasingCompanyId) return "Seleccione una razón social compradora.";
+  const company = catalogs.purchasingCompanies.find((candidate) => candidate.supabaseId === purchasingCompanyId);
+  if (!company || !isSelectablePurchasingCompany(company)) {
+    return "La razón social seleccionada no está disponible.";
+  }
+  return undefined;
 }
 
 export function getPurchaseOrderHistoricalItem(
@@ -444,6 +468,12 @@ export function validatePurchaseOrderCommercialDraft(
 ): PurchaseOrderCommercialFormErrors {
   const errors: PurchaseOrderCommercialFormErrors = { lines: {} };
   errors.supplierId = supplierSelectionError(draft.supplierId, catalogs, base);
+  if (!base) {
+    errors.purchasingCompanyId = purchasingCompanySelectionError(
+      draft.purchasingCompanyId,
+      catalogs,
+    );
+  }
 
   if (!draft.dispatchDate) {
     errors.dispatchDate = "Seleccione la fecha de despacho.";
@@ -509,6 +539,7 @@ export function validatePurchaseOrderCommercialDraft(
   });
 
   if (errors.supplierId === undefined) delete errors.supplierId;
+  if (errors.purchasingCompanyId === undefined) delete errors.purchasingCompanyId;
   return errors;
 }
 
@@ -523,6 +554,7 @@ export function buildCreatePurchaseOrderCommercialInput(
     ok: true,
     input: {
       supplierId: draft.supplierId,
+      purchasingCompanyId: draft.purchasingCompanyId,
       dispatchDate: draft.dispatchDate,
       items: lines.map((line, index) => createItemInput(line, index)),
     },

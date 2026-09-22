@@ -835,6 +835,39 @@ export type Database = {
           },
         ]
       }
+      purchasing_companies: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       purchase_orders: {
         Row: {
           cancellation_reason: string | null
@@ -856,6 +889,9 @@ export type Database = {
           farm_zone_snapshot: string | null
           id: string
           operational_status: string
+          purchasing_company_code_snapshot: string | null
+          purchasing_company_id: string | null
+          purchasing_company_name_snapshot: string | null
           supplier_code_snapshot: string
           supplier_id: string
           supplier_name_snapshot: string
@@ -885,6 +921,9 @@ export type Database = {
           farm_zone_snapshot?: string | null
           id?: string
           operational_status?: string
+          purchasing_company_code_snapshot?: string | null
+          purchasing_company_id?: string | null
+          purchasing_company_name_snapshot?: string | null
           supplier_code_snapshot: string
           supplier_id: string
           supplier_name_snapshot: string
@@ -914,6 +953,9 @@ export type Database = {
           farm_zone_snapshot?: string | null
           id?: string
           operational_status?: string
+          purchasing_company_code_snapshot?: string | null
+          purchasing_company_id?: string | null
+          purchasing_company_name_snapshot?: string | null
           supplier_code_snapshot?: string
           supplier_id?: string
           supplier_name_snapshot?: string
@@ -950,6 +992,13 @@ export type Database = {
             columns: ["farm_id"]
             isOneToOne: false
             referencedRelation: "farms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_orders_purchasing_company_id_fkey"
+            columns: ["purchasing_company_id"]
+            isOneToOne: false
+            referencedRelation: "purchasing_companies"
             referencedColumns: ["id"]
           },
           {

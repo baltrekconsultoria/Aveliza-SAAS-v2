@@ -1,6 +1,6 @@
 # Project Status
 
-Estado real al 2026-09-22, sobre la rama `feature/purchasing-companies`. Basado en el código, `supabase/migrations/` y QA local; no implica que los cambios locales estén desplegados en Supabase Cloud.
+Estado real al 2026-09-23, sobre la rama `fix/t1-route-assigned-quantities`. Basado en el código, `supabase/migrations/` y QA local; no implica que los cambios locales estén desplegados en Supabase Cloud.
 
 Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada regla.
 
@@ -13,6 +13,7 @@ Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada reg
 
 ## DONE
 
+- Ticket **“MÓDULO T1 NO PERMITE CORREGIR”**: corregida la regresión de `tg_route_lines_integrity_audit()` mediante `20260923150306_fix_scheduled_route_line_edits.sql`. Administrador y Programador T1 pueden corregir `assigned_crates`, `planned_average_weight_kg`, `price_category` y `display_order` mientras la Ruta está en `scheduled`; esos campos siguen inmutables después. El flujo de carga directa del Chofer para registrar `actual_*` desde `scheduled` permanece sin cambios. QA local completo PASS, incluidos permisos, sobrecapacidad con y sin confirmación, snapshots de capacidad, lifecycle y validación visual.
 - Catálogo de Destinos (`destinations`, `DEST-nnn`), catalog-backed, soft-deactivate, snapshot en `routes.destination_snapshot`.
 - Catálogo de Orígenes (`origins`, `ORG-nnn`), `origin_id` obligatorio en Ruta nueva, snapshot en `routes.origin`, seed desde datos históricos reales.
 - Razón social compradora en Pedidos: catálogo `purchasing_companies` (`PCO-nnn`), FK + snapshots inmutables al crear; históricos sin la terna se muestran como “Pendiente de asignación histórica” y esperan backfill manual de negocio.

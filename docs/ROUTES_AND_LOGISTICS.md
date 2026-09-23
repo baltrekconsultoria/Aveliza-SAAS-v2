@@ -33,6 +33,10 @@ Para compatibilidad, `create_route` acepta un Pedido sin logística propia y her
 
 La mayoría de campos operativos de la Ruta son editables solo mientras `status = 'scheduled'`; el detalle exacto de qué campo es editable en qué estado (chofer/unidad/carreta, horario, categoría, Peso Bruto en corrección post-completado, etc.) está en la máquina de estados de `docs/ROUTES_CLOUD_CONTRACT.md` — ese documento sigue siendo la referencia física/RPC más profunda, aunque su fecha de última actualización (2026-08-07) antecede a varios cambios recientes marcados en su propia nota de vigencia.
 
+En particular, `administrator` y `t1_programmer` pueden corregir la planificación de las líneas mientras la Ruta está en `scheduled`: `assigned_crates`, `planned_average_weight_kg`, `price_category` y `display_order`. Después de `scheduled`, esos campos de planificación son inmutables. Esta regla no altera el flujo del Chofer: puede seguir registrando los campos `actual_*` desde `scheduled` mediante el registro directo de carga.
+
+La corrección de esta regla resuelve una regresión en `tg_route_lines_integrity_audit()`. Cuando una corrección de planificación ya no está permitida, el error `route.line_immutable` se presenta en frontend como: “La planificación de esta Ruta ya no puede modificarse en su estado actual.”
+
 ## Lifecycle real de la Ruta
 
 Estados: `scheduled` → (`moving` → `at_farm` → `loading`, opcional según cuánto haya avanzado la Ruta) → `completed` | `cancelled` | `annulled`.

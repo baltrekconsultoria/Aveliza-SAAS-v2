@@ -57,6 +57,7 @@ export type RouteRepositoryErrorCode =
   | "route_date_before_dispatch_date"
   | "tractor_requires_trailer"
   | "actual_line_immutable"
+  | "line_immutable"
   | "cancel_reason_required"
   | "annul_reason_required";
 
@@ -121,6 +122,8 @@ const DOMAIN_ERROR_MESSAGES: Partial<Record<RouteRepositoryErrorCode, string>> =
     "El tracto seleccionado no tiene una carreta asignada y no dispone de capacidad de carga.",
   actual_line_immutable:
     "No se puede quitar una línea que ya tiene recojo real registrado por el Chofer.",
+  line_immutable:
+    "La planificación de esta Ruta ya no puede modificarse en su estado actual.",
   cancel_reason_required: "Debe indicar un motivo de cancelación.",
   annul_reason_required: "Debe indicar un motivo de anulación.",
 };

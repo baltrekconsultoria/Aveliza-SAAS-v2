@@ -1,4 +1,5 @@
 import { Route, RouteLoadLine, ProductMaster, DriverAssignment, AppRole } from "../types";
+import { isPriceCategory } from "../features/routes/routeUiAdapters";
 
 export function getRouteTotalProgrammed(route: Route): number {
   if (!route.loadLines || !Array.isArray(route.loadLines)) return 0;
@@ -71,10 +72,7 @@ export function normalizeRoutes(rawRoutes: any[]): Route[] {
       departureTime: r.departureTime || "08:00",
       distanceKm: typeof r.distanceKm === "number" ? r.distanceKm : 100,
       percentComplete: typeof r.percentComplete === "number" ? r.percentComplete : 0,
-      priceCategory:
-        r.priceCategory === 0 || r.priceCategory === 1 || r.priceCategory === 2 || r.priceCategory === 3 || r.priceCategory === 4
-          ? r.priceCategory
-          : 0,
+      priceCategory: isPriceCategory(r.priceCategory) ? r.priceCategory : 0,
       loadLines,
       locked,
       cargo,

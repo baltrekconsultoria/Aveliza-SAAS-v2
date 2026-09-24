@@ -1,4 +1,6 @@
-export type PriceCategory = 0 | 1 | 2 | 3 | 4;
+import type { PriceCategory as RoutePriceCategory } from "../features/routes/routeUiAdapters";
+
+export type PriceCategory = RoutePriceCategory;
 
 export interface RouteLoadLine {
   productId?: string;

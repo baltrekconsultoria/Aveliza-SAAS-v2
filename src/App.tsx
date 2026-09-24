@@ -47,6 +47,7 @@ import { useAuth } from "./features/auth";
 import { clearOperationsForDriver } from "./features/offline/driverOfflineQueue";
 import { clearRouteCacheForDriver } from "./features/offline/driverOfflineRouteCache";
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
+import { isPriceCategory, PRICE_CATEGORIES, priceCategoryLabel, type PriceCategory } from "./features/routes/routeUiAdapters";
 
 
 
@@ -189,8 +190,6 @@ interface Carrier {
   nombre: string;
   estado: "Activo" | "Inactivo";
 }
-
-type PriceCategory = 0 | 1 | 2 | 3 | 4;
 
 interface RouteLoadLine {
   productId?: string;
@@ -1913,8 +1912,8 @@ export default function App() {
       }
     });
 
-    if (routeFormPriceCategory < 0 || routeFormPriceCategory > 4) {
-      errors.push("La categoría de precio debe estar entre 0 y 4.");
+    if (!isPriceCategory(routeFormPriceCategory)) {
+      errors.push("La categoría de precio debe estar entre 0 y 5.");
     }
 
     return errors;
@@ -3478,7 +3477,7 @@ export default function App() {
                             </td>
                             <td className="px-4 py-4 text-center">
                               <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded font-bold font-mono">
-                                {r.priceCategory}
+                                {priceCategoryLabel(r.priceCategory)}
                               </span>
                             </td>
                             <td className="px-4 py-4 text-slate-600 font-medium">{r.cargo}</td>
@@ -3520,7 +3519,7 @@ export default function App() {
                         <span className="text-xs text-slate-500 font-medium">ETA {selectedRoute.eta}</span>
                         <span className="text-slate-400 text-xs">•</span>
                         <span className="px-1.5 py-0.5 bg-slate-800 text-[10px] text-slate-300 font-bold rounded font-mono" title="Categoría de Precio de la ruta">
-                          Cat {selectedRoute.priceCategory}
+                          {priceCategoryLabel(selectedRoute.priceCategory)}
                         </span>
                       </div>
                     </div>
@@ -3852,7 +3851,7 @@ export default function App() {
                                 <td className="px-4 py-4 text-slate-400">{rt.origin}</td>
                                 <td className="px-4 py-4 text-slate-400">{rt.loadPoint || "-"}</td>
                                 <td className="px-4 py-4 text-slate-400">{rt.destination}</td>
-                                <td className="px-4 py-4 text-center font-bold text-slate-300">{rt.priceCategory}</td>
+                                <td className="px-4 py-4 text-center font-bold text-slate-300">{priceCategoryLabel(rt.priceCategory)}</td>
                                 <td className="px-4 py-4 text-slate-300 font-medium">{rt.cargo}</td>
                                 <td className="px-4 py-4 text-slate-500 whitespace-nowrap">
                                   {rt.departureDate} {rt.departureTime}
@@ -3957,7 +3956,7 @@ export default function App() {
                                   <td className="px-4 py-4 text-slate-400">{rt.destination}</td>
                                   <td className="px-4 py-4 text-center">
                                     <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded font-bold font-mono">
-                                      {rt.priceCategory}
+                                      {priceCategoryLabel(rt.priceCategory)}
                                     </span>
                                   </td>
                                   <td className="px-4 py-4 text-right text-slate-300 font-medium">{programmed}</td>
@@ -7206,11 +7205,9 @@ export default function App() {
                         onChange={(e) => setRouteFormPriceCategory(Number(e.target.value) as PriceCategory)}
                         className="w-full min-w-[140px] bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl py-2.5 px-3.5 focus:outline-none focus:ring-1 focus:ring-[#971d75] disabled:opacity-50 transition-all cursor-pointer font-bold"
                       >
-                        <option value={0}>Categoría 0 (Defecto)</option>
-                        <option value={1}>Categoría 1</option>
-                        <option value={2}>Categoría 2</option>
-                        <option value={3}>Categoría 3</option>
-                        <option value={4}>Categoría 4</option>
+                        {PRICE_CATEGORIES.map((category) => (
+                          <option key={category} value={category}>{priceCategoryLabel(category)}{category === 0 ? " (Defecto)" : ""}</option>
+                        ))}
                       </select>
                       <p className="text-[10px] text-slate-500 leading-relaxed mt-1">
                         ℹ️ Cambiar la categoría precio no altera registros ya cerrados.
@@ -7755,7 +7752,7 @@ export default function App() {
                   <div>
                     <span className="text-slate-500 text-[9px] uppercase font-bold block">Categoría Precio</span>
                     <span className="px-1.5 py-0.5 bg-slate-800 text-slate-300 rounded font-bold font-mono text-[9px] inline-block mt-0.5">
-                      Cat {routeToDeleteObj.priceCategory}
+                      {priceCategoryLabel(routeToDeleteObj.priceCategory)}
                     </span>
                   </div>
                   <div>

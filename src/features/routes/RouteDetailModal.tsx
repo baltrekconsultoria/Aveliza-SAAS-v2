@@ -21,6 +21,7 @@ import {
   formatRouteDate,
   formatRouteTimestamp,
   formatWeightKg,
+  priceCategoryLabel,
   routeEventTypeLabel,
   routeStatusLabel,
   routeVehicleTypeLabel,
@@ -529,7 +530,7 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                   <Field label="Zona" value={route.farmZone} />
                   <Field
                     label="Categoría de precio"
-                    value={String(route.defaultPriceCategory)}
+                    value={priceCategoryLabel(route.defaultPriceCategory)}
                   />
                 </dl>
               </div>
@@ -768,7 +769,7 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                           {formatWeightKg(line.actualAverageWeightKg)}
                         </td>
                         <td className="px-4 py-3 text-center text-slate-300">
-                          {line.priceCategory}
+                          {priceCategoryLabel(line.priceCategory)}
                         </td>
                         {showFinancials && (
                           <td className="px-4 py-3 text-right font-semibold text-emerald-400">

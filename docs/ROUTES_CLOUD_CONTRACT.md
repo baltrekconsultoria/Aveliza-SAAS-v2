@@ -129,7 +129,7 @@ append-only y se escribe en la misma transacción de cada mutación.
 | `origin_id` | `uuid` | Sí | FK → `origins(id)`, `ON UPDATE/DELETE RESTRICT` | Catálogo de Orígenes; snapshot en `origin`. **Obligatorio en `create_route`**. Añadido `20260826130000`. |
 | `gross_weight_kg` | `numeric(10,3)` | Sí | check `IS NULL OR > 0` | Peso Bruto de la carga (Chofer, una vez por Ruta). Añadido `20260827100000`. |
 | `status` | `text DEFAULT 'scheduled'` | No | check en `('scheduled','moving','at_farm','loading','completed','cancelled','annulled')`; índice `(status, route_date, departure_order)` | Estado de la única máquina; ver sección 7. |
-| `default_price_category` | `smallint` | No | check `BETWEEN 0 AND 4` (ampliado desde `1 AND 4` por `20260826120000`) | Categoría por defecto del viaje; editable solo en `scheduled`; cada línea hereda este valor al crearse y puede sobrescribirlo de forma independiente. |
+| `default_price_category` | `smallint` | No | check `BETWEEN 0 AND 5` | Categoría por defecto del viaje; 5 se presenta como “Categoría B” (Brasa); editable solo en `scheduled`; cada línea hereda este valor al crearse y puede sobrescribirlo de forma independiente. |
 | `version` | `integer DEFAULT 1` | No | check `> 0` | Concurrencia de Ruta; trigger/RPC incrementa exactamente una vez por mutación. |
 | `observations` | `text` | Sí | trim; longitud máxima 2000 | Editable solo en `scheduled`. |
 | `departed_origin_at` | `timestamptz` | Sí | requerido desde `moving` inicial; no cambia | Salida base. |
@@ -205,7 +205,7 @@ existe `scheduled_departure_at` como campo de input.
 | `minimum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= 0` | Inmutable. |
 | `maximum_weight_kg_snapshot` | `numeric(8,3)` | No | check `>= minimum_weight_kg_snapshot` | Inmutable. |
 | `price_per_kg_snapshot` | `numeric(14,4)` | No | check `>= 0` | Inmutable; no se entrega en la proyección Driver. |
-| `price_category` | `smallint` | No | check `BETWEEN 0 AND 4` (ampliado desde `1 AND 4` por `20260826120000`) | Categoría efectiva de la línea; hereda `default_price_category` al crear; editable en `scheduled`; no se entrega en la proyección Driver. |
+| `price_category` | `smallint` | No | check `BETWEEN 0 AND 5` | Categoría efectiva de la línea; 5 se presenta como “Categoría B” (Brasa); hereda `default_price_category` al crear; editable en `scheduled`; no se entrega en la proyección Driver. |
 | `planned_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` y dentro del rango snapshot cuando no nulo | Editable solo en `scheduled`. |
 | `actual_average_weight_kg` | `numeric(8,3)` | Sí | check `>= 0` | Actualizable en carga; se congela al completar o anular. |
 | `observations` | `text` | Sí | trim; longitud máxima 2000 | Actualizable antes de completar o anular. |
@@ -756,8 +756,8 @@ esquema, la migración se detiene con un error claro de precondición.
 
 | Operación | Campos exactos del payload canónico |
 |---|---|
-| `create_route` | *(vigente, ver fe de erratas)* `purchase_order_id`, `expected_commercial_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id` (o `destination` texto legacy), `origin_id` (**obligatorio**), `default_price_category` (0–4), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Ya **no** recibe `estimated_to_farm_minutes`/`estimated_to_destination_minutes`/`distance_km` (retirados) ni `origin` como texto obligatorio (reemplazado por `origin_id`). |
-| `update_route` | *(vigente, ver fe de erratas)* `route_id`, `expected_route_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id`, `origin_id`, `default_price_category` (0–4), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Puede recibir también `gross_weight_kg` a través de `finish_loading_and_depart`/`update_completed_route_actuals` (RPCs de Chofer, no de este `update_route` de administrator/t1_programmer). |
+| `create_route` | *(vigente, ver fe de erratas)* `purchase_order_id`, `expected_commercial_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id` (o `destination` texto legacy), `origin_id` (**obligatorio**), `default_price_category` (0–5; 5 = Categoría B), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Ya **no** recibe `estimated_to_farm_minutes`/`estimated_to_destination_minutes`/`distance_km` (retirados) ni `origin` como texto obligatorio (reemplazado por `origin_id`). |
+| `update_route` | *(vigente, ver fe de erratas)* `route_id`, `expected_route_version`, `route_date`, `departure_order`, `farm_id`, `carrier_id`, `destination_id`, `origin_id`, `default_price_category` (0–5; 5 = Categoría B), `driver_id`, `fleet_unit_id`, `trailer_id`, `observations`, `confirm_overallocation`, `lines`. Puede recibir también `gross_weight_kg` a través de `finish_loading_and_depart`/`update_completed_route_actuals` (RPCs de Chofer, no de este `update_route` de administrator/t1_programmer). |
 | `cancel_route` | `route_id`, `expected_route_version`, `cancel_reason`. |
 | `annul_route` | `route_id`, `expected_route_version`, `annul_reason`. |
 | `start_route`, `arrive_at_farm`, `start_loading`, `complete_route` | `route_id`, `expected_route_version`. |
@@ -813,7 +813,7 @@ opcional, omitido equivale a `false`, y `null` o cualquier valor que no sea
 booleano son inválidos. Los UUID son strings UUID, `route_date` es una fecha
 ISO, `departure_order` es entero `>= 1`, las estimaciones son enteros `>= 0`
 o `null`, `distance_km` es `numeric(10,2)` no negativo o `null`, y
-`default_price_category` es entero entre 1 y 4. `origin` se normaliza con
+`default_price_category` es entero entre 0 y 5; 5 se etiqueta “Categoría B”. `origin` se normaliza con
 `btrim` y debe quedar entre 1 y 240 caracteres. `observations` se normaliza
 con `btrim`; omitido, `null`, vacío o sólo espacios equivalen a `null`.
 
@@ -878,7 +878,7 @@ tipos inválidos, UUID inválidos, pesos inválidos y `display_order` inválido 
 duplicado, usan `route.line_mismatch`.
 
 `price_category` es opcional: omitido o `null` heredan
-`default_price_category`; un entero explícito entre 1 y 4 es el override de
+`default_price_category`; un entero explícito entre 0 y 5 es el override de
 esa línea. La categoría efectiva es siempre no nula y se persiste en
 `route_lines.price_category`; no se persiste una semántica de herencia futura.
 Así, un cambio posterior del default de la Ruta no cambia líneas ya creadas.
@@ -1377,7 +1377,7 @@ confirmación de sobreasignación cuando corresponda.
     `price_category` por línea hereda el valor.
 20. `price_category` de una línea sobrescrito independientemente: el override
     persiste; `default_price_category` de la Ruta no cambia.
-21. `price_category = 0` o `price_category = 5`: falla (CHECK 1..4).
+21. `price_category = 5`: se acepta como “Categoría B”; `-1` y `6` fallan.
 22. Sin chofer/unidad no inicia (`start_route` falla); con ambos activos válidos
     inicia.
 23. Recurso (`driver_id`, `fleet_unit_id` o `trailer_id`) ya en Ruta activa

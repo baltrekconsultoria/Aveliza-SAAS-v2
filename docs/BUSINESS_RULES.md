@@ -96,9 +96,9 @@ Ver detalle en [ROUTES_AND_LOGISTICS.md](ROUTES_AND_LOGISTICS.md). Resumen de re
 
 ## Categoría de precio
 
-Valores admitidos: **0, 1, 2, 3, 4** (ampliado desde 1–4 por la migración `20260826120000_route_price_category_zero.sql`). Default al crear una Ruta: **1**. Categoría 0 es un valor operativo válido más, no un caso especial ni un default automático — el operador debe elegirlo explícitamente.
+Valores admitidos: **0, 1, 2, 3, 4 y 5**. El valor técnico persistido **5** se muestra siempre como **“Categoría B”** y representa **Brasa**; es una categoría adicional, no reemplaza ni reinterpreta las categorías 0–4. Default al crear una Ruta: **1**. Categoría 0 es un valor operativo válido más, no un caso especial ni un default automático — el operador debe elegirlo explícitamente.
 
-Cada línea de Ruta puede heredar `default_price_category` de la Ruta o sobrescribirla individualmente (`route_lines.price_category`).
+Cada línea de Ruta puede heredar `default_price_category` de la Ruta o sobrescribirla individualmente (`route_lines.price_category`). La categoría no cambia el destino ni altera automáticamente `price_per_kg_snapshot`. La proyección del Chofer no recibe categorías financieras. Power BI queda pendiente externo: actualizar el modelo para representar `price_category = 5` como “Categoría B” cuando se confirme su fuente/dataset; no está probado aquí.
 
 ## Flota
 

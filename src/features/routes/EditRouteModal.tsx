@@ -31,6 +31,9 @@ import {
   formatMaxPayloadKg,
   formatRouteDate,
   formatWeightKg,
+  isPriceCategory,
+  PRICE_CATEGORIES,
+  priceCategoryLabel,
   routeStatusLabel,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
@@ -392,7 +395,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
       line.assignedCrates !== null &&
       line.assignedCrates >= 0 &&
       line.plannedAverageWeightKg !== null &&
-      line.plannedAverageWeightKg > 0,
+      line.plannedAverageWeightKg > 0 &&
+      isPriceCategory(line.priceCategoryOverride),
   );
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
@@ -433,8 +437,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
     parsedDefaultPriceCategory !== null &&
-    parsedDefaultPriceCategory >= 0 &&
-    parsedDefaultPriceCategory <= 4 &&
+    isPriceCategory(parsedDefaultPriceCategory) &&
     Boolean(logisticsFarmId) &&
     destinationIsValid &&
     originIsValid &&
@@ -773,11 +776,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   }}
                   className={`mt-1 ${INPUT_CLASS}`}
                 >
-                  <option value="0">Categoría 0</option>
-                  <option value="1">Categoría 1</option>
-                  <option value="2">Categoría 2</option>
-                  <option value="3">Categoría 3</option>
-                  <option value="4">Categoría 4</option>
+                  {PRICE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                  ))}
                 </select>
               </label>
               <label className="sm:col-span-2 lg:col-span-1">
@@ -1109,11 +1110,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                           }
                           className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
-                          <option value="0">Categoría 0</option>
-                          <option value="1">Categoría 1</option>
-                          <option value="2">Categoría 2</option>
-                          <option value="3">Categoría 3</option>
-                          <option value="4">Categoría 4</option>
+                          {PRICE_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                          ))}
                         </select>
                       </td>
                       <td className="px-4 py-3">

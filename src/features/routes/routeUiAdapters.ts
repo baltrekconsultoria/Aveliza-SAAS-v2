@@ -108,8 +108,16 @@ export function displayOrDash(value: string | null): string {
   return value && value.trim().length > 0 ? value : "—";
 }
 
+export const PRICE_CATEGORIES = [0, 1, 2, 3, 4, 5] as const;
+export type PriceCategory = (typeof PRICE_CATEGORIES)[number];
+
+export function isPriceCategory(value: unknown): value is PriceCategory {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 5;
+}
+
 export function priceCategoryLabel(value: number): string {
-  return `Categoría ${value}`;
+  if (!isPriceCategory(value)) return "Categoría no válida";
+  return value === 5 ? "Categoría B" : `Categoría ${value}`;
 }
 
 export function formatMaxPayloadKg(value: number): string {

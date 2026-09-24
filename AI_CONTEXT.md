@@ -273,7 +273,7 @@ Cuando la ruta llega al destino y se completa:
 URL pública embebida:
 
 ```text
-https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0NGJjNWMyIiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9
+https://app.powerbi.com/view?r=eyJrIjoiZDQ3M2IxNzEtZjIwZS00NDJhLTlmY2EtNzJiMGU3Nzk2NWU3IiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9
 ```
 
 Reglas:

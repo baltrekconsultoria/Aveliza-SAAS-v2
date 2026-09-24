@@ -23,6 +23,7 @@ Acuerdo comercial con un proveedor: código de negocio propio, fecha de despacho
 - **Bloqueo/inmutabilidad comercial**: un Pedido con Rutas activas tiene restricciones sobre qué puede seguir editándose comercialmente (ver `tg_purchase_orders_audit_immutable`); el detalle exacto de qué campo se bloquea en qué estado operacional vive en el schema/RPC vigente, no se repite aquí para evitar duplicar y desincronizar dos fuentes.
 - **`commercial_version`**: toda edición comercial exige la versión esperada — evita sobrescribir un cambio concurrente sin darse cuenta.
 - **Relación con Rutas**: `operational_status` del Pedido se recalcula (`recompute_purchase_order_operational_status`) cada vez que una Ruta se crea, edita o completa, reflejando cuánto de las jabas pedidas ya está cubierto.
+- **Prioridad visual de ítems**: los listados, detalles, formularios y resúmenes pueden presentar las líneas por prioridad: Pollo Macho, Pollo Hembra, Gallinas, Pavos y Otros. Se clasifica por nombre normalizado; Gallinas y Pavos usan coincidencia por prefijo y se conserva el orden relativo de líneas que pertenecen al mismo grupo. Es una copia derivada para UI: no persiste, no recompone `display_order`, no hace backfill y no requiere migración SQL. La convención persistida de Pedido sigue siendo base cero.
 
 ## Roles
 

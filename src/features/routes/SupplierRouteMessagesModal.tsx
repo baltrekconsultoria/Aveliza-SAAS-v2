@@ -28,6 +28,11 @@ interface GeneratedMessage {
   text: string;
 }
 
+type ActionFeedback =
+  | { type: "success"; message: string }
+  | { type: "error"; message: string }
+  | null;
+
 function localToday(): string {
   const date = new Date();
   const year = date.getFullYear();
@@ -89,6 +94,7 @@ export function SupplierRouteMessagesModal({
   const [generated, setGenerated] = useState<GeneratedMessage | null>(null);
   const [generationErrors, setGenerationErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<ActionFeedback>(null);
   const mountedRef = useRef(false);
   const loadGenerationRef = useRef(0);
   const actionLockRef = useRef(false);
@@ -100,6 +106,12 @@ export function SupplierRouteMessagesModal({
       loadGenerationRef.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    if (actionFeedback?.type !== "success") return;
+    const timeout = window.setTimeout(() => setActionFeedback(null), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [actionFeedback]);
 
   const ordinalRoutes = useMemo(
     () => assignSupplierOrdinals(routes.map(toOrdinalRoute)),
@@ -141,12 +153,17 @@ export function SupplierRouteMessagesModal({
     });
   };
 
-  const resolveMessage = async (supplierId: string): Promise<string | null> => {
+  const resolveMessage = async (
+    supplierId: string,
+    showReadyFeedback = true,
+  ): Promise<string | null> => {
     if (actionLockRef.current) return null;
+    setActionFeedback(null);
     const group = groups.find((item) => item.supplierId === supplierId);
     const selectedRoutes = group?.routes.filter((route) => selectedIds.has(route.supabaseId)) ?? [];
     if (selectedRoutes.length === 0) {
       setGenerationErrors(["Seleccione al menos una Ruta para este proveedor."]);
+      setActionFeedback({ type: "error", message: "Seleccione al menos una Ruta para este proveedor." });
       return null;
     }
     actionLockRef.current = true;
@@ -183,17 +200,31 @@ export function SupplierRouteMessagesModal({
           : [`No se puede generar el mensaje de Ruta ${route.supplierOrdinal}. Falta: ${validation.missing.join(", ")}.`];
       });
       if (validationErrors.length > 0) {
-        if (mountedRef.current) setGenerationErrors(validationErrors);
+        if (mountedRef.current) {
+          setGenerationErrors(validationErrors);
+          setActionFeedback({
+            type: "error",
+            message: validationErrors.length === 1
+              ? validationErrors[0]
+              : `No se pudo generar el mensaje. Hay ${validationErrors.length} rutas con datos incompletos. Revise el detalle.`,
+          });
+        }
         return null;
       }
       const text = formatSupplierRouteMessages(data);
-      if (mountedRef.current) setGenerated({ supplierId, text });
+      if (mountedRef.current) {
+        setGenerated({ supplierId, text });
+        if (showReadyFeedback) {
+          setActionFeedback({ type: "success", message: "Mensaje listo para copiar." });
+        }
+      }
       return text;
     } catch (error) {
       if (mountedRef.current) {
         setGenerationErrors([
           error instanceof Error ? error.message : "No se pudo generar el mensaje.",
         ]);
+        setActionFeedback({ type: "error", message: "No se pudo generar el mensaje." });
       }
       return null;
     } finally {
@@ -203,14 +234,22 @@ export function SupplierRouteMessagesModal({
   };
 
   const copyMessage = async (supplierId: string) => {
-    const text = await resolveMessage(supplierId);
+    setActionFeedback(null);
+    const text = await resolveMessage(supplierId, false);
     if (!text) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard no disponible");
       await navigator.clipboard.writeText(text);
-      if (mountedRef.current) setNotice("Mensaje copiado.");
+      if (mountedRef.current) {
+        setNotice("Mensaje copiado.");
+        setActionFeedback({ type: "success", message: "Mensaje copiado." });
+      }
     } catch {
-      if (mountedRef.current) setNotice("No se pudo copiar automáticamente. Use la vista previa para copiarlo.");
+      if (mountedRef.current) {
+        const message = "No se pudo copiar automáticamente. Use la vista previa para copiarlo.";
+        setNotice(message);
+        setActionFeedback({ type: "error", message });
+      }
     }
   };
 
@@ -220,6 +259,17 @@ export function SupplierRouteMessagesModal({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end bg-slate-950/80 p-0 backdrop-blur-sm sm:items-center sm:justify-center sm:p-4">
+      {actionFeedback && (
+        <div
+          role={actionFeedback.type === "success" ? "status" : "alert"}
+          aria-live={actionFeedback.type === "success" ? "polite" : undefined}
+          className={`fixed left-1/2 top-4 z-[60] flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-start gap-3 rounded-xl border p-4 shadow-2xl ${actionFeedback.type === "success" ? "border-emerald-500/40 bg-emerald-950 text-emerald-100" : "border-red-500/40 bg-red-950 text-red-100"}`}
+        >
+          {actionFeedback.type === "success" ? <Check className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />}
+          <p className="flex-1 text-sm font-semibold">{actionFeedback.message}</p>
+          <button type="button" onClick={() => setActionFeedback(null)} aria-label="Cerrar mensaje" className="rounded-lg p-1 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"><X className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
+      )}
       <section role="dialog" aria-modal="true" aria-labelledby="supplier-messages-title" className="flex max-h-[94dvh] w-full max-w-5xl flex-col rounded-t-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:rounded-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-slate-800 p-4 sm:p-6">
           <div>

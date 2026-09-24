@@ -1773,6 +1773,10 @@ export type Database = {
         Args: { p_allowed: string[]; p_payload: Json; p_required: string[] }
         Returns: undefined
       }
+      assign_purchase_order_purchasing_company: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
       create_purchase_order_commercial: {
         Args: { p_payload: Json }
         Returns: Json

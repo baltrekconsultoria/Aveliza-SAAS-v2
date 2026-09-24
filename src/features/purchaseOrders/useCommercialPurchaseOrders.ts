@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CommercialPurchaseOrder,
+  AssignPurchaseOrderPurchasingCompanyInput,
   CreatePurchaseOrderCommercialInput,
   PurchaseOrderLatestSupplierProductPrice,
   UpdatePurchaseOrderCommercialInput,
@@ -19,6 +20,7 @@ import {
 } from "./purchaseOrderHookSupport";
 import {
   createCommercialPurchaseOrder,
+  assignPurchaseOrderPurchasingCompany,
   getCommercialPurchaseOrder,
   getLatestSupplierProductPrice,
   listCommercialPurchaseOrders,
@@ -42,6 +44,9 @@ export interface UseCommercialPurchaseOrdersResult {
   ) => Promise<CommercialPurchaseOrder>;
   updatePurchaseOrder: (
     input: UpdatePurchaseOrderCommercialInput,
+  ) => Promise<CommercialPurchaseOrder>;
+  assignPurchasingCompany: (
+    input: AssignPurchaseOrderPurchasingCompanyInput,
   ) => Promise<CommercialPurchaseOrder>;
   /** Reference only for the "Nuevo pedido de compra" form; never a validation rule. */
   getLatestSupplierProductPrice: (
@@ -395,6 +400,19 @@ export function useCommercialPurchaseOrders(
     },
   ), [runMutation]);
 
+  const assignPurchasingCompany = useCallback((
+    input: AssignPurchaseOrderPurchasingCompanyInput,
+  ) => runMutation(
+    () => assignPurchaseOrderPurchasingCompany(input),
+    (confirmedOrder) => {
+      setOrders((currentOrders) => {
+        const nextOrders = replacePurchaseOrderById(currentOrders, confirmedOrder);
+        ordersRef.current = nextOrders;
+        return nextOrders;
+      });
+    },
+  ), [runMutation]);
+
   const getLatestPrice = useCallback(
     (
       supplierId: string,
@@ -431,6 +449,7 @@ export function useCommercialPurchaseOrders(
     clearMutationError,
     createPurchaseOrder,
     updatePurchaseOrder,
+    assignPurchasingCompany,
     getLatestSupplierProductPrice: getLatestPrice,
   };
 }

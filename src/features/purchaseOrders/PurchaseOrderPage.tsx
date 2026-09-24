@@ -332,6 +332,23 @@ function PurchaseOrderCommercialController({
     }
   };
 
+  const assignHistoricalPurchasingCompany = async (
+    purchasingCompanyId: string,
+  ): Promise<void> => {
+    if (!editingOrder) return;
+    const operationEpoch = operationEpochRef.current;
+    const confirmedOrder = await commercialHook.assignPurchasingCompany({
+      purchaseOrderId: editingOrder.supabaseId,
+      purchasingCompanyId,
+    });
+    if (!isCurrentOperation(operationEpoch)) return;
+    setEditingOrder(confirmedOrder);
+    setRefreshWarning(null);
+    if (projection === "operational") {
+      await refreshOperationalAfterUpdate(operationEpoch, confirmedOrder.supabaseId);
+    }
+  };
+
   const discardChangesAndReload = async (): Promise<void> => {
     if (!editingOrder || isConflictReloading) return;
     const operationEpoch = ++operationEpochRef.current;
@@ -535,11 +552,15 @@ function PurchaseOrderCommercialController({
           purchasingCompanies={purchasingCompanyCatalog.purchasingCompanies}
           onCancel={closeForm}
           onSubmit={submitUpdate}
+          onAssignPurchasingCompany={assignHistoricalPurchasingCompany}
           isSubmitting={commercialHook.isMutating}
           submitError={mutationErrorMessage}
           sessionRevision={formSessionRevision}
           supplierCatalogAvailable={supplierCatalogAvailable}
           productCatalogAvailable={productCatalogAvailable}
+          purchasingCompanyCatalogAvailable={
+            catalogsStarted && !purchasingCompanyCatalog.isLoading && purchasingCompanyError === null
+          }
           onFetchLatestPrice={commercialHook.getLatestSupplierProductPrice}
           submitBlocked={hasConflict}
           catalogAvailabilityNotice={

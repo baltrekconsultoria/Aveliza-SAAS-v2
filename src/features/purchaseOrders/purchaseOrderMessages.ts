@@ -44,6 +44,8 @@ export function purchaseOrderMutationErrorMessage(
       return "El proveedor seleccionado ya no está disponible.";
     case "invalid_purchasing_company":
       return "La razón social seleccionada no está disponible. Actualice el catálogo y vuelva a intentarlo.";
+    case "purchasing_company_already_assigned":
+      return "Este pedido ya tiene una razón social asignada y no puede sustituirse desde esta opción.";
     case "invalid_product":
       return "Uno de los productos seleccionados ya no existe.";
     case "inactive_product":

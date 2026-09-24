@@ -10,6 +10,7 @@ import type {
 
 export type PurchaseOrderRepositoryErrorCode =
   | "invalid_response" | "invalid_id" | "invalid_dispatch_date"
+  | "purchasing_company_already_assigned"
   | "invalid_supplier" | "invalid_purchasing_company" | "invalid_farm" | "farm_supplier_mismatch"
   | "invalid_carrier" | "invalid_destination" | "invalid_currency"
   | "invalid_operational_status" | "invalid_items" | "empty_items"
@@ -36,6 +37,7 @@ export class PurchaseOrderRepositoryError extends Error {
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCode>([
   "invalid_id", "invalid_dispatch_date", "invalid_supplier", "invalid_purchasing_company", "invalid_farm",
+  "purchasing_company_already_assigned",
   "farm_supplier_mismatch", "invalid_carrier", "invalid_destination",
   "invalid_currency", "invalid_operational_status", "invalid_items",
   "empty_items", "duplicate_product", "invalid_product", "inactive_product",

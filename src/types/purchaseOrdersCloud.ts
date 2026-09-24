@@ -116,6 +116,11 @@ export interface UpdatePurchaseOrderCommercialInput {
   items: UpdatePurchaseOrderItemInput[];
 }
 
+export interface AssignPurchaseOrderPurchasingCompanyInput {
+  purchaseOrderId: string;
+  purchasingCompanyId: string;
+}
+
 export interface UpdatePurchaseOrderLogisticsInput {
   purchaseOrderId: string;
   expectedCommercialVersion: number;

@@ -66,6 +66,10 @@ Cada Ruta congela en el momento relevante: código/nombre de proveedor, granja, 
 
 Cambios operativos relevantes (reasignación de chofer, cambios de horario/recursos) generan una fila en `notifications` para el Chofer afectado. Cambios puramente financieros (categoría de precio) **nunca** notifican al Chofer — aislamiento financiero por diseño.
 
+## Mensajes a proveedores
+
+El modal conserva el detalle inline de validaciones y la vista previa persistente. Además, el resultado inmediato de vista previa, copiado o error se muestra como feedback flotante visible sin desplazarse; el feedback no abre WhatsApp ni sustituye el flujo manual.
+
 ## Contradicciones históricas ya corregidas en este documento
 
 - Campos manuales `estimated_to_farm_minutes`, `estimated_to_destination_minutes`, `distance_km` de la Ruta **fueron retirados** (`20260824200000_remove_legacy_route_eta_distance.sql`); la referencia de viaje ahora vive en `farms` (`estimated_outbound/return_minutes`, `outbound/return_distance_km`).

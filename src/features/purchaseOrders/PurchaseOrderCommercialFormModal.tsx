@@ -97,6 +97,7 @@ interface PurchaseOrderCommercialEditFormProps
   mode: "edit";
   editingOrder: CommercialPurchaseOrder;
   onSubmit: (input: UpdatePurchaseOrderCommercialInput) => Promise<void>;
+  onAssignPurchasingCompany: (purchasingCompanyId: string) => Promise<void>;
 }
 
 export type PurchaseOrderCommercialFormModalProps =
@@ -209,6 +210,8 @@ function PurchaseOrderCommercialFormSession(
   });
   const [localSubmitError, setLocalSubmitError] = useState<string | null>(null);
   const [isAwaitingSubmit, setIsAwaitingSubmit] = useState(false);
+  const [historicalPurchasingCompanyId, setHistoricalPurchasingCompanyId] = useState("");
+  const [historicalAssignmentNotice, setHistoricalAssignmentNotice] = useState<string | null>(null);
   const editBase = initialStateRef.current.editBase;
 
   // Last-price reference (Objetivo: sugerir último precio proveedor/producto).
@@ -670,6 +673,31 @@ function PurchaseOrderCommercialFormSession(
     }
   };
 
+  const assignHistoricalPurchasingCompany = async () => {
+    if (
+      props.mode !== "edit" ||
+      props.editingOrder.purchasingCompanyId !== null ||
+      controlsDisabled ||
+      !purchasingCompanyCatalogAvailable ||
+      !historicalPurchasingCompanyId ||
+      submissionLockRef.current
+    ) return;
+    setHistoricalAssignmentNotice(null);
+    submissionLockRef.current = true;
+    setIsAwaitingSubmit(true);
+    try {
+      await props.onAssignPurchasingCompany(historicalPurchasingCompanyId);
+      if (mountedRef.current) {
+        setHistoricalAssignmentNotice("Razón social asignada correctamente.");
+      }
+    } catch {
+      // The repository error remains visible in the existing form alert.
+    } finally {
+      submissionLockRef.current = false;
+      if (mountedRef.current) setIsAwaitingSubmit(false);
+    }
+  };
+
   return createPortal(
     <div
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
@@ -725,6 +753,11 @@ function PurchaseOrderCommercialFormSession(
                 className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300"
               >
                 {props.submitError ?? localSubmitError ?? errors.form}
+              </div>
+            )}
+            {historicalAssignmentNotice && (
+              <div role="status" aria-live="polite" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+                {historicalAssignmentNotice}
               </div>
             )}
 
@@ -798,7 +831,7 @@ function PurchaseOrderCommercialFormSession(
                   )}
                 </div>
               )}
-              {props.mode === "edit" && (
+              {props.mode === "edit" && props.editingOrder.purchasingCompanyId !== null && (
                 <div>
                   <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-400">Razón social</p>
                   <p className="text-sm font-semibold text-slate-200">
@@ -807,6 +840,40 @@ function PurchaseOrderCommercialFormSession(
                   {props.editingOrder.purchasingCompanyCode && (
                     <p className="mt-0.5 font-mono text-[11px] text-slate-500">{props.editingOrder.purchasingCompanyCode}</p>
                   )}
+                </div>
+              )}
+              {props.mode === "edit" && props.editingOrder.purchasingCompanyId === null && (
+                <div>
+                  <label htmlFor="purchase-order-historical-purchasing-company" className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Razón social compradora
+                  </label>
+                  <SearchableSelect
+                    id="purchase-order-historical-purchasing-company"
+                    value={historicalPurchasingCompanyId}
+                    onChange={(value) => {
+                      setHistoricalPurchasingCompanyId(value);
+                      setHistoricalAssignmentNotice(null);
+                    }}
+                    disabled={controlsDisabled || !purchasingCompanyCatalogAvailable || purchasingCompanyOptions.length === 0}
+                    placeholder="Seleccione una razón social activa"
+                    options={purchasingCompanyOptions.map((company) => ({ value: company.id, label: company.label }))}
+                    className="min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  <p className="mt-1 text-xs text-amber-300">Asignación histórica. Una vez asignada no podrá modificarse desde esta opción.</p>
+                  {!purchasingCompanyCatalogAvailable && (
+                    <p className="mt-1 text-xs text-amber-300">El catálogo de razones sociales no está disponible; no se puede realizar la asignación.</p>
+                  )}
+                  {purchasingCompanyCatalogAvailable && purchasingCompanyOptions.length === 0 && (
+                    <p className="mt-1 text-xs text-amber-300">No hay razones sociales activas disponibles.</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void assignHistoricalPurchasingCompany()}
+                    disabled={controlsDisabled || !purchasingCompanyCatalogAvailable || purchasingCompanyOptions.length === 0 || !historicalPurchasingCompanyId}
+                    className="mt-3 min-h-11 rounded-xl border border-[#971d75] px-4 text-xs font-bold text-[#f2a9d8] hover:bg-[#971d75]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e772bb] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {controlsDisabled ? "Asignando…" : "Asignar razón social"}
+                  </button>
                 </div>
               )}
               <div>

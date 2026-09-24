@@ -44,6 +44,7 @@ import {
   type PurchaseOrderCommercialLineErrors,
 } from "./purchaseOrderCommercialForm";
 import { formatPen } from "./purchaseOrderUiAdapters";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -269,6 +270,21 @@ function PurchaseOrderCommercialFormSession(
     ];
   }, [editBase, selectableSuppliers]);
   const totalPreview = calculatePurchaseOrderTotalPreview(draft.items);
+  const visibleItems = useMemo(
+    () =>
+      sortByProductPriority<PurchaseOrderCommercialDraftLine>(draft.items, (line) =>
+        resolvePurchaseOrderProductContext(
+          line,
+          {
+            suppliers: props.suppliers,
+            products: props.products,
+            purchasingCompanies: props.purchasingCompanies,
+          },
+          editBase,
+        )?.productName ?? "",
+      ),
+    [draft.items, editBase, props.products, props.purchasingCompanies, props.suppliers],
+  );
 
   useEffect(() => {
     const activeElement = document.activeElement;
@@ -941,7 +957,7 @@ function PurchaseOrderCommercialFormSession(
               )}
 
               <div className="mt-4 space-y-4">
-                {draft.items.map((line, index) => {
+                {visibleItems.map((line, index) => {
                   const lineErrors = errors.lines[line.draftKey] ?? {};
                   const historicalItem = getPurchaseOrderHistoricalItem(
                     line,

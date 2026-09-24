@@ -4,6 +4,7 @@ import type {
   PurchaseOrderOperationalStatus,
   PurchaseOrderSyncStatus,
 } from "../../types/purchaseOrdersCloud";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 const penFormatter = new Intl.NumberFormat("es-PE", {
   style: "currency",
@@ -94,7 +95,9 @@ export function purchaseOrderSyncStatusLabel(
 export function purchaseOrderProductSummary(
   order: CommercialPurchaseOrder,
 ): string {
-  const names = order.items.map((item) => item.productName);
+  const names = sortByProductPriority(order.items, (item) => item.productName).map(
+    (item) => item.productName,
+  );
   if (names.length <= 2) return names.join(", ");
   return `${names.slice(0, 2).join(", ")} y ${names.length - 2} más`;
 }

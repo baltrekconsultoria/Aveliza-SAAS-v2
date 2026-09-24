@@ -22,6 +22,7 @@ import {
   formatRouteTimestamp,
   formatWeightKg,
 } from "./routeUiAdapters";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 interface MyRouteDetailModalProps {
   routeId: string | null;
@@ -84,6 +85,12 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
   const [routeCachedAt, setRouteCachedAt] = useState<number | null>(null);
   const [finalizeLoadingMode, setFinalizeLoadingMode] = useState<FinalizeLoadingModalMode | null>(null);
   const [noteText, setNoteText] = useState("");
+  const visibleLines = route
+    ? sortByProductPriority<DriverRouteDetail["lines"][number]>(
+        route.lines,
+        (line) => line.productName,
+      )
+    : [];
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   // Closed by default (PROBLEMA 1). hasFarmReferenceOpenedOnce gates when the
@@ -581,7 +588,7 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                           </td>
                         </tr>
                       )}
-                      {route.lines.map((line) => (
+                      {visibleLines.map((line) => (
                         <tr key={line.supabaseId}>
                           <td className="px-4 py-3">
                             <p className="font-semibold text-slate-200">{line.productName}</p>

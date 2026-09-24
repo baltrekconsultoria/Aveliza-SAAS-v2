@@ -39,6 +39,7 @@ import {
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
 import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 function computeEffectiveCapacity(
   vehicleType: string,
@@ -517,6 +518,10 @@ export function AssignRouteModal({
     priceCategoryOverride: parseIntOrNull(line.priceCategoryOverride),
     observations: line.observations,
   }));
+  const visibleLines = sortByProductPriority<AssignRouteLineState>(
+    lines,
+    (line) => line.productName,
+  );
 
   const linesAreValid = parsedLines.every(
     (line) =>
@@ -1170,7 +1175,7 @@ export function AssignRouteModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {lines.map((line) => (
+                  {visibleLines.map((line) => (
                     <tr key={line.purchaseOrderItemId}>
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-200">

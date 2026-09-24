@@ -38,6 +38,7 @@ import type {
   PreviewRouteAllocationResult,
   RouteDetail,
 } from "../../types/routesCloud";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 interface EditRouteModalProps {
   routeId: string;
@@ -381,6 +382,10 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     priceCategoryOverride: parseIntOrNull(line.priceCategoryOverride),
     observations: line.observations,
   }));
+  const visibleLines = sortByProductPriority<EditRouteLineState>(
+    lines,
+    (line) => line.productName,
+  );
 
   const linesAreValid = parsedLines.every(
     (line) =>
@@ -1037,7 +1042,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {lines.map((line) => (
+                  {visibleLines.map((line) => (
                     <tr key={line.purchaseOrderItemId}>
                       <td className="px-4 py-3">
                         <p className="font-semibold text-slate-200">

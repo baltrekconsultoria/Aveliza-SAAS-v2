@@ -16,6 +16,7 @@ import {
   purchaseOrderStatusLabel,
   purchaseOrderTotalBirds,
 } from "./purchaseOrderUiAdapters";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 import type { PurchaseOrderProjection } from "./purchaseOrderPermissions";
 
 interface PurchaseOrderDetailModalProps {
@@ -53,6 +54,9 @@ export function PurchaseOrderDetailModal({
   const [routes, setRoutes] = useState<RouteOperationalListItem[]>([]);
   const [routesLoading, setRoutesLoading] = useState(false);
   const [routesError, setRoutesError] = useState<string | null>(null);
+  const visibleItems = order
+    ? sortByProductPriority(order.items, (item) => item.productName)
+    : [];
 
   const showLogisticsRoutes =
     projection === "operational" && order !== null && isOperationalPurchaseOrder(order);
@@ -420,7 +424,7 @@ export function PurchaseOrderDetailModal({
 
           {/* Mobile <= sm: each item becomes a card, derived from the same `order.items` as the table below. */}
           <div className="mt-5 space-y-3 sm:hidden">
-            {order.items.map((item) => (
+            {visibleItems.map((item) => (
               <article
                 key={item.id}
                 className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/50 p-3.5"
@@ -485,7 +489,7 @@ export function PurchaseOrderDetailModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {order.items.map((item) => (
+                {visibleItems.map((item) => (
                   <tr key={item.id}>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-200">

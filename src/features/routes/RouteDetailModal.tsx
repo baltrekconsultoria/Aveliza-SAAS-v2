@@ -25,6 +25,7 @@ import {
   routeStatusLabel,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 interface RouteDetailModalProps {
   routeId: string | null;
@@ -321,6 +322,12 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
     route && canAnnulRoutes(currentUser) && ANNULLABLE_STATUSES.has(route.status),
   );
   const completionLocation = route ? getRouteCompletionLocation(route.events) : null;
+  const visibleLines = route
+    ? sortByProductPriority<RouteDetail["lines"][number]>(
+        route.lines,
+        (line) => line.productName,
+      )
+    : [];
   const canViewCompletionLocation = canViewRoutes(currentUser);
 
   return createPortal(
@@ -727,7 +734,7 @@ export function RouteDetailModal({ routeId, currentUser, onClose, canEdit = fals
                         </td>
                       </tr>
                     )}
-                    {route.lines.map((line) => (
+                    {visibleLines.map((line) => (
                       <tr key={line.supabaseId}>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-slate-200">

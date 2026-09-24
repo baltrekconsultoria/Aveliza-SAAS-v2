@@ -12,6 +12,7 @@ import {
   DriverRouteRepositoryError,
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
+import { sortByProductPriority } from "../products/productPriorityOrder";
 
 // "finalize" records the Route's first real collection and completes it in
 // the same step; "editActuals" corrects those same fields afterwards on a
@@ -81,11 +82,17 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
   const [error, setError] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  const updateLine = (index: number, patch: Partial<LineDraft>) => {
+  const updateLine = (purchaseOrderItemId: string, patch: Partial<LineDraft>) => {
     setLines((previous) =>
-      previous.map((line, lineIndex) => (lineIndex === index ? { ...line, ...patch } : line)),
+      previous.map((line) =>
+        line.purchaseOrderItemId === purchaseOrderItemId ? { ...line, ...patch } : line,
+      ),
     );
   };
+  const visibleLines = sortByProductPriority<LineDraft>(
+    lines,
+    (line) => line.productName,
+  );
 
   const handleSubmit = async () => {
     setError(null);
@@ -183,7 +190,7 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <div className="space-y-3">
-              {lines.map((line, index) => {
+              {visibleLines.map((line) => {
                 const actualCrates = parseNonNegativeInteger(line.actualCratesInput);
                 const differsFromAssigned =
                   actualCrates !== null && actualCrates !== line.assignedCrates;
@@ -225,7 +232,7 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
                           value={line.actualCratesInput}
                           disabled={isSubmitting}
                           onChange={(event) =>
-                            updateLine(index, { actualCratesInput: event.target.value })
+                            updateLine(line.purchaseOrderItemId, { actualCratesInput: event.target.value })
                           }
                           className="mt-1 w-full min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         />

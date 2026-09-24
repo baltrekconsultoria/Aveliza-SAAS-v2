@@ -60,6 +60,7 @@ Ver detalle en [PURCHASE_ORDERS.md](PURCHASE_ORDERS.md). Resumen:
 - `commercial_version` es control de concurrencia optimista: toda edición comercial exige la versión esperada.
 - `buyer` no participa de la logística del Pedido/Ruta (farm/carrier/destino quedan fuera de su alcance comercial).
 - Relación con Rutas: **un Pedido puede tener múltiples Rutas** (cobertura parcial); cada línea de Ruta (`route_lines`) referencia una línea del Pedido (`purchase_order_item_id`) y lleva su propia asignación (`assigned_crates`) y recojo real (`actual_crates`).
+- **Prioridad visual de líneas (Pedido y Ruta)**: las vistas y resúmenes muestran una copia derivada de las líneas en este orden: 1) Pollo Macho, 2) Pollo Hembra, 3) Gallinas, 4) Pavos, 5) Otros. La clasificación normaliza el nombre (trim, minúsculas, sin diacríticos y espacios compactados); Gallinas y Pavos se reconocen por prefijo. El orden relativo dentro de cada grupo permanece estable. Es una regla exclusiva de presentación: no modifica ni recompone `purchase_order_items.display_order` o `route_lines.display_order`, no hace backfill y no tiene migración SQL asociada. El helper central es puro y no muta la colección recibida.
 
 ## Rutas
 

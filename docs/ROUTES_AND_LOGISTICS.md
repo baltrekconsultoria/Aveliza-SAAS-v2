@@ -25,6 +25,10 @@ Para compatibilidad, `create_route` acepta un Pedido sin logística propia y her
 
 `departure_order` es único por `route_date`. Modo automático: se asigna como `MAX(departure_order) + 1` para esa fecha bajo un lock por fecha (nunca un lock global). Modo manual: el operador indica el número y el sistema valida que no esté en conflicto.
 
+## Prioridad visual de líneas
+
+Las vistas y resúmenes de Ruta presentan una copia derivada de sus líneas por esta prioridad: Pollo Macho, Pollo Hembra, Gallinas, Pavos y Otros. La clasificación usa el nombre normalizado; Gallinas y Pavos se identifican por prefijo y el orden relativo dentro de cada grupo se mantiene estable. Esta prioridad es sólo de renderizado: no modifica ni recompone `route_lines.display_order`, no actualiza relaciones con líneas de Pedido, no hace backfill y no tiene migración SQL. El helper central compartido es puro y no muta su entrada; también se usa en las vistas de Pedido. La convención persistida de Ruta sigue siendo base uno.
+
 ## Categoría de precio
 
 0 a 4, default 1 al crear. Ver [BUSINESS_RULES.md](BUSINESS_RULES.md#categoría-de-precio).

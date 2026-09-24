@@ -12,6 +12,7 @@ import { EditRouteModal } from "./EditRouteModal";
 import { canEditRoutes, canViewRoutes } from "./routePermissions";
 import { RouteDetailModal } from "./RouteDetailModal";
 import { RouteList } from "./RouteList";
+import { SupplierRouteMessagesModal } from "./SupplierRouteMessagesModal";
 import { formatRouteDate, routeStatusLabel } from "./routeUiAdapters";
 import {
   type RoutesOperationalListFilters,
@@ -101,7 +102,12 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
 
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
+  const [showSupplierMessages, setShowSupplierMessages] = useState(false);
   const canEdit = canEditRoutes(currentUser);
+  const supplierMessageInitialDate =
+    routeDateFrom && routeDateFrom === routeDateTo
+      ? routeDateFrom
+      : localToday();
 
   // Opens the Route named by a notification's "Ver ruta" link
   // (/programacion?route_id=<uuid>) as soon as it lands here, independent of
@@ -180,18 +186,29 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
               : "Listado operativo de rutas."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={refresh_}
-          disabled={isLoading}
-          className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] sm:self-auto"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
-            aria-hidden="true"
-          />
-          {isLoading && hasLoaded ? "Actualizando" : "Actualizar"}
-        </button>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setShowSupplierMessages(true)}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#971d75] px-4 text-xs font-bold text-white transition-colors hover:bg-[#801862] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+            >
+              Mensajes a proveedores
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={refresh_}
+            disabled={isLoading}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:border-[#971d75]/60 hover:text-[#e17cbd] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {isLoading && hasLoaded ? "Actualizando" : "Actualizar"}
+          </button>
+        </div>
       </div>
 
       <RouteFilterBar
@@ -354,8 +371,25 @@ export function RoutesPage({ currentUser }: RoutesPageProps) {
           }}
         />
       )}
+
+      {showSupplierMessages && canEdit && (
+        <SupplierRouteMessagesModal
+          initialDate={supplierMessageInitialDate}
+          orders={ordersHook.orders}
+          getOrderById={ordersHook.getById}
+          onClose={() => setShowSupplierMessages(false)}
+        />
+      )}
     </div>
   );
+}
+
+function localToday(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 interface RouteFilterBarProps {

@@ -73,7 +73,10 @@ Deno.serve(async (request) => {
   let redirectTo: string;
   try { redirectTo = `${new URL(appUrl).origin}/accept-invite`; } catch { return json({ ok: false, status: "unexpected" }, 500, cors); }
   const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(input.email, {
-    data: { display_name: input.displayName },
+    data: {
+      display_name: input.displayName,
+      role: input.role,
+    },
     redirectTo,
   });
   if (inviteError) return isAlreadyExists(inviteError) ? json({ ok: false, status: "already_exists" }, 409, cors) : safeFailure(inviteError, cors);

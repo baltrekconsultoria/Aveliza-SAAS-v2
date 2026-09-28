@@ -3,6 +3,12 @@ import { Activity, CheckCircle2, CircleAlert, Scale, Wifi, WifiOff } from "lucid
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 import type { ScaleReading, WarehouseT2PreviewCapture } from "./types";
 import { useScaleReadings } from "./useScaleReadings";
+import {
+  calculateNetWeight,
+  calculateTheoreticalBirds,
+  calculateTotalTare,
+  canCaptureWeight,
+} from "./weighingCalculations";
 
 function numberValue(value: string): number {
   const parsed = Number(value);
@@ -11,23 +17,6 @@ function numberValue(value: string): number {
 
 function formatKg(value: number): string {
   return `${value.toFixed(2)} kg`;
-}
-
-function canCaptureReading(
-  reading: ScaleReading,
-  taraTotal: number,
-  cantidadJabas: number,
-  taraUnitaria: number,
-  avesPorJaba: number,
-  avesReales: number,
-): boolean {
-  return reading.online
-    && reading.stable
-    && reading.weightKg > taraTotal
-    && cantidadJabas > 0
-    && taraUnitaria >= 0
-    && avesPorJaba >= 0
-    && avesReales >= 0;
 }
 
 export function WarehouseT2PreviewPage() {
@@ -40,11 +29,17 @@ export function WarehouseT2PreviewPage() {
   const [captures, setCaptures] = useState<WarehouseT2PreviewCapture[]>([]);
   const captureSequence = useRef(0);
 
-  const taraTotal = cantidadJabas * taraUnitaria;
-  const avesTeoricas = cantidadJabas * avesPorJaba;
+  const taraTotal = calculateTotalTare({ crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria });
+  const avesTeoricas = calculateTheoreticalBirds({ crateCount: cantidadJabas, birdsPerCrate: avesPorJaba });
 
   function capture(reading: ScaleReading) {
-    if (!canCaptureReading(reading, taraTotal, cantidadJabas, taraUnitaria, avesPorJaba, avesReales)) return;
+    if (!canCaptureWeight({
+      reading,
+      crateCount: cantidadJabas,
+      tarePerCrateKg: taraUnitaria,
+      birdsPerCrate: avesPorJaba,
+      actualBirds: avesReales,
+    })) return;
 
     captureSequence.current += 1;
     const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -58,7 +53,7 @@ export function WarehouseT2PreviewPage() {
       taraUnitaria,
       cantidadJabas,
       taraTotal,
-      pesoNeto: reading.weightKg - taraTotal,
+      pesoNeto: calculateNetWeight({ grossWeightKg: reading.weightKg, totalTareKg: taraTotal }),
       avesPorJaba,
       avesTeoricas,
       avesReales,
@@ -89,8 +84,14 @@ export function WarehouseT2PreviewPage() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid gap-4 md:grid-cols-3">
           {readings.map((reading) => {
-            const canCapture = canCaptureReading(reading, taraTotal, cantidadJabas, taraUnitaria, avesPorJaba, avesReales);
-            const pesoNeto = reading.weightKg - taraTotal;
+            const canCapture = canCaptureWeight({
+              reading,
+              crateCount: cantidadJabas,
+              tarePerCrateKg: taraUnitaria,
+              birdsPerCrate: avesPorJaba,
+              actualBirds: avesReales,
+            });
+            const pesoNeto = calculateNetWeight({ grossWeightKg: reading.weightKg, totalTareKg: taraTotal });
             const netoEstimado = reading.online && reading.weightKg > taraTotal ? formatKg(pesoNeto) : "—";
             return (
               <article key={reading.scaleId} className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-sm">

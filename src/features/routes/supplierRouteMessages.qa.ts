@@ -1,5 +1,9 @@
 import { strict as assert } from "node:assert";
-import { assignSupplierOrdinals } from "./supplierRouteMessages";
+import {
+  assignSupplierOrdinals,
+  formatSupplierRouteMessage,
+  validateSupplierRouteMessageData,
+} from "./supplierRouteMessages";
 import { sortByProductPriority } from "../products/productPriorityOrder";
 
 const routes = [
@@ -16,3 +20,39 @@ assert.deepEqual(ordinalized.filter((route) => route.supplierId === "B").map((ro
 assert.equal(ordinalized.find((route) => route.supabaseId === "A-8")?.supplierOrdinal, 3);
 assert.deepEqual(assignSupplierOrdinals(routes.filter((route) => route.supabaseId !== "A-1")).filter((route) => route.supplierId === "A").map((route) => route.supplierOrdinal), [1, 2]);
 assert.deepEqual(sortByProductPriority(["Pollo Hembra", "Gallina", "Pollo Macho", "Pavo"], (name) => name), ["Pollo Macho", "Pollo Hembra", "Gallina", "Pavo"]);
+
+const completeRoute = {
+  routeId: "route-1",
+  supplierOrdinal: 1,
+  supplierName: "Proveedor",
+  origin: "Origen",
+  destination: "Destino",
+  assignedCratesTotal: 10,
+  fleetUnitPlate: "ABC-123",
+  trailerPlate: null,
+  carrierName: "Transportista",
+  driverName: "Chofer",
+  farmName: "Granja",
+  farmZone: "Zona",
+  purchasingCompanyName: "Compradora",
+  lines: [{ productName: "Pollo Macho", assignedCrates: 10, birdsPerCrate: 8 }],
+};
+
+const noTrailerValidation = validateSupplierRouteMessageData(completeRoute);
+assert.equal(noTrailerValidation.valid, true);
+assert.equal(noTrailerValidation.missing.includes("Tráiler"), false);
+assert.equal(
+  formatSupplierRouteMessage(completeRoute).split("\n").filter((line) => line === "/// NA").length,
+  1,
+);
+
+const blankTrailerValidation = validateSupplierRouteMessageData({
+  ...completeRoute,
+  trailerPlate: "   ",
+});
+assert.equal(blankTrailerValidation.valid, true);
+assert.equal(formatSupplierRouteMessage({ ...completeRoute, trailerPlate: "   " }).includes("/// NA"), true);
+
+const noDriverValidation = validateSupplierRouteMessageData({ ...completeRoute, driverName: null });
+assert.equal(noDriverValidation.valid, false);
+assert.equal(noDriverValidation.missing.includes("Chofer"), true);

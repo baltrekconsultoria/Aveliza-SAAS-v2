@@ -1164,12 +1164,13 @@ export function AssignRouteModal({
             </label>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Producto</th>
                     <th className="px-4 py-3 text-right">Pedidas</th>
                     <th className="px-4 py-3 text-right">Jabas a asignar</th>
+                    <th className="px-4 py-3 text-right">Aves/jaba</th>
                     <th className="px-4 py-3 text-right">Peso promedio (kg)</th>
                     <th className="px-4 py-3">Categoría</th>
                     <th className="px-4 py-3">Observaciones</th>
@@ -1207,6 +1208,9 @@ export function AssignRouteModal({
                           }
                           className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         />
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {line.birdsPerCrate}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <input

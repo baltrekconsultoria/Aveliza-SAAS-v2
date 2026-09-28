@@ -53,3 +53,6 @@ Cada módulo de `src/config/navigation.ts` corresponde a un folder en `src/featu
 ## Decisiones que gobiernan esta arquitectura
 
 Ver [docs/adr/](adr/README.md) — en particular [0001](adr/0001-route-level-logistics.md) (logística por Ruta), [0002](adr/0002-catalog-snapshots.md) (snapshots), [0005](adr/0005-rpc-rls-boundary.md) (frontera RPC/RLS).
+# Warehouse T2 preview (Phase 2 foundation)
+
+`src/features/warehouseT2/` is an isolated, feature-flagged frontend preview. It receives readings through the React-independent `ScaleProvider` contract and currently uses only `SimulatorScaleProvider`, whose deterministic sequence is in memory. The HMI captures are React session state only; there is no Supabase access, migration, RPC, localStorage persistence, hardware bridge, inventory, lots, Cámara or T2 order integration. It is not production-ready.

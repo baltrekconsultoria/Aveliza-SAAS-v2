@@ -19,6 +19,9 @@ export const moduleRoutes = [
   { path: "/kilometraje-combustible", moduleId: "kilometraje-combustible" },
   { path: "/power-bi", moduleId: "powerbi" },
   { path: "/users", moduleId: "users" },
+  ...(import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true"
+    ? [{ path: "/almacen-t2-preview", moduleId: "almacen-t2-preview" }]
+    : []),
 ] as const;
 
 export type ModuleId = (typeof moduleRoutes)[number]["moduleId"];

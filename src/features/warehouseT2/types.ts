@@ -1,3 +1,6 @@
+import type { PurchaseOrderOperationalStatus } from "../../types/purchaseOrdersCloud";
+import type { RouteOperationalStatus } from "../../types/routesCloud";
+
 export type ScaleSource = "simulator" | "hardware";
 
 export interface ScaleReading {
@@ -34,7 +37,7 @@ export interface WarehouseT2ReceptionContext {
   purchaseOrder: {
     id: string;
     code: string;
-    operationalStatus: string;
+    operationalStatus: PurchaseOrderOperationalStatus;
   };
   supplier: {
     id: string;
@@ -66,7 +69,7 @@ export interface WarehouseT2ReceptionLine {
 export interface WarehouseT2RouteSummary {
   id: string;
   code: string;
-  status: string;
+  status: RouteOperationalStatus;
   /** Planned crates total for the Route; never real crates. */
   assignedCratesTotal: number;
 }
@@ -76,10 +79,65 @@ export interface WarehouseT2ReceptionContextOption {
   code: string;
   supplierName: string;
   farmName: string | null;
-  operationalStatus: string;
+  operationalStatus: PurchaseOrderOperationalStatus;
 }
 
 export interface WarehouseT2ReceptionContextSource {
   listAvailableContexts(): Promise<WarehouseT2ReceptionContextOption[]>;
   getContext(purchaseOrderId: string): Promise<WarehouseT2ReceptionContext>;
+}
+
+/**
+ * Informative Route T1 projection for Warehouse T2. It deliberately remains
+ * independent from weighing, receipt, stock and persistence concepts.
+ */
+export interface WarehouseT2RouteContext {
+  source: "t1_route";
+  route: {
+    id: string;
+    code: string;
+    status: RouteOperationalStatus;
+    routeDate: string;
+    departureOrder: number;
+  };
+  purchaseOrder: {
+    id: string;
+    code: string;
+  };
+  supplier: {
+    id: string;
+    name: string;
+  };
+  farm: {
+    id: string;
+    name: string;
+  };
+  origin: string;
+  destination: string;
+  logistics: {
+    driverName: string | null;
+    fleetUnitPlate: string | null;
+    trailerPlate: string | null;
+  };
+  lines: WarehouseT2RouteContextLine[];
+}
+
+export interface WarehouseT2RouteContextLine {
+  routeLineId: string;
+  purchaseOrderItemId: string;
+  product: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  /** Frozen from the linked Pedido item when this Route line was inserted. */
+  orderedCratesSnapshot: number;
+  assignedCrates: number;
+  actualCrates: number;
+  birdsPerCrate: number;
+  displayOrder: number;
+}
+
+export interface WarehouseT2RouteContextSource {
+  getRouteContext(routeId: string): Promise<WarehouseT2RouteContext>;
 }

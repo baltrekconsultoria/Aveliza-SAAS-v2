@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CheckCircle2, CircleAlert, Scale, Wifi, WifiOff } from "lucide-react";
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
-import type { ScaleReading, WarehouseT2PreviewCapture } from "./types";
+import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2RouteContext } from "./types";
 import type {
   WarehouseT2ReceptionContext,
   WarehouseT2ReceptionContextOption,
 } from "./types";
 import { createWarehouseT2ReceptionContextSource } from "./warehouseT2ReceptionContextSource";
+import { createWarehouseT2RouteContextSource } from "./warehouseT2RouteContextSource";
+import {
+  warehouseT2PurchaseOrderStatusLabel,
+  warehouseT2RouteStatusLabel,
+} from "./warehouseT2StatusLabels";
 import { useScaleReadings } from "./useScaleReadings";
 import {
   calculateNetWeight,
@@ -30,6 +35,7 @@ export function WarehouseT2PreviewPage() {
     () => createWarehouseT2ReceptionContextSource(),
     [],
   );
+  const routeContextSource = useMemo(() => createWarehouseT2RouteContextSource(), []);
   const readings = useScaleReadings(provider);
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
@@ -42,6 +48,10 @@ export function WarehouseT2PreviewPage() {
   const [contextsStatus, setContextsStatus] = useState<"loading" | "success" | "error">("loading");
   const [contextStatus, setContextStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [contextError, setContextError] = useState<string | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState("");
+  const [routeContext, setRouteContext] = useState<WarehouseT2RouteContext | null>(null);
+  const [routeContextStatus, setRouteContextStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [routeContextError, setRouteContextError] = useState<string | null>(null);
   const captureSequence = useRef(0);
 
   const taraTotal = calculateTotalTare({ crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria });
@@ -65,6 +75,10 @@ export function WarehouseT2PreviewPage() {
 
   useEffect(() => {
     let active = true;
+    setSelectedRouteId("");
+    setRouteContext(null);
+    setRouteContextStatus("idle");
+    setRouteContextError(null);
     if (!selectedContextId) {
       setReceptionContext(null);
       setContextStatus("idle");
@@ -86,6 +100,46 @@ export function WarehouseT2PreviewPage() {
       });
     return () => { active = false; };
   }, [receptionContextSource, selectedContextId]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedRouteId) {
+      setRouteContext(null);
+      setRouteContextStatus("idle");
+      return () => { active = false; };
+    }
+    setRouteContext(null);
+    setRouteContextStatus("loading");
+    setRouteContextError(null);
+    void routeContextSource.getRouteContext(selectedRouteId)
+      .then((context) => {
+        if (!active) return;
+        setRouteContext(context);
+        setRouteContextStatus("success");
+      })
+      .catch(() => {
+        if (!active) return;
+        setRouteContext(null);
+        setRouteContextStatus("error");
+        setRouteContextError("No fue posible cargar el detalle de Ruta T1 seleccionado.");
+      });
+    return () => { active = false; };
+  }, [routeContextSource, selectedRouteId]);
+
+  function selectReceptionContext(purchaseOrderId: string) {
+    // Clear synchronously so a Route from the prior order is never rendered.
+    setSelectedRouteId("");
+    setRouteContext(null);
+    setRouteContextStatus("idle");
+    setRouteContextError(null);
+    setSelectedContextId(purchaseOrderId);
+  }
+
+  function selectRoute(routeId: string) {
+    setRouteContext(null);
+    setRouteContextError(null);
+    setSelectedRouteId(routeId);
+  }
 
   function capture(reading: ScaleReading) {
     if (!canCaptureWeight({
@@ -151,7 +205,7 @@ export function WarehouseT2PreviewPage() {
             <select
               value={selectedContextId}
               disabled={contextsStatus === "loading" || contextsStatus === "error"}
-              onChange={(event) => setSelectedContextId(event.target.value)}
+              onChange={(event) => selectReceptionContext(event.target.value)}
               className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:text-slate-500"
             >
               <option value="">{contextsStatus === "loading" ? "Cargando contextos..." : "Seleccione un Pedido T1"}</option>
@@ -167,7 +221,7 @@ export function WarehouseT2PreviewPage() {
               <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
                 {[
                   ["Pedido", receptionContext.purchaseOrder.code],
-                  ["Estado operacional", receptionContext.purchaseOrder.operationalStatus],
+                  ["Estado operacional", warehouseT2PurchaseOrderStatusLabel(receptionContext.purchaseOrder.operationalStatus)],
                   ["Proveedor", receptionContext.supplier.name],
                   ["Granja", receptionContext.farm.name ?? "—"],
                   ["Destino", receptionContext.destination ?? "—"],
@@ -179,8 +233,23 @@ export function WarehouseT2PreviewPage() {
               </div>
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Rutas T1 asociadas</h3>
-                {receptionContext.routeSummaries.length === 0 ? <p className="mt-2 text-xs text-slate-500">No hay Rutas T1 asociadas.</p> : <div className="mt-2 flex flex-wrap gap-2">{receptionContext.routeSummaries.map((route) => <div key={route.id} className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs"><span className="font-bold text-slate-200">{route.code}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{route.status}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{route.assignedCratesTotal} jabas programadas</span></div>)}</div>}
+                {receptionContext.routeSummaries.length === 0 ? <p className="mt-2 text-xs text-slate-500">No hay Rutas T1 asociadas.</p> : <div className="mt-2 flex flex-wrap gap-2">{receptionContext.routeSummaries.map((route) => <button key={route.id} type="button" onClick={() => selectRoute(route.id)} className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${selectedRouteId === route.id ? "border-cyan-400 bg-cyan-400/10" : "border-slate-800 bg-slate-950 hover:border-slate-600"}`}><span className="font-bold text-slate-200">{route.code}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{warehouseT2RouteStatusLabel(route.status)}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{route.assignedCratesTotal} jabas programadas</span></button>)}</div>}
               </div>
+              {routeContextStatus === "loading" && <p className="text-sm text-slate-400">Cargando detalle de Ruta T1…</p>}
+              {routeContextStatus === "error" && <p className="text-sm text-red-300">{routeContextError}</p>}
+              {routeContext && routeContextStatus === "success" && (
+                <section className="rounded-xl border border-cyan-500/25 bg-slate-950/60 p-4">
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-slate-100">Detalle Ruta T1</h3><span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-200">SOLO LECTURA</span></div>
+                  <p className="mt-1 text-xs text-slate-400">Este detalle es informativo y todavía no define la unidad de recepción o pesaje.</p>
+                  <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">{[
+                    ["Código", routeContext.route.code], ["Estado", warehouseT2RouteStatusLabel(routeContext.route.status)], ["Fecha", routeContext.route.routeDate], ["Orden de salida", String(routeContext.route.departureOrder)],
+                    ["Origen", routeContext.origin], ["Destino", routeContext.destination], ["Proveedor", routeContext.supplier.name], ["Granja", routeContext.farm.name],
+                    ["Chofer", routeContext.logistics.driverName ?? "—"], ["Unidad", routeContext.logistics.fleetUnitPlate ?? "—"], ["Carreta", routeContext.logistics.trailerPlate ?? "—"],
+                  ].map(([label, value]) => <div key={label} className="rounded-lg border border-slate-800 bg-slate-900 p-3"><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-200">{value}</dd></div>)}</dl>
+                  <p className="mt-4 text-xs text-slate-400">Las jabas del Pedido corresponden al snapshot conservado por la Ruta y pueden diferir del Pedido T1 actual.</p>
+                  <div className="mt-2 overflow-x-auto rounded-lg border border-slate-800"><table className="w-full min-w-[820px] text-left text-xs"><thead className="bg-slate-900 text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Producto", "Jabas Pedido (snapshot Ruta)", "Jabas programadas en Ruta", "Jabas reales registradas", "Aves / jaba"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{routeContext.lines.map((line) => <tr key={line.routeLineId} className="text-slate-300"><td className="px-4 py-3 font-semibold text-slate-100">{line.product.name} <span className="font-normal text-slate-500">{line.product.code}</span></td><td className="px-4 py-3">{line.orderedCratesSnapshot}</td><td className="px-4 py-3">{line.assignedCrates}</td><td className="px-4 py-3">{line.actualCrates}</td><td className="px-4 py-3">{line.birdsPerCrate}</td></tr>)}</tbody></table>{routeContext.lines.length === 0 && <p className="px-4 py-5 text-xs text-slate-500">La Ruta T1 no tiene líneas.</p>}</div>
+                </section>
+              )}
             </div>
           )}
         </div>

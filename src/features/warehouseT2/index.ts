@@ -1,4 +1,10 @@
 export { SimulatorScaleProvider } from "./SimulatorScaleProvider";
+export { MockWarehouseT2SalesOrderSource } from "./warehouseT2SalesOrderSource";
+export type {
+  WarehouseT2SalesOrderOption,
+  WarehouseT2SalesOrderSource,
+  WarehouseT2SalesOrderSummary,
+} from "./warehouseT2SalesOrderSource";
 export type { ScaleProvider } from "./scaleProvider";
 export type {
   ScaleReading,

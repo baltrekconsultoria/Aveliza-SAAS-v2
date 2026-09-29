@@ -3,8 +3,8 @@
 
 **Fecha de corte:** 2026-09-29
 **Estado:** **EN ESPERA DE DEFINICIONES FUNCIONALES Y DE HARDWARE**
-**Última rama funcional:** `feat/phase2-warehouse-t2-t1-diagnostics`
-**Último commit validado:** `b096b91`
+**Última rama funcional:** `feat/phase2-warehouse-t2-sales-order-foundation`
+**Último commit validado:** `b929973`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
 
 El trabajo actual es un **PREVIEW**: no está listo para producción. No existen escrituras nuevas de Fase 2, persistencia de pesadas/lotes/stock ni integración física con balanzas.
@@ -102,16 +102,16 @@ Esta separación es intencional hasta recibir definición funcional.
 
 | ID | Decisión pendiente | Impacto técnico |
 | --- | --- | --- |
-| F-01 | ¿La unidad de recepción/pesaje es Pedido, Ruta, línea, lote u otra entidad? | FK y modelo de `weighing_session`/capture. |
-| F-02 | ¿Qué cantidad usa el pesador como referencia: Pedido actual, snapshot Ruta, programada, real u otra? | Validaciones y cierre. |
+| F-01 | **PROVISIONALMENTE RESUELTA POR DATA:** el pesador trabaja desde un Pedido de Venta externo cuya información actualmente se visualiza en Power BI y proviene de Power Apps. No corresponde a `purchase_orders` T1 ni a una Ruta T1. Pendiente ratificación funcional de Roberto. | Identifica el dominio principal, pero faltan schema real y relación con llegada/camión/T1 antes de persistir. |
+| F-02 | **PROVISIONALMENTE RESUELTA POR DATA:** la referencia inicial son las jabas reales confirmadas por el chofer. `actualCrates` es evidencia logística. Una futura cantidad confirmada/corregida por recepción debe conservar separada la evidencia original del chofer; no implementar todavía el modelo persistente. | Validaciones y cierre. |
 | F-03 | ¿Qué estados de Ruta permiten iniciar recepción/pesaje? | Guards UI/backend. |
-| F-04 | ¿Cuándo nace un lote? | Modelo de lotes/ledger. |
-| F-05 | ¿Cuándo se cierra un lote? | Stock/auditoría. |
+| F-04 | **PENDIENTE.** Hipótesis Data: un lote por camión; todavía requiere Roberto. | Modelo de lotes/ledger. |
+| F-05 | **PENDIENTE — cierre de recepción.** | Stock/auditoría. |
 | F-06 | Si Pedido y Ruta difieren en contexto/logística/cantidad, ¿qué prevalece? | Contexto de recepción. |
 | F-07 | Definición exacta de columna del HMI. | Estructura de sesión/pedido. |
-| F-08 | ¿Cuándo producto pasa de almacén temporal a stock? | Movimientos/ledger. |
+| F-08 | **PENDIENTE — transición almacén temporal -> stock.** | Movimientos/ledger. |
 | F-09 | Reglas de reclasificación, combinación y transformación de lotes. | Genealogía. |
-| F-10 | Regla exacta de merma. | Comparaciones y métricas. |
+| F-10 | **PARCIAL:** mortalidad/reducción puede producir merma/subproducto; regla exacta aún pendiente. | Comparaciones y métricas. |
 | F-11 | Fuente real de Pedido T2. | Dominio comercial T2. |
 | F-12 | Efecto de repesada destino. | Liquidación/control/inventario. |
 | F-13 | Reglas devolución/recolocación. | T2 + stock. |
@@ -142,6 +142,8 @@ No implementar un adapter 7510 real hasta realizar un hardware spike y confirmar
 - No crear roles Fase 2, lotes/ledger/stock todavía.
 - No usar `actualAverageWeightKg` como fundamento de Fase 2.
 - Diferencias T1 son diagnóstico neutral.
+- El Pedido de Venta externo es el dominio principal provisional del pesador; T1 sigue como contexto/diagnóstico read-only.
+- El contrato `WarehouseT2SalesOrderSource` es source-agnostic y solo tiene mock en memoria. `RealWarehouseT2SalesOrderSource` queda pendiente de descubrir el origen real de Power Apps.
 
 ## QA disponible
 
@@ -151,6 +153,7 @@ npm run qa:warehouse-t2-weighing
 npm run qa:warehouse-t2-reception-context
 npm run qa:warehouse-t2-route-context
 npm run qa:warehouse-t2-t1-diagnostics
+npm run qa:warehouse-t2-sales-order-source
 npm run lint
 npm run build
 ```
@@ -168,13 +171,13 @@ QA manual validado: feature flag OFF; administrator ON; usuario no admin bloquea
 - stock;
 - almacén temporal persistente;
 - roles Pesador/Cámara/T2;
-- FK pesada -> Pedido/Ruta/línea;
+- FK pesada -> Pedido de Venta/Ruta/línea;
 - integración física 7510;
 - Pedido T2;
 - devoluciones/recolocaciones productivas;
 - mermas productivas.
 
-Implementar antes de resolver F-01/F-02/F-04 y el hardware correspondiente puede fijar un modelo incorrecto.
+F-01 ya no bloquea identificar el dominio principal, pero la persistencia sigue bloqueada mientras no conozcamos el schema real del Pedido de Venta, F-04/F-05 y la relación exacta Pedido de Venta <-> llegada/camión/T1. Implementar antes de resolver esos puntos y el hardware correspondiente puede fijar un modelo incorrecto.
 
 ## Cómo retomar el desarrollo
 
@@ -187,7 +190,7 @@ Implementar antes de resolver F-01/F-02/F-04 y el hardware correspondiente puede
 7. Crear incremento pequeño con QA.
 8. Mantener feature flag mientras sea preview.
 
-Primera decisión a resolver: **F-01**. Segunda: **F-02**. Luego: **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
+Siguientes decisiones: schema y acceso del Pedido de Venta, relación Pedido de Venta <-> llegada/camión/T1 y **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
 
 ## Referencias internas
 
@@ -196,5 +199,6 @@ Primera decisión a resolver: **F-01**. Segunda: **F-02**. Luego: **F-04/F-05**.
 - [Reglas de negocio](BUSINESS_RULES.md)
 - [Rutas y logística](ROUTES_AND_LOGISTICS.md)
 - Código relevante: `src/features/warehouseT2/`
+- [Discovery de Pedido de Venta](WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md)
 
 No incluir secretos, URLs privadas, passwords ni variables sensibles en este documento.

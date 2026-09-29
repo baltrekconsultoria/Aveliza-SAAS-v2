@@ -14,7 +14,8 @@
     "qa:warehouse-t2-weighing": "tsx src/features/warehouseT2/warehouseT2WeighingCalculations.qa.ts",
     "qa:warehouse-t2-reception-context": "tsx src/features/warehouseT2/warehouseT2ReceptionContextAdapter.qa.ts",
     "qa:warehouse-t2-route-context": "tsx src/features/warehouseT2/warehouseT2RouteContextAdapter.qa.ts",
-    "qa:warehouse-t2-t1-diagnostics": "tsx src/features/warehouseT2/warehouseT2T1Diagnostics.qa.ts"
+    "qa:warehouse-t2-t1-diagnostics": "tsx src/features/warehouseT2/warehouseT2T1Diagnostics.qa.ts",
+    "qa:warehouse-t2-sales-order-source": "tsx src/features/warehouseT2/warehouseT2SalesOrderSource.qa.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

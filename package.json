@@ -11,7 +11,8 @@
     "lint": "tsc --noEmit",
     "qa:supplier-route-messages": "tsx src/features/routes/supplierRouteMessages.qa.ts",
     "qa:warehouse-t2-scale-simulator": "tsx src/features/warehouseT2/warehouseT2ScaleSimulator.qa.ts",
-    "qa:warehouse-t2-weighing": "tsx src/features/warehouseT2/warehouseT2WeighingCalculations.qa.ts"
+    "qa:warehouse-t2-weighing": "tsx src/features/warehouseT2/warehouseT2WeighingCalculations.qa.ts",
+    "qa:warehouse-t2-reception-context": "tsx src/features/warehouseT2/warehouseT2ReceptionContextAdapter.qa.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -1,7 +1,12 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CheckCircle2, CircleAlert, Scale, Wifi, WifiOff } from "lucide-react";
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 import type { ScaleReading, WarehouseT2PreviewCapture } from "./types";
+import type {
+  WarehouseT2ReceptionContext,
+  WarehouseT2ReceptionContextOption,
+} from "./types";
+import { createWarehouseT2ReceptionContextSource } from "./warehouseT2ReceptionContextSource";
 import { useScaleReadings } from "./useScaleReadings";
 import {
   calculateNetWeight,
@@ -21,16 +26,66 @@ function formatKg(value: number): string {
 
 export function WarehouseT2PreviewPage() {
   const provider = useMemo(() => new SimulatorScaleProvider(), []);
+  const receptionContextSource = useMemo(
+    () => createWarehouseT2ReceptionContextSource(),
+    [],
+  );
   const readings = useScaleReadings(provider);
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
   const [avesPorJaba, setAvesPorJaba] = useState(10);
   const [avesReales, setAvesReales] = useState(10);
   const [captures, setCaptures] = useState<WarehouseT2PreviewCapture[]>([]);
+  const [contextOptions, setContextOptions] = useState<WarehouseT2ReceptionContextOption[]>([]);
+  const [selectedContextId, setSelectedContextId] = useState("");
+  const [receptionContext, setReceptionContext] = useState<WarehouseT2ReceptionContext | null>(null);
+  const [contextsStatus, setContextsStatus] = useState<"loading" | "success" | "error">("loading");
+  const [contextStatus, setContextStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [contextError, setContextError] = useState<string | null>(null);
   const captureSequence = useRef(0);
 
   const taraTotal = calculateTotalTare({ crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria });
   const avesTeoricas = calculateTheoreticalBirds({ crateCount: cantidadJabas, birdsPerCrate: avesPorJaba });
+
+  useEffect(() => {
+    let active = true;
+    void receptionContextSource.listAvailableContexts()
+      .then((options) => {
+        if (!active) return;
+        setContextOptions(options);
+        setContextsStatus("success");
+      })
+      .catch(() => {
+        if (!active) return;
+        setContextsStatus("error");
+        setContextError("No fue posible cargar los contextos T1.");
+      });
+    return () => { active = false; };
+  }, [receptionContextSource]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedContextId) {
+      setReceptionContext(null);
+      setContextStatus("idle");
+      return () => { active = false; };
+    }
+    setContextStatus("loading");
+    setContextError(null);
+    void receptionContextSource.getContext(selectedContextId)
+      .then((context) => {
+        if (!active) return;
+        setReceptionContext(context);
+        setContextStatus("success");
+      })
+      .catch(() => {
+        if (!active) return;
+        setReceptionContext(null);
+        setContextStatus("error");
+        setContextError("No fue posible cargar el contexto T1 seleccionado.");
+      });
+    return () => { active = false; };
+  }, [receptionContextSource, selectedContextId]);
 
   function capture(reading: ScaleReading) {
     if (!canCaptureWeight({
@@ -80,6 +135,56 @@ export function WarehouseT2PreviewPage() {
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-400"><Activity className="size-4 text-[#e772bb]" /> Ciclo determinista activo</span>
         </div>
       </header>
+
+      <section className="overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-sm">
+        <div className="border-b border-slate-800 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold text-slate-100">Contexto de recepción T1</h2>
+            <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-200">SOLO LECTURA</span>
+            {import.meta.env.VITE_AUTH_MODE === "mock" && <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-violet-200">DATOS SIMULADOS</span>}
+          </div>
+          <p className="mt-1 text-xs text-slate-400">No representa todavía un Pedido T2. La selección es informativa y no altera las capturas de pesaje.</p>
+        </div>
+        <div className="p-5">
+          <label className="block max-w-xl text-xs font-semibold text-slate-400">
+            Pedido T1
+            <select
+              value={selectedContextId}
+              disabled={contextsStatus === "loading" || contextsStatus === "error"}
+              onChange={(event) => setSelectedContextId(event.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:text-slate-500"
+            >
+              <option value="">{contextsStatus === "loading" ? "Cargando contextos..." : "Seleccione un Pedido T1"}</option>
+              {contextOptions.map((option) => <option key={option.id} value={option.id}>{option.code} · {option.supplierName}{option.farmName ? ` · ${option.farmName}` : ""}</option>)}
+            </select>
+          </label>
+          {contextsStatus === "error" && <p className="mt-3 text-xs text-red-300">{contextError}</p>}
+          {contextsStatus === "success" && contextOptions.length === 0 && <p className="mt-3 text-xs text-slate-500">No hay Pedidos T1 disponibles para mostrar.</p>}
+          {contextStatus === "loading" && <p className="mt-4 text-sm text-slate-400">Cargando contexto de recepción…</p>}
+          {contextStatus === "error" && <p className="mt-4 text-sm text-red-300">{contextError}</p>}
+          {receptionContext && contextStatus === "success" && (
+            <div className="mt-5 space-y-5">
+              <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                {[
+                  ["Pedido", receptionContext.purchaseOrder.code],
+                  ["Estado operacional", receptionContext.purchaseOrder.operationalStatus],
+                  ["Proveedor", receptionContext.supplier.name],
+                  ["Granja", receptionContext.farm.name ?? "—"],
+                  ["Destino", receptionContext.destination ?? "—"],
+                ].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3"><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-200">{value}</dd></div>)}
+              </dl>
+              <div className="overflow-x-auto rounded-xl border border-slate-800">
+                <table className="w-full min-w-[780px] text-left text-xs"><thead className="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Producto", "Jabas solicitadas", "Aves / jaba", "Rango configurado", "Rango solicitado"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{receptionContext.lines.map((line) => <tr key={line.purchaseOrderItemId} className="text-slate-300"><td className="px-4 py-3 font-semibold text-slate-100">{line.product.name} <span className="font-normal text-slate-500">{line.product.code}</span></td><td className="px-4 py-3">{line.requestedCrates}</td><td className="px-4 py-3">{line.birdsPerCrate}</td><td className="px-4 py-3">{line.configuredWeightRangeKg.min}–{line.configuredWeightRangeKg.max} kg</td><td className="px-4 py-3">{line.requestedWeightRangeKg.min}–{line.requestedWeightRangeKg.max} kg</td></tr>)}</tbody></table>
+                {receptionContext.lines.length === 0 && <p className="px-4 py-5 text-xs text-slate-500">El Pedido T1 no tiene líneas.</p>}
+              </div>
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Rutas T1 asociadas</h3>
+                {receptionContext.routeSummaries.length === 0 ? <p className="mt-2 text-xs text-slate-500">No hay Rutas T1 asociadas.</p> : <div className="mt-2 flex flex-wrap gap-2">{receptionContext.routeSummaries.map((route) => <div key={route.id} className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs"><span className="font-bold text-slate-200">{route.code}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{route.status}</span><span className="mx-2 text-slate-600">·</span><span className="text-slate-400">{route.assignedCratesTotal} jabas programadas</span></div>)}</div>}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid gap-4 md:grid-cols-3">

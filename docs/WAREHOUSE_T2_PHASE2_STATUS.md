@@ -1,10 +1,10 @@
 # Aveliza - Fase 2 Almacén / Pesadas / T2
 ## Estado técnico y punto de reanudación
 
-**Fecha de corte:** 2026-09-29  
-**Estado:** **EN ESPERA DE DEFINICIONES FUNCIONALES Y DE HARDWARE**  
-**Última rama funcional:** `feat/phase2-warehouse-t2-t1-diagnostics`  
-**Último commit validado:** `b096b91`  
+**Fecha de corte:** 2026-09-29
+**Estado:** **EN ESPERA DE DEFINICIONES FUNCIONALES Y DE HARDWARE**
+**Última rama funcional:** `feat/phase2-warehouse-t2-t1-diagnostics`
+**Último commit validado:** `b096b91`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
 
 El trabajo actual es un **PREVIEW**: no está listo para producción. No existen escrituras nuevas de Fase 2, persistencia de pesadas/lotes/stock ni integración física con balanzas.

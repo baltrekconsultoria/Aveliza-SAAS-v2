@@ -19,6 +19,7 @@ import {
   calculateTotalTare,
   canCaptureWeight,
 } from "./weighingCalculations";
+import { buildWarehouseT2T1Diagnostics } from "./warehouseT2T1Diagnostics";
 
 function numberValue(value: string): number {
   const parsed = Number(value);
@@ -27,6 +28,12 @@ function numberValue(value: string): number {
 
 function formatKg(value: number): string {
   return `${value.toFixed(2)} kg`;
+}
+
+function formatDiagnosticDelta(delta: number | null): string {
+  if (delta === null) return "No comparable";
+  if (delta === 0) return "Sin cambio";
+  return delta > 0 ? `+${delta}` : String(delta);
 }
 
 export function WarehouseT2PreviewPage() {
@@ -56,6 +63,12 @@ export function WarehouseT2PreviewPage() {
 
   const taraTotal = calculateTotalTare({ crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria });
   const avesTeoricas = calculateTheoreticalBirds({ crateCount: cantidadJabas, birdsPerCrate: avesPorJaba });
+  const t1Diagnostics = useMemo(
+    () => receptionContext && routeContext
+      ? buildWarehouseT2T1Diagnostics(receptionContext, routeContext)
+      : null,
+    [receptionContext, routeContext],
+  );
 
   useEffect(() => {
     let active = true;
@@ -248,6 +261,25 @@ export function WarehouseT2PreviewPage() {
                   ].map(([label, value]) => <div key={label} className="rounded-lg border border-slate-800 bg-slate-900 p-3"><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold text-slate-200">{value}</dd></div>)}</dl>
                   <p className="mt-4 text-xs text-slate-400">Las jabas del Pedido corresponden al snapshot conservado por la Ruta y pueden diferir del Pedido T1 actual.</p>
                   <div className="mt-2 overflow-x-auto rounded-lg border border-slate-800"><table className="w-full min-w-[820px] text-left text-xs"><thead className="bg-slate-900 text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Producto", "Jabas Pedido (snapshot Ruta)", "Jabas programadas en Ruta", "Jabas reales registradas", "Aves / jaba"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{routeContext.lines.map((line) => <tr key={line.routeLineId} className="text-slate-300"><td className="px-4 py-3 font-semibold text-slate-100">{line.product.name} <span className="font-normal text-slate-500">{line.product.code}</span></td><td className="px-4 py-3">{line.orderedCratesSnapshot}</td><td className="px-4 py-3">{line.assignedCrates}</td><td className="px-4 py-3">{line.actualCrates}</td><td className="px-4 py-3">{line.birdsPerCrate}</td></tr>)}</tbody></table>{routeContext.lines.length === 0 && <p className="px-4 py-5 text-xs text-slate-500">La Ruta T1 no tiene líneas.</p>}</div>
+                  {t1Diagnostics && (
+                    <section className="mt-5 rounded-lg border border-slate-700 bg-slate-900/70 p-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-bold text-slate-100">Comparativa T1</h4>
+                        <span className="rounded-full border border-slate-400/30 bg-slate-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-300">DIAGNÓSTICO</span>
+                        <span className="rounded-full border border-slate-400/30 bg-slate-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-300">SOLO LECTURA</span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-400">Compara el Pedido T1 actual con el snapshot conservado por la Ruta y sus cantidades programadas/reales. Las diferencias son informativas y todavía no constituyen reglas de recepción.</p>
+                      {!t1Diagnostics.samePurchaseOrder && <p className="mt-2 text-xs text-slate-400">Los contextos mostrados pertenecen a Pedidos T1 distintos; la comparativa sigue siendo solo informativa.</p>}
+                      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-800">
+                        <table className="w-full min-w-[930px] text-left text-xs">
+                          <thead className="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Producto", "Pedido actual", "Snapshot Pedido en Ruta", "Programadas en Ruta", "Reales registradas", "Δ actual vs snapshot"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead>
+                          <tbody className="divide-y divide-slate-800">{t1Diagnostics.lines.map((line) => <tr key={line.purchaseOrderItemId} className="text-slate-300"><td className="px-4 py-3 font-semibold text-slate-100">{line.product.name} <span className="font-normal text-slate-500">{line.product.code}</span></td><td className="px-4 py-3">{line.currentRequestedCrates ?? "—"}</td><td className="px-4 py-3">{line.routeOrderedCratesSnapshot}</td><td className="px-4 py-3">{line.routeAssignedCrates}</td><td className="px-4 py-3">{line.routeActualCrates}</td><td className="px-4 py-3 text-slate-200">{formatDiagnosticDelta(line.currentVsSnapshotDelta)}</td></tr>)}</tbody>
+                        </table>
+                        {t1Diagnostics.lines.length === 0 && <p className="px-4 py-5 text-xs text-slate-500">La Ruta seleccionada no tiene líneas para comparar.</p>}
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">La Ruta seleccionada puede cubrir solo una parte de las líneas del Pedido.</p>
+                    </section>
+                  )}
                 </section>
               )}
             </div>

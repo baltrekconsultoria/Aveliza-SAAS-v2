@@ -60,3 +60,5 @@ Ver [docs/adr/](adr/README.md) — en particular [0001](adr/0001-route-level-log
 The optional **Contexto de recepción T1** is informational and read-only: in Supabase mode it reuses the existing Purchase Order and Route repositories, adapts their public projections to a Warehouse T2-specific contract, and never represents a Pedido T2 or associates captures with the selected context. Mock mode uses explicit QA fixtures through that same adapter.
 
 The associated **Route detail T1** is loaded on demand and is also informational and read-only. It uses only the existing `getRouteDetail()` repository projection, does not yet define a reception or weighing unit, and performs no writes. Its mock fixtures use the same Warehouse T2 adapter as Supabase mode.
+
+When both T1 contexts are present, their comparison is a pure, read-only diagnostic derived only from those already loaded contexts. It exposes current Pedido, Route snapshot, assigned, and actual crates without defining reception eligibility or business rules.

@@ -13,6 +13,11 @@ export type {
 } from "./types";
 export { createWarehouseT2ReceptionContextSource } from "./warehouseT2ReceptionContextSource";
 export { createWarehouseT2RouteContextSource } from "./warehouseT2RouteContextSource";
+export { buildWarehouseT2T1Diagnostics } from "./warehouseT2T1Diagnostics";
+export type {
+  WarehouseT2T1DiagnosticLine,
+  WarehouseT2T1Diagnostics,
+} from "./warehouseT2T1Diagnostics";
 export { WarehouseT2PreviewPage } from "./WarehouseT2PreviewPage";
 export {
   calculateNetWeight,

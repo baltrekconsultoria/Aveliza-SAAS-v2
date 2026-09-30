@@ -21,6 +21,7 @@ export type PurchaseOrderRepositoryErrorCode =
   | "invalid_commercial_version" | "commercial_version_conflict"
   | "logistics_version_conflict" | "already_completed"
   | "already_cancelled" | "locked_by_route_programming"
+  | "item_removal_route_immutable"
   | "unauthenticated" | "forbidden"
   | "no_result" | "code_sequence_exhausted" | "connection"
   | "unavailable" | "unknown";
@@ -46,6 +47,7 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCo
   "invalid_price_per_kg", "invalid_commercial_version",
   "commercial_version_conflict", "logistics_version_conflict",
   "already_completed", "already_cancelled", "locked_by_route_programming",
+  "item_removal_route_immutable",
   "unauthenticated", "forbidden",
   "no_result", "code_sequence_exhausted",
 ]);

@@ -12,9 +12,10 @@ export function productPriority(productName: string): number {
   const normalizedName = normalizeProductPriorityName(productName);
   if (normalizedName === "pollo macho") return 0;
   if (normalizedName === "pollo hembra") return 1;
-  if (normalizedName.startsWith("gallina")) return 2;
-  if (normalizedName.startsWith("pavo")) return 3;
-  return 4;
+  if (normalizedName === "gallina roja") return 2;
+  if (normalizedName.startsWith("gallina")) return 3;
+  if (normalizedName.startsWith("pavo")) return 4;
+  return 5;
 }
 
 /**

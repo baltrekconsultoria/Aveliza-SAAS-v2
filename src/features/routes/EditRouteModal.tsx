@@ -42,6 +42,8 @@ import type {
   RouteDetail,
 } from "../../types/routesCloud";
 import { sortByProductPriority } from "../products/productPriorityOrder";
+import { buildUpdateRouteEtaValue } from "./editRouteEta";
+import { isoToDatetimeLocalLima } from "./routeDateTime";
 
 interface EditRouteModalProps {
   routeId: string;
@@ -149,6 +151,10 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const [loadError, setLoadError] = useState<RouteRepositoryError | null>(null);
 
   const [routeDate, setRouteDate] = useState("");
+  const [estimatedDestinationArrival, setEstimatedDestinationArrival] =
+    useState("");
+  const [estimatedDestinationArrivalTouched, setEstimatedDestinationArrivalTouched] =
+    useState(false);
   const [departureOrder, setDepartureOrder] = useState("1");
   const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
   const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
@@ -204,11 +210,17 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     let cancelled = false;
     setIsLoadingRoute(true);
     setLoadError(null);
+    setEstimatedDestinationArrival("");
+    setEstimatedDestinationArrivalTouched(false);
     getRouteDetail(routeId)
       .then((detail) => {
         if (cancelled) return;
         setRoute(detail);
         setRouteDate(detail.routeDate);
+        setEstimatedDestinationArrival(
+          isoToDatetimeLocalLima(detail.estimatedDestinationArrivalT1At),
+        );
+        setEstimatedDestinationArrivalTouched(false);
         setDepartureOrder(String(detail.departureOrder));
         setDefaultPriceCategory(String(detail.defaultPriceCategory));
         setObservations(detail.observations ?? "");
@@ -507,6 +519,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
       destinationChanged ||
       originChanged ||
       (observations.trim() || null) !== route.observations ||
+      (route.status === "scheduled" && estimatedDestinationArrivalTouched) ||
       linesChanged);
 
   // Guardar cambios needs the form to be structurally valid AND actually
@@ -532,6 +545,22 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     setIsSubmitting(true);
     setSubmitError(null);
     try {
+      let estimatedDestinationArrivalT1At: string | null | undefined;
+      try {
+        estimatedDestinationArrivalT1At = buildUpdateRouteEtaValue({
+          routeStatus: route.status,
+          estimatedDestinationArrival,
+          estimatedDestinationArrivalTouched,
+        });
+      } catch (error) {
+        setSubmitError(
+          error instanceof Error
+            ? error.message
+            : "La hora estimada de llegada no es válida.",
+        );
+        return;
+      }
+
       // A prior edit (Chofer reassignment included) invalidates the last
       // capacity preview. Fetch a fresh one here instead of requiring a
       // separate manual "Ver vista previa" click before every save.
@@ -596,6 +625,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         originId: logisticsOriginId || null,
         origin: logisticsOriginId ? null : route.origin,
         observations: observations.trim() || null,
+        ...(estimatedDestinationArrivalT1At !== undefined
+          ? { estimatedDestinationArrivalT1At }
+          : {}),
         confirmOverallocation,
         // Omitted entirely when the user never touched a line - see
         // linesChanged and UpdateRouteParams.lines. Sending them back
@@ -765,6 +797,26 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   }}
                   className={`mt-1 ${INPUT_CLASS}`}
                 />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>
+                  Hora estimada de llegada al destino
+                </span>
+                <input
+                  type="datetime-local"
+                  value={estimatedDestinationArrival}
+                  disabled={route.status !== "scheduled"}
+                  onChange={(event) => {
+                    setEstimatedDestinationArrival(event.target.value);
+                    setEstimatedDestinationArrivalTouched(true);
+                  }}
+                  className={`mt-1 ${INPUT_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {route.status === "scheduled"
+                    ? "Opcional · Hora de Perú"
+                    : "Hora de Perú · Solo lectura después de programada"}
+                </p>
               </label>
               <label>
                 <span className={LABEL_CLASS}>Categoría de precio por defecto</span>

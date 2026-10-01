@@ -218,12 +218,8 @@ function updateRouteLinesPayload(lines: UpdateRouteParams["lines"]): Json {
   }));
 }
 
-export async function updateRoute(
-  params: UpdateRouteParams,
-): Promise<UpdateRouteResult> {
-  try {
-    const supabase = await getSupabaseClient();
-    const payload: Json = {
+export function updateRoutePayload(params: UpdateRouteParams): Json {
+  return {
       request_id: normalizeRouteId(params.requestId),
       route_id: normalizeRouteId(params.routeId),
       expected_route_version: params.expectedRouteVersion,
@@ -256,7 +252,15 @@ export async function updateRoute(
       // "leave route_lines untouched" as of 20260902150000, distinct from
       // an explicit empty array (which still means "delete every line").
       ...(params.lines ? { lines: updateRouteLinesPayload(params.lines) } : {}),
-    };
+  };
+}
+
+export async function updateRoute(
+  params: UpdateRouteParams,
+): Promise<UpdateRouteResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload = updateRoutePayload(params);
     const { data, error } = await supabase.rpc("update_route", {
       p_payload: payload,
     });

@@ -1265,6 +1265,8 @@ export type Database = {
           driver_code_snapshot: string | null
           driver_id: string | null
           driver_name_snapshot: string | null
+          estimated_destination_arrival_driver_at: string | null
+          estimated_destination_arrival_t1_at: string | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
@@ -1325,6 +1327,8 @@ export type Database = {
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
+          estimated_destination_arrival_driver_at?: string | null
+          estimated_destination_arrival_t1_at?: string | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
@@ -1385,6 +1389,8 @@ export type Database = {
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
+          estimated_destination_arrival_driver_at?: string | null
+          estimated_destination_arrival_t1_at?: string | null
           farm_code_snapshot?: string
           farm_id?: string
           farm_name_snapshot?: string

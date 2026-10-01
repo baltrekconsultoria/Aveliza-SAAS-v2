@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "qa:supplier-route-messages": "tsx src/features/routes/supplierRouteMessages.qa.ts",
+    "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
     "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
   },
@@ -30,6 +31,7 @@
     "react-dom": "^19.0.1",
     "react-router-dom": "7.18.1",
     "recharts": "^3.10.1",
+    "temporal-polyfill": "1.0.5",
     "vite": "^6.2.3"
   },
   "devDependencies": {

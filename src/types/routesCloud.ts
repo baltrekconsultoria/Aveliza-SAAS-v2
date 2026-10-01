@@ -148,6 +148,9 @@ export interface RouteDetail {
   capacityCratesExceeded: boolean | null;
   capacityWeightExceeded: boolean | null;
   observations: string | null;
+  estimatedDestinationArrivalT1At: string | null;
+  estimatedDestinationArrivalDriverAt: string | null;
+  estimatedDestinationArrivalEffectiveAt: string | null;
   departedOriginAt: string | null;
   startedBy: string | null;
   arrivedFarmAt: string | null;
@@ -273,6 +276,7 @@ export interface CreateRouteParams {
   destinationId: string | null;
   destination: string | null;
   observations: string | null;
+  estimatedDestinationArrivalT1At: string | null;
   confirmOverallocation: boolean;
   lines: CreateRouteLineInput[];
 }
@@ -323,6 +327,8 @@ export interface UpdateRouteParams {
   originId: string | null;
   origin: string | null;
   observations: string | null;
+  // Omitted preserves the ETA; null explicitly clears it.
+  estimatedDestinationArrivalT1At?: string | null;
   confirmOverallocation: boolean;
   // Omit entirely (not an empty array - that means "delete every line") for
   // a header-only edit that never touched jabas/peso/categoría/observaciones

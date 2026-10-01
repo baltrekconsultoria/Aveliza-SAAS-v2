@@ -29,6 +29,15 @@ import {
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
+// F3 will make AssignRouteModal send this required domain field explicitly.
+// Until then, retain compatibility with its untouched legacy call site.
+type CreateRouteInput = Omit<
+  CreateRouteParams,
+  "estimatedDestinationArrivalT1At"
+> & {
+  estimatedDestinationArrivalT1At?: string | null;
+};
+
 let clientPromise: Promise<SupabaseClient> | null = null;
 
 async function getSupabaseClient(): Promise<SupabaseClient> {
@@ -147,7 +156,7 @@ function createRouteLinesPayload(lines: CreateRouteParams["lines"]): Json {
 }
 
 export async function createRoute(
-  params: CreateRouteParams,
+  params: CreateRouteInput,
 ): Promise<CreateRouteResult> {
   try {
     const supabase = await getSupabaseClient();
@@ -171,6 +180,8 @@ export async function createRoute(
         : null,
       destination: params.destination,
       observations: params.observations,
+      estimated_destination_arrival_t1_at:
+        params.estimatedDestinationArrivalT1At,
       confirm_overallocation: params.confirmOverallocation,
       lines: createRouteLinesPayload(params.lines),
     };
@@ -238,6 +249,12 @@ export async function updateRoute(
       origin_id: params.originId ? normalizeRouteId(params.originId) : null,
       origin: params.origin,
       observations: params.observations,
+      ...(params.estimatedDestinationArrivalT1At !== undefined
+        ? {
+            estimated_destination_arrival_t1_at:
+              params.estimatedDestinationArrivalT1At,
+          }
+        : {}),
       confirm_overallocation: params.confirmOverallocation,
       // Key omitted entirely (not sent as null/[]) when the caller never
       // touched the lines - update_route treats an absent `lines` key as

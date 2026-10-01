@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "qa:supplier-route-messages": "tsx src/features/routes/supplierRouteMessages.qa.ts",
     "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",
+    "qa:create-route-payload": "tsx src/features/routes/createRoutePayload.qa.ts",
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
     "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
   },

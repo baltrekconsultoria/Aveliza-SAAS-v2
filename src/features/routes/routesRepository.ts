@@ -29,15 +29,6 @@ import {
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
-// F3 will make AssignRouteModal send this required domain field explicitly.
-// Until then, retain compatibility with its untouched legacy call site.
-type CreateRouteInput = Omit<
-  CreateRouteParams,
-  "estimatedDestinationArrivalT1At"
-> & {
-  estimatedDestinationArrivalT1At?: string | null;
-};
-
 let clientPromise: Promise<SupabaseClient> | null = null;
 
 async function getSupabaseClient(): Promise<SupabaseClient> {
@@ -155,36 +146,40 @@ function createRouteLinesPayload(lines: CreateRouteParams["lines"]): Json {
   }));
 }
 
+export function createRoutePayload(params: CreateRouteParams): Json {
+  return {
+    request_id: normalizeRouteId(params.requestId),
+    purchase_order_id: normalizeRouteId(params.purchaseOrderId),
+    expected_commercial_version: params.expectedCommercialVersion,
+    origin_id: normalizeRouteId(params.originId),
+    route_date: params.routeDate,
+    departure_order: params.departureOrder,
+    default_price_category: params.defaultPriceCategory,
+    driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
+    fleet_unit_id: params.fleetUnitId
+      ? normalizeRouteId(params.fleetUnitId)
+      : null,
+    trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+    farm_id: params.farmId ? normalizeRouteId(params.farmId) : null,
+    carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
+    destination_id: params.destinationId
+      ? normalizeRouteId(params.destinationId)
+      : null,
+    destination: params.destination,
+    observations: params.observations,
+    estimated_destination_arrival_t1_at:
+      params.estimatedDestinationArrivalT1At,
+    confirm_overallocation: params.confirmOverallocation,
+    lines: createRouteLinesPayload(params.lines),
+  };
+}
+
 export async function createRoute(
-  params: CreateRouteInput,
+  params: CreateRouteParams,
 ): Promise<CreateRouteResult> {
   try {
     const supabase = await getSupabaseClient();
-    const payload: Json = {
-      request_id: normalizeRouteId(params.requestId),
-      purchase_order_id: normalizeRouteId(params.purchaseOrderId),
-      expected_commercial_version: params.expectedCommercialVersion,
-      origin_id: normalizeRouteId(params.originId),
-      route_date: params.routeDate,
-      departure_order: params.departureOrder,
-      default_price_category: params.defaultPriceCategory,
-      driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
-      fleet_unit_id: params.fleetUnitId
-        ? normalizeRouteId(params.fleetUnitId)
-        : null,
-      trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
-      farm_id: params.farmId ? normalizeRouteId(params.farmId) : null,
-      carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
-      destination_id: params.destinationId
-        ? normalizeRouteId(params.destinationId)
-        : null,
-      destination: params.destination,
-      observations: params.observations,
-      estimated_destination_arrival_t1_at:
-        params.estimatedDestinationArrivalT1At,
-      confirm_overallocation: params.confirmOverallocation,
-      lines: createRouteLinesPayload(params.lines),
-    };
+    const payload = createRoutePayload(params);
     const { data, error } = await supabase.rpc("create_route", {
       p_payload: payload,
     });

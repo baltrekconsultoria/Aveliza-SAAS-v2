@@ -334,4 +334,3 @@ begin
   return public.route_complete_operation_request(v_request_id, v_actor, 'finish_loading_and_depart', v_payload_hash, v_result, v_route.id);
 end;
 $function$
-

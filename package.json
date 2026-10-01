@@ -14,6 +14,7 @@
     "qa:create-route-payload": "tsx src/features/routes/createRoutePayload.qa.ts",
     "qa:edit-route-eta": "tsx src/features/routes/editRouteEta.qa.ts",
     "qa:route-eta-display": "tsx src/features/routes/routeEtaDisplay.qa.ts",
+    "qa:driver-route-eta-read-model": "tsx src/features/routes/driverRouteEtaReadModel.qa.ts",
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
     "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
   },

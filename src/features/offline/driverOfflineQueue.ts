@@ -1,15 +1,14 @@
 import { getDriverOfflineDb } from "./driverOfflineDb";
 import type { DriverOfflineOperation, DriverOfflineOperationStatus, NewDriverOfflineOperation } from "./driverOfflineTypes";
 
-// Idempotent at the queue level too: re-enqueuing the same
-// clientOperationId (e.g. a re-entrant call after a page reload mid-submit)
-// is a no-op rather than a duplicate row.
-export async function enqueueDriverOperation(input: NewDriverOfflineOperation): Promise<DriverOfflineOperation> {
-  const db = await getDriverOfflineDb();
-  const existing = await db.getFromIndex("operationQueue", "byClientOperationId", input.clientOperationId);
-  if (existing) return existing;
-  const now = Date.now();
-  const record: Omit<DriverOfflineOperation, "id"> = {
+// Kept pure so the opaque-RPC-payload invariant can be covered without an
+// IndexedDB test harness. The DB stores this record as-is; sync later sends
+// operation.payload without rebuilding it.
+export function buildQueuedDriverOperation(
+  input: NewDriverOfflineOperation,
+  now: number,
+): Omit<DriverOfflineOperation, "id"> {
+  return {
     ...input,
     status: "pending",
     createdAt: now,
@@ -18,6 +17,17 @@ export async function enqueueDriverOperation(input: NewDriverOfflineOperation): 
     lastAttemptAt: null,
     lastError: null,
   };
+}
+
+// Idempotent at the queue level too: re-enqueuing the same
+// clientOperationId (e.g. a re-entrant call after a page reload mid-submit)
+// is a no-op rather than a duplicate row.
+export async function enqueueDriverOperation(input: NewDriverOfflineOperation): Promise<DriverOfflineOperation> {
+  const db = await getDriverOfflineDb();
+  const existing = await db.getFromIndex("operationQueue", "byClientOperationId", input.clientOperationId);
+  if (existing) return existing;
+  const now = Date.now();
+  const record = buildQueuedDriverOperation(input, now);
   const id = await db.add("operationQueue", record as DriverOfflineOperation);
   return { ...record, id: id as number };
 }

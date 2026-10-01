@@ -15,6 +15,7 @@
     "qa:edit-route-eta": "tsx src/features/routes/editRouteEta.qa.ts",
     "qa:route-eta-display": "tsx src/features/routes/routeEtaDisplay.qa.ts",
     "qa:driver-route-eta-read-model": "tsx src/features/routes/driverRouteEtaReadModel.qa.ts",
+    "qa:driver-destination-eta": "tsx src/features/routes/driverDestinationEta.qa.ts",
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
     "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
   },

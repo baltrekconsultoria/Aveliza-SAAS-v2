@@ -220,6 +220,8 @@ interface TransitionRpcConfig {
   /** Only for finish_loading_and_depart/update_completed_route_actuals -
    * used to patch the cached detail's route-level value optimistically. */
   grossWeightKg?: number;
+  /** Only for finish_loading_and_depart - Driver-owned destination ETA. */
+  estimatedDestinationArrivalDriverAt?: string | null;
 }
 
 async function executeTransition(config: TransitionRpcConfig): Promise<DriverTransitionOutcome> {
@@ -249,6 +251,7 @@ async function executeTransition(config: TransitionRpcConfig): Promise<DriverTra
       payload: config.payload,
       lines: config.lines,
       grossWeightKg: config.grossWeightKg,
+      estimatedDestinationArrivalDriverAt: config.estimatedDestinationArrivalDriverAt,
       call,
     });
     return outcome;
@@ -317,6 +320,42 @@ export async function startLoading(
   });
 }
 
+interface FinishLoadingAndDepartPayloadParams {
+  requestId: string;
+  routeId: string;
+  expectedRouteVersion: number;
+  lines: DriverRouteActualLineInput[];
+  grossWeightKg: number;
+  location: DriverLoadLocation;
+  estimatedDestinationArrivalDriverAt: string | null;
+}
+
+// Kept as a small pure builder so the current explicit-null contract is
+// auditable: only this Driver ETA is added; T1 is never part of this RPC.
+export function buildFinishLoadingAndDepartPayload({
+  requestId,
+  routeId,
+  expectedRouteVersion,
+  lines,
+  grossWeightKg,
+  location,
+  estimatedDestinationArrivalDriverAt,
+}: FinishLoadingAndDepartPayloadParams): Record<string, unknown> {
+  return {
+    request_id: requestId,
+    route_id: routeId,
+    expected_route_version: expectedRouteVersion,
+    gross_weight_kg: grossWeightKg,
+    location,
+    estimated_destination_arrival_driver_at: estimatedDestinationArrivalDriverAt,
+    lines: lines.map((line) => ({
+      purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
+      actual_crates: line.actualCrates,
+      actual_average_weight_kg: line.actualAverageWeightKg,
+    })),
+  };
+}
+
 export async function finishLoadingAndDepart(
   routeId: string,
   expectedRouteVersion: number,
@@ -324,6 +363,7 @@ export async function finishLoadingAndDepart(
   routeCode: string,
   grossWeightKg: number,
   location: DriverLoadLocation,
+  estimatedDestinationArrivalDriverAt: string | null,
 ): Promise<DriverTransitionOutcome> {
   const normalizedRouteId = normalizeRouteId(routeId);
   return executeTransition({
@@ -334,18 +374,16 @@ export async function finishLoadingAndDepart(
     expectedRouteVersion,
     lines,
     grossWeightKg,
-    payload: {
-      request_id: crypto.randomUUID(),
-      route_id: normalizedRouteId,
-      expected_route_version: expectedRouteVersion,
-      gross_weight_kg: grossWeightKg,
+    estimatedDestinationArrivalDriverAt,
+    payload: buildFinishLoadingAndDepartPayload({
+      requestId: crypto.randomUUID(),
+      routeId: normalizedRouteId,
+      expectedRouteVersion,
+      grossWeightKg,
       location,
-      lines: lines.map((line) => ({
-        purchase_order_item_id: normalizeRouteId(line.purchaseOrderItemId),
-        actual_crates: line.actualCrates,
-        actual_average_weight_kg: line.actualAverageWeightKg,
-      })),
-    },
+      lines,
+      estimatedDestinationArrivalDriverAt,
+    }),
   });
 }
 

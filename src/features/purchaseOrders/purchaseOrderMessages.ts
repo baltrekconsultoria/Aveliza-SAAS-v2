@@ -44,6 +44,8 @@ export function purchaseOrderMutationErrorMessage(
       return "El proveedor seleccionado ya no está disponible.";
     case "invalid_purchasing_company":
       return "La razón social seleccionada no está disponible. Actualice el catálogo y vuelva a intentarlo.";
+    case "purchasing_company_already_assigned":
+      return "Este pedido ya tiene una razón social asignada y no puede sustituirse desde esta opción.";
     case "invalid_product":
       return "Uno de los productos seleccionados ya no existe.";
     case "inactive_product":
@@ -58,6 +60,8 @@ export function purchaseOrderMutationErrorMessage(
       return "Un pedido cancelado ya no puede modificarse comercialmente.";
     case "locked_by_route_programming":
       return "El Pedido ya fue tomado por Programación T1 y no puede ser modificado por Compras.";
+    case "item_removal_route_immutable":
+      return "No se puede retirar este producto porque figura en una ruta con carga real o en una ruta cuyo historial ya no puede modificarse.";
     case "invalid_response":
       return "Pedidos confirmó una respuesta que no pudo validarse.";
     case "invalid_id":

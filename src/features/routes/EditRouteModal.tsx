@@ -31,6 +31,9 @@ import {
   formatMaxPayloadKg,
   formatRouteDate,
   formatWeightKg,
+  isPriceCategory,
+  PRICE_CATEGORIES,
+  priceCategoryLabel,
   routeStatusLabel,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
@@ -39,6 +42,8 @@ import type {
   RouteDetail,
 } from "../../types/routesCloud";
 import { sortByProductPriority } from "../products/productPriorityOrder";
+import { buildUpdateRouteEtaValue } from "./editRouteEta";
+import { isoToDatetimeLocalLima } from "./routeDateTime";
 
 interface EditRouteModalProps {
   routeId: string;
@@ -146,6 +151,10 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
   const [loadError, setLoadError] = useState<RouteRepositoryError | null>(null);
 
   const [routeDate, setRouteDate] = useState("");
+  const [estimatedDestinationArrival, setEstimatedDestinationArrival] =
+    useState("");
+  const [estimatedDestinationArrivalTouched, setEstimatedDestinationArrivalTouched] =
+    useState(false);
   const [departureOrder, setDepartureOrder] = useState("1");
   const [defaultPriceCategory, setDefaultPriceCategory] = useState("1");
   const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
@@ -201,11 +210,17 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     let cancelled = false;
     setIsLoadingRoute(true);
     setLoadError(null);
+    setEstimatedDestinationArrival("");
+    setEstimatedDestinationArrivalTouched(false);
     getRouteDetail(routeId)
       .then((detail) => {
         if (cancelled) return;
         setRoute(detail);
         setRouteDate(detail.routeDate);
+        setEstimatedDestinationArrival(
+          isoToDatetimeLocalLima(detail.estimatedDestinationArrivalT1At),
+        );
+        setEstimatedDestinationArrivalTouched(false);
         setDepartureOrder(String(detail.departureOrder));
         setDefaultPriceCategory(String(detail.defaultPriceCategory));
         setObservations(detail.observations ?? "");
@@ -392,7 +407,8 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
       line.assignedCrates !== null &&
       line.assignedCrates >= 0 &&
       line.plannedAverageWeightKg !== null &&
-      line.plannedAverageWeightKg > 0,
+      line.plannedAverageWeightKg > 0 &&
+      isPriceCategory(line.priceCategoryOverride),
   );
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
@@ -433,8 +449,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     parsedDepartureOrder !== null &&
     parsedDepartureOrder >= 1 &&
     parsedDefaultPriceCategory !== null &&
-    parsedDefaultPriceCategory >= 0 &&
-    parsedDefaultPriceCategory <= 4 &&
+    isPriceCategory(parsedDefaultPriceCategory) &&
     Boolean(logisticsFarmId) &&
     destinationIsValid &&
     originIsValid &&
@@ -504,6 +519,7 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
       destinationChanged ||
       originChanged ||
       (observations.trim() || null) !== route.observations ||
+      (route.status === "scheduled" && estimatedDestinationArrivalTouched) ||
       linesChanged);
 
   // Guardar cambios needs the form to be structurally valid AND actually
@@ -529,6 +545,22 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
     setIsSubmitting(true);
     setSubmitError(null);
     try {
+      let estimatedDestinationArrivalT1At: string | null | undefined;
+      try {
+        estimatedDestinationArrivalT1At = buildUpdateRouteEtaValue({
+          routeStatus: route.status,
+          estimatedDestinationArrival,
+          estimatedDestinationArrivalTouched,
+        });
+      } catch (error) {
+        setSubmitError(
+          error instanceof Error
+            ? error.message
+            : "La hora estimada de llegada no es válida.",
+        );
+        return;
+      }
+
       // A prior edit (Chofer reassignment included) invalidates the last
       // capacity preview. Fetch a fresh one here instead of requiring a
       // separate manual "Ver vista previa" click before every save.
@@ -593,6 +625,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
         originId: logisticsOriginId || null,
         origin: logisticsOriginId ? null : route.origin,
         observations: observations.trim() || null,
+        ...(estimatedDestinationArrivalT1At !== undefined
+          ? { estimatedDestinationArrivalT1At }
+          : {}),
         confirmOverallocation,
         // Omitted entirely when the user never touched a line - see
         // linesChanged and UpdateRouteParams.lines. Sending them back
@@ -764,6 +799,26 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                 />
               </label>
               <label>
+                <span className={LABEL_CLASS}>
+                  Hora estimada de llegada al destino
+                </span>
+                <input
+                  type="datetime-local"
+                  value={estimatedDestinationArrival}
+                  disabled={route.status !== "scheduled"}
+                  onChange={(event) => {
+                    setEstimatedDestinationArrival(event.target.value);
+                    setEstimatedDestinationArrivalTouched(true);
+                  }}
+                  className={`mt-1 ${INPUT_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {route.status === "scheduled"
+                    ? "Opcional · Hora de Perú"
+                    : "Hora de Perú · Solo lectura después de programada"}
+                </p>
+              </label>
+              <label>
                 <span className={LABEL_CLASS}>Categoría de precio por defecto</span>
                 <select
                   value={defaultPriceCategory}
@@ -773,11 +828,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                   }}
                   className={`mt-1 ${INPUT_CLASS}`}
                 >
-                  <option value="0">Categoría 0</option>
-                  <option value="1">Categoría 1</option>
-                  <option value="2">Categoría 2</option>
-                  <option value="3">Categoría 3</option>
-                  <option value="4">Categoría 4</option>
+                  {PRICE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                  ))}
                 </select>
               </label>
               <label className="sm:col-span-2 lg:col-span-1">
@@ -1028,12 +1081,13 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
             </label>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full min-w-[1040px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Producto</th>
                     <th className="px-4 py-3 text-right">Pedidas</th>
                     <th className="px-4 py-3 text-right">Jabas a asignar</th>
+                    <th className="px-4 py-3 text-right">Aves/jaba</th>
                     <th className="px-4 py-3 text-right">Peso promedio (kg)</th>
                     <th className="px-4 py-3 text-right">Jabas reales</th>
                     <th className="px-4 py-3 text-right">Peso real</th>
@@ -1075,6 +1129,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                           className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         />
                       </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {line.birdsPerCrate}
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <input
                           type="number"
@@ -1109,11 +1166,9 @@ export function EditRouteModal({ routeId, onClose, onUpdated }: EditRouteModalPr
                           }
                           className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
-                          <option value="0">Categoría 0</option>
-                          <option value="1">Categoría 1</option>
-                          <option value="2">Categoría 2</option>
-                          <option value="3">Categoría 3</option>
-                          <option value="4">Categoría 4</option>
+                          {PRICE_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                          ))}
                         </select>
                       </td>
                       <td className="px-4 py-3">

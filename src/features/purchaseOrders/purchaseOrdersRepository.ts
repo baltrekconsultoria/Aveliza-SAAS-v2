@@ -1,6 +1,7 @@
 import type { Json } from "../../types/database";
 import type {
   CommercialPurchaseOrder,
+  AssignPurchaseOrderPurchasingCompanyInput,
   CreatePurchaseOrderCommercialInput,
   CreatePurchaseOrderItemInput,
   OperationalPurchaseOrder,
@@ -94,6 +95,15 @@ function updateCommercialPayload(
     dispatch_date: trimmed(input.dispatchDate),
     supplier_id: trimmed(input.supplierId),
     items: input.items.map(updateItemPayload),
+  };
+}
+
+function assignPurchasingCompanyPayload(
+  input: AssignPurchaseOrderPurchasingCompanyInput,
+): Json {
+  return {
+    purchase_order_id: normalizePurchaseOrderId(input.purchaseOrderId),
+    purchasing_company_id: trimmed(input.purchasingCompanyId),
   };
 }
 
@@ -205,6 +215,23 @@ export async function updateCommercialPurchaseOrder(
     const { data, error } = await supabase.rpc(
       "update_purchase_order_commercial",
       { p_payload: updateCommercialPayload(input) },
+    );
+    if (error) throw error;
+    return parseCommercialPurchaseOrder(data);
+  } catch (error) {
+    throw normalizePurchaseOrderRepositoryError(error);
+  }
+}
+
+/** One-way remediation for legacy orders whose purchasing-company tuple is NULL. */
+export async function assignPurchaseOrderPurchasingCompany(
+  input: AssignPurchaseOrderPurchasingCompanyInput,
+): Promise<CommercialPurchaseOrder> {
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase.rpc(
+      "assign_purchase_order_purchasing_company",
+      { p_payload: assignPurchasingCompanyPayload(input) },
     );
     if (error) throw error;
     return parseCommercialPurchaseOrder(data);

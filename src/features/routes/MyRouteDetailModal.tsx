@@ -22,6 +22,7 @@ import {
   formatRouteTimestamp,
   formatWeightKg,
 } from "./routeUiAdapters";
+import { buildRouteEtaDisplay } from "./routeEtaDisplay";
 import { sortByProductPriority } from "../products/productPriorityOrder";
 
 interface MyRouteDetailModalProps {
@@ -91,6 +92,13 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
         (line) => line.productName,
       )
     : [];
+  const etaDisplay = route
+    ? buildRouteEtaDisplay({
+        effectiveAt: route.estimatedDestinationArrivalEffectiveAt,
+        t1At: route.estimatedDestinationArrivalT1At,
+        driverAt: route.estimatedDestinationArrivalDriverAt,
+      })
+    : null;
   const [isAddingNote, setIsAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   // Closed by default (PROBLEMA 1). hasFarmReferenceOpenedOnce gates when the
@@ -326,6 +334,25 @@ export function MyRouteDetailModal({ routeId, onClose, onRouteMutated }: MyRoute
                   <Field label="Orden de salida" value={`#${route.departureOrder}`} />
                   <Field label="Origen" value={route.origin} />
                   <Field label="Destino" value={route.destination} />
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Llegada estimada al destino
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-200">
+                      {etaDisplay?.effective ?? "—"}
+                    </dd>
+                    {etaDisplay?.sourceLabel && (
+                      <div className="mt-1 text-xs text-slate-500">
+                        <p>{etaDisplay.sourceLabel}</p>
+                        {etaDisplay.source === "driver_override" && (
+                          <div className="mt-1 space-y-0.5">
+                            <p>Programada por T1: {etaDisplay.t1}</p>
+                            <p>Chofer: {etaDisplay.driver}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <Field label="Proveedor" value={route.supplierName} />
                   <Field label="Granja" value={`${route.farmName} · ${route.farmZone}`} />
                 </dl>

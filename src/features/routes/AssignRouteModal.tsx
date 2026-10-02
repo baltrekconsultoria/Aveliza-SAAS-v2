@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
@@ -36,8 +36,12 @@ import {
   formatMinutes,
   formatRouteDate,
   formatWeightKg,
+  isPriceCategory,
+  PRICE_CATEGORIES,
+  priceCategoryLabel,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
+import { datetimeLocalLimaToIso } from "./routeDateTime";
 import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
 import { sortByProductPriority } from "../products/productPriorityOrder";
 
@@ -206,6 +210,12 @@ export function AssignRouteModal({
   const [routeDate, setRouteDate] = useState(() =>
     defaultRouteDate(order.dispatchDate),
   );
+  const [estimatedDestinationArrival, setEstimatedDestinationArrival] =
+    useState("");
+  const handleClose = useCallback(() => {
+    setEstimatedDestinationArrival("");
+    onClose();
+  }, [onClose]);
   // "auto": the field mirrors the backend-suggested next departure_order for
   // routeDate, and create_route is sent departure_order: null so the final
   // number is assigned atomically by the backend. "manual": the user typed
@@ -480,7 +490,7 @@ export function AssignRouteModal({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (!isSubmittingRef.current) onClose();
+        if (!isSubmittingRef.current) handleClose();
         return;
       }
       if (event.key !== "Tab") return;
@@ -509,7 +519,7 @@ export function AssignRouteModal({
         previouslyFocusedElement.focus();
       }
     };
-  }, [onClose]);
+  }, [handleClose]);
 
   const parsedLines = lines.map((line) => ({
     purchaseOrderItemId: line.purchaseOrderItemId,
@@ -528,7 +538,8 @@ export function AssignRouteModal({
       line.assignedCrates !== null &&
       line.assignedCrates >= 0 &&
       line.plannedAverageWeightKg !== null &&
-      line.plannedAverageWeightKg > 0,
+      line.plannedAverageWeightKg > 0 &&
+      (line.priceCategoryOverride === null || isPriceCategory(line.priceCategoryOverride)),
   );
   const parsedDepartureOrder = parseIntOrNull(departureOrder);
   const parsedDefaultPriceCategory = parseIntOrNull(defaultPriceCategory);
@@ -540,8 +551,7 @@ export function AssignRouteModal({
     parsedDepartureOrder >= 1 &&
     !(orderAvailability !== null && orderAvailability.available === false) &&
     parsedDefaultPriceCategory !== null &&
-    parsedDefaultPriceCategory >= 0 &&
-    parsedDefaultPriceCategory <= 4 &&
+    isPriceCategory(parsedDefaultPriceCategory) &&
     Boolean(logisticsFarmId) &&
     Boolean(logisticsDestinationId) &&
     linesAreValid;
@@ -584,9 +594,22 @@ export function AssignRouteModal({
 
   const handleCreate = async () => {
     if (submitLockRef.current || !canSubmit || !selectedAssignment) return;
+    setSubmitError(null);
+    let estimatedDestinationArrivalT1At: string | null;
+    try {
+      estimatedDestinationArrivalT1At = estimatedDestinationArrival
+        ? datetimeLocalLimaToIso(estimatedDestinationArrival)
+        : null;
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo interpretar la hora estimada de llegada.",
+      );
+      return;
+    }
     submitLockRef.current = true;
     setIsSubmitting(true);
-    setSubmitError(null);
     try {
       // Revalidate the driver's fleet assignment right before creating: if it
       // was finalized or changed while this modal was open, never create the
@@ -627,6 +650,7 @@ export function AssignRouteModal({
         destinationId: logisticsDestinationId,
         destination: null,
         observations: observations.trim() || null,
+        estimatedDestinationArrivalT1At,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
           purchaseOrderItemId: line.purchaseOrderItemId,
@@ -650,6 +674,7 @@ export function AssignRouteModal({
         return;
       }
       if (result.route) {
+        setEstimatedDestinationArrival("");
         onCreated(result.route);
       }
     } catch (error) {
@@ -688,7 +713,7 @@ export function AssignRouteModal({
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSubmitting) onClose();
+        if (event.target === event.currentTarget && !isSubmitting) handleClose();
       }}
     >
       <div className="flex min-h-full items-start justify-center sm:items-center">
@@ -717,7 +742,7 @@ export function AssignRouteModal({
           <button
             ref={closeButtonRef}
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isSubmitting}
             aria-label="Cerrar"
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
@@ -832,6 +857,22 @@ export function AssignRouteModal({
                 )}
               </label>
               <label>
+                <span className={LABEL_CLASS}>
+                  Hora estimada de llegada al destino
+                </span>
+                <input
+                  type="datetime-local"
+                  value={estimatedDestinationArrival}
+                  onChange={(event) =>
+                    setEstimatedDestinationArrival(event.target.value)
+                  }
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Opcional · Hora de Perú
+                </p>
+              </label>
+              <label>
                 <span className={LABEL_CLASS}>Categoría de precio por defecto</span>
                 <select
                   value={defaultPriceCategory}
@@ -840,11 +881,9 @@ export function AssignRouteModal({
                   }
                   className={`mt-1 ${INPUT_CLASS}`}
                 >
-                  <option value="0">Categoría 0</option>
-                  <option value="1">Categoría 1</option>
-                  <option value="2">Categoría 2</option>
-                  <option value="3">Categoría 3</option>
-                  <option value="4">Categoría 4</option>
+                  {PRICE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -1009,7 +1048,7 @@ export function AssignRouteModal({
                   <button
                     type="button"
                     onClick={() => {
-                      onClose();
+                      handleClose();
                       navigate("/flota");
                     }}
                     className="ml-1 font-bold text-[#e17cbd] underline-offset-2 hover:underline"
@@ -1163,12 +1202,13 @@ export function AssignRouteModal({
             </label>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full min-w-[900px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                     <th className="px-4 py-3">Producto</th>
                     <th className="px-4 py-3 text-right">Pedidas</th>
                     <th className="px-4 py-3 text-right">Jabas a asignar</th>
+                    <th className="px-4 py-3 text-right">Aves/jaba</th>
                     <th className="px-4 py-3 text-right">Peso promedio (kg)</th>
                     <th className="px-4 py-3">Categoría</th>
                     <th className="px-4 py-3">Observaciones</th>
@@ -1207,6 +1247,9 @@ export function AssignRouteModal({
                           className="min-h-9 w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 text-right text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         />
                       </td>
+                      <td className="px-4 py-3 text-right text-slate-300">
+                        {line.birdsPerCrate}
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <input
                           type="number"
@@ -1236,11 +1279,9 @@ export function AssignRouteModal({
                           className="min-h-9 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
                         >
                           <option value="">Heredar</option>
-                          <option value="0">Categoría 0</option>
-                          <option value="1">Categoría 1</option>
-                          <option value="2">Categoría 2</option>
-                          <option value="3">Categoría 3</option>
-                          <option value="4">Categoría 4</option>
+                          {PRICE_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>{priceCategoryLabel(category)}</option>
+                          ))}
                         </select>
                       </td>
                       <td className="px-4 py-3">
@@ -1406,7 +1447,7 @@ export function AssignRouteModal({
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isSubmitting}
             className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
           >

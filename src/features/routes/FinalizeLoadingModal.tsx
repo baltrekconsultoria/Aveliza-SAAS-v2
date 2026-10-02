@@ -13,6 +13,8 @@ import {
   normalizeDriverRouteRepositoryError,
 } from "./driverRoutesRepositorySupport";
 import { sortByProductPriority } from "../products/productPriorityOrder";
+import { buildDriverDestinationEtaValue } from "./driverDestinationEta";
+import { formatRouteDateTimeLima, isoToDatetimeLocalLima } from "./routeDateTime";
 
 // "finalize" records the Route's first real collection and completes it in
 // the same step; "editActuals" corrects those same fields afterwards on a
@@ -78,6 +80,12 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
   const [grossWeightKgInput, setGrossWeightKgInput] = useState(
     mode === "editActuals" && route.grossWeightKg !== null ? String(route.grossWeightKg) : "",
   );
+  const [isModifyingDestinationEta, setIsModifyingDestinationEta] = useState(false);
+  const [destinationEtaInput, setDestinationEtaInput] = useState(() =>
+    isoToDatetimeLocalLima(
+      route.estimatedDestinationArrivalDriverAt ?? route.estimatedDestinationArrivalT1At,
+    ),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -115,6 +123,19 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
       setError("Ingrese el peso bruto (kg) del camión cargado. Debe ser mayor a cero.");
       return;
     }
+    let estimatedDestinationArrivalDriverAt: string | null = null;
+    if (mode === "finalize") {
+      try {
+        estimatedDestinationArrivalDriverAt = buildDriverDestinationEtaValue({
+          estimatedDestinationArrivalT1At: route.estimatedDestinationArrivalT1At,
+          isModifying: isModifyingDestinationEta,
+          datetimeLocalValue: destinationEtaInput,
+        });
+      } catch (caughtError) {
+        setError(caughtError instanceof Error ? caughtError.message : "La hora estimada de llegada no es válida.");
+        return;
+      }
+    }
     setIsSubmitting(true);
     try {
       let outcome: DriverTransitionOutcome;
@@ -127,6 +148,7 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
           route.code,
           grossWeightKg,
           location,
+          estimatedDestinationArrivalDriverAt,
         );
       } else {
         outcome = await updateCompletedRouteActuals(
@@ -270,6 +292,74 @@ export function FinalizeLoadingModal({ route, mode, onClose, onSuccess }: Finali
                 Peso total del camión cargado según la guía.
               </p>
             </div>
+
+            {mode === "finalize" && (
+              <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Hora estimada de llegada al destino
+                </p>
+                {route.estimatedDestinationArrivalT1At !== null ? (
+                  <>
+                    <p className="mt-1 text-xs text-slate-300">
+                      Programada por T1: {formatRouteDateTimeLima(route.estimatedDestinationArrivalT1At)}
+                    </p>
+                    {route.estimatedDestinationArrivalDriverAt !== null && (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Hora informada anteriormente por el chofer: {formatRouteDateTimeLima(route.estimatedDestinationArrivalDriverAt)}
+                      </p>
+                    )}
+                    <div className="mt-3 space-y-2 text-sm text-slate-200">
+                      <label className="flex min-h-8 items-center gap-2">
+                        <input
+                          type="radio"
+                          name="destination-eta-choice"
+                          checked={!isModifyingDestinationEta}
+                          disabled={isSubmitting}
+                          onChange={() => setIsModifyingDestinationEta(false)}
+                        />
+                        Mantener hora programada
+                      </label>
+                      <label className="flex min-h-8 items-center gap-2">
+                        <input
+                          type="radio"
+                          name="destination-eta-choice"
+                          checked={isModifyingDestinationEta}
+                          disabled={isSubmitting}
+                          onChange={() => setIsModifyingDestinationEta(true)}
+                        />
+                        Modificar hora
+                      </label>
+                    </div>
+                    {isModifyingDestinationEta && (
+                      <label className="mt-3 block max-w-xs">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Hora de Perú</span>
+                        <input
+                          type="datetime-local"
+                          value={destinationEtaInput}
+                          disabled={isSubmitting}
+                          onChange={(event) => setDestinationEtaInput(event.target.value)}
+                          className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                        />
+                      </label>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-xs text-slate-500">Opcional · Hora de Perú</p>
+                    <label className="mt-3 block max-w-xs">
+                      <span className="sr-only">Hora estimada de llegada al destino</span>
+                      <input
+                        type="datetime-local"
+                        value={destinationEtaInput}
+                        disabled={isSubmitting}
+                        onChange={(event) => setDestinationEtaInput(event.target.value)}
+                        className="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+            )}
 
             {error && (
               <div

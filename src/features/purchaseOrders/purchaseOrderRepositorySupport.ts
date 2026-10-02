@@ -10,6 +10,7 @@ import type {
 
 export type PurchaseOrderRepositoryErrorCode =
   | "invalid_response" | "invalid_id" | "invalid_dispatch_date"
+  | "purchasing_company_already_assigned"
   | "invalid_supplier" | "invalid_purchasing_company" | "invalid_farm" | "farm_supplier_mismatch"
   | "invalid_carrier" | "invalid_destination" | "invalid_currency"
   | "invalid_operational_status" | "invalid_items" | "empty_items"
@@ -20,6 +21,7 @@ export type PurchaseOrderRepositoryErrorCode =
   | "invalid_commercial_version" | "commercial_version_conflict"
   | "logistics_version_conflict" | "already_completed"
   | "already_cancelled" | "locked_by_route_programming"
+  | "item_removal_route_immutable"
   | "unauthenticated" | "forbidden"
   | "no_result" | "code_sequence_exhausted" | "connection"
   | "unavailable" | "unknown";
@@ -36,6 +38,7 @@ export class PurchaseOrderRepositoryError extends Error {
 
 const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCode>([
   "invalid_id", "invalid_dispatch_date", "invalid_supplier", "invalid_purchasing_company", "invalid_farm",
+  "purchasing_company_already_assigned",
   "farm_supplier_mismatch", "invalid_carrier", "invalid_destination",
   "invalid_currency", "invalid_operational_status", "invalid_items",
   "empty_items", "duplicate_product", "invalid_product", "inactive_product",
@@ -44,6 +47,7 @@ const DOMAIN_CODES: ReadonlySet<string> = new Set<PurchaseOrderRepositoryErrorCo
   "invalid_price_per_kg", "invalid_commercial_version",
   "commercial_version_conflict", "logistics_version_conflict",
   "already_completed", "already_cancelled", "locked_by_route_programming",
+  "item_removal_route_immutable",
   "unauthenticated", "forbidden",
   "no_result", "code_sequence_exhausted",
 ]);

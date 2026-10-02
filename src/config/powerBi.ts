@@ -3,4 +3,4 @@
  * Publicación pública sin requerir autenticación de Microsoft.
  */
 export const PUBLIC_POWER_BI_URL =
-  "https://app.powerbi.com/view?r=eyJrIjoiMGMxNjAzYjctMzk1OC00MGFhLWFiZTMtZDQzMmI0NGJjNWMyIiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9";
+  "https://app.powerbi.com/view?r=eyJrIjoiMDNlOGE1NTAtMDVlNy00ODEwLTk1ZmMtM2NmNjE2Yzg2ZTZhIiwidCI6ImUyM2QxMDNmLWExYjAtNGUyOS1iZGU0LTQ5ZDFkNzU0NzAyMiJ9";

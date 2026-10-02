@@ -387,6 +387,18 @@ export function parseRouteDetail(value: unknown): RouteDetail {
     capacityCratesExceeded: nullableBoolean(route, "capacity_crates_exceeded"),
     capacityWeightExceeded: nullableBoolean(route, "capacity_weight_exceeded"),
     observations: nullableString(route, "observations"),
+    estimatedDestinationArrivalT1At: nullableString(
+      route,
+      "estimated_destination_arrival_t1_at",
+    ),
+    estimatedDestinationArrivalDriverAt: nullableString(
+      route,
+      "estimated_destination_arrival_driver_at",
+    ),
+    estimatedDestinationArrivalEffectiveAt: nullableString(
+      route,
+      "estimated_destination_arrival_effective_at",
+    ),
     departedOriginAt: nullableString(route, "departed_origin_at"),
     startedBy: nullableString(route, "started_by"),
     arrivedFarmAt: nullableString(route, "arrived_farm_at"),

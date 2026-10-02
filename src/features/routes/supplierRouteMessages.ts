@@ -97,6 +97,10 @@ function isValidPositiveNumber(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
 
+function isValidNonNegativeNumber(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
 /** Reports every required field so an incomplete message is never generated. */
 export function validateSupplierRouteMessageData(
   data: SupplierRouteMessageData,
@@ -123,7 +127,7 @@ export function validateSupplierRouteMessageData(
   data.lines.forEach((line, index) => {
     const label = `Producto ${index + 1}`;
     if (!line.productName.trim()) missing.push(`${label}: nombre`);
-    if (!isValidPositiveNumber(line.assignedCrates)) {
+    if (!isValidNonNegativeNumber(line.assignedCrates)) {
       missing.push(`${label}: jabas`);
     }
     if (!isValidPositiveNumber(line.birdsPerCrate)) {

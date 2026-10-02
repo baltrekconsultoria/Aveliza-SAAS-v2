@@ -1,10 +1,10 @@
 # Aveliza - Fase 2 Almacén / Pesadas / T2
 ## Estado técnico y punto de reanudación
 
-**Fecha de corte:** 2026-09-29
+**Fecha de corte:** 2026-10-02
 **Estado:** **EN ESPERA DE DEFINICIONES FUNCIONALES Y DE HARDWARE**
-**Última rama funcional:** `feat/phase2-warehouse-t2-sales-order-foundation`
-**Último commit validado:** `b929973`
+**Rama de trabajo actual:** `feat/phase2-warehouse-t2-sales-order-mapping`
+**Checkpoint anterior (foundation):** `d50a6e8` — `feat: add sales order source foundation for warehouse T2`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
 
 El trabajo actual es un **PREVIEW**: no está listo para producción. No existen escrituras nuevas de Fase 2, persistencia de pesadas/lotes/stock ni integración física con balanzas.
@@ -33,6 +33,11 @@ El dominio posterior a la recepción y varias de sus reglas operativas siguen **
 5. **`b096b91` — `feat: add T1 diagnostics to warehouse T2 preview`**
    - Pedido actual vs. snapshot de Ruta, programadas, reales y delta neutral.
    - Sin elegibilidad ni reglas de recepción.
+6. **Incremento 3B — Sales Order mapping y diagnóstico source-agnostic**
+   - Boundary raw para cabecera/detalle y modelo normalizado con líneas.
+   - Join exacto por `displayLabel`/`Title`, sin dedupe ni reparación automática.
+   - Diagnóstico explícito de duplicidad, valores vacíos, huérfanos y diferencia de cliente.
+   - Sin acceso real a SharePoint, persistencia, UI ni acoplamiento con T1.
 
 ## Arquitectura actual
 
@@ -112,7 +117,7 @@ Esta separación es intencional hasta recibir definición funcional.
 | F-08 | **PENDIENTE — transición almacén temporal -> stock.** | Movimientos/ledger. |
 | F-09 | Reglas de reclasificación, combinación y transformación de lotes. | Genealogía. |
 | F-10 | **PARCIAL:** mortalidad/reducción puede producir merma/subproducto; regla exacta aún pendiente. | Comparaciones y métricas. |
-| F-11 | Fuente real de Pedido T2. | Dominio comercial T2. |
+| F-11 | **CONFIRMADA:** fuente real del **Pedido de Venta operativo usado por Pesadas**: SharePoint Lists alimentadas por Power Apps (`TBR_CLIENTES` cabecera, `TBR_CLIENTES_DETALLE` detalle). Pendiente mecanismo productivo de acceso, frecuencia, permisos y política ante incidencias. | Boundary/source adapter para Pesadas; no define por sí sola todo futuro dominio de Pedido T2/despacho T2. |
 | F-12 | Efecto de repesada destino. | Liquidación/control/inventario. |
 | F-13 | Reglas devolución/recolocación. | T2 + stock. |
 | F-14 | Permisos por sede/proceso. | RBAC. |
@@ -143,7 +148,11 @@ No implementar un adapter 7510 real hasta realizar un hardware spike y confirmar
 - No usar `actualAverageWeightKg` como fundamento de Fase 2.
 - Diferencias T1 son diagnóstico neutral.
 - El Pedido de Venta externo es el dominio principal provisional del pesador; T1 sigue como contexto/diagnóstico read-only.
-- El contrato `WarehouseT2SalesOrderSource` es source-agnostic y solo tiene mock en memoria. `RealWarehouseT2SalesOrderSource` queda pendiente de descubrir el origen real de Power Apps.
+- El contrato `WarehouseT2SalesOrderSource` es source-agnostic y solo tiene mock en memoria; `getSalesOrder` incluye líneas normalizadas.
+- SharePoint Lists es el origen confirmado. El mapping une títulos exactamente, preserva unidades/cantidades nulas y expone incidencias; no genera, parsea ni repara `Title`.
+- **Confirmado por Data:** Power Apps conceptualmente crea la cabecera y después la busca/edita; Data reconoce títulos históricos repetidos e incluso blancos, y señala un cambio posterior para evitar repeticiones. El patrón general proviene de su recuerdo: no se ha auditado la implementación Power Fx ni la fecha exacta del cambio.
+- No está confirmado que cada UUID de la muestra reciente sea una actualización incompleta ni que la forma ID-vendedor sea una regla contractual permanente. Las anomalías se diagnostican y no se corrigen automáticamente; Aveliza no replica `Table.Distinct` como reparación operativa.
+- Una incidencia no implica por sí sola descartar el Pedido: la futura continuación por autorización o corrección requiere definición funcional y no se implementa aún.
 
 ## QA disponible
 
@@ -154,11 +163,12 @@ npm run qa:warehouse-t2-reception-context
 npm run qa:warehouse-t2-route-context
 npm run qa:warehouse-t2-t1-diagnostics
 npm run qa:warehouse-t2-sales-order-source
+npm run qa:warehouse-t2-sales-order-mapping
 npm run lint
 npm run build
 ```
 
-Todos estaban **PASS** en el checkpoint `b096b91`.
+Todos los QA listados, `npm run lint`, `npm run build` y `git diff --check` estuvieron **PASS** en la validación local pre-commit del Incremento 3B del 2026-10-02. El build conserva únicamente warnings preexistentes de chunk grande/import dinámico.
 
 QA manual validado: feature flag OFF; administrator ON; usuario no admin bloqueado; capturas desaparecen al reload; mock context; Supabase real read-only; Route detail real; diagnóstico real `1290 vs 990 = +300`.
 
@@ -173,11 +183,11 @@ QA manual validado: feature flag OFF; administrator ON; usuario no admin bloquea
 - roles Pesador/Cámara/T2;
 - FK pesada -> Pedido de Venta/Ruta/línea;
 - integración física 7510;
-- Pedido T2;
+- acceso productivo a SharePoint/Pedido T2;
 - devoluciones/recolocaciones productivas;
 - mermas productivas.
 
-F-01 ya no bloquea identificar el dominio principal, pero la persistencia sigue bloqueada mientras no conozcamos el schema real del Pedido de Venta, F-04/F-05 y la relación exacta Pedido de Venta <-> llegada/camión/T1. Implementar antes de resolver esos puntos y el hardware correspondiente puede fijar un modelo incorrecto.
+F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la persistencia sigue bloqueada por el mecanismo de acceso productivo, la política funcional de incidencias, F-04/F-05 y la relación exacta Pedido de Venta <-> llegada/camión/T1. Implementar antes de resolver esos puntos y el hardware correspondiente puede fijar un modelo incorrecto.
 
 ## Cómo retomar el desarrollo
 
@@ -190,7 +200,7 @@ F-01 ya no bloquea identificar el dominio principal, pero la persistencia sigue 
 7. Crear incremento pequeño con QA.
 8. Mantener feature flag mientras sea preview.
 
-Siguientes decisiones: schema y acceso del Pedido de Venta, relación Pedido de Venta <-> llegada/camión/T1 y **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
+Siguientes decisiones: acceso productivo y política ante incidencias del Pedido de Venta, relación Pedido de Venta <-> llegada/camión/T1 y **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
 
 ## Referencias internas
 

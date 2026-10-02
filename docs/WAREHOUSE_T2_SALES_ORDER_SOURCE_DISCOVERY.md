@@ -3,29 +3,32 @@
 ## Confirmado
 
 - El pesador parte de un Pedido de Venta externo.
-- El Pedido de Venta proviene funcionalmente de Power Apps y hoy se visualiza en Power BI.
-- Cada Pedido de Venta tiene un cliente, según la reunión con Data.
+- El datasource es **SharePoint Lists**, alimentado por Power Apps.
+- `TBR_CLIENTES` es la cabecera de Pedido de Venta y `TBR_CLIENTES_DETALLE` es el detalle.
+- El modelo de Power BI auditado relaciona `TBR_CLIENTES[Título]` 1:* `TBR_CLIENTES_DETALLE[Título]`.
+- El Power Query del PBIP auditado aplica `Table.Distinct(..., {"Título"})`. Aveliza no replicará ese dedupe silencioso en el dominio operacional: las duplicidades se diagnosticarán explícitamente.
+- `Título` es el nombre visible/modelado utilizado en Power BI; `Title` es el nombre interno de SharePoint observado en el esquema.
+- `TBR_CLIENTES.ID` es la identidad técnica externa y se mapea a `externalId`.
+- `TBR_CLIENTES.Title` es la referencia funcional que relaciona el detalle y se mapea a `displayLabel`; no es la PK técnica de Aveliza.
+- En la muestra moderna de 2026, la cabecera presenta unicidad de `Title` (30,000 registros/IDs/Titles únicos), pero SharePoint no impone ese constraint.
+- **Confirmado por Data:** el flujo de Power Apps, conceptualmente, crea primero la cabecera y posteriormente la busca/edita. El patrón general está respaldado por recuerdo de Data; el detalle exacto de implementación no ha sido auditado en Power Apps.
+- **Confirmado por Data:** en el histórico existen títulos repetidos e incluso blancos. Data indica que posteriormente modificó la lógica para evitar repeticiones.
+- Existen excepciones vigentes de calidad de datos: Titles de detalle vacíos, relaciones en que la cabecera aún usa UUID mientras el detalle usa otra referencia y un huérfano adicional. Aveliza las detectará sin reparación automática.
+- `Title` se consume literalmente como dato externo. No se genera, parsea ni repara a partir de ID, vendedor u otro patrón.
+- No se usará iframe de Power BI como fuente operativa.
 - T1 no es el pedido principal del pesador; permanece como contexto logístico/abastecimiento complementario.
 
-## Hallazgo técnico del repositorio
+## Pendiente
 
-- `src/features/power-bi/` solo embebe un reporte mediante iframe.
-- `PUBLIC_POWER_BI_URL` es una URL de visualización.
-- No existe actualmente un repository ni API de datos de Pedido de Venta.
-
-Por ello no existe una vía programática confirmada para leer Pedidos de Venta. El iframe público de Power BI no es una API de datos.
-
-## Pendiente descubrir
-
-1. El datasource real de Power Apps: Dataverse, SharePoint, SQL, Excel, API u otro.
-2. La tabla, lista o entidad exacta.
-3. El identificador estable del Pedido de Venta.
-4. El campo cliente.
-5. Las líneas, productos y cantidades que necesita Pesadas.
-6. La frecuencia de actualización.
-7. La autenticación y acceso.
-8. Si Aveliza leerá upstream directamente, mediante backend/Edge Function, o mediante réplica/sincronización a Supabase.
-9. La relación entre Pedido de Venta y T1, camión y Ruta.
+1. Mecanismo productivo de acceso: Microsoft Graph/backend, Edge Function o sincronización SharePoint -> Supabase.
+2. Frecuencia de sincronización/lectura.
+3. Credenciales, permisos y propiedad operativa.
+4. Política funcional frente a registros inválidos; existe conceptualmente una continuación futura mediante autorización o corrección, pero todavía no se definen roles, workflow, lugar de corrección ni auditoría.
+5. Relación Pedido de Venta <-> llegada/camión/T1.
+6. Semántica operativa de cantidades, unidades y campos hembra/macho/preventa. No se infieren sumas ni conversiones.
+7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
+8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
+9. Que la forma ID-vendedor sea una regla contractual permanente.
 
 ## No recomendado
 

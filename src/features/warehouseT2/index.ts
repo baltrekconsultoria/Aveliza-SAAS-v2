@@ -1,10 +1,20 @@
 export { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 export { MockWarehouseT2SalesOrderSource } from "./warehouseT2SalesOrderSource";
 export type {
+  WarehouseT2SalesOrder,
+  WarehouseT2SalesOrderLine,
   WarehouseT2SalesOrderOption,
   WarehouseT2SalesOrderSource,
   WarehouseT2SalesOrderSummary,
 } from "./warehouseT2SalesOrderSource";
+export { mapWarehouseT2SalesOrders } from "./warehouseT2SalesOrderMapping";
+export type {
+  WarehouseT2RawSalesOrderHeader,
+  WarehouseT2RawSalesOrderLine,
+  WarehouseT2SalesOrderMappingIssue,
+  WarehouseT2SalesOrderMappingIssueCode,
+  WarehouseT2SalesOrderMappingResult,
+} from "./warehouseT2SalesOrderMapping";
 export type { ScaleProvider } from "./scaleProvider";
 export type {
   ScaleReading,

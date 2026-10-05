@@ -1,10 +1,10 @@
 # Aveliza - Fase 2 Almacén / Pesadas / T2
 ## Estado técnico y punto de reanudación
 
-**Fecha de corte:** 2026-10-02
-**Estado:** **EN ESPERA DE DEFINICIONES FUNCIONALES Y DE HARDWARE**
-**Rama de trabajo actual:** `feat/phase2-warehouse-t2-sales-order-mapping`
-**Checkpoint anterior (foundation):** `d50a6e8` — `feat: add sales order source foundation for warehouse T2`
+**Fecha de corte:** 2026-10-05
+**Estado:** **INCREMENTO 3C EN ANÁLISIS ARQUITECTÓNICO; INTEGRACIÓN PRODUCTIVA AÚN NO IMPLEMENTADA**
+**Rama de trabajo actual:** `docs/phase2-warehouse-t2-sales-order-integration`
+**Checkpoint 3B cerrado:** `9379c27` — `feat: add sales order mapping and diagnostics for warehouse T2`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
 
 El trabajo actual es un **PREVIEW**: no está listo para producción. No existen escrituras nuevas de Fase 2, persistencia de pesadas/lotes/stock ni integración física con balanzas.
@@ -38,6 +38,14 @@ El dominio posterior a la recepción y varias de sus reglas operativas siguen **
    - Join exacto por `displayLabel`/`Title`, sin dedupe ni reparación automática.
    - Diagnóstico explícito de duplicidad, valores vacíos, huérfanos y diferencia de cliente.
    - Sin acceso real a SharePoint, persistencia, UI ni acoplamiento con T1.
+7. **Incremento 3C — decisión de arquitectura de integración (en análisis)**
+   - Fuente confirmada: SharePoint Lists de Power Apps (`TBR_CLIENTES` cabecera y `TBR_CLIENTES_DETALLE` detalle).
+   - ADR 0008 propone sync server-side a Supabase como arquitectura objetivo y descarta Graph directo desde Browser/PWA.
+   - La decisión queda propuesta hasta un spike read-only y definiciones de frescura/contingencia; no existe integración productiva.
+   - El Supervisor de despacho determina si una inconsistencia es realmente un dato equivocado y puede corregir o autorizar la continuación. Aveliza detecta/presenta; no decide automáticamente el error de negocio.
+   - La autorización/corrección requiere auditoría de actor, fecha/hora, motivo, valores originales y valores corregidos. El Pedido original debe conservarse histórico; queda pendiente si una corrección local se propaga a Power Apps/SharePoint.
+   - Data confirma fuente mutable: pedido y detalle se editan sobre la misma fila, `Title` se mantiene estable y producto/cantidad pueden cambiar. El estado comercial transita PRE-VENTA -> CONFIRMADO; eso no implica todavía elegibilidad para Pesadas.
+   - Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna. Cuál gobierna Pesadas sigue pendiente. Data espera frescura casi inmediata; ~2 minutos en tableros no es un SLA definitivo.
 
 ## Arquitectura actual
 
@@ -117,11 +125,13 @@ Esta separación es intencional hasta recibir definición funcional.
 | F-08 | **PENDIENTE — transición almacén temporal -> stock.** | Movimientos/ledger. |
 | F-09 | Reglas de reclasificación, combinación y transformación de lotes. | Genealogía. |
 | F-10 | **PARCIAL:** mortalidad/reducción puede producir merma/subproducto; regla exacta aún pendiente. | Comparaciones y métricas. |
-| F-11 | **CONFIRMADA:** fuente real del **Pedido de Venta operativo usado por Pesadas**: SharePoint Lists alimentadas por Power Apps (`TBR_CLIENTES` cabecera, `TBR_CLIENTES_DETALLE` detalle). Pendiente mecanismo productivo de acceso, frecuencia, permisos y política ante incidencias. | Boundary/source adapter para Pesadas; no define por sí sola todo futuro dominio de Pedido T2/despacho T2. |
+| F-11 | **CONFIRMADA:** fuente real del **Pedido de Venta operativo usado por Pesadas**: SharePoint Lists alimentadas por Power Apps (`TBR_CLIENTES` cabecera, `TBR_CLIENTES_DETALLE` detalle). El Supervisor de despacho decide si una inconsistencia constituye un dato equivocado y puede corregir o autorizar la continuación; Aveliza no lo decide automáticamente. Auditoría requerida: actor, fecha/hora, motivo, valores originales y corregidos. Pendiente mecanismo productivo de acceso, SLA definitivo, permisos técnicos y propagación de correcciones. | Boundary/source adapter para Pesadas; futura capa operativa debe conservar origen, Pedido original histórico y auditoría, sin definir todavía tablas ni política de sincronización de correcciones. |
 | F-12 | Efecto de repesada destino. | Liquidación/control/inventario. |
 | F-13 | Reglas devolución/recolocación. | T2 + stock. |
 | F-14 | Permisos por sede/proceso. | RBAC. |
 | F-15 | Contingencia offline/manual ante falla de balanza. | Arquitectura offline/auditoría. |
+| F-16 | **RESUELTA (autoridad):** el Supervisor de despacho decide si una inconsistencia de cliente, producto o cantidad realmente constituye un dato equivocado y puede corregir o autorizar la continuación. Aveliza detecta/presenta; no decide automáticamente el error de negocio. | Workflow de continuidad, validaciones y trazabilidad. |
+| F-17 | **PARCIAL:** el Pedido original debe conservarse histórico. Pendiente si una corrección efectuada en Aveliza también debe propagarse a Power Apps/SharePoint. | Límite de integración, propagación y auditoría de correcciones. |
 
 ## Decisiones de hardware pendientes
 
@@ -152,7 +162,13 @@ No implementar un adapter 7510 real hasta realizar un hardware spike y confirmar
 - SharePoint Lists es el origen confirmado. El mapping une títulos exactamente, preserva unidades/cantidades nulas y expone incidencias; no genera, parsea ni repara `Title`.
 - **Confirmado por Data:** Power Apps conceptualmente crea la cabecera y después la busca/edita; Data reconoce títulos históricos repetidos e incluso blancos, y señala un cambio posterior para evitar repeticiones. El patrón general proviene de su recuerdo: no se ha auditado la implementación Power Fx ni la fecha exacta del cambio.
 - No está confirmado que cada UUID de la muestra reciente sea una actualización incompleta ni que la forma ID-vendedor sea una regla contractual permanente. Las anomalías se diagnostican y no se corrigen automáticamente; Aveliza no replica `Table.Distinct` como reparación operativa.
-- Una incidencia no implica por sí sola descartar el Pedido: la futura continuación por autorización o corrección requiere definición funcional y no se implementa aún.
+- Una incidencia no implica por sí sola descartar el Pedido: el Supervisor de despacho decide si realmente constituye un dato equivocado y puede corregir o autorizar la continuación. Debe auditarse actor, fecha/hora, motivo, valores originales y corregidos. F-16 está resuelta respecto de autoridad; F-17 sigue parcial.
+- Cliente, producto o cantidad diferentes son riesgos operativos que Aveliza debe detectar/presentar; no se decide automáticamente el error de negocio ni se corrigen en el mapper/transporte.
+- **Confirmado por Data:** no existe relación directa Pedido de Venta <-> Compra T1. T1 continúa como contexto logístico independiente; una futura asociación con pesada/lote/operación T2 sería un vínculo nuevo del dominio T2 y sigue pendiente funcionalmente.
+- **Confirmado por Data:** los Pedidos de Venta y sus detalles son mutables sobre la misma fila; producto y cantidades pueden cambiar después de creados y `Title` permanece estable. La futura sincronización deberá actualizar/reconciliar por identidad externa estable, no tratar cada edición como un pedido o línea nueva.
+- **Confirmado por Data:** el estado comercial transita PRE-VENTA -> CONFIRMADO. Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna; también siguen pendientes cuál gobierna Pesadas y si CONFIRMADO vuelve elegible al Pedido.
+- **Confirmado por Data:** Power Apps no permite eliminación normal al usuario, pero SharePoint directo puede borrar filas técnicamente; una solución productiva requerirá reconciliación futura.
+- **Confirmado por Data:** se espera frescura casi inmediata/mínima latencia. ~2 minutos es referencia actual de tableros, no SLA definitivo; el SLA queda pendiente con Roberto.
 
 ## QA disponible
 
@@ -187,7 +203,7 @@ QA manual validado: feature flag OFF; administrator ON; usuario no admin bloquea
 - devoluciones/recolocaciones productivas;
 - mermas productivas.
 
-F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la persistencia sigue bloqueada por el mecanismo de acceso productivo, la política funcional de incidencias, F-04/F-05 y la relación exacta Pedido de Venta <-> llegada/camión/T1. Implementar antes de resolver esos puntos y el hardware correspondiente puede fijar un modelo incorrecto.
+F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la persistencia sigue bloqueada por el mecanismo de acceso productivo, la relación funcional de Pedido de Venta con pesada/lote/camión si aplica, qué cantidad gobierna Pesadas, F-04/F-05 y el hardware correspondiente. No se inventa vínculo con T1. Implementar antes de resolver esos puntos puede fijar un modelo incorrecto.
 
 ## Cómo retomar el desarrollo
 
@@ -200,7 +216,7 @@ F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la pers
 7. Crear incremento pequeño con QA.
 8. Mantener feature flag mientras sea preview.
 
-Siguientes decisiones: acceso productivo y política ante incidencias del Pedido de Venta, relación Pedido de Venta <-> llegada/camión/T1 y **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
+Siguientes decisiones: acceso productivo, SLA definitivo, cantidad que gobierna Pesadas, elegibilidad/listo del Pedido y relación Pedido de Venta <-> pesada/lote/camión si aplica, además de **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
 
 ## Referencias internas
 

@@ -17,15 +17,32 @@
 - `Title` se consume literalmente como dato externo. No se genera, parsea ni repara a partir de ID, vendedor u otro patrón.
 - No se usará iframe de Power BI como fuente operativa.
 - T1 no es el pedido principal del pesador; permanece como contexto logístico/abastecimiento complementario.
+- **Confirmado por Data:** no existe relación directa entre Pedido de Venta y Compras T1; las compras cubren lotes/categorías amplias y los pedidos son menores por cliente. No se inferirá una FK Pedido de Venta -> `purchase_order` T1.
+- **Confirmado por Data:** pedidos y detalles se editan sobre la misma fila; una edición no crea una fila de reemplazo. `Title` permanece estable después de crear el pedido, aunque cambien producto o cantidades.
+- **Confirmado por Data:** existe transición de Estado de venta PRE-VENTA -> CONFIRMADO. No se infiere que CONFIRMADO sea el gate de elegibilidad para Pesadas.
+- El export 2026 de `ListSchema` confirma los siguientes nombres visibles/internos actuales:
+
+  | Lista | DisplayName | Internal Name |
+  | --- | --- | --- |
+  | `TBR_CLIENTES_DETALLE` | `cantidad` | `cantidad` |
+  | `TBR_CLIENTES_DETALLE` | `Cantidad_preventa` | `Cantidad_confirmada` |
+  | `TBR_CLIENTES_DETALLE` | `Hembra_preventa` | `Hembra_Confirmado` |
+  | `TBR_CLIENTES_DETALLE` | `Macho_preventa` | `Macho_confirmado` |
+  | `TBR_CLIENTES` | `Estado_venta` | `Estado_venta` |
+
+- Los valores observados de `Estado_venta` son `Pre-venta` y `Confirmado`.
+- **Confirmado por Data:** existen conceptualmente cantidad de preventa y cantidad confirmada, pero la nomenclatura histórica visible/interna es contraintuitiva. Permanece pendiente únicamente su correspondencia semántica: no se afirma que `cantidad` sea preventa ni que `Cantidad_preventa` sea confirmada hasta validación funcional/técnica.
+- **Confirmado por Data:** Power Apps no ofrece al usuario una eliminación normal, pero SharePoint directo puede eliminar técnicamente una fila. Es una excepción de origen que requerirá reconciliación futura.
+- **Confirmado por Data:** la expectativa operativa es latencia mínima/casi inmediata. El lag aproximado actual de dos minutos en tableros es una referencia, no un SLA definitivo.
 
 ## Pendiente
 
 1. Mecanismo productivo de acceso: Microsoft Graph/backend, Edge Function o sincronización SharePoint -> Supabase.
-2. Frecuencia de sincronización/lectura.
+2. SLA definitivo de frescura y frecuencia de sincronización/lectura; Data validará el ticket con Roberto.
 3. Credenciales, permisos y propiedad operativa.
-4. Política funcional frente a registros inválidos; existe conceptualmente una continuación futura mediante autorización o corrección, pero todavía no se definen roles, workflow, lugar de corrección ni auditoría.
-5. Relación Pedido de Venta <-> llegada/camión/T1.
-6. Semántica operativa de cantidades, unidades y campos hembra/macho/preventa. No se infieren sumas ni conversiones.
+4. Cómo Pesadas asocia Pedido de Venta con pesada, lote o camión, si aplica; no se infiere relación con T1.
+5. La correspondencia semántica entre los campos confirmados y los conceptos de preventa/confirmada; no se infiere desde nombres visibles o internos.
+6. Qué cantidad gobierna Pesadas y si CONFIRMADO es el gate de elegibilidad para Pesadas.
 7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
 8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
 9. Que la forma ID-vendedor sea una regla contractual permanente.

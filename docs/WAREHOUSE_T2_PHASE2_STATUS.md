@@ -2,7 +2,7 @@
 ## Estado técnico y punto de reanudación
 
 **Fecha de corte:** 2026-10-07
-**Estado:** **INCREMENTO 4A.3 IMPLEMENTADO COMO SPIKE DE CONECTIVIDAD READ-ONLY; INTEGRACIÓN PRODUCTIVA AÚN NO IMPLEMENTADA**
+**Estado:** **INCREMENTOS 4A.3 Y 4A.4 IMPLEMENTADOS COMO SPIKE READ-ONLY; 4A.4 TIENE TECHNICAL PASS / E2E PASS DEL DIAGNÓSTICO ACOTADO DE AMBAS LISTAS; NO ES SEMANTIC PASS Y LA INTEGRACIÓN PRODUCTIVA AÚN NO EXISTE**
 **Rama de trabajo actual:** `spike/phase2-warehouse-t2-sharepoint-readonly`
 **Checkpoint 3B cerrado:** `9379c27` — `feat: add sales order mapping and diagnostics for warehouse T2`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
@@ -54,7 +54,15 @@ El dominio posterior a la recepción y varias de sus reglas operativas siguen **
    - Logs remotos confirmados: `OPTIONS` -> 204, `GET` autenticado -> 200 y `GET` sin `Authorization` -> 401. El log propio contiene únicamente `fn`, `correlation_id`, `category`, `http_status` y `latency_ms`; no contiene token Microsoft, client secret, header `Authorization` completo, payload SharePoint ni datos de Pedido de Venta.
    - Credenciales server-side configuradas como secretos: Tenant ID, Client ID, Client Secret y Site ID. El Client Secret de QA tiene vigencia temporal; el PAT temporal usado exclusivamente para desplegar fue revocado después del deploy. No se documentan valores reales.
    - Deuda de hardening: el grant Microsoft vigente puede ser más amplio que `read`; 4A.3 usa exclusivamente GET contra Microsoft Graph. Antes de producción debe reducirse a `read`, salvo requerimiento posterior explícito y aprobado que justifique escritura.
-   - Siguen pendientes 4A.4 (lectura de `TBR_CLIENTES` y `TBR_CLIENTES_DETALLE`, paginación y comportamiento de errores/latencia), 4A.5 (Graph payload -> raw boundary -> mapper existente), 4A.6 (pruebas de mutabilidad) y 4A.7 (auditoría Power Apps y cierre semántico).
+9. **Incremento 4A.4 — lectura paginada diagnóstica acotada de SharePoint (TECHNICAL PASS / E2E PASS)**
+   - Mantiene el JWT Supabase y gate de administrator activo de 4A.3; no cambia Auth ni permisos.
+   - Lee secuencialmente y solo con GET TBR_CLIENTES (aad2d504-bf05-4cef-a14b-17dc69068aa5) y TBR_CLIENTES_DETALLE (35088a16-5626-4254-b71e-39babfbf7281) mediante Graph v1.0 y fields($select=Title).
+   - Lee `header -> detail`, con un cap diagnóstico explícito de 3 páginas **por lista**. Sigue `@odata.nextLink` como URL opaca completa, validando HTTPS, origin https://graph.microsoft.com, ciclos, máximo técnico de 500 páginas y presupuesto global técnico de 120 s; no acumula el dataset, solo contadores y hasta tres pares opacos id/Title por lista.
+   - La respuesta exitosa usa `status: diagnostic_read`: `complete: false`, `has_more: true` y `stop_reason: diagnostic_page_cap` cuando hay continuación al cap; solo usa `complete: true`, `has_more: false` y `stop_reason: end_of_collection` si la lista termina antes. No expone fields completos, cliente, cantidades, tokens ni headers Microsoft. Los logs no contienen samples ni nextLinks.
+   - **CONFIRMADO E2E (versión 3, 2026-10-07):** una sesión Supabase real de `administrator` obtuvo `HTTP 200`, `ok: true`, `status: diagnostic_read` y 3965 ms totales. `TBR_CLIENTES`: 3 páginas, 600 items, `complete: false`, `has_more: true`, `stop_reason: diagnostic_page_cap`, 1178 ms. `TBR_CLIENTES_DETALLE`: 3 páginas, 600 items, `complete: false`, `has_more: true`, `stop_reason: diagnostic_page_cap`, 1350 ms. Los samples acotados confirmaron SharePoint list item `id` y `fields.Title` literal en ambas listas; sus valores no se documentan. Los logs remotos confirmaron únicamente `category: diagnostic_read`, HTTP 200, latencia total y métricas agregadas por lista; no contienen Titles, samples, fields completos, nextLink, skiptoken, token Microsoft, client secret ni `Authorization`. **TECHNICAL PASS / E2E PASS no equivale a semantic PASS:** no hay sincronización productiva, persistencia, mapper Graph -> normalized orders en runtime ni Delta.
+   - **Evidencia previa de full scan (versión 2, 2026-10-07):** header completó 269 páginas y procesó al menos 53,800 items; la continuación aún existía y el budget interno de 120 s se agotó en la página 270. Detail no llegó a comenzar. Esto demuestra que un full scan request/response de ambas listas no es viable con esta estrategia; no afirma que 53,800 sea el total de `TBR_CLIENTES`.
+   - **CANDIDATO PARA SINCRONIZACIÓN PRODUCTIVA / PENDIENTE DE SPIKE:** evaluar Microsoft Graph v1.0 `GET /sites/{siteId}/lists/{listId}/items/delta` para estado inicial e incrementos mediante `@odata.deltaLink`. No se implementa, no se almacena deltaLink, no se crean tablas y el ADR sigue en Propuesta.
+   - Sin mapper, UI, tablas, migraciones, persistencia ni escrituras SharePoint. 4A.5 continúa como Graph payload -> raw boundary existente -> mapper 3B, todavía sin persistencia productiva. 4A.6 (pruebas de mutabilidad) y 4A.7 (auditoría Power Apps y cierre semántico) siguen pendientes.
 
 ## Arquitectura actual
 

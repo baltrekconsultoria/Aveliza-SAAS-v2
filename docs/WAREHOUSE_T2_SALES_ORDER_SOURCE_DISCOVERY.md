@@ -37,6 +37,8 @@
 - **Confirmado funcionalmente:** Pesadas debe usar la **cantidad confirmada**. La preventa es una proyección para que Compras realice el pedido a granja. Esto no identifica todavía qué campo físico de Power Apps/SharePoint representa cada concepto.
 - **Confirmado funcionalmente:** una corrección realizada por el Supervisor en Aveliza queda solamente en Aveliza; actualmente no se propaga a Power Apps/SharePoint. El Pedido original y la auditoría requerida se conservarán en el diseño futuro.
 - **Validación técnica 4A.3 — TECHNICAL PASS / E2E PASS (2026-10-07):** la Edge Function desplegada activa, versión 1 y con `verify_jwt = true` respondió `HTTP 200`, `ok: true`, `status: connected` y `latency_ms: 447` a una sesión Supabase real de un `administrator` activo. El flujo probado fue JWT real -> validación administrator -> OAuth 2.0 `client_credentials` -> Microsoft Graph -> GET del Site `AVELIZA_APPS`; la correlación respuesta/log fue validada. No equivale a `semantic PASS`: 4A.3 no lee items de ninguna lista.
+- **Incremento 4A.4 — TECHNICAL PASS / E2E PASS y diagnóstico acotado (2026-10-07):** la versión 3 desplegada fue ejecutada con una sesión Supabase real de `administrator` y obtuvo `HTTP 200`, `ok: true`, `status: diagnostic_read` y 3965 ms de latencia total. El diagnóstico `header -> detail`, máximo de 3 páginas por lista, leyó `TBR_CLIENTES` (3 páginas, 600 items, 1178 ms) y `TBR_CLIENTES_DETALLE` (3 páginas, 600 items, 1350 ms); ambas colecciones devolvieron `complete: false`, `has_more: true` y `stop_reason: diagnostic_page_cap`. Los samples acotados verificaron SharePoint list item `id` y `fields.Title` literal en ambas listas, sin documentar sus valores. Los logs remotos registraron solo categoría, HTTP, latencia total y métricas agregadas por lista; no contienen Titles, samples, fields completos, nextLink, skiptoken, token Microsoft, client secret ni `Authorization`. Esto **no es semantic PASS**: sigue sin existir sincronización productiva, persistencia, mapper Graph -> normalized orders en runtime ni Delta. Se mantiene la evidencia previa del full scan: header llegó a 269 páginas completas y al menos 53,800 items, con continuación presente, agotando el budget interno de 120 s en la página 270; detail no comenzó y no se afirma que 53,800 sea el total de `TBR_CLIENTES`. Por tanto, el full scan request/response de ambas listas no es viable con esta estrategia.
+- **CANDIDATO PARA SINCRONIZACIÓN PRODUCTIVA / PENDIENTE DE SPIKE:** evaluar Graph v1.0 `GET /sites/{siteId}/lists/{listId}/items/delta` y su `@odata.deltaLink` para lectura incremental. No se implementa, no se persiste deltaLink y no se crean tablas.
 - Los logs remotos confirmaron `OPTIONS` 204, GET autenticado 200 y GET sin `Authorization` 401. El log propio se limita a `fn`, `correlation_id`, `category`, `http_status` y `latency_ms`, sin tokens Microsoft, secretos, header `Authorization` completo, payload SharePoint ni datos de Pedido de Venta.
 
 ## Pendiente
@@ -50,6 +52,8 @@
 7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
 8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
 9. Que la forma ID-vendedor sea una regla contractual permanente.
+10. 4A.5: llevar Graph payload al raw boundary existente y al mapper 3B, todavía sin persistencia productiva.
+11. 4A.7: cierre semántico y auditoría de Power Apps.
 
 ## No recomendado
 

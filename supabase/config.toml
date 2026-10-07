@@ -392,6 +392,11 @@ deno_version = 2
 [functions.r2-health]
 verify_jwt = true
 
+# Warehouse T2 4A.3: authenticated, administrator-only connectivity spike.
+# Reads only the configured SharePoint Site through Microsoft Graph.
+[functions.warehouse-t2-sharepoint-spike]
+verify_jwt = true
+
 # Fase 2 incremento 1 - file_assets write-once upload (admin-only,
 # entity_type=farm). See docs/R2_INTEGRATION.md.
 [functions.r2-upload-init]

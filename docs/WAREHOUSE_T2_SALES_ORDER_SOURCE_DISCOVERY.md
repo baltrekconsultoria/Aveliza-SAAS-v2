@@ -34,15 +34,19 @@
 - **Confirmado por Data:** existen conceptualmente cantidad de preventa y cantidad confirmada, pero la nomenclatura histórica visible/interna es contraintuitiva. Permanece pendiente únicamente su correspondencia semántica: no se afirma que `cantidad` sea preventa ni que `Cantidad_preventa` sea confirmada hasta validación funcional/técnica.
 - **Confirmado por Data:** Power Apps no ofrece al usuario una eliminación normal, pero SharePoint directo puede eliminar técnicamente una fila. Es una excepción de origen que requerirá reconciliación futura.
 - **Confirmado por Data:** la expectativa operativa es latencia mínima/casi inmediata. El lag aproximado actual de dos minutos en tableros es una referencia, no un SLA definitivo.
+- **Confirmado funcionalmente:** Pesadas debe usar la **cantidad confirmada**. La preventa es una proyección para que Compras realice el pedido a granja. Esto no identifica todavía qué campo físico de Power Apps/SharePoint representa cada concepto.
+- **Confirmado funcionalmente:** una corrección realizada por el Supervisor en Aveliza queda solamente en Aveliza; actualmente no se propaga a Power Apps/SharePoint. El Pedido original y la auditoría requerida se conservarán en el diseño futuro.
+- **Validación técnica 4A.3 — TECHNICAL PASS / E2E PASS (2026-10-07):** la Edge Function desplegada activa, versión 1 y con `verify_jwt = true` respondió `HTTP 200`, `ok: true`, `status: connected` y `latency_ms: 447` a una sesión Supabase real de un `administrator` activo. El flujo probado fue JWT real -> validación administrator -> OAuth 2.0 `client_credentials` -> Microsoft Graph -> GET del Site `AVELIZA_APPS`; la correlación respuesta/log fue validada. No equivale a `semantic PASS`: 4A.3 no lee items de ninguna lista.
+- Los logs remotos confirmaron `OPTIONS` 204, GET autenticado 200 y GET sin `Authorization` 401. El log propio se limita a `fn`, `correlation_id`, `category`, `http_status` y `latency_ms`, sin tokens Microsoft, secretos, header `Authorization` completo, payload SharePoint ni datos de Pedido de Venta.
 
 ## Pendiente
 
 1. Mecanismo productivo de acceso: Microsoft Graph/backend, Edge Function o sincronización SharePoint -> Supabase.
 2. SLA definitivo de frescura y frecuencia de sincronización/lectura; Data validará el ticket con Roberto.
-3. Credenciales, permisos y propiedad operativa.
+3. Hardening productivo de acceso y operación: el grant Microsoft actual puede ser más amplio que `read`, aunque el código 4A.3 usa exclusivamente GET contra Microsoft Graph. Antes de producción debe reducirse a `read`, salvo requerimiento posterior explícito y aprobado que justifique escritura; además debe definirse la credencial o mecanismo productivo definitivo, su política de rotación y el ownership operativo. Tenant ID, Client ID, Client Secret y Site ID están como secretos server-side; el Client Secret de QA tiene vigencia temporal y el PAT temporal usado solo para el deploy fue revocado después. No se incluyen valores reales.
 4. Cómo Pesadas asocia Pedido de Venta con pesada, lote o camión, si aplica; no se infiere relación con T1.
 5. La correspondencia semántica entre los campos confirmados y los conceptos de preventa/confirmada; no se infiere desde nombres visibles o internos.
-6. Qué cantidad gobierna Pesadas y si CONFIRMADO es el gate de elegibilidad para Pesadas.
+6. Si `Estado_venta = Confirmado` es el gate de elegibilidad para Pesadas. La cantidad confirmada ya gobierna Pesadas, pero el estado no se convierte en regla por ello.
 7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
 8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
 9. Que la forma ID-vendedor sea una regla contractual permanente.
@@ -50,3 +54,9 @@
 ## No recomendado
 
 Usar scraping del iframe de Power BI como fuente operativa.
+
+## STOP gates vigentes
+
+- No inferir preventa o confirmada desde `DisplayName`/`Internal Name`; queda pendiente auditar la lógica vigente de Power Apps para identificar los campos físicos.
+- No modelar ni inferir el Excel adicional que usa el jefe de despacho para organizar pedidos; requiere discovery/reunión aparte.
+- No asociar todavía Pedido de Venta con pesada, lote o camión.

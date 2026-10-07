@@ -1,9 +1,9 @@
 # Aveliza - Fase 2 Almacén / Pesadas / T2
 ## Estado técnico y punto de reanudación
 
-**Fecha de corte:** 2026-10-05
-**Estado:** **INCREMENTO 3C EN ANÁLISIS ARQUITECTÓNICO; INTEGRACIÓN PRODUCTIVA AÚN NO IMPLEMENTADA**
-**Rama de trabajo actual:** `docs/phase2-warehouse-t2-sales-order-integration`
+**Fecha de corte:** 2026-10-07
+**Estado:** **INCREMENTO 4A.3 IMPLEMENTADO COMO SPIKE DE CONECTIVIDAD READ-ONLY; INTEGRACIÓN PRODUCTIVA AÚN NO IMPLEMENTADA**
+**Rama de trabajo actual:** `spike/phase2-warehouse-t2-sharepoint-readonly`
 **Checkpoint 3B cerrado:** `9379c27` — `feat: add sales order mapping and diagnostics for warehouse T2`
 **Baseline original:** `release/aveliza-2026-09-24` / `28bb927`
 
@@ -43,9 +43,18 @@ El dominio posterior a la recepción y varias de sus reglas operativas siguen **
    - ADR 0008 propone sync server-side a Supabase como arquitectura objetivo y descarta Graph directo desde Browser/PWA.
    - La decisión queda propuesta hasta un spike read-only y definiciones de frescura/contingencia; no existe integración productiva.
    - El Supervisor de despacho determina si una inconsistencia es realmente un dato equivocado y puede corregir o autorizar la continuación. Aveliza detecta/presenta; no decide automáticamente el error de negocio.
-   - La autorización/corrección requiere auditoría de actor, fecha/hora, motivo, valores originales y valores corregidos. El Pedido original debe conservarse histórico; queda pendiente si una corrección local se propaga a Power Apps/SharePoint.
+   - La autorización/corrección requiere auditoría de actor, fecha/hora, motivo, valores originales y valores corregidos. El Pedido original debe conservarse histórico; una corrección local queda solamente en Aveliza y actualmente no se propaga a Power Apps/SharePoint.
    - Data confirma fuente mutable: pedido y detalle se editan sobre la misma fila, `Title` se mantiene estable y producto/cantidad pueden cambiar. El estado comercial transita PRE-VENTA -> CONFIRMADO; eso no implica todavía elegibilidad para Pesadas.
-   - Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna. Cuál gobierna Pesadas sigue pendiente. Data espera frescura casi inmediata; ~2 minutos en tableros no es un SLA definitivo.
+   - Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna. Pesadas usa cantidad confirmada; preventa es la proyección con que Compras realiza el pedido a granja. Sigue pendiente el campo físico correspondiente y si CONFIRMADO vuelve elegible al Pedido. Data espera frescura casi inmediata; ~2 minutos en tableros no es un SLA definitivo.
+8. **Incremento 4A.3 — connectivity spike server-side SharePoint (read-only)**
+   - Edge Function `warehouse-t2-sharepoint-spike`, restringida provisionalmente a `administrator` activo con JWT Supabase válido.
+   - OAuth 2.0 `client_credentials` server-side y un único GET de Microsoft Graph al Site configurado; no lee items de listas, no llama al mapper y no escribe/persiste datos.
+   - Diagnóstico mínimo seguro con `correlation_id`, latencia y categorías `connected`, `configuration_error`, `microsoft_unauthorized`, `microsoft_forbidden`, `rate_limited`, `timeout`, `unreachable` y `unexpected`.
+   - **TECHNICAL PASS / E2E PASS (2026-10-07):** desplegada y activa en el proyecto Supabase Aveliza `tvwjtuotawpamkgtiote`, versión 1 y `verify_jwt = true`. Una sesión Supabase real de un usuario con `profiles.role = administrator` y `profiles.is_active = true` obtuvo `HTTP 200`, `ok: true`, `status: connected` y `latency_ms: 447` al recorrer Auth Aveliza -> JWT real -> función -> validación administrator -> OAuth2 Microsoft `client_credentials` -> Microsoft Graph -> GET del Site `AVELIZA_APPS`. La correlación fue validada entre respuesta y log de aplicación. Esto **no equivale a semantic PASS**.
+   - Logs remotos confirmados: `OPTIONS` -> 204, `GET` autenticado -> 200 y `GET` sin `Authorization` -> 401. El log propio contiene únicamente `fn`, `correlation_id`, `category`, `http_status` y `latency_ms`; no contiene token Microsoft, client secret, header `Authorization` completo, payload SharePoint ni datos de Pedido de Venta.
+   - Credenciales server-side configuradas como secretos: Tenant ID, Client ID, Client Secret y Site ID. El Client Secret de QA tiene vigencia temporal; el PAT temporal usado exclusivamente para desplegar fue revocado después del deploy. No se documentan valores reales.
+   - Deuda de hardening: el grant Microsoft vigente puede ser más amplio que `read`; 4A.3 usa exclusivamente GET contra Microsoft Graph. Antes de producción debe reducirse a `read`, salvo requerimiento posterior explícito y aprobado que justifique escritura.
+   - Siguen pendientes 4A.4 (lectura de `TBR_CLIENTES` y `TBR_CLIENTES_DETALLE`, paginación y comportamiento de errores/latencia), 4A.5 (Graph payload -> raw boundary -> mapper existente), 4A.6 (pruebas de mutabilidad) y 4A.7 (auditoría Power Apps y cierre semántico).
 
 ## Arquitectura actual
 
@@ -166,7 +175,9 @@ No implementar un adapter 7510 real hasta realizar un hardware spike y confirmar
 - Cliente, producto o cantidad diferentes son riesgos operativos que Aveliza debe detectar/presentar; no se decide automáticamente el error de negocio ni se corrigen en el mapper/transporte.
 - **Confirmado por Data:** no existe relación directa Pedido de Venta <-> Compra T1. T1 continúa como contexto logístico independiente; una futura asociación con pesada/lote/operación T2 sería un vínculo nuevo del dominio T2 y sigue pendiente funcionalmente.
 - **Confirmado por Data:** los Pedidos de Venta y sus detalles son mutables sobre la misma fila; producto y cantidades pueden cambiar después de creados y `Title` permanece estable. La futura sincronización deberá actualizar/reconciliar por identidad externa estable, no tratar cada edición como un pedido o línea nueva.
-- **Confirmado por Data:** el estado comercial transita PRE-VENTA -> CONFIRMADO. Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna; también siguen pendientes cuál gobierna Pesadas y si CONFIRMADO vuelve elegible al Pedido.
+- **Confirmado por Data:** el estado comercial transita PRE-VENTA -> CONFIRMADO. Los nombres físicos están confirmados por schema 2026, pero la correspondencia semántica preventa/confirmada sigue pendiente debido a la nomenclatura histórica visible/interna. **Confirmado funcionalmente:** Pesadas usa cantidad confirmada; preventa es la proyección que Compras usa para pedir a granja. Sigue pendiente si CONFIRMADO vuelve elegible al Pedido.
+- **Confirmado funcionalmente:** una corrección del Supervisor en Aveliza queda solo en Aveliza y actualmente no se propaga a Power Apps/SharePoint. Se conserva como requisito futuro el Pedido original histórico y la auditoría de actor, fecha/hora, motivo y valores originales/corregidos.
+- **Pendiente:** el Excel adicional con que el jefe de despacho organiza pedidos requiere discovery/reunión; no es parte del modelo ni de la integración actual.
 - **Confirmado por Data:** Power Apps no permite eliminación normal al usuario, pero SharePoint directo puede borrar filas técnicamente; una solución productiva requerirá reconciliación futura.
 - **Confirmado por Data:** se espera frescura casi inmediata/mínima latencia. ~2 minutos es referencia actual de tableros, no SLA definitivo; el SLA queda pendiente con Roberto.
 
@@ -180,6 +191,7 @@ npm run qa:warehouse-t2-route-context
 npm run qa:warehouse-t2-t1-diagnostics
 npm run qa:warehouse-t2-sales-order-source
 npm run qa:warehouse-t2-sales-order-mapping
+npm run qa:warehouse-t2-sharepoint-spike
 npm run lint
 npm run build
 ```
@@ -203,7 +215,7 @@ QA manual validado: feature flag OFF; administrator ON; usuario no admin bloquea
 - devoluciones/recolocaciones productivas;
 - mermas productivas.
 
-F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la persistencia sigue bloqueada por el mecanismo de acceso productivo, la relación funcional de Pedido de Venta con pesada/lote/camión si aplica, qué cantidad gobierna Pesadas, F-04/F-05 y el hardware correspondiente. No se inventa vínculo con T1. Implementar antes de resolver esos puntos puede fijar un modelo incorrecto.
+F-01/F-11 ya permiten identificar el dominio principal y su fuente. El spike 4A.3 solo valida conectividad y no levanta estos STOP gates: la persistencia sigue bloqueada por el acceso productivo, la relación funcional de Pedido de Venta con pesada/lote/camión si aplica, el gate de elegibilidad, F-04/F-05 y el hardware correspondiente. La cantidad confirmada gobierna Pesadas, pero falta validar qué campo físico la representa. No se inventa vínculo con T1. Implementar antes de resolver esos puntos puede fijar un modelo incorrecto.
 
 ## Cómo retomar el desarrollo
 
@@ -216,7 +228,7 @@ F-01/F-11 ya permiten identificar el dominio principal y su fuente, pero la pers
 7. Crear incremento pequeño con QA.
 8. Mantener feature flag mientras sea preview.
 
-Siguientes decisiones: acceso productivo, SLA definitivo, cantidad que gobierna Pesadas, elegibilidad/listo del Pedido y relación Pedido de Venta <-> pesada/lote/camión si aplica, además de **F-04/F-05**. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
+Siguientes decisiones: acceso productivo, SLA definitivo, campo físico de cantidad confirmada, elegibilidad/listo del Pedido y relación Pedido de Venta <-> pesada/lote/camión si aplica, además de **F-04/F-05**. Antes de modelar el Excel de despacho debe realizarse su discovery. Hardware puede avanzar en paralelo cuando H-01/H-02 estén disponibles.
 
 ## Referencias internas
 

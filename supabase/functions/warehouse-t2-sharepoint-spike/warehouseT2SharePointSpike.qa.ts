@@ -6,9 +6,46 @@ import {
   readGraphListPages, readWarehouseT2SharePointSpikeConfig,
   sanitizeRetryAfter,
   DIAGNOSTIC_MAX_PAGES_PER_LIST, WAREHOUSE_T2_DETAIL_LIST_ID, WAREHOUSE_T2_GRAPH_MAX_PAGES,
-  WAREHOUSE_T2_GRAPH_SAMPLE_LIMIT, WAREHOUSE_T2_HEADER_LIST_ID,
+  WAREHOUSE_T2_HEADER_LIST_ID,
   WarehouseT2GraphReadError, WarehouseT2SharePointSpikeConfigurationError,
 } from "../_shared/warehouseT2SharePointSpike";
+import { mapWarehouseT2SalesOrders, type WarehouseT2RawSalesOrderHeader, type WarehouseT2RawSalesOrderLine } from "../../../src/features/warehouseT2/warehouseT2SalesOrderMapping";
+import { mappingDiagnostic, warehouseT2SalesOrderMappingIssueCodes } from "./mappingDiagnostic";
+
+const mappingHeader = (externalId: string, displayLabel: string | null, customerName: string | null): WarehouseT2RawSalesOrderHeader => ({ externalId, displayLabel, customerName });
+const mappingLine = (externalLineId: string, displayLabel: string | null, customerName: string | null): WarehouseT2RawSalesOrderLine => ({
+  externalLineId, displayLabel, customerName, productName: null, birdType: null, supplierName: null, unit: null,
+  quantity: null, femaleQuantity: null, maleQuantity: null, presaleQuantity: null, presaleFemaleQuantity: null, presaleMaleQuantity: null,
+});
+
+const diagnosticHeaders = [
+  mappingHeader("header-duplicate-1", "duplicate", null),
+  mappingHeader("header-duplicate-2", "duplicate", "customer"),
+  mappingHeader("header-blank", null, "customer"),
+  mappingHeader("header-mismatch", "mismatch", "header customer"),
+];
+const diagnosticDetails = [
+  mappingLine("detail-blank-1", "", "customer"),
+  mappingLine("detail-blank-2", null, "customer"),
+  mappingLine("detail-orphan", "orphan", "customer"),
+  mappingLine("detail-mismatch", "mismatch", "detail customer"),
+];
+const directMapping = mapWarehouseT2SalesOrders(diagnosticHeaders, diagnosticDetails);
+const mappingMetrics = mappingDiagnostic(diagnosticHeaders, diagnosticDetails);
+assert.deepEqual({ orders: mappingMetrics.orders, issues: mappingMetrics.issues }, { orders: directMapping.orders.length, issues: directMapping.issues.length }, "diagnostic aggregation must not change mapper output");
+assert.equal(mappingMetrics.issue_counts.duplicate_header_title, 1, "the first occurrence must count as one");
+assert.equal(mappingMetrics.issue_counts.blank_detail_title, 2, "two matching issues must count as two");
+assert.deepEqual(mappingMetrics.issue_counts, {
+  duplicate_header_title: 1, blank_header_title: 1, blank_header_customer: 1,
+  blank_detail_title: 2, orphan_detail_title: 1, customer_mismatch: 1,
+}, "issue codes must be counted independently");
+assert.equal(mappingMetrics.issues, Object.values(mappingMetrics.issue_counts).reduce((sum, count) => sum + count, 0), "issues must equal the sum of issue counts");
+for (const code of warehouseT2SalesOrderMappingIssueCodes) {
+  assert.ok(Number.isInteger(mappingMetrics.issue_counts[code]) && mappingMetrics.issue_counts[code] >= 0, `${code} must be a non-negative integer`);
+  assert.ok(Number.isFinite(mappingMetrics.issue_counts[code]), `${code} must never be NaN`);
+}
+const serializedMappingMetrics = JSON.parse(JSON.stringify(mappingMetrics)) as typeof mappingMetrics;
+assert.deepEqual(serializedMappingMetrics.issue_counts, mappingMetrics.issue_counts, "JSON serialization must not turn any count into null");
 
 const completeConfig = (name: string) => ({ WAREHOUSE_T2_MS_TENANT_ID: "tenant", WAREHOUSE_T2_MS_CLIENT_ID: "client", WAREHOUSE_T2_MS_CLIENT_SECRET: "secret", WAREHOUSE_T2_MS_SITE_ID: "site" } as Record<string, string>)[name];
 assert.deepEqual(readWarehouseT2SharePointSpikeConfig(completeConfig), { tenantId: "tenant", clientId: "client", clientSecret: "secret", siteId: "site" });
@@ -39,10 +76,7 @@ const diagnostic = await readGraphListPages({
 assert.equal(diagnostic.complete, true);
 assert.equal(diagnostic.has_more, false);
 assert.equal(diagnostic.stop_reason, "end_of_collection");
-assert.deepEqual({ pages: diagnostic.pages, items: diagnostic.items, sample: diagnostic.sample }, {
-  pages: 2, items: 4, sample: [{ id: "sp-item-1", Title: "Title literal 1" }, { id: "sp-item-2", Title: "Title literal 2" }, { id: "sp-item-3", Title: "Title literal 3" }],
-});
-assert.equal(diagnostic.sample.length, WAREHOUSE_T2_GRAPH_SAMPLE_LIMIT);
+assert.deepEqual({ pages: diagnostic.pages, items: diagnostic.items }, { pages: 2, items: 4 });
 assert.deepEqual(requestedUrls, ["https://graph.microsoft.com/v1.0/first", nextLink], "nextLink must be followed unchanged");
 
 const diagnosticPageUrls: string[] = [];
@@ -125,18 +159,32 @@ assert.match(sharedText, new RegExp(WAREHOUSE_T2_DETAIL_LIST_ID));
 assert.match(functionText, /readGraphListPages\(\{ list: "header"/);
 assert.match(functionText, /readGraphListPages\(\{ list: "detail"/);
 assert.ok(functionText.indexOf('list: "header"') < functionText.indexOf('list: "detail"'), "lists must be read sequentially: header then detail");
-assert.match(functionText, /status: "diagnostic_read"/);
+assert.match(functionText, /status: "mapping_diagnostic"/);
 assert.match(functionText, /failedHeader\?\.latencyMs/);
 assert.match(functionText, /method: "POST"/, "OAuth token request remains POST");
 assert.match(functionText, /login\.microsoftonline\.com/, "OAuth POST must be only against Microsoft login");
 assert.match(sharedText, /method: "GET"/, "Graph list requests must be GET");
 assert.doesNotMatch(sharedText, /method:\s*"(?:POST|PATCH|PUT|DELETE)"/, "Graph may not write");
-assert.match(functionText, /\$expand=fields\(\$select=Title\)/);
-assert.doesNotMatch(functionText, /mapWarehouseT2SalesOrders/, "4A.4 must not run the mapper");
+assert.match(functionText, /Title,cliente/, "header selects current evidenced fields");
+assert.match(functionText, /Title,cliente,Producto0,Ave,Proveedor,unidades/, "detail selects current evidenced fields");
+const mappingDiagnosticPath = fileURLToPath(new URL("./mappingDiagnostic.ts", import.meta.url));
+const mappingDiagnosticText = await readFile(mappingDiagnosticPath, "utf8");
+assert.match(functionText, /mappingDiagnostic/, "4A.5 must invoke the diagnostic mapper aggregation");
+assert.match(mappingDiagnosticText, /mapWarehouseT2SalesOrders/, "4A.5 must invoke the existing mapper");
+assert.match(functionText, /toWarehouseT2RawHeader/);
+assert.match(functionText, /toWarehouseT2RawLine/);
 assert.doesNotMatch(functionText, /\.from\([^)]*\)\.(?:insert|update|upsert|delete)\(/, "4A.4 must not persist through Supabase");
+assert.doesNotMatch(functionText, /fixture-|deterministicMappingDiagnostic|adaptWarehouseT2GraphPayload/, "runtime must map real Graph raws, never synthetic fixtures");
+assert.match(functionText, /headers\.push\(result\.raw\)/, "real header raws must be accumulated for mapping");
+assert.match(functionText, /details\.push\(result\.raw\)/, "real detail raws must be accumulated for mapping");
+assert.match(functionText, /sample_scope:/, "response must identify its bounded diagnostic sample");
 for (const forbiddenReturnedField of ["access_token", "client_secret", "Authorization", "fields"]) {
   const returnedBodies = functionText.split("\n").filter((line) => line.includes("return json("));
   assert.ok(returnedBodies.every((body) => !body.includes(forbiddenReturnedField)), `${forbiddenReturnedField} must not be returned`);
 }
-assert.match(sharedText, /WAREHOUSE_T2_GRAPH_SAMPLE_LIMIT/);
+assert.doesNotMatch(functionText, /lists:\s*\{\s*headers/, "response must not return raw list diagnostics");
+const returnedBodies = functionText.split("\n").filter((line) => line.includes("return json("));
+for (const forbiddenReturnedField of ["access_token", "client_secret", "Authorization", "nextLink", "fields", "Title"]) {
+  assert.ok(returnedBodies.every((body) => !body.includes(forbiddenReturnedField)), `${forbiddenReturnedField} must not be returned`);
+}
 console.log("warehouse T2 SharePoint spike QA: PASS");

@@ -17,6 +17,7 @@
     "qa:warehouse-t2-t1-diagnostics": "tsx src/features/warehouseT2/warehouseT2T1Diagnostics.qa.ts",
     "qa:warehouse-t2-sales-order-source": "tsx src/features/warehouseT2/warehouseT2SalesOrderSource.qa.ts",
     "qa:warehouse-t2-sales-order-mapping": "tsx src/features/warehouseT2/warehouseT2SalesOrderMapping.qa.ts",
+    "qa:warehouse-t2-sharepoint-sales-order-adapter": "tsx src/features/warehouseT2/warehouseT2SharePointSalesOrderAdapter.qa.ts",
     "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts"
   },
   "dependencies": {

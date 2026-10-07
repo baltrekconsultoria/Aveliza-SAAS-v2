@@ -23,7 +23,6 @@ export interface WarehouseT2GraphListDiagnostic {
   has_more: boolean;
   stop_reason: "end_of_collection" | "diagnostic_page_cap";
   latency_ms: number;
-  sample: Array<{ id: string; Title: string }>;
 }
 
 export interface WarehouseT2GraphReadFailureContext {
@@ -132,11 +131,12 @@ export interface ReadGraphListPagesOptions {
   deadlineAt: number;
   fetchFn?: typeof fetch;
   now?: () => number;
+  onItem?: (item: { id?: unknown; fields?: Record<string, unknown> }) => void;
 }
 
 /**
- * Reads one list page-by-page. It retains only counters and the first three
- * opaque id/Title pairs, never the complete Graph dataset.
+ * Reads one list page-by-page. It retains counters only; an optional caller
+ * receives each item synchronously for in-memory transport adaptation.
  */
 export async function readGraphListPages(options: ReadGraphListPagesOptions): Promise<WarehouseT2GraphListDiagnostic> {
   const fetchFn = options.fetchFn ?? fetch;
@@ -145,7 +145,6 @@ export async function readGraphListPages(options: ReadGraphListPagesOptions): Pr
   let pageUrl = options.firstPageUrl;
   let pages = 0;
   let items = 0;
-  const sample: Array<{ id: string; Title: string }> = [];
   const seenNextLinks = new Set<string>([options.firstPageUrl]);
   const fail = (category: WarehouseT2SharePointSpikeStatus, page: number, httpStatus: number | null = null, retryAfter: string | null = null) =>
     failure(category, options.list, page, pages, items, Math.round(now() - startedAt), httpStatus, retryAfter);
@@ -180,25 +179,21 @@ export async function readGraphListPages(options: ReadGraphListPagesOptions): Pr
     for (const item of payload.value) {
       if (options.deadlineAt - now() <= 0) throw fail("timeout", page, response.status);
       if (!item || typeof item !== "object") throw fail("unexpected", page, response.status);
-      const record = item as { id?: unknown; fields?: { Title?: unknown } };
-      // These are opaque external strings. Do not parse, rebuild, or infer Title.
-      if (typeof record.id !== "string" || typeof record.fields?.Title !== "string") {
-        throw fail("unexpected", page, response.status);
-      }
+      const record = item as { id?: unknown; fields?: Record<string, unknown> };
       items += 1;
-      if (sample.length < WAREHOUSE_T2_GRAPH_SAMPLE_LIMIT) sample.push({ id: record.id, Title: record.fields.Title });
+      options.onItem?.(record);
     }
     pages += 1;
     if (options.deadlineAt - now() <= 0) throw fail("timeout", page, response.status);
     const nextLink = payload["@odata.nextLink"];
     if (nextLink === undefined) {
-      return { complete: true, pages, items, has_more: false, stop_reason: "end_of_collection", latency_ms: Math.round(now() - startedAt), sample };
+      return { complete: true, pages, items, has_more: false, stop_reason: "end_of_collection", latency_ms: Math.round(now() - startedAt) };
     }
     if (typeof nextLink !== "string" || !isSafeGraphNextLink(nextLink) || seenNextLinks.has(nextLink)) {
       throw fail("unexpected", page, response.status);
     }
     if (pages >= DIAGNOSTIC_MAX_PAGES_PER_LIST) {
-      return { complete: false, pages, items, has_more: true, stop_reason: "diagnostic_page_cap", latency_ms: Math.round(now() - startedAt), sample };
+      return { complete: false, pages, items, has_more: true, stop_reason: "diagnostic_page_cap", latency_ms: Math.round(now() - startedAt) };
     }
     seenNextLinks.add(nextLink);
     // Graph owns its cursor and query; follow the complete opaque URL unchanged.

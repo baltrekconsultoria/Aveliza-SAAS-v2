@@ -87,6 +87,9 @@ export interface DriverRouteDetail {
   loadingStartedAt: string | null;
   loadingCompletedAt: string | null;
   departedFarmAt: string | null;
+  estimatedDestinationArrivalT1At: string | null;
+  estimatedDestinationArrivalDriverAt: string | null;
+  estimatedDestinationArrivalEffectiveAt: string | null;
   arrivedDestinationAt: string | null;
   completedAt: string | null;
   cancelledAt: string | null;

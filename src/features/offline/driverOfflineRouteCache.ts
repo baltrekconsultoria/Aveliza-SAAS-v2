@@ -81,6 +81,21 @@ function detailTimestampPatch(operationType: DriverOfflineOperationType, now: st
   }
 }
 
+export function optimisticDriverDestinationEtaPatch(
+  operationType: DriverOfflineOperationType,
+  estimatedDestinationArrivalDriverAt: string | null | undefined,
+  estimatedDestinationArrivalT1At: string | null,
+): Partial<Pick<CachedDriverRouteDetail, "estimatedDestinationArrivalDriverAt" | "estimatedDestinationArrivalEffectiveAt">> {
+  if (operationType !== "finish_loading_and_depart" || estimatedDestinationArrivalDriverAt === undefined) {
+    return {};
+  }
+  return {
+    estimatedDestinationArrivalDriverAt,
+    estimatedDestinationArrivalEffectiveAt:
+      estimatedDestinationArrivalDriverAt ?? estimatedDestinationArrivalT1At,
+  };
+}
+
 // Applies the same optimistic patch to both the list snapshot (if the Route
 // is present there) and the detail snapshot (if cached), so Mi Carga and
 // the Route detail modal agree while an operation is still pending sync.
@@ -91,6 +106,7 @@ export async function applyOptimisticTransition(
   nextVersion: number,
   lines?: DriverRouteActualLineInput[],
   grossWeightKg?: number,
+  estimatedDestinationArrivalDriverAt?: string | null,
 ): Promise<void> {
   const now = nowIso();
   const nextStatus = OPTIMISTIC_STATUS[operationType];
@@ -123,6 +139,11 @@ export async function applyOptimisticTransition(
     const patchedDetail: CachedDriverRouteDetail = {
       ...detailSnapshot.detail,
       ...detailTimestampPatch(operationType, now),
+      ...optimisticDriverDestinationEtaPatch(
+        operationType,
+        estimatedDestinationArrivalDriverAt,
+        detailSnapshot.detail.estimatedDestinationArrivalT1At,
+      ),
       status: nextStatus,
       version: nextVersion,
       lines: updatedLines,

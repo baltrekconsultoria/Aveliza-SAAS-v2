@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { FarmMap } from "../../components/FarmMap";
 import type { FarmMaster } from "../../types/farms";
 import type { SupplierMaster } from "../../types/suppliers";
@@ -166,9 +167,10 @@ export function FarmFormModal({
       ? parsedOutboundKm + parsedReturnKm
       : null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true" aria-labelledby="farm-form-title">
-      <div className="max-h-[calc(100vh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/70 p-4">
+      <div className="flex min-h-full items-start justify-center sm:items-center">
+        <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="farm-form-title">
         <div>
           <h2 id="farm-form-title" className="text-xl font-bold text-slate-100">
             {isEditing ? "Editar granja" : "Nueva granja"}
@@ -316,7 +318,9 @@ export function FarmFormModal({
             {isEditing ? "Guardar cambios" : "Crear granja"}
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

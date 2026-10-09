@@ -146,34 +146,40 @@ function createRouteLinesPayload(lines: CreateRouteParams["lines"]): Json {
   }));
 }
 
+export function createRoutePayload(params: CreateRouteParams): Json {
+  return {
+    request_id: normalizeRouteId(params.requestId),
+    purchase_order_id: normalizeRouteId(params.purchaseOrderId),
+    expected_commercial_version: params.expectedCommercialVersion,
+    origin_id: normalizeRouteId(params.originId),
+    route_date: params.routeDate,
+    departure_order: params.departureOrder,
+    default_price_category: params.defaultPriceCategory,
+    driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
+    fleet_unit_id: params.fleetUnitId
+      ? normalizeRouteId(params.fleetUnitId)
+      : null,
+    trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
+    farm_id: params.farmId ? normalizeRouteId(params.farmId) : null,
+    carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
+    destination_id: params.destinationId
+      ? normalizeRouteId(params.destinationId)
+      : null,
+    destination: params.destination,
+    observations: params.observations,
+    estimated_destination_arrival_t1_at:
+      params.estimatedDestinationArrivalT1At,
+    confirm_overallocation: params.confirmOverallocation,
+    lines: createRouteLinesPayload(params.lines),
+  };
+}
+
 export async function createRoute(
   params: CreateRouteParams,
 ): Promise<CreateRouteResult> {
   try {
     const supabase = await getSupabaseClient();
-    const payload: Json = {
-      request_id: normalizeRouteId(params.requestId),
-      purchase_order_id: normalizeRouteId(params.purchaseOrderId),
-      expected_commercial_version: params.expectedCommercialVersion,
-      origin_id: normalizeRouteId(params.originId),
-      route_date: params.routeDate,
-      departure_order: params.departureOrder,
-      default_price_category: params.defaultPriceCategory,
-      driver_id: params.driverId ? normalizeRouteId(params.driverId) : null,
-      fleet_unit_id: params.fleetUnitId
-        ? normalizeRouteId(params.fleetUnitId)
-        : null,
-      trailer_id: params.trailerId ? normalizeRouteId(params.trailerId) : null,
-      farm_id: params.farmId ? normalizeRouteId(params.farmId) : null,
-      carrier_id: params.carrierId ? normalizeRouteId(params.carrierId) : null,
-      destination_id: params.destinationId
-        ? normalizeRouteId(params.destinationId)
-        : null,
-      destination: params.destination,
-      observations: params.observations,
-      confirm_overallocation: params.confirmOverallocation,
-      lines: createRouteLinesPayload(params.lines),
-    };
+    const payload = createRoutePayload(params);
     const { data, error } = await supabase.rpc("create_route", {
       p_payload: payload,
     });
@@ -212,12 +218,8 @@ function updateRouteLinesPayload(lines: UpdateRouteParams["lines"]): Json {
   }));
 }
 
-export async function updateRoute(
-  params: UpdateRouteParams,
-): Promise<UpdateRouteResult> {
-  try {
-    const supabase = await getSupabaseClient();
-    const payload: Json = {
+export function updateRoutePayload(params: UpdateRouteParams): Json {
+  return {
       request_id: normalizeRouteId(params.requestId),
       route_id: normalizeRouteId(params.routeId),
       expected_route_version: params.expectedRouteVersion,
@@ -238,13 +240,27 @@ export async function updateRoute(
       origin_id: params.originId ? normalizeRouteId(params.originId) : null,
       origin: params.origin,
       observations: params.observations,
+      ...(params.estimatedDestinationArrivalT1At !== undefined
+        ? {
+            estimated_destination_arrival_t1_at:
+              params.estimatedDestinationArrivalT1At,
+          }
+        : {}),
       confirm_overallocation: params.confirmOverallocation,
       // Key omitted entirely (not sent as null/[]) when the caller never
       // touched the lines - update_route treats an absent `lines` key as
       // "leave route_lines untouched" as of 20260902150000, distinct from
       // an explicit empty array (which still means "delete every line").
       ...(params.lines ? { lines: updateRouteLinesPayload(params.lines) } : {}),
-    };
+  };
+}
+
+export async function updateRoute(
+  params: UpdateRouteParams,
+): Promise<UpdateRouteResult> {
+  try {
+    const supabase = await getSupabaseClient();
+    const payload = updateRoutePayload(params);
     const { data, error } = await supabase.rpc("update_route", {
       p_payload: payload,
     });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
@@ -41,6 +41,7 @@ import {
   priceCategoryLabel,
   routeVehicleTypeLabel,
 } from "./routeUiAdapters";
+import { datetimeLocalLimaToIso } from "./routeDateTime";
 import type { PreviewRouteAllocationResult } from "../../types/routesCloud";
 import { sortByProductPriority } from "../products/productPriorityOrder";
 
@@ -209,6 +210,12 @@ export function AssignRouteModal({
   const [routeDate, setRouteDate] = useState(() =>
     defaultRouteDate(order.dispatchDate),
   );
+  const [estimatedDestinationArrival, setEstimatedDestinationArrival] =
+    useState("");
+  const handleClose = useCallback(() => {
+    setEstimatedDestinationArrival("");
+    onClose();
+  }, [onClose]);
   // "auto": the field mirrors the backend-suggested next departure_order for
   // routeDate, and create_route is sent departure_order: null so the final
   // number is assigned atomically by the backend. "manual": the user typed
@@ -483,7 +490,7 @@ export function AssignRouteModal({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (!isSubmittingRef.current) onClose();
+        if (!isSubmittingRef.current) handleClose();
         return;
       }
       if (event.key !== "Tab") return;
@@ -512,7 +519,7 @@ export function AssignRouteModal({
         previouslyFocusedElement.focus();
       }
     };
-  }, [onClose]);
+  }, [handleClose]);
 
   const parsedLines = lines.map((line) => ({
     purchaseOrderItemId: line.purchaseOrderItemId,
@@ -587,9 +594,22 @@ export function AssignRouteModal({
 
   const handleCreate = async () => {
     if (submitLockRef.current || !canSubmit || !selectedAssignment) return;
+    setSubmitError(null);
+    let estimatedDestinationArrivalT1At: string | null;
+    try {
+      estimatedDestinationArrivalT1At = estimatedDestinationArrival
+        ? datetimeLocalLimaToIso(estimatedDestinationArrival)
+        : null;
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo interpretar la hora estimada de llegada.",
+      );
+      return;
+    }
     submitLockRef.current = true;
     setIsSubmitting(true);
-    setSubmitError(null);
     try {
       // Revalidate the driver's fleet assignment right before creating: if it
       // was finalized or changed while this modal was open, never create the
@@ -630,6 +650,7 @@ export function AssignRouteModal({
         destinationId: logisticsDestinationId,
         destination: null,
         observations: observations.trim() || null,
+        estimatedDestinationArrivalT1At,
         confirmOverallocation,
         lines: parsedLines.map((line, index) => ({
           purchaseOrderItemId: line.purchaseOrderItemId,
@@ -653,6 +674,7 @@ export function AssignRouteModal({
         return;
       }
       if (result.route) {
+        setEstimatedDestinationArrival("");
         onCreated(result.route);
       }
     } catch (error) {
@@ -691,7 +713,7 @@ export function AssignRouteModal({
       className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/85 p-3 backdrop-blur-sm sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSubmitting) onClose();
+        if (event.target === event.currentTarget && !isSubmitting) handleClose();
       }}
     >
       <div className="flex min-h-full items-start justify-center sm:items-center">
@@ -720,7 +742,7 @@ export function AssignRouteModal({
           <button
             ref={closeButtonRef}
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isSubmitting}
             aria-label="Cerrar"
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
@@ -833,6 +855,22 @@ export function AssignRouteModal({
                         : "Editado manualmente"}
                   </p>
                 )}
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>
+                  Hora estimada de llegada al destino
+                </span>
+                <input
+                  type="datetime-local"
+                  value={estimatedDestinationArrival}
+                  onChange={(event) =>
+                    setEstimatedDestinationArrival(event.target.value)
+                  }
+                  className={`mt-1 ${INPUT_CLASS}`}
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Opcional · Hora de Perú
+                </p>
               </label>
               <label>
                 <span className={LABEL_CLASS}>Categoría de precio por defecto</span>
@@ -1010,7 +1048,7 @@ export function AssignRouteModal({
                   <button
                     type="button"
                     onClick={() => {
-                      onClose();
+                      handleClose();
                       navigate("/flota");
                     }}
                     className="ml-1 font-bold text-[#e17cbd] underline-offset-2 hover:underline"
@@ -1409,7 +1447,7 @@ export function AssignRouteModal({
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-slate-800 px-4 py-4 sm:px-6">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isSubmitting}
             className="min-h-11 rounded-xl border border-slate-700 px-4 text-xs font-bold text-slate-300 transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]"
           >

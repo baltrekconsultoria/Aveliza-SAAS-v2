@@ -21,7 +21,15 @@
     "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts",
     "qa:auth-qa-viewer": "tsx src/features/auth/qaViewerRole.qa.ts",
     "qa:routing-qa-mode": "tsx src/features/routing/qaModeSecurity.qa.ts",
-    "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts"
+    "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts",
+    "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",
+    "qa:create-route-payload": "tsx src/features/routes/createRoutePayload.qa.ts",
+    "qa:edit-route-eta": "tsx src/features/routes/editRouteEta.qa.ts",
+    "qa:route-eta-display": "tsx src/features/routes/routeEtaDisplay.qa.ts",
+    "qa:driver-route-eta-read-model": "tsx src/features/routes/driverRouteEtaReadModel.qa.ts",
+    "qa:driver-destination-eta": "tsx src/features/routes/driverDestinationEta.qa.ts",
+    "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
+    "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -40,6 +48,7 @@
     "react-dom": "^19.0.1",
     "react-router-dom": "7.18.1",
     "recharts": "^3.10.1",
+    "temporal-polyfill": "1.0.5",
     "vite": "^6.2.3"
   },
   "devDependencies": {

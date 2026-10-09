@@ -33,6 +33,7 @@ function mockRouteDetail(overrides: Partial<RouteDetail>): RouteDetail {
     trailerId: null, trailerCode: null, trailerPlate: null, trailerCapacityCrates: null, trailerMaxPayloadKg: null,
     effectiveCapacityCrates: null, effectiveMaxPayloadKg: null, plannedLoadWeightKg: null, assignedCratesTotal: 21,
     capacityExceeded: null, capacityCratesExceeded: null, capacityWeightExceeded: null, observations: null,
+    estimatedDestinationArrivalT1At: null, estimatedDestinationArrivalDriverAt: null, estimatedDestinationArrivalEffectiveAt: null,
     departedOriginAt: null, startedBy: null, arrivedFarmAt: null, arrivedFarmBy: null, loadingStartedAt: null, loadingStartedBy: null,
     loadingCompletedAt: null, departedFarmAt: null, departedFarmBy: null, arrivedDestinationAt: null, completedAt: null, completedBy: null,
     cancelledAt: null, cancelledBy: null, cancelReason: null, annulledAt: null, annulledBy: null, annulReason: null,

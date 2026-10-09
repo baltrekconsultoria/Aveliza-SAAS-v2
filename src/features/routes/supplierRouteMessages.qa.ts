@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import {
   assignSupplierOrdinals,
   formatSupplierRouteMessage,
+  formatSupplierRouteMessages,
   validateSupplierRouteMessageData,
 } from "./supplierRouteMessages";
 import { sortByProductPriority } from "../products/productPriorityOrder";
@@ -56,3 +57,48 @@ assert.equal(formatSupplierRouteMessage({ ...completeRoute, trailerPlate: "   " 
 const noDriverValidation = validateSupplierRouteMessageData({ ...completeRoute, driverName: null });
 assert.equal(noDriverValidation.valid, false);
 assert.equal(noDriverValidation.missing.includes("Chofer"), true);
+
+const zeroCratesRoute = {
+  ...completeRoute,
+  lines: [{ productName: "Producto", assignedCrates: 0, birdsPerCrate: 8 }],
+};
+const zeroCratesValidation = validateSupplierRouteMessageData(zeroCratesRoute);
+assert.equal(zeroCratesValidation.valid, true);
+assert.equal(zeroCratesValidation.missing.includes("Producto 1: jabas"), false);
+assert.equal(formatSupplierRouteMessage(zeroCratesRoute).includes("Producto - 0*8 = 0"), true);
+
+const multiProductRoute = {
+  ...completeRoute,
+  lines: [
+    { productName: "Producto A", assignedCrates: 0, birdsPerCrate: 8 },
+    { productName: "Producto B", assignedCrates: 10, birdsPerCrate: 8 },
+  ],
+};
+const multiProductMessage = formatSupplierRouteMessage(multiProductRoute);
+assert.equal(multiProductMessage.includes("Producto A - 0*8 = 0"), true);
+assert.equal(multiProductMessage.includes("Producto B - 10*8 = 80"), true);
+
+const multiRouteMessage = formatSupplierRouteMessages([
+  zeroCratesRoute,
+  {
+    ...completeRoute,
+    routeId: "route-2",
+    supplierOrdinal: 2,
+    lines: [{ productName: "Producto B", assignedCrates: 5, birdsPerCrate: 8 }],
+  },
+]);
+assert.equal(multiRouteMessage.includes("Producto - 0*8 = 0"), true);
+assert.equal(multiRouteMessage.includes("Producto B - 5*8 = 40"), true);
+
+const routeWithInvalidAssignedCrates = (assignedCrates: unknown) => ({
+  ...completeRoute,
+  lines: [{ productName: "Producto", assignedCrates, birdsPerCrate: 8 }],
+}) as typeof completeRoute;
+
+for (const assignedCrates of [null, undefined, Number.NaN, -1]) {
+  const validation = validateSupplierRouteMessageData(
+    routeWithInvalidAssignedCrates(assignedCrates),
+  );
+  assert.equal(validation.valid, false);
+  assert.equal(validation.missing.includes("Producto 1: jabas"), true);
+}

@@ -203,6 +203,18 @@ export function parseDriverRouteDetail(value: unknown): DriverRouteDetail {
     loadingStartedAt: nullableString(route, "loading_started_at"),
     loadingCompletedAt: nullableString(route, "loading_completed_at"),
     departedFarmAt: nullableString(route, "departed_farm_at"),
+    estimatedDestinationArrivalT1At: nullableString(
+      route,
+      "estimated_destination_arrival_t1_at",
+    ),
+    estimatedDestinationArrivalDriverAt: nullableString(
+      route,
+      "estimated_destination_arrival_driver_at",
+    ),
+    estimatedDestinationArrivalEffectiveAt: nullableString(
+      route,
+      "estimated_destination_arrival_effective_at",
+    ),
     arrivedDestinationAt: nullableString(route, "arrived_destination_at"),
     completedAt: nullableString(route, "completed_at"),
     cancelledAt: nullableString(route, "cancelled_at"),

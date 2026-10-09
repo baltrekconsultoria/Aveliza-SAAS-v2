@@ -7,36 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       carriers: {
@@ -73,39 +43,6 @@ export type Database = {
         Relationships: []
       }
       destinations: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: string | null
-          id: string
-          is_active: boolean
-          name: string
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          code?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_active?: boolean
-          name: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_active?: boolean
-          name?: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: []
-      }
-      origins: {
         Row: {
           code: string
           created_at: string
@@ -358,17 +295,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "farm_driver_notes_farm_id_fkey"
-            columns: ["farm_id"]
-            isOneToOne: false
-            referencedRelation: "farms"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "farm_driver_notes_driver_id_fkey"
             columns: ["driver_id"]
             isOneToOne: false
             referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "farm_driver_notes_farm_id_fkey"
+            columns: ["farm_id"]
+            isOneToOne: false
+            referencedRelation: "farms"
             referencedColumns: ["id"]
           },
           {
@@ -515,6 +452,102 @@ export type Database = {
           },
         ]
       }
+      file_assets: {
+        Row: {
+          created_at: string
+          declared_size_bytes: number
+          entity_id: string
+          entity_type: string
+          etag: string | null
+          failure_reason: string | null
+          finalized_at: string | null
+          id: string
+          mime_type: string
+          object_key: string
+          original_filename: string | null
+          purpose: string | null
+          size_bytes: number | null
+          status: string
+          storage_bucket: string
+          storage_provider: string
+          upload_expires_at: string
+          uploaded_by: string
+        }
+        Insert: {
+          created_at?: string
+          declared_size_bytes: number
+          entity_id: string
+          entity_type: string
+          etag?: string | null
+          failure_reason?: string | null
+          finalized_at?: string | null
+          id?: string
+          mime_type: string
+          object_key: string
+          original_filename?: string | null
+          purpose?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_bucket?: string
+          storage_provider?: string
+          upload_expires_at: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          declared_size_bytes?: number
+          entity_id?: string
+          entity_type?: string
+          etag?: string | null
+          failure_reason?: string | null
+          finalized_at?: string | null
+          id?: string
+          mime_type?: string
+          object_key?: string
+          original_filename?: string | null
+          purpose?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_bucket?: string
+          storage_provider?: string
+          upload_expires_at?: string
+          uploaded_by?: string
+        }
+        Relationships: []
+      }
+      fleet_unit_fuel_types: {
+        Row: {
+          created_at: string
+          fleet_unit_id: string
+          fuel_type_id: string
+        }
+        Insert: {
+          created_at?: string
+          fleet_unit_id: string
+          fuel_type_id: string
+        }
+        Update: {
+          created_at?: string
+          fleet_unit_id?: string
+          fuel_type_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fleet_unit_fuel_types_fleet_unit_id_fkey"
+            columns: ["fleet_unit_id"]
+            isOneToOne: false
+            referencedRelation: "fleet_units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fleet_unit_fuel_types_fuel_type_id_fkey"
+            columns: ["fuel_type_id"]
+            isOneToOne: false
+            referencedRelation: "fuel_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fleet_units: {
         Row: {
           capacity_crates: number | null
@@ -544,7 +577,7 @@ export type Database = {
           status?: string
           updated_at?: string
           updated_by?: string | null
-          vehicle_type?: string
+          vehicle_type: string
         }
         Update: {
           capacity_crates?: number | null
@@ -585,6 +618,30 @@ export type Database = {
           },
         ]
       }
+      fuel_types: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string
@@ -599,16 +656,16 @@ export type Database = {
           type: string
         }
         Insert: {
-          body?: string
+          body: string
           created_at?: string
           created_by?: string | null
           id?: string
           payload?: Json
           read_at?: string | null
-          recipient_profile_id?: string
+          recipient_profile_id: string
           route_id?: string | null
-          title?: string
-          type?: string
+          title: string
+          type: string
         }
         Update: {
           body?: string
@@ -624,6 +681,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "notifications_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "notifications_recipient_profile_id_fkey"
             columns: ["recipient_profile_id"]
             isOneToOne: false
@@ -637,14 +701,40 @@ export type Database = {
             referencedRelation: "routes"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "notifications_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
         ]
+      }
+      origins: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       products: {
         Row: {
@@ -835,39 +925,6 @@ export type Database = {
           },
         ]
       }
-      purchasing_companies: {
-        Row: {
-          code: string
-          created_at: string
-          created_by: string | null
-          id: string
-          is_active: boolean
-          name: string
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          code?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_active?: boolean
-          name: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          is_active?: boolean
-          name?: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: []
-      }
       purchase_orders: {
         Row: {
           cancellation_reason: string | null
@@ -1017,6 +1074,54 @@ export type Database = {
           },
           {
             foreignKeyName: "purchase_orders_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchasing_companies: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchasing_companies_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchasing_companies_updated_by_fkey"
             columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
@@ -1247,9 +1352,9 @@ export type Database = {
           cancel_reason: string | null
           cancelled_at: string | null
           cancelled_by: string | null
-          carrier_code_snapshot: string
-          carrier_id: string
-          carrier_name_snapshot: string
+          carrier_code_snapshot: string | null
+          carrier_id: string | null
+          carrier_name_snapshot: string | null
           code: string
           completed_at: string | null
           completed_by: string | null
@@ -1265,13 +1370,20 @@ export type Database = {
           driver_code_snapshot: string | null
           driver_id: string | null
           driver_name_snapshot: string | null
+          effective_capacity_crates_snapshot: number | null
+          effective_max_payload_kg_snapshot: number | null
+          estimated_destination_arrival_driver_at: string | null
+          estimated_destination_arrival_t1_at: string | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
           farm_zone_snapshot: string
+          fleet_unit_capacity_crates_snapshot: number | null
           fleet_unit_code_snapshot: string | null
           fleet_unit_id: string | null
+          fleet_unit_max_payload_kg_snapshot: number | null
           fleet_unit_plate_snapshot: string | null
+          fleet_unit_type_snapshot: string | null
           gross_weight_kg: number | null
           id: string
           loading_completed_at: string | null
@@ -1280,6 +1392,7 @@ export type Database = {
           observations: string | null
           origin: string
           origin_id: string | null
+          planned_load_weight_kg_snapshot: number | null
           purchase_order_code_snapshot: string
           purchase_order_id: string
           route_date: string
@@ -1292,6 +1405,7 @@ export type Database = {
           trailer_capacity_crates_snapshot: number | null
           trailer_code_snapshot: string | null
           trailer_id: string | null
+          trailer_max_payload_kg_snapshot: number | null
           trailer_plate_snapshot: string | null
           updated_at: string
           updated_by: string | null
@@ -1307,9 +1421,9 @@ export type Database = {
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
-          carrier_code_snapshot: string
-          carrier_id: string
-          carrier_name_snapshot: string
+          carrier_code_snapshot?: string | null
+          carrier_id?: string | null
+          carrier_name_snapshot?: string | null
           code?: string
           completed_at?: string | null
           completed_by?: string | null
@@ -1325,13 +1439,20 @@ export type Database = {
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
+          effective_capacity_crates_snapshot?: number | null
+          effective_max_payload_kg_snapshot?: number | null
+          estimated_destination_arrival_driver_at?: string | null
+          estimated_destination_arrival_t1_at?: string | null
           farm_code_snapshot: string
           farm_id: string
           farm_name_snapshot: string
           farm_zone_snapshot: string
+          fleet_unit_capacity_crates_snapshot?: number | null
           fleet_unit_code_snapshot?: string | null
           fleet_unit_id?: string | null
+          fleet_unit_max_payload_kg_snapshot?: number | null
           fleet_unit_plate_snapshot?: string | null
+          fleet_unit_type_snapshot?: string | null
           gross_weight_kg?: number | null
           id?: string
           loading_completed_at?: string | null
@@ -1340,6 +1461,7 @@ export type Database = {
           observations?: string | null
           origin: string
           origin_id?: string | null
+          planned_load_weight_kg_snapshot?: number | null
           purchase_order_code_snapshot: string
           purchase_order_id: string
           route_date: string
@@ -1352,6 +1474,7 @@ export type Database = {
           trailer_capacity_crates_snapshot?: number | null
           trailer_code_snapshot?: string | null
           trailer_id?: string | null
+          trailer_max_payload_kg_snapshot?: number | null
           trailer_plate_snapshot?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -1367,9 +1490,9 @@ export type Database = {
           cancel_reason?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
-          carrier_code_snapshot?: string
-          carrier_id?: string
-          carrier_name_snapshot?: string
+          carrier_code_snapshot?: string | null
+          carrier_id?: string | null
+          carrier_name_snapshot?: string | null
           code?: string
           completed_at?: string | null
           completed_by?: string | null
@@ -1385,13 +1508,20 @@ export type Database = {
           driver_code_snapshot?: string | null
           driver_id?: string | null
           driver_name_snapshot?: string | null
+          effective_capacity_crates_snapshot?: number | null
+          effective_max_payload_kg_snapshot?: number | null
+          estimated_destination_arrival_driver_at?: string | null
+          estimated_destination_arrival_t1_at?: string | null
           farm_code_snapshot?: string
           farm_id?: string
           farm_name_snapshot?: string
           farm_zone_snapshot?: string
+          fleet_unit_capacity_crates_snapshot?: number | null
           fleet_unit_code_snapshot?: string | null
           fleet_unit_id?: string | null
+          fleet_unit_max_payload_kg_snapshot?: number | null
           fleet_unit_plate_snapshot?: string | null
+          fleet_unit_type_snapshot?: string | null
           gross_weight_kg?: number | null
           id?: string
           loading_completed_at?: string | null
@@ -1400,6 +1530,7 @@ export type Database = {
           observations?: string | null
           origin?: string
           origin_id?: string | null
+          planned_load_weight_kg_snapshot?: number | null
           purchase_order_code_snapshot?: string
           purchase_order_id?: string
           route_date?: string
@@ -1412,6 +1543,7 @@ export type Database = {
           trailer_capacity_crates_snapshot?: number | null
           trailer_code_snapshot?: string | null
           trailer_id?: string | null
+          trailer_max_payload_kg_snapshot?: number | null
           trailer_plate_snapshot?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -1454,20 +1586,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "routes_destination_id_fkey"
-            columns: ["destination_id"]
-            isOneToOne: false
-            referencedRelation: "destinations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "routes_origin_id_fkey"
-            columns: ["origin_id"]
-            isOneToOne: false
-            referencedRelation: "origins"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "routes_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -1479,6 +1597,13 @@ export type Database = {
             columns: ["departed_farm_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_destination_id_fkey"
+            columns: ["destination_id"]
+            isOneToOne: false
+            referencedRelation: "destinations"
             referencedColumns: ["id"]
           },
           {
@@ -1507,6 +1632,13 @@ export type Database = {
             columns: ["loading_started_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routes_origin_id_fkey"
+            columns: ["origin_id"]
+            isOneToOne: false
+            referencedRelation: "origins"
             referencedColumns: ["id"]
           },
           {
@@ -1649,6 +1781,42 @@ export type Database = {
           },
         ]
       }
+      vehicle_mileage_fuel_log_routes: {
+        Row: {
+          created_at: string
+          id: string
+          log_id: string
+          route_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          log_id: string
+          route_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          log_id?: string
+          route_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_mileage_fuel_log_routes_log_id_fkey"
+            columns: ["log_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_mileage_fuel_logs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_mileage_fuel_log_routes_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_mileage_fuel_logs: {
         Row: {
           created_at: string
@@ -1658,7 +1826,7 @@ export type Database = {
           efficiency_km_per_liter: number | null
           fleet_unit_id: string
           fuel_quantity: number
-          fuel_quantity_liters: number
+          fuel_quantity_liters: number | null
           fuel_type_id: string
           fuel_unit: string
           id: string
@@ -1681,17 +1849,17 @@ export type Database = {
           efficiency_km_per_liter?: number | null
           fleet_unit_id: string
           fuel_quantity: number
-          fuel_quantity_liters?: number
+          fuel_quantity_liters?: number | null
           fuel_type_id: string
           fuel_unit: string
           id?: string
-          log_date?: string
+          log_date: string
           notes?: string | null
           odometer_km: number
           odometer_photo_bucket?: string | null
           odometer_photo_path?: string | null
           previous_odometer_km?: number | null
-          recorded_at?: string
+          recorded_at: string
           status?: string
           trip_direction?: string | null
           updated_at?: string | null
@@ -1704,7 +1872,7 @@ export type Database = {
           efficiency_km_per_liter?: number | null
           fleet_unit_id?: string
           fuel_quantity?: number
-          fuel_quantity_liters?: number
+          fuel_quantity_liters?: number | null
           fuel_type_id?: string
           fuel_unit?: string
           id?: string
@@ -1720,6 +1888,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "vehicle_mileage_fuel_logs_created_by_profile_id_fkey"
+            columns: ["created_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vehicle_mileage_fuel_logs_driver_id_fkey"
             columns: ["driver_id"]
@@ -1749,8 +1924,14 @@ export type Database = {
     }
     Functions: {
       admin_fleet_unit_fuel_config: { Args: { p_payload: Json }; Returns: Json }
-      admin_monthly_mileage_fuel_report: { Args: { p_payload: Json }; Returns: Json }
-      admin_set_fleet_unit_fuel_types: { Args: { p_payload: Json }; Returns: Json }
+      admin_monthly_mileage_fuel_report: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
+      admin_set_fleet_unit_fuel_types: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
       admin_set_user_active: {
         Args: {
           active: boolean
@@ -1777,6 +1958,8 @@ export type Database = {
         Args: { p_payload: Json }
         Returns: Json
       }
+      cancel_route: { Args: { p_payload: Json }; Returns: Json }
+      complete_route: { Args: { p_payload: Json }; Returns: Json }
       create_purchase_order_commercial: {
         Args: { p_payload: Json }
         Returns: Json
@@ -1786,23 +1969,104 @@ export type Database = {
           p_currency_code: string
           p_dispatch_date: string
           p_items: Json
+          p_purchasing_company_id: string
           p_supplier_id: string
         }
         Returns: Json
       }
-      cancel_route: { Args: { p_payload: Json }; Returns: Json }
-      complete_route: { Args: { p_payload: Json }; Returns: Json }
       create_route: { Args: { p_payload: Json }; Returns: Json }
       current_user_role: {
         Args: never
         Returns: Database["public"]["Enums"]["app_role"]
       }
       driver_add_farm_note: { Args: { p_payload: Json }; Returns: Json }
-      driver_create_mileage_fuel_log: { Args: { p_payload: Json }; Returns: Json }
-      driver_mileage_log_vehicle_options: { Args: { p_payload: Json }; Returns: Json }
+      driver_create_mileage_fuel_log: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
+      driver_mileage_log_vehicle_options: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
       driver_my_mileage_fuel_logs: { Args: { p_payload: Json }; Returns: Json }
       driver_my_routes: { Args: { p_payload: Json }; Returns: Json }
       driver_route_detail: { Args: { p_payload: Json }; Returns: Json }
+      farm_driver_can_upload_media: {
+        Args: { p_farm_id: string }
+        Returns: boolean
+      }
+      farm_driver_has_route_to_farm: {
+        Args: { p_farm_id: string }
+        Returns: boolean
+      }
+      farm_reference_summary: {
+        Args: { p_farm_id: string; p_include_notes?: boolean }
+        Returns: Json
+      }
+      file_asset_can_finalize: { Args: { p_file_id: string }; Returns: string }
+      file_asset_can_upload: {
+        Args: { p_entity_id: string; p_entity_type: string }
+        Returns: string
+      }
+      file_asset_can_view: {
+        Args: { p_entity_id: string; p_entity_type: string }
+        Returns: string
+      }
+      file_asset_create_pending_internal:
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_declared_size_bytes: number
+              p_entity_id: string
+              p_entity_type: string
+              p_mime_type: string
+              p_original_filename?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_declared_size_bytes: number
+              p_entity_id: string
+              p_entity_type: string
+              p_mime_type: string
+              p_original_filename: string
+              p_purpose: string
+            }
+            Returns: Json
+          }
+      file_asset_entity_authorized: {
+        Args: {
+          p_action: string
+          p_actor_user_id: string
+          p_entity_id: string
+          p_entity_type: string
+        }
+        Returns: string
+      }
+      file_asset_finalize_internal:
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_actual_size_bytes: number
+              p_content_type_observed: string
+              p_etag?: string
+              p_file_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_user_id: string
+              p_actual_size_bytes: number
+              p_content_signature_valid: boolean
+              p_content_type_observed: string
+              p_etag: string
+              p_file_id: string
+            }
+            Returns: Json
+          }
       finish_loading_and_depart: { Args: { p_payload: Json }; Returns: Json }
       insert_route_event: {
         Args: {
@@ -1820,9 +2084,21 @@ export type Database = {
       is_active_user: { Args: never; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       list_routes_operational: { Args: { p_payload: Json }; Returns: Json }
+      mileage_log_owned_by_current_driver: {
+        Args: { p_log_id: string }
+        Returns: boolean
+      }
+      mileage_log_photo_path_authorized: {
+        Args: { p_log_id: string; p_path_fleet_unit_id: string }
+        Returns: boolean
+      }
       next_route_departure_order: {
         Args: { p_check_departure_order?: number; p_route_date: string }
         Returns: Json
+      }
+      normalize_route_location_name: {
+        Args: { p_name: string }
+        Returns: string
       }
       parse_purchase_order_date: { Args: { p_value: string }; Returns: string }
       parse_purchase_order_uuid: {
@@ -1832,6 +2108,10 @@ export type Database = {
       preview_route_allocation: { Args: { p_payload: Json }; Returns: Json }
       purchase_order_commercial_detail: {
         Args: { p_purchase_order_id: string }
+        Returns: Json
+      }
+      purchase_order_commercial_detail_core: {
+        Args: { p_order_id: string }
         Returns: Json
       }
       purchase_order_commercial_list: { Args: never; Returns: Json[] }
@@ -1884,7 +2164,32 @@ export type Database = {
         }
         Returns: Json
       }
+      route_create_notification: {
+        Args: {
+          p_body: string
+          p_created_by: string
+          p_payload: Json
+          p_recipient_profile_id: string
+          p_route_id: string
+          p_title: string
+          p_type: string
+        }
+        Returns: undefined
+      }
       route_detail: { Args: { p_payload: Json }; Returns: Json }
+      route_effective_capacity: {
+        Args: {
+          p_trailer_capacity_crates: number
+          p_trailer_max_payload_kg: number
+          p_unit_capacity_crates: number
+          p_unit_max_payload_kg: number
+          p_vehicle_type: string
+        }
+        Returns: {
+          effective_capacity_crates: number
+          effective_max_payload_kg: number
+        }[]
+      }
       route_hash_canonical_payload: {
         Args: { p_canonical_payload: Json }
         Returns: string
@@ -1931,6 +2236,10 @@ export type Database = {
       }
       start_loading: { Args: { p_payload: Json }; Returns: Json }
       start_route: { Args: { p_payload: Json }; Returns: Json }
+      update_completed_route_actuals: {
+        Args: { p_payload: Json }
+        Returns: Json
+      }
       update_purchase_order_commercial: {
         Args: { p_payload: Json }
         Returns: Json
@@ -1959,7 +2268,6 @@ export type Database = {
         }
         Returns: Json
       }
-      update_completed_route_actuals: { Args: { p_payload: Json }; Returns: Json }
       update_route: { Args: { p_payload: Json }; Returns: Json }
       validate_purchase_order_items: {
         Args: { p_items: Json }
@@ -1968,9 +2276,23 @@ export type Database = {
           ordinal: number
         }[]
       }
+      warehouse_t2_qa_get_context: {
+        Args: { p_purchase_order_id: string }
+        Returns: Json
+      }
+      warehouse_t2_qa_get_route_context: {
+        Args: { p_route_id: string }
+        Returns: Json
+      }
+      warehouse_t2_qa_list_contexts: { Args: never; Returns: Json }
     }
     Enums: {
-      app_role: "administrator" | "buyer" | "t1_programmer" | "driver"
+      app_role:
+        | "administrator"
+        | "buyer"
+        | "t1_programmer"
+        | "driver"
+        | "qa_viewer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1986,12 +2308,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2015,11 +2337,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2040,11 +2362,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2065,11 +2387,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2082,11 +2404,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2096,12 +2418,16 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
-      app_role: ["administrator", "buyer", "t1_programmer", "driver"],
+      app_role: [
+        "administrator",
+        "buyer",
+        "t1_programmer",
+        "driver",
+        "qa_viewer",
+      ],
     },
   },
 } as const
+

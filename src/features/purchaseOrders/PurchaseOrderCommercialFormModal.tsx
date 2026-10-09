@@ -245,6 +245,14 @@ function PurchaseOrderCommercialFormSession(
     () => props.products.filter(isSelectablePurchaseOrderProduct),
     [props.products],
   );
+  const prioritizedSelectableProducts = useMemo(
+    () =>
+      sortByProductPriority<ProductMaster>(
+        selectableProducts,
+        (product) => product.producto,
+      ),
+    [selectableProducts],
+  );
   const selectablePurchasingCompanies = useMemo(
     () => props.purchasingCompanies.filter(isSelectablePurchasingCompany),
     [props.purchasingCompanies],
@@ -1092,7 +1100,7 @@ function PurchaseOrderCommercialFormSession(
                             }
                             placeholder="Seleccione un producto"
                             options={[
-                              ...selectableProducts.map((product) => ({
+                              ...prioritizedSelectableProducts.map((product) => ({
                                 value: product.supabaseId,
                                 label: `${product.id_producto} — ${product.producto}`,
                                 searchText: product.id_producto,

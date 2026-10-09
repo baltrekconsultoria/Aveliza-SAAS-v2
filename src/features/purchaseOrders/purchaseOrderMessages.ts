@@ -60,6 +60,8 @@ export function purchaseOrderMutationErrorMessage(
       return "Un pedido cancelado ya no puede modificarse comercialmente.";
     case "locked_by_route_programming":
       return "El Pedido ya fue tomado por Programación T1 y no puede ser modificado por Compras.";
+    case "item_removal_route_immutable":
+      return "No se puede retirar este producto porque figura en una ruta con carga real o en una ruta cuyo historial ya no puede modificarse.";
     case "invalid_response":
       return "Pedidos confirmó una respuesta que no pudo validarse.";
     case "invalid_id":

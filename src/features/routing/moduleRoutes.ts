@@ -2,6 +2,8 @@ import { canAccessModule } from "../../config/roles";
 import { navItems } from "../../config/navigation";
 import type { AppRole } from "../../types";
 
+export const isQaMode = import.meta.env.VITE_QA_MODE === "true";
+
 export const moduleRoutes = [
   { path: "/dashboard", moduleId: "dashboard" },
   { path: "/compras", moduleId: "compras" },
@@ -38,6 +40,7 @@ export function pathForModule(moduleId: string): string | null {
 }
 
 export function defaultRouteForRole(role: AppRole | null): string {
+  if (isQaMode) return "/almacen-t2-preview";
   const firstAllowed = navItems.find((item) => canAccessModule(role, item.roles));
   return firstAllowed ? pathForModule(firstAllowed.id) ?? "/unauthorized" : "/unauthorized";
 }
@@ -52,5 +55,5 @@ export function allowedRequestedRouteForRole(role: AppRole | null, requested: un
   const moduleId = moduleIdFromPath(pathname);
   const navItem = moduleId ? navItems.find((item) => item.id === moduleId) : undefined;
 
-  return navItem && canAccessModule(role, navItem.roles) ? requested : null;
+  return navItem && canAccessModule(role, navItem.roles) && (!isQaMode || moduleId === "almacen-t2-preview") ? requested : null;
 }

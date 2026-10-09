@@ -35,6 +35,7 @@ export type {
   WarehouseT2T1Diagnostics,
 } from "./warehouseT2T1Diagnostics";
 export { WarehouseT2PreviewPage } from "./WarehouseT2PreviewPage";
+export { WarehouseT2QaPage } from "./WarehouseT2QaPage";
 export {
   calculateNetWeight,
   calculateTheoreticalBirds,

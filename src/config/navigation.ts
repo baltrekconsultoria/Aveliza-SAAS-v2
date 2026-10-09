@@ -128,6 +128,6 @@ export const navItems: NavItem[] = [
     id: "almacen-t2-preview",
     label: "Almacén / Pesadas (Preview)",
     icon: Scale,
-    roles: ["administrator"] as AppRole[]
+    roles: ["administrator", "qa_viewer"] as AppRole[]
   }] : [])
 ];

@@ -5,10 +5,12 @@ const LEGACY_ROLE_MAP: Record<string, AppRole> = {
   buyer: "buyer",
   t1_programmer: "t1_programmer",
   driver: "driver",
+  qa_viewer: "qa_viewer",
   Administrador: "administrator",
   "Usuario Comprador": "buyer",
   "Programador T1": "t1_programmer",
   Chofer: "driver",
+  "QA Fase 2 (solo lectura)": "qa_viewer",
 };
 
 export function normalizeLegacyRole(role?: string | null): AppRole | null {
@@ -30,6 +32,10 @@ export function isProgrammer(role?: AppRole | null): boolean {
 
 export function isDriver(role?: AppRole | null): boolean {
   return role === "driver";
+}
+
+export function isQaViewer(role?: AppRole | null): boolean {
+  return role === "qa_viewer";
 }
 
 export function canAccessModule(

@@ -10,6 +10,7 @@ import {
   adaptWarehouseT2ReceptionContext,
   adaptWarehouseT2ReceptionContextOption,
 } from "./warehouseT2ReceptionContextAdapter";
+import { createWarehouseT2QaReceptionContextSource } from "./warehouseT2QaSupabaseSource";
 
 function mockOrder(overrides: Partial<OperationalPurchaseOrder>): OperationalPurchaseOrder {
   return {
@@ -100,6 +101,8 @@ export function createWarehouseT2ReceptionContextSource(): WarehouseT2ReceptionC
   const authMode = typeof import.meta.env === "undefined"
     ? undefined
     : import.meta.env.VITE_AUTH_MODE;
+  const qaMode = typeof import.meta.env !== "undefined" && import.meta.env.VITE_QA_MODE === "true";
+  if (qaMode && authMode === "supabase") return createWarehouseT2QaReceptionContextSource();
   return authMode === "supabase"
     ? createSupabaseReadOnlySource()
     : createMockSource();

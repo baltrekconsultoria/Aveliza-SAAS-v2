@@ -2,6 +2,7 @@ import { getRouteDetail } from "../routes/routesRepository";
 import type { RouteDetail, RouteDetailLine } from "../../types/routesCloud";
 import type { WarehouseT2RouteContextSource } from "./types";
 import { adaptWarehouseT2RouteContext } from "./warehouseT2RouteContextAdapter";
+import { createWarehouseT2QaRouteContextSource } from "./warehouseT2QaSupabaseSource";
 
 const mockTimestamp = "2026-09-29T00:00:00.000Z";
 
@@ -77,5 +78,7 @@ function createSupabaseReadOnlySource(): WarehouseT2RouteContextSource {
 /** Uses only the existing Route detail repository call in Supabase mode. */
 export function createWarehouseT2RouteContextSource(): WarehouseT2RouteContextSource {
   const authMode = typeof import.meta.env === "undefined" ? undefined : import.meta.env.VITE_AUTH_MODE;
+  const qaMode = typeof import.meta.env !== "undefined" && import.meta.env.VITE_QA_MODE === "true";
+  if (qaMode && authMode === "supabase") return createWarehouseT2QaRouteContextSource();
   return authMode === "supabase" ? createSupabaseReadOnlySource() : createMockSource();
 }

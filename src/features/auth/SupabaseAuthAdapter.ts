@@ -4,8 +4,8 @@ import type { AuthAdapter, AuthAdapterEvent, AuthSnapshot } from "./authTypes";
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
-function isAppRole(role: unknown): role is AppRole {
-  return role === "administrator" || role === "buyer" || role === "t1_programmer" || role === "driver";
+export function isAppRole(role: unknown): role is AppRole {
+  return role === "administrator" || role === "buyer" || role === "t1_programmer" || role === "driver" || role === "qa_viewer";
 }
 
 export class SupabaseAuthAdapter implements AuthAdapter {

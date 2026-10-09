@@ -18,7 +18,10 @@
     "qa:warehouse-t2-sales-order-source": "tsx src/features/warehouseT2/warehouseT2SalesOrderSource.qa.ts",
     "qa:warehouse-t2-sales-order-mapping": "tsx src/features/warehouseT2/warehouseT2SalesOrderMapping.qa.ts",
     "qa:warehouse-t2-sharepoint-sales-order-adapter": "tsx src/features/warehouseT2/warehouseT2SharePointSalesOrderAdapter.qa.ts",
-    "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts"
+    "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts",
+    "qa:auth-qa-viewer": "tsx src/features/auth/qaViewerRole.qa.ts",
+    "qa:routing-qa-mode": "tsx src/features/routing/qaModeSecurity.qa.ts",
+    "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

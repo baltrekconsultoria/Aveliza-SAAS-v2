@@ -20,6 +20,8 @@
     "qa:warehouse-t2-sharepoint-sales-order-adapter": "tsx src/features/warehouseT2/warehouseT2SharePointSalesOrderAdapter.qa.ts",
     "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts",
     "qa:auth-qa-viewer": "tsx src/features/auth/qaViewerRole.qa.ts",
+    "qa:provision-viewer": "tsx scripts/qa/provisionQaViewer.ts",
+    "qa:provision-viewer-source": "tsx scripts/qa/provisionQaViewer.qa.ts",
     "qa:routing-qa-mode": "tsx src/features/routing/qaModeSecurity.qa.ts",
     "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts",
     "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",

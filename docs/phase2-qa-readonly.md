@@ -31,6 +31,32 @@ VITE_ENABLE_WAREHOUSE_T2_PREVIEW=true
 
 `VITE_ENABLE_WAREHOUSE_T2_PREVIEW` solo habilita la feature; no relaja el router QA por sí misma.
 
+## Aprovisionamiento local del primer `qa_viewer`
+
+`qa_viewer` es exclusivamente para este entorno QA. No usar `admin-invite-user`, no añadirlo como opción en la UI productiva de Gestión de usuarios y no usar `/accept-invite`.
+
+El operador crea primero la identidad en Supabase Dashboard. La trigger existente debe crear su perfil con `role = NULL` e `is_active = false`. Obtener solo el UUID técnico de esa identidad y proporcionarlo al proceso como `AVELIZA_QA_TARGET_USER_ID`.
+
+La utilidad local `npm run qa:provision-viewer` requiere, exclusivamente en el entorno del proceso, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `AVELIZA_QA_ADMIN_EMAIL`, `AVELIZA_QA_ADMIN_PASSWORD` y `AVELIZA_QA_TARGET_USER_ID`. No registrar estos valores en archivos ni en comandos compartidos.
+
+1. Ejecutar sin argumentos para `CHECK ONLY`.
+2. Revisar los únicos datos de target impresos: UUID, role e is_active.
+3. Confirmar que el target está listo (`role = null`, `is_active = false`).
+4. Ejecutar `npm run qa:provision-viewer -- --apply`.
+5. Verificar la post-condición `role = qa_viewer`, `is_active = true`.
+
+La herramienta inicia sesión con un administrador activo, no persiste la sesión y siempre intenta cerrarla. Solo puede escribir mediante `admin_set_user_role` y `admin_set_user_active`, compartiendo un `correlation_id` generado por ejecución. Si el target ya está `qa_viewer` activo, es idempotente. Todo estado distinto se rechaza: nunca reasigna roles productivos, desactiva cuentas ni modifica perfiles directamente.
+
+## Auth para el dominio QA futuro
+
+No cambiar todavía el Site URL productivo ni `AVELIZA_APP_URL`. Cuando se conozca el dominio exacto, añadir en Supabase Auth como Additional Redirect URL:
+
+```text
+https://<QA_DOMAIN>/reset-password
+```
+
+No usar wildcard y no añadir `/accept-invite`, porque QA no usa invitaciones. No cambiar `AVELIZA_ALLOWED_ORIGINS` salvo que una dependencia real de Edge Function lo requiera; la superficie QA actual no invoca `admin-invite-user`, R2, el spike de SharePoint ni otras Edge Functions.
+
 ## Exclusiones y riesgos conocidos
 
 No se modifica `warehouse-t2-sharepoint-spike`, que permanece administrativo e inaccesible desde el shell QA. Tampoco cambian `admin-invite-user`, `r2-upload-init`, `r2-upload-finalize` ni `r2-access`.

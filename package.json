@@ -24,6 +24,7 @@
     "qa:provision-viewer-source": "tsx scripts/qa/provisionQaViewer.qa.ts",
     "qa:routing-qa-mode": "tsx src/features/routing/qaModeSecurity.qa.ts",
     "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts",
+    "qa:warehouse-t2-dispatch-sheet": "tsx src/features/warehouseT2/warehouseT2DispatchSheet.qa.ts",
     "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",
     "qa:create-route-payload": "tsx src/features/routes/createRoutePayload.qa.ts",
     "qa:edit-route-eta": "tsx src/features/routes/editRouteEta.qa.ts",

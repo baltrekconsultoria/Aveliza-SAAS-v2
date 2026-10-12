@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CheckCircle2, CircleAlert, Scale, Wifi, WifiOff } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, CircleAlert, Scale, Wifi, WifiOff } from "lucide-react";
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2RouteContext } from "./types";
 import type {
@@ -20,6 +20,7 @@ import {
   canCaptureWeight,
 } from "./weighingCalculations";
 import { buildWarehouseT2T1Diagnostics } from "./warehouseT2T1Diagnostics";
+import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
 
 function numberValue(value: string): number {
   const parsed = Number(value);
@@ -44,6 +45,7 @@ export function WarehouseT2PreviewPage() {
   );
   const routeContextSource = useMemo(() => createWarehouseT2RouteContextSource(), []);
   const readings = useScaleReadings(provider);
+  const [activeView, setActiveView] = useState<"dispatch" | "weighing">("dispatch");
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
   const [avesPorJaba, setAvesPorJaba] = useState(10);
@@ -194,7 +196,7 @@ export function WarehouseT2PreviewPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold text-slate-100">Almacén / Pesadas T2</h1>
-                <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-300">PREVIEW · SIMULADOR</span>
+                <span className="rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-amber-950">PREVIEW · SIMULADOR</span>
               </div>
               <p className="mt-1 text-sm text-slate-400">Lecturas en memoria desde ScaleProvider. Sin persistencia, hardware ni integración operativa.</p>
             </div>
@@ -203,12 +205,35 @@ export function WarehouseT2PreviewPage() {
         </div>
       </header>
 
+      <nav aria-label="Vistas de Warehouse T2" className="flex gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-sm">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "dispatch"}
+          aria-controls="warehouse-t2-dispatch-view"
+          onClick={() => setActiveView("dispatch")}
+          className={`min-h-11 flex-1 rounded-xl border px-4 text-sm font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${activeView === "dispatch" ? "border-cyan-500 bg-cyan-100 text-cyan-950" : "border-slate-600 bg-slate-950 text-slate-100 hover:border-slate-400 hover:bg-slate-800"}`}
+        >Hoja de despacho</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "weighing"}
+          aria-controls="warehouse-t2-weighing-view"
+          onClick={() => setActiveView("weighing")}
+          className={`min-h-11 flex-1 rounded-xl border px-4 text-sm font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${activeView === "weighing" ? "border-cyan-500 bg-cyan-100 text-cyan-950" : "border-slate-600 bg-slate-950 text-slate-100 hover:border-slate-400 hover:bg-slate-800"}`}
+        >Pesaje HMI</button>
+      </nav>
+
+      {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel"><WarehouseT2DispatchSheet /></div>}
+
+      {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel" className="space-y-6">
+
       <section className="overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-sm">
         <div className="border-b border-slate-800 px-5 py-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-bold text-slate-100">Contexto de recepción T1</h2>
-            <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-200">SOLO LECTURA</span>
-            {import.meta.env.VITE_AUTH_MODE === "mock" && <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-violet-200">DATOS SIMULADOS</span>}
+            <span className="rounded-full border border-cyan-400 bg-cyan-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-950">SOLO LECTURA</span>
+            {import.meta.env.VITE_AUTH_MODE === "mock" && <span className="rounded-full border border-violet-400 bg-violet-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-violet-950">DATOS SIMULADOS</span>}
           </div>
           <p className="mt-1 text-xs text-slate-400">No representa todavía un Pedido T2. La selección es informativa y no altera las capturas de pesaje.</p>
         </div>
@@ -219,7 +244,7 @@ export function WarehouseT2PreviewPage() {
               value={selectedContextId}
               disabled={contextsStatus === "loading" || contextsStatus === "error"}
               onChange={(event) => selectReceptionContext(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-400 disabled:cursor-not-allowed disabled:text-slate-500"
+              className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/50 disabled:cursor-not-allowed disabled:text-slate-400"
             >
               <option value="">{contextsStatus === "loading" ? "Cargando contextos..." : "Seleccione un Pedido T1"}</option>
               {contextOptions.map((option) => <option key={option.id} value={option.id}>{option.code} · {option.supplierName}{option.farmName ? ` · ${option.farmName}` : ""}</option>)}
@@ -252,7 +277,7 @@ export function WarehouseT2PreviewPage() {
               {routeContextStatus === "error" && <p className="text-sm text-red-300">{routeContextError}</p>}
               {routeContext && routeContextStatus === "success" && (
                 <section className="rounded-xl border border-cyan-500/25 bg-slate-950/60 p-4">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-slate-100">Detalle Ruta T1</h3><span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-200">SOLO LECTURA</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold text-slate-100">Detalle Ruta T1</h3><span className="rounded-full border border-cyan-400 bg-cyan-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-cyan-950">SOLO LECTURA</span></div>
                   <p className="mt-1 text-xs text-slate-400">Este detalle es informativo y todavía no define la unidad de recepción o pesaje.</p>
                   <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">{[
                     ["Código", routeContext.route.code], ["Estado", warehouseT2RouteStatusLabel(routeContext.route.status)], ["Fecha", routeContext.route.routeDate], ["Orden de salida", String(routeContext.route.departureOrder)],
@@ -303,16 +328,16 @@ export function WarehouseT2PreviewPage() {
               <article key={reading.scaleId} className="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div><p className="text-xs font-bold tracking-widest text-slate-500">{reading.scaleId}</p><p className="mt-1 text-sm font-semibold text-slate-300">Balanza simulada</p></div>
-                  {reading.online ? <Wifi className="size-5 text-emerald-400" aria-label="Online" /> : <WifiOff className="size-5 text-red-400" aria-label="Offline" />}
+                  {reading.online ? <Wifi className="size-5 text-emerald-300" aria-label="Online" /> : <WifiOff className="size-5 text-red-300" aria-label="Offline" />}
                 </div>
                 <p className="mt-7 font-mono text-4xl font-bold tracking-tight text-slate-100">{formatKg(reading.weightKg)}</p>
                 <p className="mt-1 text-xs text-slate-500">Actualizado {new Date(reading.capturedAt).toLocaleTimeString()}</p>
                 <div className="mt-5 grid grid-cols-2 gap-2 text-[11px] font-bold">
-                  <span className={`rounded-lg border px-2.5 py-2 ${reading.online ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-red-500/30 bg-red-500/10 text-red-300"}`}>{reading.online ? "Online" : "Offline"}</span>
-                  <span className={`rounded-lg border px-2.5 py-2 ${reading.stable ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>{reading.stable ? "Estable" : "Inestable"}</span>
+                  <span className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 ${reading.online ? "border-emerald-300 bg-emerald-100 text-emerald-950" : "border-red-300 bg-red-100 text-red-950"}`}>{reading.online ? <><Wifi className="size-3.5" aria-hidden="true" />Online</> : <><WifiOff className="size-3.5" aria-hidden="true" />Offline</>}</span>
+                  <span className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 ${reading.stable ? "border-emerald-300 bg-emerald-100 text-emerald-950" : "border-amber-300 bg-amber-100 text-amber-950"}`}>{reading.stable ? <><CheckCircle2 className="size-3.5" aria-hidden="true" />Estable</> : <><AlertTriangle className="size-3.5" aria-hidden="true" />⚠ Inestable</>}</span>
                 </div>
                 <div className="mt-4 border-t border-slate-800 pt-3 text-xs text-slate-400"><span>Neto estimado: </span><strong className="text-slate-200">{netoEstimado}</strong></div>
-                <button type="button" disabled={!canCapture} onClick={() => capture(reading)} className="mt-4 w-full rounded-xl bg-[#971d75] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-[#801460] disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500">Capturar</button>
+                <button type="button" disabled={!canCapture} onClick={() => capture(reading)} className="mt-4 min-h-11 w-full rounded-xl bg-[#971d75] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white transition-colors hover:bg-[#801460] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5a5d6] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-400">Capturar</button>
               </article>
             );
           })}
@@ -329,7 +354,7 @@ export function WarehouseT2PreviewPage() {
               ["Aves reales", avesReales, setAvesReales, "1"],
             ].map(([label, value, setValue, step]) => (
               <label key={label as string} className="block text-xs font-semibold text-slate-400">{label as string}
-                <input type="number" min="0" step={step as string} value={value as number} onChange={(event) => (setValue as (value: number) => void)(numberValue(event.target.value))} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#e772bb]" />
+                <input type="number" min="0" step={step as string} value={value as number} onChange={(event) => (setValue as (value: number) => void)(numberValue(event.target.value))} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#f5a5d6] focus:ring-2 focus:ring-[#e772bb]/50" />
               </label>
             ))}
           </div>
@@ -347,6 +372,7 @@ export function WarehouseT2PreviewPage() {
           <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-xs"><thead className="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Hora", "Balanza", "Bruto", "Tara", "Neto", "Jabas", "Aves teóricas", "Aves reales", "Fuente"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{captures.map((entry) => <tr key={entry.id} className="text-slate-300"><td className="px-4 py-3">{new Date(entry.capturedAt).toLocaleTimeString()}</td><td className="px-4 py-3 font-bold">{entry.scaleId}</td><td className="px-4 py-3">{formatKg(entry.pesoBruto)}</td><td className="px-4 py-3">{formatKg(entry.taraTotal)}</td><td className="px-4 py-3 font-bold text-slate-100">{formatKg(entry.pesoNeto)}</td><td className="px-4 py-3">{entry.cantidadJabas}</td><td className="px-4 py-3">{entry.avesTeoricas}</td><td className="px-4 py-3">{entry.avesReales}</td><td className="px-4 py-3 text-slate-500">{entry.source}</td></tr>)}</tbody></table></div>
         )}
       </section>
+      </div>}
     </section>
   );
 }

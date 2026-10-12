@@ -14,9 +14,9 @@ export function WarehouseT2QaPage() {
   }
 
   return <div className="min-h-screen bg-slate-950 text-slate-200">
-    <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-4 border-b border-amber-400/30 bg-amber-500/10 px-4 py-2 text-amber-100">
+    <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-4 border-b border-amber-400 bg-amber-100 px-4 py-2 text-amber-950">
       <span className="flex items-center gap-2 text-sm font-bold"><ShieldCheck className="size-5" /> QA — Fase 2 — Entorno de pruebas · lectura acotada por RPC</span>
-      <button type="button" onClick={() => void handleSignOut()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-amber-300/40 px-3 text-xs font-bold hover:bg-amber-300/10">
+      <button type="button" onClick={() => void handleSignOut()} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-800 bg-amber-200 px-3 text-xs font-bold text-amber-950 hover:bg-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-950 focus-visible:ring-offset-2 focus-visible:ring-offset-amber-100">
         <LogOut className="size-4" /> Cerrar sesión
       </button>
     </header>

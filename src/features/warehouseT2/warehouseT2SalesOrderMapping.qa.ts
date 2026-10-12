@@ -112,4 +112,33 @@ assert.equal(caseIJ.orders.find((order) => order.externalId === "HEADER-I")?.lin
 assert.equal(caseIJ.orders.find((order) => order.externalId === "HEADER-J")?.lines[0].externalLineId, "LINE-J");
 assert.deepEqual(caseIJ.issues, []);
 
+// 4A.6: mapper snapshots have no memory. The same stable technical IDs accept
+// changed source values, and every one of the six raw quantities is retained literally.
+const mappingSnapshotA = mapWarehouseT2SalesOrders(
+  [header("HEADER-MUTABLE-X", "PV-MUTABLE", "Cliente A")],
+  [line("LINE-MUTABLE-Y", "PV-MUTABLE", "Cliente A", {
+    productName: "Producto A", supplierName: "Proveedor A",
+    quantity: null, femaleQuantity: 0, maleQuantity: 1,
+    presaleQuantity: 2, presaleFemaleQuantity: 3, presaleMaleQuantity: 4,
+  })],
+);
+const mappingSnapshotB = mapWarehouseT2SalesOrders(
+  [header("HEADER-MUTABLE-X", "PV-MUTABLE", "Cliente B")],
+  [line("LINE-MUTABLE-Y", "PV-MUTABLE", "Cliente B", {
+    productName: "Producto B", supplierName: "Proveedor B",
+    quantity: null, femaleQuantity: 0, maleQuantity: 10.5,
+    presaleQuantity: 20, presaleFemaleQuantity: 30.25, presaleMaleQuantity: 40,
+  })],
+);
+assert.equal(mappingSnapshotB.orders.length, 1, "the updated header is not a second identity");
+assert.equal(mappingSnapshotB.orders[0].externalId, "HEADER-MUTABLE-X");
+assert.equal(mappingSnapshotB.orders[0].displayLabel, "PV-MUTABLE");
+assert.deepEqual(mappingSnapshotA.orders[0].lines.map(({ externalLineId, productName, supplierName }) => ({ externalLineId, productName, supplierName })), [{ externalLineId: "LINE-MUTABLE-Y", productName: "Producto A", supplierName: "Proveedor A" }]);
+assert.deepEqual(mappingSnapshotB.orders[0].lines.map(({ externalLineId, productName, supplierName, quantity, femaleQuantity, maleQuantity, presaleQuantity, presaleFemaleQuantity, presaleMaleQuantity }) => ({ externalLineId, productName, supplierName, quantity, femaleQuantity, maleQuantity, presaleQuantity, presaleFemaleQuantity, presaleMaleQuantity })), [{ externalLineId: "LINE-MUTABLE-Y", productName: "Producto B", supplierName: "Proveedor B", quantity: null, femaleQuantity: 0, maleQuantity: 10.5, presaleQuantity: 20, presaleFemaleQuantity: 30.25, presaleMaleQuantity: 40 }]);
+
+// The next call receives only B: missing A records are neither retained nor
+// represented as tombstones or soft deletes.
+const mappingSnapshotBWithoutItems = mapWarehouseT2SalesOrders([], []);
+assert.deepEqual(mappingSnapshotBWithoutItems, { orders: [], issues: [] });
+
 console.log("warehouseT2 sales order mapping QA: PASS");

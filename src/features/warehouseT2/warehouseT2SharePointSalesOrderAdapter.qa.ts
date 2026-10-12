@@ -66,4 +66,37 @@ assert.equal(mapperResult.orders.length, 3, "no dedupe");
 assert.equal(mapperResult.orders[0].lines.length, 0, "duplicate Title is not repaired");
 assert.ok(mapperResult.orders.every((order) => order.lines.every((line) => line.quantity === null && line.unit === null)), "null units/quantities are retained");
 
+// 4A.6: two independent Graph reads of the same mutable SharePoint items.
+// The adapter is snapshot-based: B is derived only from B, with technical IDs
+// retained and no content-based identity, cache, or inference.
+const snapshotA = adaptWarehouseT2GraphPayload(
+  [{ id: "header-mutable-x", fields: { Title: "PV-MUTABLE", cliente: "Cliente A", Estado_venta: "Pre-venta", tipo: "Inicial" } }],
+  [{ id: "detail-mutable-y", fields: { Title: "PV-MUTABLE", cliente: "Cliente A", Producto0: "Producto A", Ave: "Ave A", Proveedor: "Proveedor A", unidades: "JABAS" } }],
+);
+const snapshotB = adaptWarehouseT2GraphPayload(
+  [{ id: "header-mutable-x", fields: { Title: "PV-MUTABLE", cliente: "Cliente B", Estado_venta: "Confirmado", tipo: "Modificado" } }],
+  [{ id: "detail-mutable-y", fields: { Title: "PV-MUTABLE", cliente: "Cliente B", Producto0: "Producto B", Ave: "Ave B", Proveedor: "Proveedor B", unidades: "KG" } }],
+);
+assert.deepEqual(snapshotA.headers.map(({ externalId, displayLabel, customerName }) => ({ externalId, displayLabel, customerName })), [{ externalId: "header-mutable-x", displayLabel: "PV-MUTABLE", customerName: "Cliente A" }]);
+assert.deepEqual(snapshotB.headers.map(({ externalId, displayLabel, customerName }) => ({ externalId, displayLabel, customerName })), [{ externalId: "header-mutable-x", displayLabel: "PV-MUTABLE", customerName: "Cliente B" }]);
+assert.deepEqual(snapshotB.details.map(({ externalLineId, displayLabel, customerName, productName, birdType, supplierName, unit }) => ({ externalLineId, displayLabel, customerName, productName, birdType, supplierName, unit })), [{ externalLineId: "detail-mutable-y", displayLabel: "PV-MUTABLE", customerName: "Cliente B", productName: "Producto B", birdType: "Ave B", supplierName: "Proveedor B", unit: "KG" }]);
+assert.equal(snapshotB.headers.length, 1, "an updated header does not create a second identity");
+assert.equal(snapshotB.details.length, 1, "an updated detail does not create a second identity");
+
+// An item absent from B is simply absent from this stateless read. Deletion and
+// reconciliation policy belong to a future production sync, not this boundary.
+const snapshotBWithoutItems = adaptWarehouseT2GraphPayload([], []);
+assert.deepEqual(snapshotBWithoutItems, { headers: [], details: [], adapterIssues: [] });
+
+// DEFENSIVE / NO BUSINESS ASSUMPTION: a changed Title stays literal. A stale
+// detail Title exposes the join impact as an orphan; neither adapter nor mapper repairs it.
+const titleChanged = adaptWarehouseT2GraphPayload(
+  [{ id: "header-mutable-x", fields: { Title: "PV-MUTABLE-RENAMED", cliente: "Cliente B" } }],
+  [{ id: "detail-mutable-y", fields: { Title: "PV-MUTABLE", cliente: "Cliente B", Producto0: "Producto B" } }],
+);
+const titleChangedMapping = mapWarehouseT2SalesOrders(titleChanged.headers, titleChanged.details);
+assert.equal(titleChangedMapping.orders[0].externalId, "header-mutable-x");
+assert.equal(titleChangedMapping.orders[0].displayLabel, "PV-MUTABLE-RENAMED");
+assert.ok(titleChangedMapping.issues.some((issue) => issue.code === "orphan_detail_title" && issue.detailExternalId === "detail-mutable-y"));
+
 console.log("warehouse T2 SharePoint sales order adapter QA: PASS");

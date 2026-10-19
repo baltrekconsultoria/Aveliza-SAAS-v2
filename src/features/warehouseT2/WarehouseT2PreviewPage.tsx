@@ -21,6 +21,7 @@ import {
 } from "./weighingCalculations";
 import { buildWarehouseT2T1Diagnostics } from "./warehouseT2T1Diagnostics";
 import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
+import { WarehouseT2DispatchBoard } from "./WarehouseT2DispatchBoard";
 
 function numberValue(value: string): number {
   const parsed = Number(value);
@@ -45,7 +46,7 @@ export function WarehouseT2PreviewPage() {
   );
   const routeContextSource = useMemo(() => createWarehouseT2RouteContextSource(), []);
   const readings = useScaleReadings(provider);
-  const [activeView, setActiveView] = useState<"dispatch" | "weighing">("dispatch");
+  const [activeView, setActiveView] = useState<"dispatch" | "sheet" | "weighing">("dispatch");
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
   const [avesPorJaba, setAvesPorJaba] = useState(10);
@@ -188,9 +189,9 @@ export function WarehouseT2PreviewPage() {
   }
 
   return (
-    <section className="space-y-6 animate-fadeIn">
-      <header className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-slate-900 to-slate-850 p-5 shadow-sm">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+    <section className={activeView === "dispatch" ? "flex min-h-0 flex-1 flex-col gap-3 animate-fadeIn" : "space-y-6 animate-fadeIn"}>
+      <header className="shrink-0 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-slate-900 to-slate-850 p-4 shadow-sm">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
           <div className="flex gap-3">
             <div className="grid size-11 place-items-center rounded-xl bg-[#971d75]/20 text-[#e772bb]"><Scale className="size-6" /></div>
             <div>
@@ -205,7 +206,7 @@ export function WarehouseT2PreviewPage() {
         </div>
       </header>
 
-      <nav aria-label="Vistas de Warehouse T2" className="flex gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-sm">
+      <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-2 rounded-2xl border border-slate-700 bg-slate-900 p-2 shadow-sm">
         <button
           type="button"
           role="tab"
@@ -213,7 +214,15 @@ export function WarehouseT2PreviewPage() {
           aria-controls="warehouse-t2-dispatch-view"
           onClick={() => setActiveView("dispatch")}
           className={`min-h-11 flex-1 rounded-xl border px-4 text-sm font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${activeView === "dispatch" ? "border-cyan-500 bg-cyan-100 text-cyan-950" : "border-slate-600 bg-slate-950 text-slate-100 hover:border-slate-400 hover:bg-slate-800"}`}
-        >Hoja de despacho</button>
+        >Tablero de despacho</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === "sheet"}
+          aria-controls="warehouse-t2-sheet-view"
+          onClick={() => setActiveView("sheet")}
+          className={`min-h-11 flex-1 rounded-xl border px-4 text-sm font-bold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${activeView === "sheet" ? "border-cyan-500 bg-cyan-100 text-cyan-950" : "border-slate-600 bg-slate-950 text-slate-100 hover:border-slate-400 hover:bg-slate-800"}`}
+        >Hoja de despacho QA</button>
         <button
           type="button"
           role="tab"
@@ -224,7 +233,8 @@ export function WarehouseT2PreviewPage() {
         >Pesaje HMI</button>
       </nav>
 
-      {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel"><WarehouseT2DispatchSheet /></div>}
+      {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2DispatchBoard /></div>}
+      {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel"><WarehouseT2DispatchSheet /></div>}
 
       {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel" className="space-y-6">
 

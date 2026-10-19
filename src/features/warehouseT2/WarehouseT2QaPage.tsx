@@ -20,6 +20,6 @@ export function WarehouseT2QaPage() {
         <LogOut className="size-4" /> Cerrar sesión
       </button>
     </header>
-    <main className="mx-auto max-w-7xl p-4 sm:p-6 md:p-8"><WarehouseT2PreviewPage /></main>
+    <main className="p-4 sm:p-6 md:p-8"><WarehouseT2PreviewPage /></main>
   </div>;
 }

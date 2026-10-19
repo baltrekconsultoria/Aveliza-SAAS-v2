@@ -234,9 +234,9 @@ export function WarehouseT2PreviewPage() {
       </nav>
 
       {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2DispatchBoard /></div>}
-      {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel"><WarehouseT2DispatchSheet /></div>}
+      {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="mx-auto w-full max-w-7xl"><WarehouseT2DispatchSheet /></div>}
 
-      {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel" className="space-y-6">
+      {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel" className="mx-auto w-full max-w-7xl space-y-6">
 
       <section className="overflow-hidden rounded-2xl border border-cyan-500/25 bg-slate-900 shadow-sm">
         <div className="border-b border-slate-800 px-5 py-4">

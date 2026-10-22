@@ -1,5 +1,7 @@
 # Warehouse T2 — Discovery de fuente de Pedido de Venta
 
+> **Conciliación R2.1:** los nombres físicos incluidos aquí conservan su evidencia de `ListSchema`. La elegibilidad funcional de `Estado_venta = Confirmado` para el nuevo T2 está aprobada, pero la correspondencia semántica de las familias de cantidades continúa pendiente; véase [WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md](WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md).
+
 ## Confirmado
 
 - El pesador parte de un Pedido de Venta externo.
@@ -19,7 +21,7 @@
 - T1 no es el pedido principal del pesador; permanece como contexto logístico/abastecimiento complementario.
 - **Confirmado por Data:** no existe relación directa entre Pedido de Venta y Compras T1; las compras cubren lotes/categorías amplias y los pedidos son menores por cliente. No se inferirá una FK Pedido de Venta -> `purchase_order` T1.
 - **Confirmado por Data:** pedidos y detalles se editan sobre la misma fila; una edición no crea una fila de reemplazo. `Title` permanece estable después de crear el pedido, aunque cambien producto o cantidades.
-- **Confirmado por Data:** existe transición de Estado de venta PRE-VENTA -> CONFIRMADO. No se infiere que CONFIRMADO sea el gate de elegibilidad para Pesadas.
+- **Confirmado por Data:** existe transición de Estado de venta PRE-VENTA -> CONFIRMADO.
 - El export 2026 de `ListSchema` confirma los siguientes nombres visibles/internos actuales:
 
   | Lista | DisplayName | Internal Name |
@@ -35,6 +37,7 @@
 - **Confirmado por Data:** Power Apps no ofrece al usuario una eliminación normal, pero SharePoint directo puede eliminar técnicamente una fila. Es una excepción de origen que requerirá reconciliación futura.
 - **Confirmado por Data:** la expectativa operativa es latencia mínima/casi inmediata. El lag aproximado actual de dos minutos en tableros es una referencia, no un SLA definitivo.
 - **Confirmado funcionalmente:** Pesadas debe usar la **cantidad confirmada**. La preventa es una proyección para que Compras realice el pedido a granja. Esto no identifica todavía qué campo físico de Power Apps/SharePoint representa cada concepto.
+- **Confirmado funcionalmente (R2.1):** un Pedido de Venta con `Estado_venta = Confirmado` es elegible para el nuevo flujo T2. Esta decisión no resuelve la correspondencia semántica de los campos físicos de cantidades ni habilita persistencia productiva.
 - **Confirmado funcionalmente:** una corrección realizada por el Supervisor en Aveliza queda solamente en Aveliza; actualmente no se propaga a Power Apps/SharePoint. El Pedido original y la auditoría requerida se conservarán en el diseño futuro.
 - **Validación técnica 4A.3 — TECHNICAL PASS / E2E PASS (2026-10-07):** la Edge Function desplegada activa, versión 1 y con `verify_jwt = true` respondió `HTTP 200`, `ok: true`, `status: connected` y `latency_ms: 447` a una sesión Supabase real de un `administrator` activo. El flujo probado fue JWT real -> validación administrator -> OAuth 2.0 `client_credentials` -> Microsoft Graph -> GET del Site `AVELIZA_APPS`; la correlación respuesta/log fue validada. No equivale a `semantic PASS`: 4A.3 no lee items de ninguna lista.
 - **Incremento 4A.4 — TECHNICAL PASS / E2E PASS y diagnóstico acotado (2026-10-07):** la versión 3 desplegada fue ejecutada con una sesión Supabase real de `administrator` y obtuvo `HTTP 200`, `ok: true`, `status: diagnostic_read` y 3965 ms de latencia total. El diagnóstico `header -> detail`, máximo de 3 páginas por lista, leyó `TBR_CLIENTES` (3 páginas, 600 items, 1178 ms) y `TBR_CLIENTES_DETALLE` (3 páginas, 600 items, 1350 ms); ambas colecciones devolvieron `complete: false`, `has_more: true` y `stop_reason: diagnostic_page_cap`. Los samples acotados verificaron SharePoint list item `id` y `fields.Title` literal en ambas listas, sin documentar sus valores. Los logs remotos registraron solo categoría, HTTP, latencia total y métricas agregadas por lista; no contienen Titles, samples, fields completos, nextLink, skiptoken, token Microsoft, client secret ni `Authorization`. Esto **no es semantic PASS**: sigue sin existir sincronización productiva, persistencia, mapper Graph -> normalized orders en runtime ni Delta. Se mantiene la evidencia previa del full scan: header llegó a 269 páginas completas y al menos 53,800 items, con continuación presente, agotando el budget interno de 120 s en la página 270; detail no comenzó y no se afirma que 53,800 sea el total de `TBR_CLIENTES`. Por tanto, el full scan request/response de ambas listas no es viable con esta estrategia.
@@ -56,7 +59,7 @@
 | Detail `customerName`, `productName`, `birdType`, `supplierName`, `unit` | `cliente`, `Producto0`, `Ave`, `Proveedor`, `unidades` | CONFIRMADO físico + uso reciente | Graph `/columns` y muestra reciente; correspondencia semántica directa suficiente para este boundary. |
 | Detail `quantity`, `femaleQuantity`, `maleQuantity`, `presaleQuantity`, `presaleFemaleQuantity`, `presaleMaleQuantity` | `cantidad`, `Cantidad_confirmada`, `cantidadhembra`, `Hembra_Confirmado`, `cantidadmacho`, `Macho_confirmado` (sin asignación raw) | BLOQUEADO semánticamente | Ambas familias están confirmadas y coexisten recientemente, pero nombres/DisplayName históricos son contradictorios; los seis raws quedan `null` hasta 4A.7. |
 
-`producto` y `granja` se registran como campos legacy/otro concepto predominantes en el histórico observado. No se implementa `Producto0 ?? producto` ni `Proveedor ?? granja`, y no se repara automáticamente el histórico. `Estado_venta` puede observarse técnicamente como metadata de origen, pero no entra al raw contract 3B, no filtra `Confirmado` ni habilita Pesadas.
+`producto` y `granja` se registran como campos legacy/otro concepto predominantes en el histórico observado. No se implementa `Producto0 ?? producto` ni `Proveedor ?? granja`, y no se repara automáticamente el histórico. `Estado_venta` puede observarse técnicamente como metadata de origen, pero no entra al raw contract 3B ni filtra `Confirmado`. R2.1 aprueba la elegibilidad funcional de `Confirmado` para el nuevo T2; aplicar ese filtro al raw contract, mapper o runtime sigue fuera de alcance y requiere diseño posterior.
 
 ## Pendiente
 
@@ -65,7 +68,7 @@
 3. Hardening productivo de acceso y operación: el grant Microsoft actual puede ser más amplio que `read`, aunque el código 4A.3 usa exclusivamente GET contra Microsoft Graph. Antes de producción debe reducirse a `read`, salvo requerimiento posterior explícito y aprobado que justifique escritura; además debe definirse la credencial o mecanismo productivo definitivo, su política de rotación y el ownership operativo. Tenant ID, Client ID, Client Secret y Site ID están como secretos server-side; el Client Secret de QA tiene vigencia temporal y el PAT temporal usado solo para el deploy fue revocado después. No se incluyen valores reales.
 4. Cómo Pesadas asocia Pedido de Venta con pesada, lote o camión, si aplica; no se infiere relación con T1.
 5. La correspondencia semántica entre los campos confirmados y los conceptos de preventa/confirmada; no se infiere desde nombres visibles o internos.
-6. Si `Estado_venta = Confirmado` es el gate de elegibilidad para Pesadas. La cantidad confirmada ya gobierna Pesadas, pero el estado no se convierte en regla por ello.
+6. Cómo aplicar y auditar técnicamente la elegibilidad funcional ya aprobada de `Estado_venta = Confirmado`, sin alterar aún el raw contract, mapper ni runtime.
 7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
 8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
 9. Que la forma ID-vendedor sea una regla contractual permanente.
@@ -78,6 +81,6 @@ Usar scraping del iframe de Power BI como fuente operativa.
 
 ## STOP gates vigentes
 
-- No inferir preventa o confirmada desde `DisplayName`/`Internal Name`; queda pendiente auditar la lógica vigente de Power Apps para identificar los campos físicos.
+- No inferir preventa o confirmada desde `DisplayName`/`Internal Name`; los campos físicos ya están identificados por `ListSchema`, pero queda pendiente cerrar su correspondencia semántica mediante auditoría de la lógica vigente de Power Apps.
 - No modelar ni inferir el Excel adicional que usa el jefe de despacho para organizar pedidos; requiere discovery/reunión aparte.
 - No asociar todavía Pedido de Venta con pesada, lote o camión.

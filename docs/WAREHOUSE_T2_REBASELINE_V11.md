@@ -1,5 +1,9 @@
 # Warehouse T2 — Rebaseline funcional/arquitectónico v11 (F2-R0)
 
+> **Actualización R2.1:** [WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md](WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md) consolida las decisiones posteriores sobre pesada/movimiento, sesiones T2, devoluciones, recolocaciones, anulación, merma y elegibilidad de Pedido `Confirmado`. Este documento conserva el contexto F2-R0; el modelo R2.1 prevalece para esos temas.
+
+**Respuestas funcionales trasladadas:** una pesada corresponde a un movimiento físico y no se duplica por redistribución; en cross-dock la misma pesada física respalda salida T1 y entrada T2. La placa identifica la unidad, mientras ruta y sesión de carga son conceptos distintos. Las devoluciones completas/parciales reincorporan disponibilidad T2 y las recolocaciones pueden ser múltiples, parciales y de procedencia mezclada. La fórmula de merma, liquidación, reapertura y efectos de inventario continúan pendientes.
+
 **Estado:** documental, listo para revisión funcional. No autoriza implementación productiva.
 
 **Entrada:** auditoría read-only del mockup Aveliza v11 y estado vigente de Fase 2. El mockup es una referencia de UX; no es una fuente de modelo ni una especificación de persistencia.
@@ -31,7 +35,7 @@ El nuevo alcance desplaza el centro de Fase 2 desde una pantalla de recepción/p
 - Las cantidades confirmadas visibles funcionalmente son cantidad, cantidad hembra y cantidad macho. Sus equivalentes de Preventa usan columnas separadas.
 - Estas cantidades son independientes: no se debe inferir que una sea total y las otras un desglose.
 - La edición vigente del detalle se realiza mediante formularios/`SubmitForm`.
-- Los nombres internos físicos de campos SharePoint no se fijan en este documento: siguen pendientes de discovery técnico.
+- Los nombres internos físicos de campos SharePoint ya están evidenciados en `WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md`; sigue pendiente cerrar la correspondencia semántica de las familias de cantidades.
 
 ### Inmutabilidad comercial y reversión operativa
 
@@ -47,7 +51,7 @@ La necesidad de deshacer/revertir en el tablero es operacional y distinta de des
 | Preview Warehouse T2 | Vigente como QA/read-only | Capturas siguen efímeras; no hay operación productiva. |
 | `ScaleProvider` | Vigente | Es la frontera futura de hardware; el simulador no representa hardware. |
 | Contexto T1 read-only | Vigente | Pedido/Ruta T1 son contexto y diagnóstico, no vínculo operativo implícito. |
-| Pedido de Venta externo | Vigente como dominio de Pesadas | Solo los pedidos Confirmados son elegibles. Siguen pendientes los nombres internos de campos y demás discovery técnico. |
+| Pedido de Venta externo | Vigente como dominio de Pesadas | Solo los pedidos Confirmados son elegibles. Los nombres físicos conocidos se preservan en el discovery; siguen pendientes su correspondencia semántica de cantidades y demás discovery técnico. |
 | Frontera source-agnostic y mapping | Vigente | No reparar datos de origen silenciosamente; mostrar incidencias. |
 | Supervisor de despacho | Vigente | Decide corrección/autorización de inconsistencias; se debe auditar. |
 | No acceso Graph desde navegador | Vigente | La arquitectura productiva sigue siendo server-side, si se aprueba. |
@@ -130,10 +134,10 @@ Un movimiento futuro debe conservar al menos la identidad de sus extremos, canti
 
 ## 8. Preguntas abiertas antes de persistencia
 
-1. ¿Cuál es la granularidad formal de una pesada: un movimiento, una línea de movimiento o evidencia reutilizable por varias asignaciones?
+1. R2.1 confirma que una pesada corresponde a un movimiento físico y no se duplica por redistribución. Sigue pendiente su representación técnica y sus efectos, especialmente en cross-dock.
 2. En cross-dock parcial, ¿una descarga T1 puede dividirse entre varios T2 y/o cámara? ¿Cómo se distribuyen peso, tara, jabas y evidencia?
 3. ¿Un T2 puede cargarse desde varios T1 y varios almacenes dentro de la misma apertura? ¿Cómo se conserva el saldo trazable?
-4. ¿Qué identidad abre/cierra el almacén móvil: unidad, viaje, ruta, turno o sesión de carga?
+4. R2.1 distingue unidad física, ruta y sesión de carga; siguen pendientes la identidad relacional, reglas de reapertura y cierre/liquidación.
 5. ¿Qué valida la liquidación y qué operaciones quedan prohibidas después del cierre?
 6. ¿Cuál es la diferencia formal entre entrega, recolocación, devolución, retorno y trasbordo?
 7. ¿Cuál es la fórmula de merma, sus tolerancias, su momento de cálculo y su responsable de resolución?

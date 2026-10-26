@@ -41,5 +41,6 @@ export {
   calculateTheoreticalBirds,
   calculateTotalTare,
   canCaptureWeight,
+  summarizeWarehouseT2QaSession,
 } from "./weighingCalculations";
-export type { WeighingReading } from "./weighingCalculations";
+export type { WeighingReading, WarehouseT2QaSessionSummary } from "./weighingCalculations";

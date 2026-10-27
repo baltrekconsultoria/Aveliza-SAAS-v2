@@ -19,6 +19,7 @@
     "qa:warehouse-t2-sales-order-source": "tsx src/features/warehouseT2/warehouseT2SalesOrderSource.qa.ts",
     "qa:warehouse-t2-sales-order-mapping": "tsx src/features/warehouseT2/warehouseT2SalesOrderMapping.qa.ts",
     "qa:warehouse-t2-sales-order-eligibility": "tsx src/features/warehouseT2/warehouseT2SalesOrderEligibility.qa.ts",
+    "qa:warehouse-t2-sales-order-qa-projection": "tsx src/features/warehouseT2/warehouseT2SalesOrderQaProjection.qa.ts",
     "qa:warehouse-t2-sharepoint-sales-order-adapter": "tsx src/features/warehouseT2/warehouseT2SharePointSalesOrderAdapter.qa.ts",
     "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts",
     "qa:auth-qa-viewer": "tsx src/features/auth/qaViewerRole.qa.ts",

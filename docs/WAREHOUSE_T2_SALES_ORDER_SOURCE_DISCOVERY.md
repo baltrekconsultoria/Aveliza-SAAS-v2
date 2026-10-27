@@ -1,6 +1,6 @@
 # Warehouse T2 — Discovery de fuente de Pedido de Venta
 
-> **Conciliación R2.1:** los nombres físicos incluidos aquí conservan su evidencia de `ListSchema`. La elegibilidad funcional de `Estado_venta = Confirmado` para el nuevo T2 está aprobada, pero la correspondencia semántica de las familias de cantidades continúa pendiente; véase [WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md](WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md).
+> **Conciliación 4A.7-A:** la correspondencia semántica de las seis cantidades fue confirmada por las DataCards de Power Apps y se implementó localmente en el adapter Graph -> raw. Esto no verifica `SubmitForm`/`OnSuccess` de extremo a extremo, no completa la integración Graph ni autoriza sincronización productiva. `Estado_venta = Confirmado` sigue siendo una regla funcional de elegibilidad, sin filtro técnico nuevo en este incremento.
 
 ## Confirmado
 
@@ -33,7 +33,7 @@
   | `TBR_CLIENTES` | `Estado_venta` | `Estado_venta` |
 
 - Los valores observados de `Estado_venta` son `Pre-venta` y `Confirmado`.
-- **Confirmado por Data:** existen conceptualmente cantidad de preventa y cantidad confirmada, pero la nomenclatura histórica visible/interna es contraintuitiva. Permanece pendiente únicamente su correspondencia semántica: no se afirma que `cantidad` sea preventa ni que `Cantidad_preventa` sea confirmada hasta validación funcional/técnica.
+- **Confirmado por DataCards Power Apps (4A.7-A):** `cantidad`, `cantidadhembra` y `cantidadmacho` son Cantidad/Hembra/Macho Confirmado; `Cantidad_confirmada`, `Hembra_Confirmado` y `Macho_confirmado` son Cantidad/Hembra/Macho Preventa. Los nombres históricos son contraintuitivos y las seis cantidades no se derivan ni usan fallback entre columnas.
 - **Confirmado por Data:** Power Apps no ofrece al usuario una eliminación normal, pero SharePoint directo puede eliminar técnicamente una fila. Es una excepción de origen que requerirá reconciliación futura.
 - **Confirmado por Data:** la expectativa operativa es latencia mínima/casi inmediata. El lag aproximado actual de dos minutos en tableros es una referencia, no un SLA definitivo.
 - **Confirmado funcionalmente:** Pesadas debe usar la **cantidad confirmada**. La preventa es una proyección para que Compras realice el pedido a granja. Esto no identifica todavía qué campo físico de Power Apps/SharePoint representa cada concepto.
@@ -57,7 +57,7 @@
 | Detail `externalLineId` | Graph `item.id` | CONFIRMADO físico + semántico | Discovery: identidad técnica de item; 4A.4 E2E observó `item.id`. |
 | Detail `displayLabel` | `Title` | CONFIRMADO físico + semántico | Discovery/3B: join literal; 4A.4 E2E observó `fields.Title`. |
 | Detail `customerName`, `productName`, `birdType`, `supplierName`, `unit` | `cliente`, `Producto0`, `Ave`, `Proveedor`, `unidades` | CONFIRMADO físico + uso reciente | Graph `/columns` y muestra reciente; correspondencia semántica directa suficiente para este boundary. |
-| Detail `quantity`, `femaleQuantity`, `maleQuantity`, `presaleQuantity`, `presaleFemaleQuantity`, `presaleMaleQuantity` | `cantidad`, `Cantidad_confirmada`, `cantidadhembra`, `Hembra_Confirmado`, `cantidadmacho`, `Macho_confirmado` (sin asignación raw) | BLOQUEADO semánticamente | Ambas familias están confirmadas y coexisten recientemente, pero nombres/DisplayName históricos son contradictorios; los seis raws quedan `null` hasta 4A.7. |
+| Detail `quantity`, `femaleQuantity`, `maleQuantity`, `presaleQuantity`, `presaleFemaleQuantity`, `presaleMaleQuantity` | `cantidad`, `cantidadhembra`, `cantidadmacho`, `Cantidad_confirmada`, `Hembra_Confirmado`, `Macho_confirmado` | CONFIRMADO por DataCards / implementado localmente | Mapping literal e independiente en el adapter Graph -> raw; no hay filtro por `Estado_venta`, persistencia ni sincronización productiva. |
 
 `producto` y `granja` se registran como campos legacy/otro concepto predominantes en el histórico observado. No se implementa `Producto0 ?? producto` ni `Proveedor ?? granja`, y no se repara automáticamente el histórico. `Estado_venta` puede observarse técnicamente como metadata de origen, pero no entra al raw contract 3B ni filtra `Confirmado`. R2.1 aprueba la elegibilidad funcional de `Confirmado` para el nuevo T2; aplicar ese filtro al raw contract, mapper o runtime sigue fuera de alcance y requiere diseño posterior.
 
@@ -67,13 +67,13 @@
 2. SLA definitivo de frescura y frecuencia de sincronización/lectura; Data validará el ticket con Roberto.
 3. Hardening productivo de acceso y operación: el grant Microsoft actual puede ser más amplio que `read`, aunque el código 4A.3 usa exclusivamente GET contra Microsoft Graph. Antes de producción debe reducirse a `read`, salvo requerimiento posterior explícito y aprobado que justifique escritura; además debe definirse la credencial o mecanismo productivo definitivo, su política de rotación y el ownership operativo. Tenant ID, Client ID, Client Secret y Site ID están como secretos server-side; el Client Secret de QA tiene vigencia temporal y el PAT temporal usado solo para el deploy fue revocado después. No se incluyen valores reales.
 4. Cómo Pesadas asocia Pedido de Venta con pesada, lote o camión, si aplica; no se infiere relación con T1.
-5. La correspondencia semántica entre los campos confirmados y los conceptos de preventa/confirmada; no se infiere desde nombres visibles o internos.
+5. El flujo `SubmitForm`/`OnSuccess` y la persistencia end-to-end de las DataCards; el mapping semántico ya fue confirmado, pero ese recorrido sigue sin verificarse.
 6. Cómo aplicar y auditar técnicamente la elegibilidad funcional ya aprobada de `Estado_venta = Confirmado`, sin alterar aún el raw contract, mapper ni runtime.
 7. Fecha exacta del cambio de lógica de Power Apps y su implementación Power Fx exacta.
 8. Que cada caso UUID observado en la muestra reciente corresponda necesariamente a una actualización incompleta.
 9. Que la forma ID-vendedor sea una regla contractual permanente.
-10. 4A.5: E2E v5 cerró con **TECHNICAL / E2E PASS** el runtime `Graph -> raw -> mapper` y la agregación numérica correcta de issues; todavía no existe persistencia productiva ni cierre semántico.
-11. 4A.7: cierre semántico y auditoría de Power Apps.
+10. 4A.5: E2E v5 cerró con **TECHNICAL / E2E PASS** el runtime `Graph -> raw -> mapper` y la agregación numérica correcta de issues; 4A.7-A implementa localmente el mapping semántico, pero todavía no existe persistencia ni sincronización productiva.
+11. 4A.7: verificar `SubmitForm`/`OnSuccess` y persistencia end-to-end de Power Apps.
 
 ## No recomendado
 
@@ -81,6 +81,6 @@ Usar scraping del iframe de Power BI como fuente operativa.
 
 ## STOP gates vigentes
 
-- No inferir preventa o confirmada desde `DisplayName`/`Internal Name`; los campos físicos ya están identificados por `ListSchema`, pero queda pendiente cerrar su correspondencia semántica mediante auditoría de la lógica vigente de Power Apps.
+- No reinterpretar preventa o confirmada desde `DisplayName`/`Internal Name`: el mapping confirmado por DataCards debe aplicarse literalmente y no habilita todavía verificación de guardado end-to-end ni sincronización productiva.
 - No modelar ni inferir el Excel adicional que usa el jefe de despacho para organizar pedidos; requiere discovery/reunión aparte.
 - No asociar todavía Pedido de Venta con pesada, lote o camión.

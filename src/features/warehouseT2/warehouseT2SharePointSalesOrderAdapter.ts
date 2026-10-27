@@ -43,7 +43,7 @@ function readNullableString(item: WarehouseT2GraphListItem, field: string): Ware
   return { raw: value, issues: [] };
 }
 
-/** Transport primitive retained for a later, evidence-backed quantity mapping. */
+/** Reads a Graph number without coercing or applying commercial validation. */
 export function readGraphFiniteNumber(value: unknown, field: string): WarehouseT2GraphAdapterRecord<number> {
   if (value === null || value === undefined) return { raw: null, issues: [] };
   if (typeof value !== "number" || !Number.isFinite(value)) return { raw: null, issues: [{ code: "invalid_graph_field_type", field }] };
@@ -70,7 +70,16 @@ export function toWarehouseT2RawLine(item: WarehouseT2GraphListItem): WarehouseT
   const birdType = readNullableString(item, "Ave");
   const supplier = readNullableString(item, "Proveedor");
   const unit = readNullableString(item, "unidades");
-  if (id.raw === null) return { raw: null, issues: [...id.issues, ...title.issues, ...customer.issues, ...product.issues, ...birdType.issues, ...supplier.issues, ...unit.issues] };
+  // DataCards in Form_RegistrarProducto_1 confirm these exact internal names.
+  // Each field remains independent: there is no derivation or fallback.
+  const quantity = readGraphFiniteNumber(item.fields?.cantidad, "cantidad");
+  const femaleQuantity = readGraphFiniteNumber(item.fields?.cantidadhembra, "cantidadhembra");
+  const maleQuantity = readGraphFiniteNumber(item.fields?.cantidadmacho, "cantidadmacho");
+  const presaleQuantity = readGraphFiniteNumber(item.fields?.Cantidad_confirmada, "Cantidad_confirmada");
+  const presaleFemaleQuantity = readGraphFiniteNumber(item.fields?.Hembra_Confirmado, "Hembra_Confirmado");
+  const presaleMaleQuantity = readGraphFiniteNumber(item.fields?.Macho_confirmado, "Macho_confirmado");
+  const issues = [...id.issues, ...title.issues, ...customer.issues, ...product.issues, ...birdType.issues, ...supplier.issues, ...unit.issues, ...quantity.issues, ...femaleQuantity.issues, ...maleQuantity.issues, ...presaleQuantity.issues, ...presaleFemaleQuantity.issues, ...presaleMaleQuantity.issues];
+  if (id.raw === null) return { raw: null, issues };
   return {
     raw: {
       externalLineId: id.raw,
@@ -80,17 +89,15 @@ export function toWarehouseT2RawLine(item: WarehouseT2GraphListItem): WarehouseT
       birdType: birdType.raw,
       supplierName: supplier.raw,
       unit: unit.raw,
-      // Semantic quantity mapping is explicitly blocked pending 4A.7. Graph
-      // fields exist, but their historical/internal naming is contradictory.
-      quantity: null,
-      femaleQuantity: null,
-      maleQuantity: null,
-      presaleQuantity: null,
-      presaleFemaleQuantity: null,
-      presaleMaleQuantity: null,
+      quantity: quantity.raw,
+      femaleQuantity: femaleQuantity.raw,
+      maleQuantity: maleQuantity.raw,
+      presaleQuantity: presaleQuantity.raw,
+      presaleFemaleQuantity: presaleFemaleQuantity.raw,
+      presaleMaleQuantity: presaleMaleQuantity.raw,
     },
     // Legacy producto/granja are deliberately not fallbacks for Producto0/Proveedor.
-    issues: [...id.issues, ...title.issues, ...customer.issues, ...product.issues, ...birdType.issues, ...supplier.issues, ...unit.issues],
+    issues,
   };
 }
 

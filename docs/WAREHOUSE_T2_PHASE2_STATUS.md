@@ -1,6 +1,56 @@
 # Aveliza - Fase 2 Almacén / Pesadas / T2
 ## Estado técnico y punto de reanudación
 
+## Actualización técnica — 2026-10-29
+
+**Alcance de esta actualización:** documental y de checkpoint QA. No modifica código, modelo, pruebas, configuración, datos, permisos ni producción. La fotografía histórica con fecha de corte **2026-10-07** que sigue a esta sección se conserva íntegra como registro anterior; no describe por sí sola el estado técnico de este checkpoint.
+
+### Estado implementado y evidencia verificable
+
+- **F2-R4.2-C.0 — contrato/propuesta técnica de cargas y listas QA:** `docs/WAREHOUSE_T2_R4_2_C_QA_DESIGN_PROPOSAL.md`, commit `c59a451bc002c232ec8c5a809df41d3eea5b747e`. Su estado continúa siendo **PROPUESTA DE DISEÑO**; no es aprobación funcional ni diseño productivo.
+- **F2-R4.2-C.1 + C.1a — modelo sintético puro de cargas/asignaciones:** `src/features/warehouseT2/warehouseT2CargaListQaModel.ts` y `src/features/warehouseT2/warehouseT2CargaListQaModel.qa.ts`, commit `41b5f2e285eb9a2351aa1bff983beeb17bb62d09`. Incluye fixtures locales de 0/1/7/9 cargas, ordenamiento, selección solicitada/efectiva, diagnósticos de referencias/identidades y pruebas de aislamiento e inmutabilidad. Sigue sin integración con el HMI, capturas, rutas, fuentes externas o persistencia.
+- **F2-UX-QA-01 + 01a — Hoja de Despacho:** `src/features/warehouseT2/WarehouseT2DispatchSheet.tsx`, `src/features/warehouseT2/WarehouseT2PreviewPage.tsx` y `src/features/warehouseT2/warehouseT2DispatchSheet.qa.ts`, commit `fa71560efeb3c8e75c2108ae3dc2079f05deff6b`. Cubre accesibilidad de edición/navegación, contraste frente al tema efectivo y uso del ancho disponible para la Hoja de Despacho. La evidencia manual es **7/7 PASS reportado por el usuario**; se mantiene diferenciada de las pruebas automatizadas ejecutables por herramientas (`qa:warehouse-t2-dispatch-sheet`), que verifican el contrato estático/modelo correspondiente.
+- **F2-QA-REG-01 + 01a — regresión transversal estática:** `src/features/warehouseT2/warehouseT2CrossViewRegression.qa.ts`, commit `15552ad937cc9ca650fdf9d34f229adde805c3e6`. La suite TypeScript AST verifica las cuatro pestañas exactas, su aislamiento de montaje y las pruebas negativas de quinta pestaña y montaje cruzado. Es una prueba automatizada ejecutable por herramientas; no sustituye validación funcional ni evidencia manual.
+
+### Límites actuales del preview QA
+
+- Hay cuatro vistas QA: Tablero de despacho, Hoja de despacho QA, Pesaje HMI y Pedidos de Venta QA.
+- Hay tres balanzas simuladas; las capturas existen solamente en memoria.
+- Las siete regiones HMI son una referencia visual. El fixture de nueve cargas demuestra capacidad del modelo sintético, **no** nueve paneles operativos renderizados actualmente ni un máximo funcional confirmado.
+- El modelo C.1 no está integrado con el HMI. No existe enlace captura → carga/asignación, ni persistencia de movimientos, stock o ledger.
+- No hay hardware físico integrado, sincronización productiva nueva de SharePoint/Graph ni cambios productivos autorizados.
+- El contexto T1 existente es de solo lectura; Pedidos de Venta QA se basan en fixtures locales.
+
+### Dependencias funcionales que se conservan
+
+Los estados **CONFIRMADO**, **DESCRITO POR LA GUÍA**, **PROPUESTA** y **PENDIENTE** conservan el significado literal de `WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md`; esta actualización no los promueve ni resuelve.
+
+- **REC-01 — DESCRITO POR LA GUÍA:** Lista=CARGA y fila=ASIGNACIÓN; falta aceptación funcional para integrar esa representación en el HMI. Siete paneles no confirman un máximo funcional de cargas.
+- **C.2:** pendiente decisión de presentación para más de siete cargas y aceptación de REC-01.
+- **C.3:** pendientes reglas de selección/cambio de contexto activo y advertencias correspondientes.
+- **C.4:** pendientes columnas, filas, totales y estructura operativa aceptada.
+- **R4.2-D:** pendiente resolver PSD-101 y el vínculo de captura con carga/asignación.
+- La contradicción de merma permanece **PENDIENTE**: no se escoge fórmula por interpretación. `Estado_venta=Confirmado` no equivale a autorización logística de salida.
+
+### Próximo checkpoint: paquete QA Hostinger
+
+**Estado:** **PLANIFICADO / NO GENERADO / NO DESPLEGADO** en este incremento. No se genera ZIP todavía.
+
+Precondiciones:
+
+- Rama limpia y commit aprobado.
+- Build explícito en modo QA.
+- Verificación de variables y aislamiento de rutas.
+- Confirmación del destino Hostinger QA.
+- ZIP con el contenido de `dist` en la raíz, no una carpeta `dist` contenedora.
+- Rutas ZIP con separadores compatibles.
+- Validación de assets, `.htaccess` y Service Worker.
+- Sin fuentes, `node_modules`, secretos ni `.env`.
+- Sin afectar el sitio productivo.
+- Revisión y autorización del operador antes de cargar archivos al hosting.
+
+**Alcance y STOP GATE:** este checkpoint es exclusivamente documental. Su revisión y publicación en la rama QA no autorizan implementación funcional, cambios de permisos, SQL, migraciones, integraciones productivas, merge ni despliegue. Las dependencias funcionales y sus respectivos STOP GATES permanecen vigentes.
+
 **Fecha de corte:** 2026-10-07
 **Estado:** **4A.5 TECHNICAL / E2E PASS. 4A.3/4A.4/4A.5 siguen read-only. NO ES SEMANTIC PASS Y LA INTEGRACIÓN PRODUCTIVA AÚN NO EXISTE**
 **Rama de trabajo actual:** `spike/phase2-warehouse-t2-sharepoint-readonly`

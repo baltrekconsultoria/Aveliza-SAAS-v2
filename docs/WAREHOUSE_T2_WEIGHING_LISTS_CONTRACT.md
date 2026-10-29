@@ -6,7 +6,7 @@
 
 El HMI de Pesadas muestra siete regiones visuales equivalentes a listas y controles rotulados `AGREGAR A LISTA 1` a `AGREGAR A LISTA 7`. Está **OBSERVADO VISUALMENTE** que son siete y que los controles son similares; no se confirma qué representa cada lista ni qué registra cada control.
 
-La bandeja QA actual conserva capturas efímeras e independientes de las listas. Esto no demuestra que el sistema anterior use una asignación posterior: quedan abiertos y mutuamente excluyentes el **Modelo A (captura directa en lista)** y el **Modelo B (captura seguida de asignación)**. Ninguno queda elegido en este incremento.
+La bandeja QA actual conserva capturas efímeras e independientes de las listas. Los modelos A/B que se formularon antes del 27/10/2026 se preservan como histórico; la evidencia vigente describe captura directa vinculada a carga/asignación y no demuestra que la bandeja QA sea esa operación.
 
 La única regla de corrección ya recibida es que una pesada errónea puede anularse; después de salida a ruta o recepción por peladero requiere autorización superior. Anular no equivale automáticamente a eliminar físicamente un registro. Sus efectos siguen pendientes.
 
@@ -48,6 +48,10 @@ El HMI QA representa los mismos siete paneles como regiones visuales con contrat
 
 ## 4. Modelos candidatos de captura/asignación
 
+### HISTÓRICO anterior al 27/10/2026
+
+La siguiente matriz conserva las alternativas usadas para formular preguntas antes de contar con la guía del 27/10/2026. No es un contrato vigente ni evidencia de que la bandeja QA efímera implemente alguno de los modelos de negocio.
+
 | Aspecto | Modelo A — captura directa en lista | Modelo B — captura seguida de asignación |
 | --- | --- | --- |
 | Regla candidata | El operario elige una lista y el control correspondiente registra la lectura de una balanza allí. | Primero se genera una captura identificable; después se la asigna a una lista. |
@@ -61,7 +65,15 @@ El HMI QA representa los mismos siete paneles como regiones visuales con contrat
 | Reasignación | Solo existe si funcional confirma mover un registro ya creado. | Posible solo si funcional confirma cambiar/eliminar la asignación; no se presume. |
 | Trazabilidad | Debe definir qué prueba lectura, lista, operador y cambio. | Debe definir vínculo entre captura, asignación, autor y cambios. |
 
-**Estado:** ambos son **HIPÓTESIS EXCLUYENTES PARA VALIDACIÓN**. La bandeja QA actual, por ser una herramienta efímera de consulta separada, no demuestra que el software original use el Modelo B.
+### EVIDENCIA VIGENTE de la guía 27/10/2026
+
+P-A2, p. 21, describe captura directa de balanza ya vinculada a `id_carga` e `id_asignacion`. En ese sentido, la guía describe el aspecto de captura directa del **Modelo A**; no confirma que el pesador elija libremente una lista, porque P-A1 indica que el sistema propone la carga y el pedido activos y el cambio lleva aviso.
+
+El **Modelo B**, si se entiende como captura suelta seguida de asignación posterior, queda superado como alternativa funcional descrita por la guía. Esto no convierte la bandeja QA actual en una implementación productiva del Modelo A: sigue siendo una herramienta efímera, separada y sin asignación operativa demostrada.
+
+### PENDIENTES
+
+Permanecen sin resolver la granularidad de PSD-101 asociado a pedidos A y B frente a `id_asignacion`, las interacciones exactas del pesador al cambiar carga/pedido y si las siete listas son un máximo funcional o solo una distribución visual.
 
 ## 5. Contrato conceptual de registro
 
@@ -91,8 +103,8 @@ Producto, proveedor, clasificación, lista destino, pedido, trailer T1, camión 
 
 | Acción | Qué sabemos | Qué desconocemos | Datos que necesita | Resultado que QA debería verificar | Autorización o condición por definir |
 | --- | --- | --- | --- | --- | --- |
-| Capturar | QA actual captura lectura online, estable y con guardias básicas. | Si existe igual en el original; modelo A/B; idempotencia. | Lectura, balanza, hora y datos de cálculo actuales; contexto futuro PENDIENTE. | Se crea una captura una sola vez o se bloquea con causa visible, según contrato aprobado. | Estabilidad real, selección de balanza, confirmación y prevención de doble registro. |
-| Agregar a lista 1…7 | Controles visuales similares están observados. | Si capturan, asignan, filtran o realizan otra acción; propósito de cada número. | PENDIENTE. | Efecto aprobado para el control exacto, sin afectar otra lista indebidamente. | Modelo A/B, elegibilidad y permiso. |
+| Capturar | QA actual captura lectura online, estable y con guardias básicas. | Si existe igual en el original; interacciones de carga/pedido y idempotencia. | Lectura, balanza, hora y datos de cálculo actuales; contexto futuro PENDIENTE. | Se crea una captura una sola vez o se bloquea con causa visible, según contrato aprobado. | Estabilidad real, selección de balanza, confirmación y prevención de doble registro. |
+| Agregar a lista 1…7 | Controles visuales similares están observados. | Interacción exacta, propósito de cada número y cómo expresa la carga activa. | PENDIENTE. | Efecto aprobado para el control exacto, sin afectar otra lista indebidamente. | Carga/asignación, elegibilidad y permiso. |
 | Seleccionar lista | Se ven siete paneles. | Si hay selección activa, foco, exclusividad o persistencia. | Identificador visual de lista; demás datos PENDIENTE. | Selección inequívoca o ausencia explícita si el modelo no la usa. | Semántica y navegación/táctil/teclado. |
 | Consultar registro | La bandeja QA muestra capturas actuales. | Consulta equivalente de registros de lista y su detalle. | Identidad de registro/captura PENDIENTE. | Se muestra el detalle confirmado sin alterar estado. | Alcance de lectura y campos visibles. |
 | Corregir pesada | Una inconsistencia puede ser decidida por Supervisor de despacho; la corrección futura requiere auditoría. | Qué se corrige, momento, efectos y UI original. | Registro, valores original/corregido, motivo, actor y fecha/hora como requisito futuro. | Conserva valores y motivo según contrato; no inventa efectos. | Autoridad exacta y flujo de continuidad. |
@@ -107,15 +119,15 @@ No se afirma que todas estas acciones existan hoy en el software original.
 
 | Escenario | Precondición | Acción | Resultado esperado si está confirmado | Incógnitas pendientes |
 | --- | --- | --- | --- | --- |
-| 1. Primera pesada en una lista | Modelo A/B y contrato de lista aprobados. | Registrar primera pesada en lista autorizada. | Registro aparece solo conforme a modelo aprobado; acumulados definidos se actualizan. | Identidad, columnas, totales y permiso. |
+| 1. Primera pesada en una lista | Contrato de carga/asignación y lista aprobado. | Registrar primera pesada en lista autorizada. | Registro aparece solo conforme a la captura directa descrita y a las reglas aprobadas; acumulados definidos se actualizan. | Identidad, columnas, totales y permiso. |
 | 2. Varias pesadas en misma lista | Primera pesada válida; regla de repetición definida. | Registrar pesadas adicionales. | Orden, totales y promedio siguen la fórmula aprobada. | Orden, fórmula e inclusión. |
 | 3. Pesadas de distintas balanzas | Dos o más balanzas aptas y modelo aprobado. | Registrar lecturas de distintas balanzas. | Cada registro conserva balanza; totales obedecen contrato. | Selección, simultaneidad e idempotencia. |
 | 4. Intento de doble registro | Lectura/captura previa identificable. | Repetir el mismo gesto o equivalente. | Se previene, advierte o permite según regla aprobada, siempre trazable. | Criterio técnico/funcional de duplicado. |
-| 5. Lectura offline o inestable | Balanza en condición anómala. | Intentar capturar/agregar. | QA verifica el bloqueo actual solo si sigue aprobado para el flujo funcional. | Definición real de estabilidad, contingencia offline y modelo A/B. |
+| 5. Lectura offline o inestable | Balanza en condición anómala. | Intentar capturar/agregar. | QA verifica el bloqueo actual solo si sigue aprobado para el flujo funcional. | Definición real de estabilidad, contingencia offline e interacción de carga/pedido. |
 | 6. Corrección de producto equivocado | Producto confirmado y registro existente. | Solicitar/aplicar corrección. | Solo conforme a regla y autorización aprobadas, preservando auditoría requerida. | Alcance de producto, lista, totales y propagación. |
 | 7. Anulación antes de salida | Pesada incorrecta antes de salida/recepción. | Anular y repesar. | **CONFIRMADO:** se permite anular funcionalmente y repesar; no se presume borrado físico. | Motivo, efectos, historial y UI. |
 | 8. Anulación después de salida | Salida a ruta o recepción por peladero. | Solicitar anulación. | **CONFIRMADO:** requiere autorización superior. | Rol, evidencia, límites, efectos y registro de autorización. |
-| 9. Cambio/reasignación de lista | Solo si se confirma que una asignación existe y es reasignable. | Cambiar destino. | Se ejecuta únicamente bajo la regla aprobada y con trazabilidad. | Si se permite, modelo A/B, impacto en totales. |
+| 9. Cambio/reasignación de lista | Solo si se confirma que una asignación existe y es reasignable. | Cambiar destino. | Se ejecuta únicamente bajo la regla aprobada y con trazabilidad. | Si se permite, impacto en carga/asignación y totales. |
 | 10. Totales tras corrección | Corrección/anulación aprobada. | Consultar totales de sesión y lista. | Reflejan exactamente la política aprobada. | Inclusión de anuladas, correcciones, repesadas y promedio. |
 
 ## 8. Dependencias funcionales y compatibilidad HMI
@@ -132,14 +144,14 @@ Todo incremento posterior debe conservar, salvo aprobación explícita diferente
 - operación táctil/teclado;
 - aislamiento de QA.
 
-Representar siete paneles no los convierte en tablas productivas. Antes de modelar listas se requieren respuestas funcionales sobre: finalidad/nombre/columnas de cada lista; criterio de entrada/salida y orden; Modelo A o B; identidad e idempotencia; fórmulas/cortes de totales y promedios; reasignación; campos de producto/proveedor/clasificación; y efectos de corrección/anulación.
+Representar siete paneles no los convierte en tablas productivas. Antes de modelar listas se requieren respuestas funcionales sobre: finalidad/nombre/columnas de cada lista; criterio de entrada/salida y orden; interacciones de carga/asignación; identidad e idempotencia; fórmulas/cortes de totales y promedios; reasignación; campos de producto/proveedor/clasificación; y efectos de corrección/anulación.
 
 ## 9. Roadmap condicionado
 
 | Incremento propuesto | Alcance | Dependencia de aprobación funcional |
 | --- | --- | --- |
-| R4.2-C | Modelo efímero de listas. | Matriz de siete listas y Modelo A/B aprobados. |
-| R4.2-D | Registro y asignación de pesadas simuladas. | Identidad, balanza, idempotencia y mecanismo de asignación aprobados. |
+| R4.2-C | Modelo efímero de cargas/listas. | Matriz de listas, relación con carga/asignación y simultaneidad validadas. |
+| R4.2-D | Captura directa de pesadas QA asociada a carga/asignación. | Granularidad, balanza, idempotencia y PSD-101 resueltos funcionalmente. |
 | R4.2-E | Totales y promedios acordados. | Fórmulas, cortes y tratamiento de correcciones/anulaciones aprobados. |
 | R4.2-F | Pruebas de equivalencia operativa. | Contrato completo, evidencia visual/funcional suficiente y casos QA aprobados. |
 
@@ -150,3 +162,16 @@ No se aprueba el modelo de listas ni el mecanismo de asignación mientras falten
 **Veredicto:** `F2-R4.2-B READY FOR DOCUMENTARY REVIEW`
 
 Este veredicto solo declara listo el documento para revisión. No declara R4.2 funcionalmente aprobado ni elige un modelo sin respuesta del cliente.
+
+## 11. Reconciliación con guía 2026-10-27
+
+Fuente: `Aveliza_Almacenes_DespachoT2_Guia_Desarrollo_2026-10-27.docx`, versión 1, pp. 14, 21-23 (P41, P-A1 a P-A3 y P-B1). El detalle trazable y los STOP GATE comunes está en [WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md](WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md).
+
+| Regla | Interpretación anterior | Nueva evidencia | Estado de la fuente | Consecuencia documental | Pendiente |
+| --- | --- | --- | --- | --- | --- |
+| WL-01 | Las siete listas eran paneles observados sin semántica. | Cada lista representa una CARGA/almacén móvil; una fila de pedido es una ASIGNACION. | DESCRITO POR LA GUÍA (P-A1). | Aclara las hipótesis históricas; la evidencia vigente y sus límites se registran en la sección 4, sin aprobar UI ni persistencia. | No se confirma máximo de siete cargas simultáneas ni columnas definitivas. |
+| WL-02 | El destino de captura y asignación estaban pendientes. | Sistema propone carga/pedido activos según cola; pesador puede cambiar con aviso. | DESCRITO POR LA GUÍA (P-A1, P41). | La bandeja efímera QA sigue siendo distinta del modelo descrito. | Regla de aviso, permisos e idempotencia. |
+| WL-03 | Eran posibles pesadas previas y luego asignadas. | La captura nace con `id_asignacion` e `id_carga`; no hay pesadas operativas sueltas para asignar después. | DESCRITO POR LA GUÍA (P-A2). | Contrato futuro debe tratar captura y destino como un hecho contextual. | La tensión con PSD-101 asociado a pedidos A y B queda abierta. |
+| WL-04 | Totales/promedios pendientes. | Sumar solo pesadas no anuladas; kg/ave = suma kg / suma aves, ponderado. | DESCRITO POR LA GUÍA (P-A3). | Formula candidata documentada, sin cambiar acumulados QA. | Cortes, redondeos y efecto completo de anulación. |
+
+No se modifica el HMI ni se promueve ninguna descripción a CONFIRMADO.

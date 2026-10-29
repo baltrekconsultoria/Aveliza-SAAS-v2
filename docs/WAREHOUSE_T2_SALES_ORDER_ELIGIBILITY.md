@@ -33,3 +33,9 @@ La QA cubre todos los resultados de clasificación, identificador técnico ausen
 ## STOP GATE productivo
 
 Este incremento no ejecuta Graph, no lee ni escribe SharePoint, no modifica Power Apps, Supabase, funciones Edge, UI ni flujos operativos. La aplicación productiva de esta condición, su auditoría y las condiciones adicionales de autorización requieren diseño y aprobación posteriores. No se ha validado aquí ninguna transición mediante `SubmitForm`, `Patch` u `OnSuccess`, ni se afirma auditado el proceso completo de confirmación.
+
+## Reconciliación de programación 2026-10-27
+
+La guía v1, pp. 13, 16-17 (P38-P48), describe crear despacho desde "pedidos aprobados", programar/agrupar cargas y que el Supervisor Logístico autoriza la salida. Esto es **DESCRITO POR LA GUÍA**: no establece una equivalencia entre "Pedido aprobado" y `Estado_venta = Confirmado`.
+
+Por tanto, la regla existente se conserva literalmente: `eligibleByStatus` confirma exclusivamente el criterio local de estado. No habilita programación, carga ni salida. Quedan pendientes el congelamiento comercial, modificaciones posteriores y la autorización logística real. No se modifica `eligibleByStatus`.

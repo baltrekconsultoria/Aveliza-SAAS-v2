@@ -137,3 +137,16 @@ Para levantar el gate deben resolverse explícitamente: representación conceptu
 ## Veredicto
 
 **F2-R2.1 READY FOR REVIEW**
+
+## 10. Reconciliación con guía 2026-10-27
+
+La fuente verificable es la guía v1 de 27/10/2026, pp. 7-11, 16-19 y 21-25. Véase la matriz completa en [WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md](WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md).
+
+| Tema | Hipótesis/lectura R2 previa | Evidencia nueva y estado | Consecuencia | Pendiente |
+| --- | --- | --- | --- | --- |
+| Identidad móvil | Placa + ruta + sesión; la identidad relacional no se fijaba. | `id_carga` identifica el almacén móvil; placa, vehículo y ruta son atributos. Un vehículo puede hacer varios viajes. CONFIRMADO (P11, P42, P-B3). | Esta evidencia supera esa hipótesis conceptual, sin crear esquema ni clave física. | Granularidad/implementación de CARGA, viaje y estados. |
+| Apertura/cierre | Reapertura y cierre eran indeterminados. | Abre al pasar a EN CARGA y cierra tras liquidación aprobada. CONFIRMADO para identidad/cierre (P11, P42, P-B3); condiciones detalladas de P-B4 son PROPUESTA. | Separar hecho confirmado de validaciones propuestas. | Congelamiento, saldo cero, tolerancia y bloqueos. |
+| Devoluciones | Podía tratarse como almacén/mezcla disponible. | DEVOLUCIONES es estado del producto dentro del Móvil, no tipo físico. CONFIRMADO (P12). | Supera la hipótesis de almacén de devoluciones. | Composición y trazabilidad de mezclas. |
+| Pesada/cross-dock | Una pesada podía servir a efectos múltiples T1/T2. | Una pesada física tiene un origen y destino y genera un movimiento; reparto a destinos exige pesadas separadas; cross-dock no usa almacén intermedio. CONFIRMADO (P16, P20-P21, P-B1/B2). | Corrige la formulación R2 de evidencia compartida: no inferir movimiento con efectos múltiples. | Tipos nuevos y CHECK permanecen PROPUESTA; PSD-101 A/B vs P-A2 no se resuelve. |
+| Anulación | Efectos, contramovimiento y permisos finos pendientes. | Anular y recrear, nunca borrar, está CONFIRMADO (P16, P37, P-B8). Contramovimiento y matriz por momento son PROPUESTA. | Conserva el límite de no diseñar persistencia. | Efectos contables/técnicos y permisos definitivos. |
+| Merma | Fórmula pendiente. | Existen fórmulas incompatibles de liquidación/indicador y ejemplo CRG-03 (P18-20, P56, P-B7). | No se elige convención ni se corrige fórmula. | Resolución funcional de signo, ecuación y tolerancia. |

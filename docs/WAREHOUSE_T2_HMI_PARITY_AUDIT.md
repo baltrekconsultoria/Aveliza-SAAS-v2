@@ -293,3 +293,14 @@ Aplicación High Performance HMI: el fondo, paneles y valores normales deben ser
 | P2 | `WarehouseT2HmiViewport.qa` | Casos visuales 1600 x 900 y 1920 x 1080: sin scroll general, regiones persistentes y overflow interno. | Composición R4.1 disponible. |
 
 El backlog no autoriza Supabase, SQL, hardware, persistencia, movimientos productivos, commit, push ni deploy. Todas las interacciones futuras de R4.1 mantienen estado exclusivamente en memoria y pueden quedar deshabilitadas hasta la validación funcional.
+
+## 15. Reconciliación funcional de captura (guía 2026-10-27)
+
+La guía v1, pp. 14 y 21, describe (sin etiqueta inequívoca de aprobación) franja de carga/cliente activo, hasta tres balanzas, cola en orden inverso y panel de pedidos bajo demanda (P41), además de listas=CARGA y filas=ASIGNACION (P-A1).
+
+- Esto es **DESCRITO POR LA GUÍA**, no evidencia de que la implementación QA efímera sea equivalente ni autorización para cambiarla.
+- P-A2 describe captura directa vinculada a carga y asignación y excluye pesadas operativas sueltas asignadas posteriormente; P-A3 describe exclusión de anuladas y promedio ponderado. No se implementan esas reglas en este incremento.
+- El aviso al cambiar carga/pedido está descrito; la naturaleza bloqueante o excepcionable de validaciones de P25 sigue pendiente. En particular, no se decide qué casos admiten "Registrar igual con motivo".
+- La pantalla tiene siete listas visuales en la referencia, pero la guía no confirma un máximo de siete cargas simultáneas. No debe codificarse ese límite.
+
+La trazabilidad, tensión PSD-101 y dependencias se mantienen en [WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md](WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md).

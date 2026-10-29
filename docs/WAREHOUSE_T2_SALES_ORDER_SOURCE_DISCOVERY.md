@@ -84,3 +84,9 @@ Usar scraping del iframe de Power BI como fuente operativa.
 - No reinterpretar preventa o confirmada desde `DisplayName`/`Internal Name`: el mapping confirmado por DataCards debe aplicarse literalmente y no habilita todavía verificación de guardado end-to-end ni sincronización productiva.
 - No modelar ni inferir el Excel adicional que usa el jefe de despacho para organizar pedidos; requiere discovery/reunión aparte.
 - No asociar todavía Pedido de Venta con pesada, lote o camión.
+
+## Reconciliación documental 2026-10-27
+
+La guía v1 (pp. 13, 16-17; P38-P48) usa la condición "pedidos aprobados" para programar un despacho y describe autorización logística de salida. Es **DESCRITO POR LA GUÍA**, no una correspondencia confirmada con `TBR_CLIENTES.Estado_venta = Confirmado` ni una ampliación de la fuente SharePoint.
+
+Se preserva la trazabilidad de este discovery: `Confirmado` mantiene solo elegibilidad funcional por estado y no se incorporan filtros, asociaciones Pedido-pesada/carga, ni interpretaciones de congelamiento o modificaciones comerciales. La definición de esos controles sigue pendiente de confirmación funcional.

@@ -59,6 +59,8 @@ type WarehouseT2CargaQaDiagnosticSeverity = "info" | "warning";
 interface WarehouseT2CargaQaDiagnostic {
   code:
     | "missing_assignment_reference"
+    | "missing_inverse_assignment_reference"
+    | "assignment_declares_unknown_carga"
     | "assignment_declares_other_carga"
     | "duplicate_assignment_reference"
     | "duplicate_carga_identity"
@@ -113,7 +115,7 @@ interface WarehouseT2CargaListQaState {
 
 1. Un fixture **válido** tiene IDs únicos de carga y asignación. Cada `assignmentIds` existe una vez, y la asignación referida declara el mismo `cargaId` que la carga contenedora.
 2. Una asignación declara un solo `cargaId` para renderizado. Esto es una **PROPUESTA de presentación**, no decisión de cardinalidad funcional ni resolución de PSD-101.
-3. `assignmentIds` y `WarehouseT2AsignacionQa.cargaId` son deliberadamente redundantes para verificar consistencia. El resolvedor QA emite, según corresponda, `missing_assignment_reference`, `assignment_declares_other_carga`, `duplicate_assignment_reference`, `duplicate_carga_identity` o `duplicate_asignacion_identity`.
+3. `assignmentIds` y `WarehouseT2AsignacionQa.cargaId` son deliberadamente redundantes para verificar consistencia en ambos sentidos. El resolvedor QA emite, según corresponda, `missing_assignment_reference`, `missing_inverse_assignment_reference`, `assignment_declares_unknown_carga`, `assignment_declares_other_carga`, `duplicate_assignment_reference`, `duplicate_carga_identity` o `duplicate_asignacion_identity`. `missing_inverse_assignment_reference` describe una asignación que declara una carga existente pero no aparece en sus referencias; `assignment_declares_unknown_carga` distingue una carga declarada inexistente. Esta es una precisión técnica del contrato C.1 y no una regla funcional ni logística nueva.
 4. Un fixture **negativo** puede introducir de forma deliberada IDs duplicados, referencias inexistentes, referencias repetidas o una asignación que declara otra carga. Sólo sirve para probar diagnósticos; nunca representa datos de negocio aceptados.
 5. El resolvedor no repara, asocia, descarta ni selecciona silenciosamente un registro ambiguo. Conserva `requestedSelectedCargaId` y `requestedSelectedAsignacionId` como entrada diagnóstica; `selectedCargaId` o `selectedAsignacionId` efectivos son `null` si el ID es inexistente o ambiguo.
 6. Ninguna interfaz incluye `WarehouseT2PreviewCapture`, peso, stock, lote, vehículo, placa, ruta, estado logístico, autorización, cantidad comercial ni `eligibleByStatus`.

@@ -1,0 +1,33 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { WAREHOUSE_T2_SALES_ORDER_QA_DETAILS, WAREHOUSE_T2_SALES_ORDER_QA_HEADERS } from "./WarehouseT2SalesOrdersQaView";
+import { projectWarehouseT2SalesOrdersForQa } from "./warehouseT2SalesOrderQaProjection";
+
+const view = readFileSync(new URL("./WarehouseT2SalesOrdersQaView.tsx", import.meta.url), "utf8");
+const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
+const projection = projectWarehouseT2SalesOrdersForQa(WAREHOUSE_T2_SALES_ORDER_QA_HEADERS, WAREHOUSE_T2_SALES_ORDER_QA_DETAILS);
+const confirmed = projection.orders.find((item) => item.technicalIdentity.externalId === "pv-qa-confirmado");
+
+assert.equal(projection.orders.length, 9, "all valid headers, including duplicated technical IDs, remain visible");
+assert.ok(projection.orders.some((item) => item.status?.classification === "eligible_by_status"));
+assert.ok(projection.orders.some((item) => item.status?.classification === "ineligible_presale"));
+assert.ok(projection.orders.some((item) => item.status?.classification === "unresolved_unrecognized"));
+assert.ok(projection.orders.some((item) => item.status?.classification === "unresolved_missing"));
+assert.equal(confirmed?.lines.length, 2, "multiple details must remain visible");
+assert.deepEqual(confirmed?.lines[0] && [confirmed.lines[0].quantity, confirmed.lines[0].femaleQuantity, confirmed.lines[0].maleQuantity, confirmed.lines[0].presaleQuantity, confirmed.lines[0].presaleFemaleQuantity, confirmed.lines[0].presaleMaleQuantity], [18, 0, null, 7, null, 3]);
+assert.ok(projection.mappingDiagnostics.some((item) => item.code === "duplicate_header_title"));
+assert.ok(projection.mappingDiagnostics.some((item) => item.code === "orphan_detail_title"));
+assert.ok(projection.mappingDiagnostics.some((item) => item.code === "customer_mismatch"));
+assert.ok(projection.adapterDiagnostics.some((item) => item.code === "invalid_graph_item_id_type"));
+assert.ok(projection.unassociatedStatusEvaluations.length >= 2);
+assert.match(view, /projectWarehouseT2SalesOrdersForQa/);
+assert.match(view, /CONFIRMADO/);
+assert.match(view, /PREVENTA/);
+assert.match(view, /null.*distinto de.*0/);
+assert.match(view, /Diagnósticos globales del adapter y mapper/);
+assert.match(view, /Evaluaciones de estado sin asociación confiable/);
+assert.doesNotMatch(view, /Confirmar pedido|Despachar|Reservar stock|Crear movimiento|Guardar|onChange=/i);
+assert.doesNotMatch(view, /supabase|fetch\(|functions\.invoke|adaptWarehouseT2GraphPayload/i);
+assert.match(preview, /Pedidos de Venta QA/);
+assert.match(preview, /activeView === "sales-orders"/);
+console.log("Warehouse T2 Sales Orders QA view: PASS");

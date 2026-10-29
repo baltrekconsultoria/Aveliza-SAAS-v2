@@ -27,6 +27,7 @@ export function WarehouseT2DispatchSheet() {
   const [draft, setDraft] = useState("");
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement>(null);
+  const suppressNextBlurCommitRef = useRef(false);
   const hasSessionChanges = lines.some((line, index) => {
     const initial = INITIAL_DISPATCH_SHEET_LINES[index];
     return line.adjustedQuantity !== initial.adjustedQuantity || line.category !== initial.category || line.supplier !== initial.supplier;
@@ -43,29 +44,33 @@ export function WarehouseT2DispatchSheet() {
     setDraft(String(line[field]));
   }
 
-  function focusRelativeCell(lineId: string, field: DispatchSheetEditableField, direction: -1 | 1) {
+  function relativeCell(lineId: string, field: DispatchSheetEditableField, direction: -1 | 1): ActiveCell | null {
     const lineIndex = lines.findIndex((line) => line.id === lineId);
     const fieldIndex = EDITABLE_FIELDS.indexOf(field);
     const absolute = lineIndex * EDITABLE_FIELDS.length + fieldIndex + direction;
     const nextLineIndex = Math.floor(absolute / EDITABLE_FIELDS.length);
     const nextFieldIndex = ((absolute % EDITABLE_FIELDS.length) + EDITABLE_FIELDS.length) % EDITABLE_FIELDS.length;
-    if (nextLineIndex < 0 || nextLineIndex >= lines.length) return;
-    beginEdit(lines[nextLineIndex], EDITABLE_FIELDS[nextFieldIndex]);
+    if (nextLineIndex < 0 || nextLineIndex >= lines.length) return null;
+    return { lineId: lines[nextLineIndex].id, field: EDITABLE_FIELDS[nextFieldIndex] };
   }
 
-  function commitEdit(move: -1 | 0 | 1 = 0) {
-    if (!activeCell) return;
+  function commitEdit(move: -1 | 0 | 1 = 0): boolean {
+    if (!activeCell) return false;
     const line = lines.find((candidate) => candidate.id === activeCell.lineId);
-    if (!line) return;
+    if (!line) return false;
     let value: number | string = draft;
     if (activeCell.field === "adjustedQuantity") {
       const parsed = Number(draft);
-      if (!Number.isFinite(parsed) || parsed < 0) return;
+      if (!Number.isFinite(parsed) || parsed < 0) return false;
       value = parsed;
     }
     setLines((current) => updateDispatchSheetLine(current, activeCell.lineId, activeCell.field, value as never));
     if (move === 0) setActiveCell(null);
-    else focusRelativeCell(activeCell.lineId, activeCell.field, move);
+    else {
+      const nextCell = relativeCell(activeCell.lineId, activeCell.field, move);
+      if (nextCell) beginEdit(lines.find((candidate) => candidate.id === nextCell.lineId)!, nextCell.field);
+    }
+    return true;
   }
 
   function cancelEdit() {
@@ -73,11 +78,23 @@ export function WarehouseT2DispatchSheet() {
     setDraft("");
   }
 
+  function suppressBlurCommit() {
+    suppressNextBlurCommitRef.current = true;
+    setTimeout(() => { suppressNextBlurCommitRef.current = false; }, 0);
+  }
+
   function onEditorKeyDown(event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) {
     if (!activeCell) return;
-    if (event.key === "Enter") { event.preventDefault(); commitEdit(); return; }
-    if (event.key === "Tab") { event.preventDefault(); commitEdit(event.shiftKey ? -1 : 1); return; }
-    if (event.key === "Escape") { event.preventDefault(); cancelEdit(); return; }
+    if (event.key === "Enter") { event.preventDefault(); suppressBlurCommit(); commitEdit(); return; }
+    if (event.key === "Tab") {
+      const direction = event.shiftKey ? -1 : 1;
+      const nextCell = relativeCell(activeCell.lineId, activeCell.field, direction);
+      suppressBlurCommit();
+      if (!commitEdit(nextCell ? direction : 0)) { suppressNextBlurCommitRef.current = false; event.preventDefault(); return; }
+      if (nextCell) event.preventDefault();
+      return;
+    }
+    if (event.key === "Escape") { event.preventDefault(); suppressBlurCommit(); cancelEdit(); return; }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       if (activeCell.field !== "adjustedQuantity") {
         event.preventDefault();
@@ -98,10 +115,10 @@ export function WarehouseT2DispatchSheet() {
       return <button type="button" onClick={() => beginEdit(line, field)} className="min-h-11 w-full rounded-lg px-2 text-left font-semibold text-slate-100 outline-none hover:bg-cyan-400/15 focus-visible:ring-2 focus-visible:ring-cyan-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950" aria-label={`Editar ${field} de ${line.orderReference}`}>{line[field]}</button>;
     }
     if (field === "adjustedQuantity") {
-      return <input ref={inputRef as RefObject<HTMLInputElement>} type="number" min="0" step="1" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => commitEdit()} onKeyDown={onEditorKeyDown} className="min-h-11 w-full rounded-lg border border-cyan-300 bg-white px-2 text-sm font-bold text-slate-50 outline-none ring-2 ring-cyan-300/60 focus:bg-white focus:text-slate-50 disabled:cursor-not-allowed disabled:border-slate-400 disabled:bg-slate-200 disabled:text-slate-600" aria-label={`Cantidad ajustada de ${line.orderReference}`} />;
+      return <input ref={inputRef as RefObject<HTMLInputElement>} type="number" min="0" step="1" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => { if (suppressNextBlurCommitRef.current) { suppressNextBlurCommitRef.current = false; return; } commitEdit(); }} onKeyDown={onEditorKeyDown} className="min-h-11 w-full rounded-lg border border-cyan-300 bg-white px-2 text-sm font-bold text-neutral-dark outline-none ring-2 ring-cyan-300/60 hover:border-cyan-200 focus:border-cyan-500 focus:bg-white focus:text-neutral-dark focus:ring-cyan-300 disabled:cursor-not-allowed disabled:border-slate-400 disabled:bg-slate-200 disabled:text-slate-600" aria-label={`Cantidad ajustada de ${line.orderReference}`} />;
     }
     const options = field === "category" ? DISPATCH_SHEET_CATEGORIES : DISPATCH_SHEET_SUPPLIERS;
-    return <select ref={inputRef as RefObject<HTMLSelectElement>} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => commitEdit()} onKeyDown={onEditorKeyDown} className="min-h-11 w-full rounded-lg border border-cyan-300 bg-white px-2 text-sm font-bold text-slate-50 outline-none ring-2 ring-cyan-300/60 focus:bg-white focus:text-slate-50 disabled:cursor-not-allowed disabled:border-slate-400 disabled:bg-slate-200 disabled:text-slate-600" aria-label={`Editar ${field} de ${line.orderReference}`}>{options.map((option) => <option key={option} value={option} className="text-slate-50">{option}</option>)}</select>;
+    return <select ref={inputRef as RefObject<HTMLSelectElement>} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => { if (suppressNextBlurCommitRef.current) { suppressNextBlurCommitRef.current = false; return; } commitEdit(); }} onKeyDown={onEditorKeyDown} className="min-h-11 w-full rounded-lg border border-cyan-300 bg-white px-2 text-sm font-bold text-neutral-dark outline-none ring-2 ring-cyan-300/60 hover:border-cyan-200 focus:border-cyan-500 focus:bg-white focus:text-neutral-dark focus:ring-cyan-300 disabled:cursor-not-allowed disabled:border-slate-400 disabled:bg-slate-200 disabled:text-slate-600" aria-label={`Editar ${field} de ${line.orderReference}`}>{options.map((option) => <option key={option} value={option} className="bg-white text-neutral-dark">{option}</option>)}</select>;
   }
 
   const selectedLine = lines.find((line) => line.id === selectedLineId) ?? null;

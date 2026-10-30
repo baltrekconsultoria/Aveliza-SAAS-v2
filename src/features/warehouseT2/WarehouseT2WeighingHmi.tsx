@@ -2,6 +2,7 @@ import { AlertTriangle, CircleAlert, Scale, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2ReceptionContext, WarehouseT2ReceptionContextOption } from "./types";
 import { canCaptureWeight, summarizeWarehouseT2QaSession } from "./weighingCalculations";
+import { validateWarehouseT2NumericQaInput, warehouseT2NumericQaFields, type WarehouseT2NumericQaField } from "./warehouseT2NumericQaEditing";
 
 type Props = { readings: readonly ScaleReading[]; captures: WarehouseT2PreviewCapture[]; cantidadJabas: number; taraUnitaria: number; avesPorJaba: number; avesReales: number; taraTotal: number; avesTeoricas: number; onCantidadJabas(value: string): void; onTaraUnitaria(value: string): void; onAvesPorJaba(value: string): void; onAvesReales(value: string): void; onCapture(reading: ScaleReading): void; contextOptions: WarehouseT2ReceptionContextOption[]; selectedContextId: string; onSelectContext(value: string): void; receptionContext: WarehouseT2ReceptionContext | null; contextsStatus: "loading" | "success" | "error"; contextStatus: "idle" | "loading" | "success" | "error"; contextError: string | null; };
 
@@ -21,6 +22,9 @@ function DisabledReferenceButton({ label, compact = false }: { label: string; co
 
 export function WarehouseT2WeighingHmi(props: Props) {
   const [isCaptureTrayOpen, setIsCaptureTrayOpen] = useState(false);
+  const [activeNumericField, setActiveNumericField] = useState<WarehouseT2NumericQaField | null>(null);
+  const [numericEditBuffer, setNumericEditBuffer] = useState("");
+  const [numericEditError, setNumericEditError] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const summary = summarizeWarehouseT2QaSession(props.captures);
@@ -34,6 +38,23 @@ export function WarehouseT2WeighingHmi(props: Props) {
   }, [isCaptureTrayOpen]);
 
   useEffect(() => { if (!isCaptureTrayOpen) triggerRef.current?.focus(); }, [isCaptureTrayOpen]);
+
+  const numericValues: Record<WarehouseT2NumericQaField, number> = { cantidadJabas: props.cantidadJabas, taraUnitaria: props.taraUnitaria, avesPorJaba: props.avesPorJaba, avesReales: props.avesReales };
+  const numericCallbacks: Record<WarehouseT2NumericQaField, (value: string) => void> = { cantidadJabas: props.onCantidadJabas, taraUnitaria: props.onTaraUnitaria, avesPorJaba: props.onAvesPorJaba, avesReales: props.onAvesReales };
+  const activeNumericDescriptor = warehouseT2NumericQaFields.find((field) => field.id === activeNumericField) ?? null;
+  const numericEditValidation = activeNumericField ? validateWarehouseT2NumericQaInput(activeNumericField, numericEditBuffer) : null;
+  const numericEditErrorMessage = numericEditError ?? numericEditValidation;
+  const isNumericEditValid = activeNumericField !== null && numericEditValidation === null;
+  const beginNumericEdit = (field: WarehouseT2NumericQaField) => { setActiveNumericField(field); setNumericEditBuffer(String(numericValues[field])); setNumericEditError(null); };
+  const cancelNumericEdit = () => { setActiveNumericField(null); setNumericEditBuffer(""); setNumericEditError(null); };
+  const appendNumericKey = (key: string) => { setNumericEditBuffer((current) => current + key); setNumericEditError(null); };
+  const confirmNumericEdit = () => {
+    if (!activeNumericField) return;
+    const error = validateWarehouseT2NumericQaInput(activeNumericField, numericEditBuffer);
+    if (error) { setNumericEditError(error); return; }
+    numericCallbacks[activeNumericField](numericEditBuffer);
+    cancelNumericEdit();
+  };
 
   return <div className="relative min-h-[680px] overflow-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-700 bg-[#e7e7e7] p-2 text-slate-200 shadow-sm lg:h-[calc(100dvh-14.5rem)] lg:min-h-0">
     <div className="flex min-h-[760px] min-w-[1180px] flex-col gap-2 lg:h-full">
@@ -53,12 +74,18 @@ export function WarehouseT2WeighingHmi(props: Props) {
               <p className="mt-2 rounded-sm border border-slate-600 bg-slate-950 px-2 py-2 text-right font-mono text-2xl font-bold leading-none text-slate-100">{reading.weightKg.toFixed(1)}</p>
               <p className="mt-1 text-[10px] text-slate-500">kg · {new Date(reading.capturedAt).toLocaleTimeString()}</p>
               {anomaly ? <p className={`mt-1 flex items-center gap-1 text-[10px] font-bold ${!reading.online ? "text-red-500" : "text-amber-700"}`}>{!reading.online ? <><WifiOff className="size-3" /> OFFLINE</> : <><AlertTriangle className="size-3" /> INESTABLE</>}</p> : <p className="mt-1 text-[10px] font-semibold text-emerald-500">LECTURA ESTABLE</p>}
-              <button type="button" disabled={!canCapture} onClick={() => props.onCapture(reading)} className="mt-2 min-h-11 w-full rounded-sm border border-slate-600 bg-slate-200 px-2 text-[11px] font-extrabold uppercase text-slate-950 outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-500">Capturar</button>
+              <button type="button" disabled={!canCapture} onClick={() => props.onCapture(reading)} className="mt-2 min-h-11 w-full rounded-sm border border-[#334155] bg-[#111827] px-2 text-[11px] font-extrabold uppercase text-white outline-none enabled:hover:bg-[#1f2937] focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850 disabled:cursor-not-allowed disabled:border-[#9ca3af] disabled:bg-[#e5e7eb] disabled:text-[#4b5563] disabled:hover:bg-[#e5e7eb]">Capturar</button>
             </article>;
           })}</div>
           <div className="mt-2 rounded-sm border border-slate-600 bg-slate-900 p-2">
             <div className="flex items-center justify-between"><h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-300">Cantidad · tipo · peso · unidad</h2><span className="text-[10px] font-bold text-slate-500">QA EFÍMERO</span></div>
             <div className="mt-2 grid grid-cols-4 gap-1.5"><NumberField label="Jabas" value={props.cantidadJabas} step="1" onChange={props.onCantidadJabas} /><NumberField label="Tara kg" value={props.taraUnitaria} step="0.01" onChange={props.onTaraUnitaria} /><NumberField label="Aves/jaba" value={props.avesPorJaba} step="1" onChange={props.onAvesPorJaba} /><NumberField label="Aves reales" value={props.avesReales} step="1" onChange={props.onAvesReales} /></div>
+            <div className="mt-2 grid grid-cols-4 gap-1.5" aria-label="Editar datos numéricos QA mediante teclado táctil">{warehouseT2NumericQaFields.map((field) => <button key={field.id} type="button" aria-pressed={activeNumericField === field.id} onClick={() => beginNumericEdit(field.id)} className={`min-h-10 rounded-sm border px-1.5 text-[10px] font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 focus-visible:ring-offset-white ${activeNumericField === field.id ? "border-[#164e63] bg-[#164e63] text-white shadow-sm ring-1 ring-[#164e63]" : "border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"}`}>Editar {field.label}{activeNumericField === field.id && <span className="block text-[9px] font-bold uppercase tracking-wide">Campo activo</span>}</button>)}</div>
+            {activeNumericDescriptor && <section aria-label="Teclado táctil numérico QA" className="mt-2 rounded-sm border border-[#0e7490] bg-[#0f172a] p-2">
+              <div className="flex items-center justify-between gap-2 rounded-sm border border-[#67e8f9] bg-[#164e63] p-2"><div><h3 className="text-[11px] font-extrabold uppercase tracking-wide text-white">Edición QA: {activeNumericDescriptor.label}</h3><p className="text-[9px] font-medium text-[#dbeafe]">Buffer local; confirmar aplica sólo este campo.</p></div><output aria-live="polite" className="min-h-10 min-w-24 rounded border border-[#67e8f9] bg-white px-2 py-2 text-right font-mono text-sm font-bold text-[#111827]">{numericEditBuffer || "—"}</output></div>
+              <div className="mt-2 grid grid-cols-5 gap-1">{"0123456789".split("").map((key) => <button key={key} type="button" onClick={() => appendNumericKey(key)} className="min-h-10 rounded-sm border border-slate-600 bg-slate-800 text-sm font-extrabold text-slate-100 outline-none hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a]">{key}</button>)}{activeNumericDescriptor.allowsDecimal && <button type="button" onClick={() => appendNumericKey(".")} className="min-h-10 rounded-sm border border-slate-600 bg-slate-800 text-sm font-extrabold text-slate-100 outline-none hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a]">.</button>}<button type="button" onClick={() => { setNumericEditBuffer((current) => current.slice(0, -1)); setNumericEditError(null); }} className="min-h-10 rounded-sm border border-slate-600 bg-slate-800 px-2 text-[10px] font-extrabold text-slate-100 outline-none hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a]">Borrar</button><button type="button" onClick={() => { setNumericEditBuffer(""); setNumericEditError(null); }} className="min-h-10 rounded-sm border border-slate-600 bg-slate-800 px-2 text-[10px] font-extrabold text-slate-100 outline-none hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a]">Limpiar</button><button type="button" onClick={confirmNumericEdit} disabled={!isNumericEditValid} aria-describedby={numericEditErrorMessage ? "warehouse-t2-numeric-edit-error" : undefined} className="min-h-10 rounded-sm border border-[#14532d] bg-[#166534] px-2 text-[10px] font-extrabold text-white outline-none hover:bg-[#14532d] focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a] disabled:cursor-not-allowed disabled:border-[#9ca3af] disabled:bg-[#e5e7eb] disabled:text-[#4b5563] disabled:hover:bg-[#e5e7eb]">Confirmar</button><button type="button" onClick={cancelNumericEdit} className="min-h-10 rounded-sm border border-[#94a3b8] bg-[#334155] px-2 text-[10px] font-extrabold text-white outline-none hover:bg-[#475569] focus-visible:ring-2 focus-visible:ring-[#60a5fa] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f172a]">Cancelar</button></div>
+              {numericEditErrorMessage && <p id="warehouse-t2-numeric-edit-error" role="alert" className="mt-2 flex items-center gap-1 rounded-sm border border-[#b91c1c] bg-[#fef2f2] px-2 py-1.5 text-[10px] font-bold text-[#991b1b]"><CircleAlert className="size-3 shrink-0" aria-hidden="true" />Entrada no válida: {numericEditErrorMessage}</p>}
+            </section>}
             <dl className="mt-2 grid grid-cols-2 gap-1 border-t border-slate-700 pt-2 text-[10px]"><div><dt className="text-slate-500">Tara total</dt><dd className="font-bold text-slate-100">{formatKg(props.taraTotal)}</dd></div><div><dt className="text-slate-500">Aves teóricas</dt><dd className="font-bold text-slate-100">{props.avesTeoricas}</dd></div></dl>
           </div>
           <div className="mt-2 grid grid-cols-4 gap-1" aria-label="Selecciones rápidas de referencia">{selectionReferenceKeys.map((key) => <DisabledReferenceButton key={key} label={key} compact />)}</div>

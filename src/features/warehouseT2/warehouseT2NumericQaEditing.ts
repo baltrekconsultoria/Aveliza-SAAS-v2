@@ -1,0 +1,18 @@
+export type WarehouseT2NumericQaField = "cantidadJabas" | "taraUnitaria" | "avesPorJaba" | "avesReales";
+
+export const warehouseT2NumericQaFields: ReadonlyArray<{ id: WarehouseT2NumericQaField; label: string; allowsDecimal: boolean }> = [
+  { id: "cantidadJabas", label: "Jabas", allowsDecimal: false },
+  { id: "taraUnitaria", label: "Tara kg", allowsDecimal: true },
+  { id: "avesPorJaba", label: "Aves/jaba", allowsDecimal: false },
+  { id: "avesReales", label: "Aves reales", allowsDecimal: false },
+];
+
+/** Validates the local touch-editor buffer before it reaches a QA session callback. */
+export function validateWarehouseT2NumericQaInput(field: WarehouseT2NumericQaField, buffer: string): string | null {
+  if (buffer.length === 0) return "Ingrese un valor antes de confirmar.";
+  const descriptor = warehouseT2NumericQaFields.find((candidate) => candidate.id === field);
+  const format = descriptor?.allowsDecimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
+  if (!format.test(buffer)) return descriptor?.allowsDecimal ? "Use un decimal no negativo completo." : "Use un entero no negativo.";
+  const value = Number(buffer);
+  return Number.isFinite(value) && value >= 0 ? null : "Ingrese un número finito no negativo.";
+}

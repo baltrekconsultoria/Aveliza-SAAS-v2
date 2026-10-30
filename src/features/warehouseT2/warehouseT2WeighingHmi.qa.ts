@@ -10,6 +10,15 @@ assert.match(hmi, /Capturas de sesi.n QA . sin asignaci.n operativa/, "captures 
 assert.match(hmi, /Revisar capturas QA \(\{summary\.captureCount\}\)/, "HMI must expose the QA capture review action and count");
 assert.match(hmi, /role="dialog"/, "QA tray must expose an accessible dialog");
 assert.match(hmi, /event\.key === "Escape"/, "QA tray must close with Escape");
+assert.match(hmi, /Teclado táctil numérico QA/, "HMI must expose a clearly differentiated touch numeric QA editor");
+assert.match(hmi, /Editar datos numéricos QA mediante teclado táctil/, "each QA numeric field must have an unambiguous editor selector");
+assert.match(hmi, /numericEditBuffer/, "touch editing must retain a local buffer separate from the confirmed values");
+assert.match(hmi, /validateWarehouseT2NumericQaInput/, "touch confirmation must validate before invoking a callback");
+assert.match(hmi, /numericCallbacks\[activeNumericField\]\(numericEditBuffer\)/, "confirmation must invoke only the selected existing callback");
+assert.match(hmi, /Borrar/, "touch editor must support deleting its last buffer character");
+assert.match(hmi, /Limpiar/, "touch editor must support clearing its local buffer");
+assert.match(hmi, /Cancelar/, "touch editor must support discarding its local buffer");
+assert.match(hmi, /keypadKeys\.map\(\(key\) => <DisabledReferenceButton/, "original keypad remains a disabled visual reference");
 assert.doesNotMatch(hmi, /number === 1 && props\.captures/, "captures must not be automatically assigned to an operational list");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "HMI summary must derive from the in-memory captures");
 assert.match(hmi, /disabled title="No disponible en este prototipo"/, "unconfirmed lateral actions must stay disabled");

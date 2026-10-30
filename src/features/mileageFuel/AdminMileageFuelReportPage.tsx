@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertTriangle, Camera, Fuel, Gauge, RefreshCw, Route as RouteIcon, X } from "lucide-react";
+import { AlertTriangle, Camera, Download, Fuel, Gauge, RefreshCw, Route as RouteIcon, X } from "lucide-react";
 import { SearchableSelect } from "../../components/SearchableSelect";
 import type { MileageFuelReportDetailRow, MonthlyMileageFuelReport } from "../../types/mileageFuel";
 import type { DriverMaster, FleetUnitMaster } from "../../types/fleetCloud";
@@ -20,6 +20,8 @@ import { PhotoLightbox } from "../../components/PhotoLightbox";
 import { resolveMileageFuelEvidenceAccessUrl, resolveOdometerPhotoSignedUrl } from "./mileageFuelMediaRepository";
 import { getMonthlyMileageFuelReport } from "./mileageFuelRepository";
 import { MileageFuelRepositoryError, normalizeMileageFuelRepositoryError } from "./mileageFuelRepositorySupport";
+import { buildMileageFuelReportCsv, mileageFuelReportCsvFilename } from "./mileageFuelReportCsv";
+import type { AppRole } from "../../types";
 
 const INPUT_CLASS =
   "min-h-11 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9]";
@@ -118,7 +120,7 @@ async function resolveLegacyOdometerPhotoUrl(bucket: string, path: string): Prom
 
 // R2 (odometerFileId) always takes priority over the legacy Storage
 // fallback (odometerPhotoBucket/odometerPhotoPath) - never both at once.
-function OdometerEvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
+function OdometerEvidenceCell({ row, canViewLegacyEvidence }: { row: MileageFuelReportDetailRow; canViewLegacyEvidence: boolean }) {
   if (row.odometerFileId) {
     const fileId = row.odometerFileId;
     return (
@@ -129,6 +131,9 @@ function OdometerEvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
     );
   }
   if (row.odometerPhotoBucket && row.odometerPhotoPath) {
+    if (!canViewLegacyEvidence) {
+      return <span className="text-xs text-amber-300">Evidencia histórica no disponible para este rol.</span>;
+    }
     const bucket = row.odometerPhotoBucket;
     const path = row.odometerPhotoPath;
     return (
@@ -151,7 +156,7 @@ function FuelReceiptEvidenceCell({ row }: { row: MileageFuelReportDetailRow }) {
   return <EvidenceViewButton resolve={() => resolveMileageFuelEvidenceAccessUrl(fileId)} caption="Boleta de galonaje" />;
 }
 
-export function AdminMileageFuelReportPage() {
+export function AdminMileageFuelReportPage({ viewerRole }: { viewerRole: AppRole | null | undefined }) {
   const [year, setYear] = useState(currentYear());
   const [month, setMonth] = useState<number | null>(null);
   const [fleetUnitId, setFleetUnitId] = useState<string>("");
@@ -163,6 +168,9 @@ export function AdminMileageFuelReportPage() {
   const [report, setReport] = useState<MonthlyMileageFuelReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<MileageFuelRepositoryError | null>(null);
+  const [loadedFilterKey, setLoadedFilterKey] = useState<string | null>(null);
+
+  const currentFilterKey = `${year}:${month ?? "all"}:${fleetUnitId || "all"}:${driverId || "all"}`;
 
   useEffect(() => {
     listFleetUnits()
@@ -177,6 +185,7 @@ export function AdminMileageFuelReportPage() {
     let cancelled = false;
     setIsLoading(true);
     setError(null);
+    const requestFilterKey = `${year}:${month ?? "all"}:${fleetUnitId || "all"}:${driverId || "all"}`;
     getMonthlyMileageFuelReport({
       year,
       month,
@@ -184,7 +193,10 @@ export function AdminMileageFuelReportPage() {
       driverId: driverId || null,
     })
       .then((result) => {
-        if (!cancelled) setReport(result);
+        if (!cancelled) {
+          setReport(result);
+          setLoadedFilterKey(requestFilterKey);
+        }
       })
       .catch((caughtError: unknown) => {
         if (!cancelled) {
@@ -221,6 +233,29 @@ export function AdminMileageFuelReportPage() {
   };
 
   const yearOptions = Array.from({ length: 4 }, (_, index) => currentYear() - index);
+  const canDownload = Boolean(
+    report && !isLoading && !error && report.details.length > 0 && loadedFilterKey === currentFilterKey,
+  );
+  const selectedVehicle = fleetUnits.find((unit) => unit.supabaseId === fleetUnitId);
+  const selectedDriver = drivers.find((driver) => driver.supabaseId === driverId);
+
+  const downloadCsv = () => {
+    if (!report || !canDownload) return;
+    const blob = new Blob([buildMileageFuelReportCsv(report.details)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = mileageFuelReportCsvFilename({
+      year,
+      month,
+      vehicle: selectedVehicle ? `${selectedVehicle.codigo}-${selectedVehicle.placa}` : "todos",
+      driver: selectedDriver?.nombreCompleto ?? "todos",
+    });
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="flex flex-col gap-6 animate-fadeIn">
@@ -296,6 +331,15 @@ export function AdminMileageFuelReportPage() {
             Limpiar filtros
           </button>
         )}
+        <button
+          type="button"
+          onClick={downloadCsv}
+          disabled={!canDownload}
+          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#971d75] px-3 text-xs font-bold text-white transition-colors hover:bg-[#b3268f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d455a9] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          Descargar CSV
+        </button>
       </div>
 
       {error && (
@@ -451,7 +495,7 @@ export function AdminMileageFuelReportPage() {
                         {formatEfficiency(row.efficiencyKmPerLiter)}
                       </td>
                       <td className="px-4 py-3">
-                        <OdometerEvidenceCell row={row} />
+                        <OdometerEvidenceCell row={row} canViewLegacyEvidence={viewerRole === "administrator"} />
                       </td>
                       <td className="px-4 py-3">
                         <FuelReceiptEvidenceCell row={row} />

@@ -102,7 +102,7 @@ assert.doesNotMatch(qaPage, /<App\b|useDriverOfflineSync|useNotifications|r2-upl
 assert.doesNotMatch(preview + board + sheet + hmi + salesOrders, /\.insert\(|\.update\(|\.delete\(|functions\.invoke|fetch\(/i, "cross-view QA surfaces add no direct mutation or remote operation");
 
 assert.match(board, /useState<DispatchBoardOrder\[\]>\(initialOrders\)/, "dispatch fixtures are reconstructed as local state on mount");
-assert.match(sheet, /useState<DispatchSheetLine\[\]>\(\(\) => INITIAL_DISPATCH_SHEET_LINES\.map\(\(line\) => \(\{ \.\.\.line \}\)\)\)/, "sheet clones fixtures into local state for each mount");
+assert.match(sheet, /useState<DispatchSheetLine\[\]>\(\(\) => cloneDispatchSheetLines\(INITIAL_DISPATCH_SHEET_LINES\)\)/, "sheet deep-clones distribution fixtures into local state for each mount");
 assert.match(hmi, /const prototypeLists = Array\.from\(\{ length: 7 \}/, "seven HMI regions remain a visual reference");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "HMI captures remain in its independent QA tray");
 assert.match(salesOrders, /projectWarehouseT2SalesOrdersForQa/, "sales orders remain a local QA projection");

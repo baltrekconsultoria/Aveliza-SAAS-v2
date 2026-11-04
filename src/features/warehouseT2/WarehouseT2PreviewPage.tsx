@@ -10,6 +10,7 @@ import { WarehouseT2DispatchBoard } from "./WarehouseT2DispatchBoard";
 import { WarehouseT2WeighingHmi } from "./WarehouseT2WeighingHmi";
 import { WarehouseT2SalesOrdersQaView } from "./WarehouseT2SalesOrdersQaView";
 import { registerWarehouseT2QaCapture, type WarehouseT2QaRegistration } from "./warehouseT2QaRegistrationModel";
+import { applyWarehouseT2QaShortcut, initialWarehouseT2QaShortcuts, type WarehouseT2QaShortcut } from "./warehouseT2QaShortcuts";
 
 function numberValue(value: string): number { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; }
 
@@ -22,6 +23,8 @@ export function WarehouseT2PreviewPage() {
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
   const [avesPorJaba, setAvesPorJaba] = useState(10);
   const [avesReales, setAvesReales] = useState(10);
+  const [shortcuts, setShortcuts] = useState<readonly WarehouseT2QaShortcut[]>(initialWarehouseT2QaShortcuts);
+  const [selectedShortcutId, setSelectedShortcutId] = useState<string | null>(null);
   const [captures, setCaptures] = useState<WarehouseT2PreviewCapture[]>([]);
   const [qaRegistrations, setQaRegistrations] = useState<WarehouseT2QaRegistration[]>([]);
   const [contextOptions, setContextOptions] = useState<WarehouseT2ReceptionContextOption[]>([]);
@@ -46,12 +49,18 @@ export function WarehouseT2PreviewPage() {
   function confirmQaRegistration(captureId: string, syntheticDestinationId: string) {
     setQaRegistrations((current) => registerWarehouseT2QaCapture({ captures, registrations: current, captureId, syntheticDestinationId, registeredAt: new Date().toISOString() }));
   }
+  function selectShortcut(shortcut: WarehouseT2QaShortcut) {
+    const proposal = applyWarehouseT2QaShortcut(shortcut, cantidadJabas);
+    setAvesPorJaba(proposal.birdsPerCrate);
+    setAvesReales(proposal.actualBirds);
+    setSelectedShortcutId(shortcut.id);
+  }
   return <section className={activeView === "dispatch" ? "flex min-h-0 flex-1 flex-col gap-2 animate-fadeIn" : "space-y-2 animate-fadeIn"}>
     <header className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 shadow-sm"><div className="flex min-w-0 items-center gap-2"><Scale className="size-5 shrink-0 text-slate-300" /><div className="min-w-0"><h1 className="text-sm font-bold text-slate-100">Almacén / Pesadas T2</h1><p className="truncate text-[11px] text-slate-400">QA efímero · simulador determinista · sin persistencia ni hardware</p></div></div><span className="hidden shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400 sm:inline-flex"><Activity className="size-3.5" /> Ciclo activo</span></header>
     <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-sm">{(["dispatch", "sheet", "weighing", "sales-orders"] as const).map((view) => { const label = view === "dispatch" ? "Tablero de despacho" : view === "sheet" ? "Hoja de despacho QA" : view === "weighing" ? "Pesaje HMI" : "Pedidos de Venta QA"; return <button key={view} type="button" role="tab" aria-selected={activeView === view} aria-controls={`warehouse-t2-${view}-view`} onClick={() => setActiveView(view)} className={`min-h-10 shrink-0 flex-1 rounded-lg border px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-slate-200 ${activeView === view ? "border-slate-300 bg-slate-200 text-slate-950" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"}`}>{label}</button>; })}</nav>
     {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2DispatchBoard /></div>}
     {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}
-    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} cantidadJabas={cantidadJabas} taraUnitaria={taraUnitaria} avesPorJaba={avesPorJaba} avesReales={avesReales} taraTotal={taraTotal} avesTeoricas={avesTeoricas} onCantidadJabas={(value) => setCantidadJabas(numberValue(value))} onTaraUnitaria={(value) => setTaraUnitaria(numberValue(value))} onAvesPorJaba={(value) => setAvesPorJaba(numberValue(value))} onAvesReales={(value) => setAvesReales(numberValue(value))} onCapture={capture} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} /></div>}
+    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} cantidadJabas={cantidadJabas} taraUnitaria={taraUnitaria} avesPorJaba={avesPorJaba} avesReales={avesReales} taraTotal={taraTotal} avesTeoricas={avesTeoricas} onCantidadJabas={(value) => { setCantidadJabas(numberValue(value)); setSelectedShortcutId(null); }} onTaraUnitaria={(value) => setTaraUnitaria(numberValue(value))} onAvesPorJaba={(value) => { setAvesPorJaba(numberValue(value)); setSelectedShortcutId(null); }} onAvesReales={(value) => setAvesReales(numberValue(value))} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} /></div>}
     {activeView === "sales-orders" && <div id="warehouse-t2-sales-orders-view" role="tabpanel"><WarehouseT2SalesOrdersQaView /></div>}
   </section>;
 }

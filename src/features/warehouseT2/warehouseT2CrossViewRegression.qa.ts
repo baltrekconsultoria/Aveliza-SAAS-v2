@@ -106,6 +106,9 @@ assert.match(sheet, /useState<DispatchSheetLine\[\]>\(\(\) => cloneDispatchSheet
 assert.match(hmi, /const prototypeLists = Array\.from\(\{ length: 7 \}/, "seven HMI ticket positions remain available");
 assert.match(hmi, /warehouseT2QaTicketModel/, "ticket positions use their dedicated isolated model");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "HMI captures remain in its independent QA tray");
+assert.match(preview, /selectedCrateTypeCode/, "crate selection remains owned by the isolated Preview session");
+assert.match(preview, /onSelectCrateType=\{selectCrateType\}/, "Preview connects the crate callback to the HMI");
+assert.doesNotMatch(preview + hmi, /localStorage|sessionStorage|indexedDB/, "crate selection adds no browser persistence");
 assert.match(salesOrders, /projectWarehouseT2SalesOrdersForQa/, "sales orders remain a local QA projection");
 
 assert.match(cargaListModel, /nineCargas: \{ cargas: Array\.from\(\{ length: 9 \}/, "the C.1 fixture retains nine cargas");

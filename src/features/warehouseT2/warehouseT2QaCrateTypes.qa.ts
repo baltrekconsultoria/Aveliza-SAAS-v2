@@ -1,0 +1,14 @@
+import { strict as assert } from "node:assert";
+import { calculateTotalTare } from "./weighingCalculations";
+import { findWarehouseT2QaCrateType, validateWarehouseT2QaCrateTypes, warehouseT2QaCrateTypes } from "./warehouseT2QaCrateTypes";
+
+const documented = new Map([["JA", 6.2], ["M", 7.0], ["CU", 5.1], ["BM", 3.0], ["BMA", 2.2], ["BA", 3.0], ["BT", 2.5], ["SL", 6.8], ["BJ", 4.5], ["BP", 7.1], ["JM", 6.7], ["JC", 6.9]]);
+assert.equal(warehouseT2QaCrateTypes.length, 12, "contains exactly the 12 documented crate codes");
+assert.deepEqual(new Map(warehouseT2QaCrateTypes.map(({ code, tareKg }) => [code, tareKg])), documented, "contains all exact documented tare values");
+assert.equal(validateWarehouseT2QaCrateTypes().length, 0, "catalog codes are unique and tares are finite and non-negative");
+assert.equal(findWarehouseT2QaCrateType("jc")?.tareKg, 6.9, "lookup ignores case");
+assert.equal(findWarehouseT2QaCrateType("M")?.tareKg, 7.0, "M has its documented tare");
+for (const code of ["JR", "C", "CI", "+", "unknown"]) assert.equal(findWarehouseT2QaCrateType(code), undefined, `${code} has no invented equivalence`);
+assert.equal(Number(calculateTotalTare({ crateCount: 3, tarePerCrateKg: findWarehouseT2QaCrateType("JC")!.tareKg }).toFixed(1)), 20.7, "three JC crates total 20.7 kg without changing calculation precision");
+assert.deepEqual(validateWarehouseT2QaCrateTypes([{ code: "JA", tareKg: 1, source: "functional_reference" }, { code: "ja", tareKg: -1, source: "functional_reference" }]), ["Código de envase inválido o duplicado: ja", "Tara inválida para ja"], "validator rejects duplicate codes and negative tare");
+console.log("Warehouse T2 QA crate types passed: documented catalog and tare calculations.");

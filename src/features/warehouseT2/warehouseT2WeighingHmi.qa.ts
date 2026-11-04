@@ -207,4 +207,18 @@ assert.doesNotMatch(hmi + preview, /warehouseT2CargaListQaModel|resolveWarehouse
 assert.match(preview, /new SimulatorScaleProvider\(\)/, "the deterministic simulator remains reused");
 assert.match(preview, /useScaleReadings\(provider\)/, "scale hook remains reused");
 assert.match(preview, /canCaptureWeight/, "capture guards remain preserved");
+assert.match(hmi, /selectedCrateTypeCode: string \| null/, "HMI receives the independent selected crate state");
+assert.match(hmi, /onSelectCrateType\(code: string\)/, "HMI receives the crate selection callback");
+assert.match(hmi, /Envase \$\{crateType\.code\}/, "known crate controls are explicitly labeled as crate context");
+assert.match(hmi, /Otros envases QA/, "additional crate types use a compact secondary selector");
+assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\}/, "selected crate and applied tare are visibly stated");
+assert.match(hmi, /Tara manual · Sin envase seleccionado/, "manual tare state is visibly stated");
+assert.match(hmi, /Confirme o cancele la edición numérica antes de cambiar el envase\./, "pending numeric edits block crate changes without losing the buffer");
+assert.match(hmi, /const chooseCrateType = \(code: string\) => \{ if \(activeNumericField\)/, "crate callback has a numeric-edit guard");
+assert.match(hmi, /findWarehouseT2QaCrateType/, "HMI only enables catalog-backed crate references");
+assert.match(preview, /const \[selectedCrateTypeCode, setSelectedCrateTypeCode\] = useState<string \| null>\(null\)/, "crate selection starts empty and independent from the initial tare");
+assert.match(preview, /setSelectedCrateTypeCode\(crateType\.code\)[\s\S]*setTaraUnitaria\(crateType\.tareKg\)/, "crate selection applies only its documented unit tare");
+assert.match(preview, /function setManualTare[\s\S]*setSelectedCrateTypeCode\(null\)/, "manual tare edits clear the crate selection");
+assert.match(preview, /onTaraUnitaria=\{setManualTare\}/, "both direct input and keypad confirmation use manual tare semantics");
+assert.doesNotMatch(preview, /crateTypeCode|selectedCrateTypeCode[\s\S]{0,180}snapshot:/, "captures retain no crate identity field");
 console.log("Warehouse T2 weighing HMI QA passed: isolated capture tray and ephemeral QA registration flow.");

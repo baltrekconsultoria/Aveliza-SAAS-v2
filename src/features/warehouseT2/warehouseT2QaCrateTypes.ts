@@ -1,0 +1,31 @@
+/** Reference-only QA crate types. This catalog has no persistence or product identity. */
+export interface WarehouseT2QaCrateType {
+  code: string;
+  tareKg: number;
+  source: "functional_reference";
+}
+
+const crate = (code: string, tareKg: number): WarehouseT2QaCrateType => Object.freeze({ code, tareKg, source: "functional_reference" });
+
+export const warehouseT2QaCrateTypes: readonly WarehouseT2QaCrateType[] = Object.freeze([
+  crate("JA", 6.2), crate("M", 7.0), crate("CU", 5.1), crate("BM", 3.0),
+  crate("BMA", 2.2), crate("BA", 3.0), crate("BT", 2.5), crate("SL", 6.8),
+  crate("BJ", 4.5), crate("BP", 7.1), crate("JM", 6.7), crate("JC", 6.9),
+]);
+
+export function findWarehouseT2QaCrateType(code: string | null | undefined): WarehouseT2QaCrateType | undefined {
+  const normalized = code?.trim().toLocaleUpperCase();
+  return normalized ? warehouseT2QaCrateTypes.find((crateType) => crateType.code === normalized) : undefined;
+}
+
+export function validateWarehouseT2QaCrateTypes(catalog: readonly WarehouseT2QaCrateType[] = warehouseT2QaCrateTypes): string[] {
+  const codes = new Set<string>();
+  const errors: string[] = [];
+  for (const crateType of catalog) {
+    const normalized = crateType.code.trim().toLocaleUpperCase();
+    if (!normalized || codes.has(normalized)) errors.push(`Código de envase inválido o duplicado: ${crateType.code}`);
+    codes.add(normalized);
+    if (!Number.isFinite(crateType.tareKg) || crateType.tareKg < 0) errors.push(`Tara inválida para ${crateType.code}`);
+  }
+  return errors;
+}

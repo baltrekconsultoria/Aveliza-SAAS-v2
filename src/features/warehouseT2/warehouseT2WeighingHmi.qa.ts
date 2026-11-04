@@ -104,8 +104,8 @@ const assertDecimalKeypadRestriction = (sourceText: string) => {
 
 const hmi = readFileSync(new URL("./WarehouseT2WeighingHmi.tsx", import.meta.url), "utf8");
 const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
-assert.match(hmi, /Array\.from\(\{ length: 7 \}/, "seven prototype lists remain visual references");
-assert.match(hmi, /Pendiente de validaci.n/, "prototype lists retain their unknown contract");
+assert.match(hmi, /Array\.from\(\{ length: 7 \}/, "seven HMI ticket positions remain available");
+assert.match(hmi, /Siete posiciones de tickets QA/, "prototype lists become explicit QA ticket positions");
 assert.match(hmi, /Capturas de sesi.n QA . sin asignaci.n operativa/, "captures remain in the QA tray");
 assert.match(hmi, /Revisar capturas QA \(\{summary\.captureCount\}\)/, "the capture review action remains available");
 assert.match(hmi, /role="dialog"/, "the QA tray remains an accessible dialog");
@@ -167,7 +167,24 @@ assert.match(hmi, /listActiveWarehouseT2QaShortcuts\(props\.shortcuts\)/, "only 
 assert.match(hmi, /onSelectShortcut\(shortcut\)/, "quick command selection is functional");
 assert.match(hmi, /Seleccionar no cambia tara, envase ni registra una captura/, "shortcut effects remain constrained");
 assert.match(hmi, /setWarehouseT2QaShortcutActive/, "shortcut activation lifecycle remains available");
-assert.doesNotMatch(hmi, /number === 1 && props\.captures/, "captures are not assigned to a list");
+assert.match(hmi, /associateWarehouseT2QaCapture/, "captures can be explicitly associated to a selected ticket");
+assert.match(hmi, /Ticket \{props\.selectedTicket\.code\} seleccionado/, "selected ticket state is visible to operators");
+assert.match(hmi, /min-h-\[236px\]/, "ticket cards retain a content-based minimum height instead of shrinking below their actions");
+assert.doesNotMatch(hmi, /flex min-h-0 flex-col overflow-hidden rounded-sm border bg-slate-900/, "ticket cards do not hide their own footer or action when space is constrained");
+assert.match(hmi, /overflow-x-auto pb-1/, "only the ticket row provides localized horizontal overflow for narrow windows");
+assert.match(hmi, /Deslice horizontalmente para ver todas las listas y sus acciones/, "narrow ticket-row scrolling has an operator-facing hint");
+assert.match(hmi, /Crear ticket/, "free positions retain a ticket creation action");
+assert.match(hmi, /Seleccionar \/ Ver/, "occupied positions retain a selection action");
+assert.match(hmi, /Ver seleccionado/, "the selected ticket remains visibly distinguished in its action");
+assert.match(hmi, /Aves reales:/, "ticket cards name the actual-bird total explicitly");
+assert.match(hmi, /Kg netos:/, "ticket cards name the net-kilogram total explicitly");
+assert.match(hmi, /role="dialog" aria-modal="true" aria-labelledby="warehouse-t2-ticket-detail-title"/, "ticket detail opens as a modal instead of expanding above the seven positions");
+assert.match(hmi, /ticketDetailCloseRef\.current\?\.focus\(\)/, "ticket detail receives initial focus");
+assert.match(hmi, /ticketDetailTriggerRef\.current\?\.focus\(\)/, "ticket detail restores focus to its trigger when closed");
+assert.match(hmi, /Confirmar cierre/, "ticket close retains an explicit confirmation action");
+assert.match(hmi, /No se puede cerrar este ticket\. Registre al menos una pesada válida/, "known ticket close failures are translated for operators");
+assert.match(hmi, /\(\$\{reason\}\)/, "translated ticket errors retain their technical code for diagnosis");
+assert.match(hmi, /Historial de tickets QA cerrados/, "closed-ticket history remains accessible in a separate dialog");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "capture totals remain capture-derived");
 assert.match(hmi, /disabled title="No disponible en este prototipo"/, "operational actions remain disabled");
 assert.match(hmi, /Preparar registro QA/, "registration is separately prepared");
@@ -178,7 +195,7 @@ assert.match(hmi, /focus-visible:ring-\[#1d4ed8\]/, "Capture retains the approve
 assert.match(hmi, /disabled:bg-\[#e5e7eb\]/, "disabled Capture has the approved neutral background");
 assert.match(hmi, /disabled:text-\[#4b5563\]/, "disabled Capture has the approved neutral text");
 assert.match(hmi, /lg:h-\[calc\(100dvh-14\.5rem\)\]/, "HMI keeps responsive internal scroll height");
-assert.match(hmi, /overflow-auto overscroll-contain/, "HMI keeps contained internal scrolling");
+assert.match(hmi, /overflow-y-auto overscroll-contain/, "HMI keeps contained vertical scrolling without creating page-wide horizontal clipping");
 assert.match(hmi, /number === 5 \? "border-cyan-500 bg-cyan-50"/, "list 5 retains its visual distinction");
 assert.match(hmi, /number === 6 \? "border-amber-500"/, "list 6 retains its visual distinction");
 assert.match(hmi, /REGISTROS DE SESIÓN QA/, "confirmed registrations have a separate session log");

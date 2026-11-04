@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import * as ts from "typescript";
+import { appendWarehouseT2NumericQaBuffer, validateWarehouseT2NumericQaInput, warehouseT2NumericQaFields } from "./warehouseT2NumericQaEditing";
 
 type ShortcutControl = ts.JsxSelfClosingElement | ts.JsxOpeningElement;
 
@@ -77,6 +78,30 @@ const assertShortcutFields = (sourceText: string) => {
   assert.match(getAttribute(controls.find((item) => getLabel(item, source) === "Código visible")!, "placeholder", source) ?? "", /Ej\.: M6/, "shortcut code placeholder remains readable");
 };
 
+const findDecimalKeypadButton = (sourceText: string) => {
+  const source = ts.createSourceFile("WarehouseT2WeighingHmi.tsx", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let decimalButton: ts.JsxElement | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "button" && node.children.some((child) => ts.isJsxText(child) && child.getText(source).trim() === ".")) decimalButton = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(decimalButton, "touch keypad retains its decimal button");
+  return { source, decimalButton: decimalButton! };
+};
+
+const assertDecimalKeypadRestriction = (sourceText: string) => {
+  const { source, decimalButton } = findDecimalKeypadButton(sourceText);
+  const disabled = decimalButton.openingElement.attributes.properties.find((property): property is ts.JsxAttribute => ts.isJsxAttribute(property) && ts.isIdentifier(property.name) && property.name.text === "disabled");
+  assert.ok(disabled?.initializer && ts.isJsxExpression(disabled.initializer), "decimal button has an expression-valued disabled attribute");
+  const expression = disabled.initializer.expression;
+  assert.ok(expression && ts.isPrefixUnaryExpression(expression) && expression.operator === ts.SyntaxKind.ExclamationToken, "decimal button is disabled when decimal entry is not allowed");
+  assert.ok(ts.isPropertyAccessExpression(expression.operand), "decimal disabled condition reads the active numeric descriptor");
+  assert.equal(expression.operand.expression.getText(source), "activeNumericDescriptor", "decimal condition is based on the active field");
+  assert.ok(expression.operand.questionDotToken, "decimal condition disables the button when no field is active");
+  assert.equal(expression.operand.name.text, "allowsDecimal", "decimal condition uses the field decimal capability");
+};
+
 const hmi = readFileSync(new URL("./WarehouseT2WeighingHmi.tsx", import.meta.url), "utf8");
 const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
 assert.match(hmi, /Array\.from\(\{ length: 7 \}/, "seven prototype lists remain visual references");
@@ -86,14 +111,42 @@ assert.match(hmi, /Revisar capturas QA \(\{summary\.captureCount\}\)/, "the capt
 assert.match(hmi, /role="dialog"/, "the QA tray remains an accessible dialog");
 assert.match(hmi, /event\.key === "Escape"/, "Escape closes the tray or cancels only preparation");
 assert.match(hmi, /Teclado t.ctil num.rico QA/, "the touch numeric editor remains distinct");
+assert.equal((hmi.match(/aria-label="Teclado táctil numérico QA"/g) ?? []).length, 1, "there is exactly one touch numeric keypad");
+assert.match(hmi, /grid-cols-\[188px_minmax\(430px,1\.75fr\)_214px_250px\]/, "the keypad occupies the left HMI panel");
+assert.doesNotMatch(hmi, /\{activeNumericDescriptor && <section aria-label="Teclado táctil numérico QA"/, "the former conditional central keypad is removed");
 assert.match(hmi, /aria-label="Editar datos num.ricos QA"/, "numeric editor selection remains named");
 assert.match(hmi, /numericEditBuffer/, "numeric editing remains buffered");
 assert.match(hmi, /validateWarehouseT2NumericQaInput/, "numeric input remains validated");
 assert.match(hmi, /numericCallbacks\[activeNumericField\]\(numericEditBuffer\)/, "only the selected numeric callback is invoked");
+assert.match(hmi, /numericEditReplacementPending/, "the first digit replacement state remains explicit");
+assert.match(hmi, /appendWarehouseT2NumericQaBuffer/, "the keypad normalizes and appends through the shared buffer helper");
+assert.match(hmi, /eraseWarehouseT2NumericQaBuffer/, "the keypad erases through the shared buffer helper");
 assert.match(hmi, /Borrar/, "touch editor supports erase");
 assert.match(hmi, /Limpiar/, "touch editor supports clear");
 assert.match(hmi, /Cancelar/, "touch editor supports cancel");
-assert.match(hmi, /keypadKeys\.map\(\(key\) => <DisabledReferenceButton/, "original keypad remains disabled");
+assert.match(hmi, /label="10 · 11 · 12 · \+"/, "legacy 10, 11, 12 and plus remain inactive visual references");
+assert.deepEqual(warehouseT2NumericQaFields.map(({ id, allowsDecimal }) => ({ id, allowsDecimal })), [
+  { id: "cantidadJabas", allowsDecimal: false },
+  { id: "taraUnitaria", allowsDecimal: true },
+  { id: "avesPorJaba", allowsDecimal: false },
+  { id: "avesReales", allowsDecimal: false },
+], "only Tara kg allows decimal input");
+assertDecimalKeypadRestriction(hmi);
+assert.equal(appendWarehouseT2NumericQaBuffer("2", ",", false), "2.", "the comma key is normalized to a decimal point");
+assert.equal(validateWarehouseT2NumericQaInput("taraUnitaria", "2.5"), null, "Tara kg accepts decimals");
+for (const field of ["cantidadJabas", "avesPorJaba", "avesReales"] as const) assert.notEqual(validateWarehouseT2NumericQaInput(field, "2.5"), null, `${field} rejects decimals`);
+assert.match(hmi, /\(event\.key === "\." \|\| event\.key === ","\) && activeNumericDescriptor\?\.allowsDecimal/, "physical keyboard accepts dot and comma only when the active field allows decimals");
+assert.throws(
+  () => assertDecimalKeypadRestriction(hmi.replace("disabled={!activeNumericDescriptor?.allowsDecimal}", "disabled={activeNumericDescriptor?.allowsDecimal}")),
+  /disabled when decimal entry is not allowed/,
+  "the QA check fails if the decimal restriction is inverted",
+);
+assert.match(hmi, /event\.key === "Enter"/, "Enter confirms the active touch edit");
+assert.match(hmi, /event\.key === "Backspace"/, "Backspace erases the active touch buffer");
+assert.match(hmi, /target\?\.matches\("input, select, textarea, \[contenteditable='true'\]"\)/, "physical key handling avoids other forms");
+assert.match(hmi, /!activeNumericField && canCaptureWeight/, "capture is blocked while a buffer is pending");
+assert.match(hmi, /disabled=\{Boolean\(activeNumericField\)\}/, "shortcuts and direct numeric fields do not overwrite a pending edit");
+assert.match(hmi, /min-h-11/, "touch controls meet the 44px target size");
 assert.match(hmi, /Configurar atajos QA/, "shortcut configuration is explicitly available");
 assert.match(hmi, /CONFIGURACIÓN QA · NO GUARDADA/, "shortcut configuration is explicitly ephemeral");
 assert.match(hmi, /bg-\[#f8fafc\] p-4 text-\[#111827\]/, "shortcut dialog uses an explicit high-contrast surface instead of remapped Slate tokens");

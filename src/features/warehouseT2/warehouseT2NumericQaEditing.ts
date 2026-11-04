@@ -7,6 +7,15 @@ export const warehouseT2NumericQaFields: ReadonlyArray<{ id: WarehouseT2NumericQ
   { id: "avesReales", label: "Aves reales", allowsDecimal: false },
 ];
 
+/** Keeps the touch keypad's transient buffer local until explicit confirmation. */
+export function appendWarehouseT2NumericQaBuffer(buffer: string, key: string, replaceCurrentValue: boolean): string {
+  return `${replaceCurrentValue ? "" : buffer}${key === "," ? "." : key}`;
+}
+
+export function eraseWarehouseT2NumericQaBuffer(buffer: string): string {
+  return buffer.slice(0, -1);
+}
+
 /** Validates the local touch-editor buffer before it reaches a QA session callback. */
 export function validateWarehouseT2NumericQaInput(field: WarehouseT2NumericQaField, buffer: string): string | null {
   if (buffer.length === 0) return "Ingrese un valor antes de confirmar.";

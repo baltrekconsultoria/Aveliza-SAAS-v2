@@ -212,7 +212,7 @@ assert.match(hmi, /onSelectCrateType\(code: string\)/, "HMI receives the crate s
 assert.match(hmi, /Envase \$\{crateType\.code\}/, "known crate controls are explicitly labeled as crate context");
 assert.match(hmi, /Otros envases QA/, "additional crate types use a compact secondary selector");
 assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\}/, "selected crate and applied tare are visibly stated");
-assert.match(hmi, /Tara manual · Sin envase seleccionado/, "manual tare state is visibly stated");
+assert.match(hmi, /Sin envase · Tara \$\{props\.taraUnitaria === 2\.1 \? "predeterminada QA" : "manual"\}/, "tare state distinguishes the QA default from manual entry");
 assert.match(hmi, /Confirme o cancele la edición numérica antes de cambiar el envase\./, "pending numeric edits block crate changes without losing the buffer");
 assert.match(hmi, /const chooseCrateType = \(code: string\) => \{ if \(activeNumericField\)/, "crate callback has a numeric-edit guard");
 assert.match(hmi, /findWarehouseT2QaCrateType/, "HMI only enables catalog-backed crate references");
@@ -220,5 +220,7 @@ assert.match(preview, /const \[selectedCrateTypeCode, setSelectedCrateTypeCode\]
 assert.match(preview, /setSelectedCrateTypeCode\(crateType\.code\)[\s\S]*setTaraUnitaria\(crateType\.tareKg\)/, "crate selection applies only its documented unit tare");
 assert.match(preview, /function setManualTare[\s\S]*setSelectedCrateTypeCode\(null\)/, "manual tare edits clear the crate selection");
 assert.match(preview, /onTaraUnitaria=\{setManualTare\}/, "both direct input and keypad confirmation use manual tare semantics");
-assert.doesNotMatch(preview, /crateTypeCode|selectedCrateTypeCode[\s\S]{0,180}snapshot:/, "captures retain no crate identity field");
+assert.match(preview, /container: selectedCrateTypeCode \? \{ mode: "catalog"/, "captures retain explicit crate identity when selected");
+assert.match(preview, /origin: tareOrigin/, "captures retain explicit non-catalog tare origin");
+assert.match(preview, /selectedProduct \? \{ \.\.\.selectedProduct \} : null/, "captures retain explicit product identity independently from visual shortcut selection");
 console.log("Warehouse T2 weighing HMI QA passed: isolated capture tray and ephemeral QA registration flow.");

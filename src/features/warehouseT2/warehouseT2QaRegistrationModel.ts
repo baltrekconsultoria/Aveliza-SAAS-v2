@@ -1,4 +1,5 @@
 import type { WarehouseT2PreviewCapture } from "./types";
+import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
 
 export interface WarehouseT2QaDestination {
   id: "qa-destination-a" | "qa-destination-b" | "qa-destination-c";
@@ -28,8 +29,6 @@ export interface WarehouseT2QaRegistrationRequest {
   syntheticDestinationId: string | null;
   registeredAt: string;
 }
-
-const cloneCapture = (capture: WarehouseT2PreviewCapture): Readonly<WarehouseT2PreviewCapture> => ({ ...capture });
 
 export const isWarehouseT2QaDestinationId = (value: string | null): value is WarehouseT2QaDestination["id"] =>
   warehouseT2QaDestinations.some((destination) => destination.id === value);
@@ -61,7 +60,7 @@ export const registerWarehouseT2QaCapture = ({
   return [{
     id: `qa-registration-${captureId}`,
     captureId,
-    capturedSnapshot: cloneCapture(capture),
+    capturedSnapshot: cloneWarehouseT2QaCaptureSnapshot(capture),
     syntheticDestinationId,
     registeredAt,
     source: "qa_simulation",

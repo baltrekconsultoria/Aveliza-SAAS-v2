@@ -37,7 +37,7 @@ assert.equal(canCaptureWeight({ ...validCapture, birdsPerCrate: -1 }), false, "a
 assert.equal(canCaptureWeight({ ...validCapture, actualBirds: -1 }), false, "aves reales negativas rechaza captura");
 
 const capture = (overrides: Partial<WarehouseT2PreviewCapture> = {}): WarehouseT2PreviewCapture => ({
-  id: "capture-001", scaleId: "BAL-01", pesoBruto: 125.4, taraUnitaria: 2.1, cantidadJabas: 5, taraTotal: 10.5, pesoNeto: 114.9, avesPorJaba: 7, avesTeoricas: 35, avesReales: 33, capturedAt: "2026-10-26T10:00:00.000Z", source: "simulator", ...overrides,
+  id: "capture-001", scaleId: "BAL-01", pesoBruto: 125.4, taraUnitaria: 2.1, cantidadJabas: 5, taraTotal: 10.5, pesoNeto: 114.9, avesPorJaba: 7, avesTeoricas: 35, avesReales: 33, capturedAt: "2026-10-26T10:00:00.000Z", source: "simulator", product: null, container: { mode: "without_catalog", code: null, tareKg: 2.1, origin: "qa_default" }, ...overrides,
 });
 assert.deepEqual(summarizeWarehouseT2QaSession([]), { captureCount: 0, grossWeightKg: 0, totalTareKg: 0, netWeightKg: 0, crateCount: 0 }, "empty session is descriptive zeroes");
 assert.deepEqual(summarizeWarehouseT2QaSession([capture()]), { captureCount: 1, grossWeightKg: 125.4, totalTareKg: 10.5, netWeightKg: 114.9, crateCount: 5 }, "one capture is preserved");

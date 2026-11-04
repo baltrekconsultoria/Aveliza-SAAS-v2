@@ -13,6 +13,18 @@ export interface ScaleReading {
   source: ScaleSource;
 }
 
+/** Product identity copied at capture time, never resolved from a later catalog. */
+export interface WarehouseT2QaCapturedProduct {
+  code: string;
+  description: string;
+  source: "qa_shortcut";
+}
+
+/** Explicitly records whether the tare came from a QA crate selection or not. */
+export type WarehouseT2QaCapturedContainer =
+  | { mode: "catalog"; code: string; tareKg: number }
+  | { mode: "without_catalog"; code: null; tareKg: number; origin: "qa_default" | "manual" };
+
 export interface WarehouseT2PreviewCapture {
   id: string;
   scaleId: string;
@@ -26,6 +38,8 @@ export interface WarehouseT2PreviewCapture {
   avesReales: number;
   capturedAt: string;
   source: ScaleSource;
+  product: WarehouseT2QaCapturedProduct | null;
+  container: WarehouseT2QaCapturedContainer;
 }
 
 /**

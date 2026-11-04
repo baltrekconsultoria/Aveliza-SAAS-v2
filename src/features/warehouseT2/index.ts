@@ -19,6 +19,8 @@ export type { ScaleProvider } from "./scaleProvider";
 export type {
   ScaleReading,
   ScaleSource,
+  WarehouseT2QaCapturedContainer,
+  WarehouseT2QaCapturedProduct,
   WarehouseT2PreviewCapture,
   WarehouseT2ReceptionContext,
   WarehouseT2ReceptionContextOption,

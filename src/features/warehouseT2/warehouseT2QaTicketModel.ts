@@ -1,4 +1,5 @@
 import type { WarehouseT2PreviewCapture } from "./types";
+import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
 
 export type WarehouseT2QaTicketStatus = "OPEN" | "CLOSED";
 export type WarehouseT2QaTicketRejectReason = "invalid_position" | "position_occupied" | "duplicate_ticket_id" | "ticket_not_found" | "ticket_closed" | "capture_not_found" | "capture_already_associated" | "duplicate_capture" | "ticket_not_closable" | "ticket_already_closed";
@@ -8,7 +9,6 @@ export interface WarehouseT2QaTicketTotals { weighingCount: number; grossWeightK
 export type WarehouseT2QaTicketResult = { ok: true; tickets: readonly WarehouseT2QaTicket[]; ticket: WarehouseT2QaTicket } | { ok: false; reason: WarehouseT2QaTicketRejectReason; tickets: readonly WarehouseT2QaTicket[] };
 
 const validPosition = (position: number) => Number.isInteger(position) && position >= 1 && position <= 7;
-const cloneCapture = (capture: WarehouseT2PreviewCapture): Readonly<WarehouseT2PreviewCapture> => Object.freeze({ ...capture });
 const invalid = (tickets: readonly WarehouseT2QaTicket[], reason: WarehouseT2QaTicketRejectReason): WarehouseT2QaTicketResult => ({ ok: false, reason, tickets });
 const sum = (values: readonly number[]) => Number(values.reduce((total, value) => total + value, 0).toPrecision(15));
 
@@ -31,7 +31,7 @@ export const associateWarehouseT2QaCapture = (tickets: readonly WarehouseT2QaTic
   if (!input.capture) return invalid(tickets, "capture_not_found");
   if (ticket.weighings.some((weighing) => weighing.captureId === input.capture!.id)) return invalid(tickets, "duplicate_capture");
   if (isWarehouseT2QaCaptureAssociated(tickets, input.capture.id)) return invalid(tickets, "capture_already_associated");
-  const updated: WarehouseT2QaTicket = { ...ticket, weighings: [...ticket.weighings, { captureId: input.capture.id, capturedSnapshot: cloneCapture(input.capture), associatedAt: input.associatedAt }] };
+  const updated: WarehouseT2QaTicket = { ...ticket, weighings: [...ticket.weighings, { captureId: input.capture.id, capturedSnapshot: cloneWarehouseT2QaCaptureSnapshot(input.capture), associatedAt: input.associatedAt }] };
   return { ok: true, tickets: tickets.map((candidate) => candidate.id === ticket.id ? updated : candidate), ticket: updated };
 };
 export const isWarehouseT2QaClosingWeighingValid = (weighing: WarehouseT2QaTicketWeighing): boolean => {

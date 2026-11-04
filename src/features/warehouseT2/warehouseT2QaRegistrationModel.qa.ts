@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { isWarehouseT2QaCaptureRegistered, pendingWarehouseT2QaRegistrationCount, registerWarehouseT2QaCapture } from "./warehouseT2QaRegistrationModel";
 import type { WarehouseT2PreviewCapture } from "./types";
 
-const capture = (id: string): WarehouseT2PreviewCapture => ({ id, scaleId: "Balanza 1", pesoBruto: 100, taraUnitaria: 2, cantidadJabas: 4, taraTotal: 8, pesoNeto: 92, avesPorJaba: 10, avesTeoricas: 40, avesReales: 39, capturedAt: "2026-11-02T10:00:00.000Z", source: "simulator" });
+const capture = (id: string): WarehouseT2PreviewCapture => ({ id, scaleId: "Balanza 1", pesoBruto: 100, taraUnitaria: 2, cantidadJabas: 4, taraTotal: 8, pesoNeto: 92, avesPorJaba: 10, avesTeoricas: 40, avesReales: 39, capturedAt: "2026-11-02T10:00:00.000Z", source: "simulator", product: { code: "M", description: "Macho", source: "qa_shortcut" }, container: { mode: "catalog", code: "JC", tareKg: 6.9 } });
 const first = capture("capture-a");
 const registeredAt = "2026-11-02T10:01:00.000Z";
 

@@ -16,5 +16,9 @@ assert.deepEqual(Object.keys(applyWarehouseT2QaShortcut(selected, 3)).sort(), ["
 const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
 const hmi = readFileSync(new URL("./WarehouseT2WeighingHmi.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(preview + hmi, /localStorage|sessionStorage|indexedDB|\.insert\(|\.update\(|\.delete\(|functions\.invoke|fetch\(/i, "shortcuts add neither persistence nor external mutations");
-assert.doesNotMatch(preview, /product.*capturedAt|product.*source/i, "capture contract remains product-identity-free");
+const shortcutHandler = preview.slice(preview.indexOf("function selectShortcut"), preview.indexOf("function selectCrateType"));
+const captureHandler = preview.slice(preview.indexOf("function capture"), preview.indexOf("function createTicket"));
+assert.ok(shortcutHandler.includes("setSelectedProduct("), "shortcut selection records an explicit product");
+assert.ok(shortcutHandler.includes("shortcut.product.code") && shortcutHandler.includes("shortcut.product.description") && shortcutHandler.includes('source: "qa_shortcut"'), "shortcut product identity is copied from the selected shortcut");
+assert.ok(captureHandler.includes("selectedProduct ? { ...selectedProduct } : null"), "capture snapshots clone the explicit product rather than resolving the mutable shortcut catalog later");
 console.log("Warehouse T2 QA shortcuts passed: ephemeral catalog, validation, lifecycle, and shortcut proposal.");

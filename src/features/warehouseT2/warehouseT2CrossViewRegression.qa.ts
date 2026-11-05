@@ -11,6 +11,7 @@ const board = read("./WarehouseT2DispatchBoard.tsx");
 const sheet = read("./WarehouseT2DispatchSheet.tsx");
 const salesOrders = read("./WarehouseT2SalesOrdersQaView.tsx");
 const movements = read("./WarehouseT2QaMovementsView.tsx");
+const traceability = read("./WarehouseT2QaTraceabilityView.tsx");
 const cargaListModel = read("./warehouseT2CargaListQaModel.ts");
 
 const views = [
@@ -19,6 +20,7 @@ const views = [
   ["weighing", "Pesaje HMI", "warehouse-t2-weighing-view", "WarehouseT2WeighingHmi"],
   ["sales-orders", "Pedidos de Venta QA", "warehouse-t2-sales-orders-view", "WarehouseT2SalesOrdersQaView"],
   ["movements", "Movimientos QA", "warehouse-t2-movements-view", "WarehouseT2QaMovementsView"],
+  ["traceability", "Trazabilidad QA", "warehouse-t2-traceability-view", "WarehouseT2QaTraceabilityView"],
 ] as const;
 
 const expectedViewIds = views.map(([view]) => view);
@@ -104,7 +106,7 @@ const validatePreviewStructure = (source: string) => {
   visit(sourceFile);
 
   assert.equal(tabCollections.length, 1, "exactly one literal collection must generate role=tab buttons");
-  assert.deepEqual(tabCollections[0], expectedViewIds, "tab collection must contain exactly the five approved views, once each");
+  assert.deepEqual(tabCollections[0], expectedViewIds, "tab collection must contain exactly the six approved views, once each");
   assert.deepEqual(branches.map(({ view }) => view).sort(), [...expectedViewIds].sort(), "exactly one complete activeView render branch must exist for each approved view");
   for (const [view, , , component] of views) {
     const branch = branches.find((candidate) => candidate.view === view);
@@ -116,14 +118,14 @@ const validatePreviewStructure = (source: string) => {
   }
 };
 
-assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "movements">\("dispatch"\)/, "dispatch remains the initial QA view");
-assert.match(preview, /aria-label="Vistas de Warehouse T2"/, "the five-view navigation remains named");
+assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "movements" \| "traceability">\("dispatch"\)/, "dispatch remains the initial QA view");
+assert.match(preview, /aria-label="Vistas de Warehouse T2"/, "the six-view navigation remains named");
 assert.match(preview, /aria-controls=\{`warehouse-t2-\$\{view\}-view`\}/, "tabs retain their panel linkage");
-assert.match(preview, /view === "dispatch" \? "Tablero de despacho" : view === "sheet" \? "Hoja de despacho QA" : view === "weighing" \? "Pesaje HMI" : view === "sales-orders" \? "Pedidos de Venta QA" : "Movimientos QA"/, "the typed five-view switch retains its visible label correspondence");
+assert.match(preview, /view === "dispatch" \? "Tablero de despacho" : view === "sheet" \? "Hoja de despacho QA" : view === "weighing" \? "Pesaje HMI" : view === "sales-orders" \? "Pedidos de Venta QA" : view === "movements" \? "Movimientos QA" : "Trazabilidad QA"/, "the typed six-view switch retains its visible label correspondence");
 validatePreviewStructure(preview);
-const sixthTabPreview = preview.replace('["dispatch", "sheet", "weighing", "sales-orders", "movements"] as const', '["dispatch", "sheet", "weighing", "sales-orders", "movements", "unexpected"] as const');
-assert.notEqual(sixthTabPreview, preview, "negative fixture must add a sixth tab");
-assert.throws(() => validatePreviewStructure(sixthTabPreview), /exactly the five approved views/, "a sixth tab must fail the structural contract");
+const seventhTabPreview = preview.replace('["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const', '["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability", "unexpected"] as const');
+assert.notEqual(seventhTabPreview, preview, "negative fixture must add a seventh tab");
+assert.throws(() => validatePreviewStructure(seventhTabPreview), /exactly the six approved views/, "an unapproved seventh tab must fail the structural contract");
 const crossMountedPreview = preview.replace('<WarehouseT2DispatchBoard /></div>}', '<WarehouseT2DispatchBoard /><WarehouseT2DispatchSheet /></div>}');
 assert.notEqual(crossMountedPreview, preview, "negative fixture must introduce a second view component in the dispatch branch");
 assert.throws(() => validatePreviewStructure(crossMountedPreview), /dispatch branch must not mount WarehouseT2DispatchSheet/, "a cross-mounted view must fail the structural contract");
@@ -135,6 +137,7 @@ assert.doesNotMatch(qaPage, /<App\b|useDriverOfflineSync|useNotifications|r2-upl
 const crossViewSources = [
   ["WarehouseT2PreviewPage.tsx", preview], ["WarehouseT2DispatchBoard.tsx", board], ["WarehouseT2DispatchSheet.tsx", sheet],
   ["WarehouseT2WeighingHmi.tsx", hmi], ["WarehouseT2SalesOrdersQaView.tsx", salesOrders], ["WarehouseT2QaMovementsView.tsx", movements],
+  ["WarehouseT2QaTraceabilityView.tsx", traceability],
 ] as const;
 assert.deepEqual(crossViewSources.flatMap(([fileName, source]) => findExternalOperationCalls(source, fileName)), [], "cross-view QA surfaces add no direct mutation or remote operation");
 assert.deepEqual(findExternalOperationCalls("busy.current.delete(id);", "local-set.tsx"), [], "busy.current.delete is the allowed local Set cleanup");
@@ -151,7 +154,7 @@ assert.match(hmi, /warehouseT2QaTicketModel/, "ticket positions use their dedica
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "HMI captures remain in its independent QA tray");
 assert.match(preview, /selectedCrateTypeCode/, "crate selection remains owned by the isolated Preview session");
 assert.match(preview, /onSelectCrateType=\{selectCrateType\}/, "Preview connects the crate callback to the HMI");
-assert.doesNotMatch(preview + hmi + movements, /localStorage|sessionStorage|indexedDB/, "QA views add no browser persistence");
+assert.doesNotMatch(preview + hmi + movements + traceability, /localStorage|sessionStorage|indexedDB/, "QA views add no browser persistence");
 assert.match(salesOrders, /projectWarehouseT2SalesOrdersForQa/, "sales orders remain a local QA projection");
 
 assert.match(cargaListModel, /nineCargas: \{ cargas: Array\.from\(\{ length: 9 \}/, "the C.1 fixture retains nine cargas");

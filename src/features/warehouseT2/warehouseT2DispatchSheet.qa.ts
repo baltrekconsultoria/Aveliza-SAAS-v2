@@ -13,5 +13,5 @@ assert.equal(changed[0].distribution["supplier-demo-b"].M, 7); assert.equal(chan
 assert.equal(dispatchSheetTotal(changed[0]), 42); assert.equal(dispatchSheetDelta(changed[0]), 2); assert.equal(dispatchSheetSupplierTotal(changed, "supplier-demo-b"), 42); assert.equal(dispatchSheetZoneTotal(changed, "zone-north"), 72); assert.equal(dispatchSheetAccumulatedDelta(changed), 0, "the intentionally unmatched synthetic south row offsets this local edit");
 assert.equal(isDispatchSheetInteger("0"), true); for (const invalid of ["", "1.5", "Infinity", "NaN", "-1"]) assert.equal(isDispatchSheetInteger(invalid), false);
 assert.match(component, /event\.key === "Enter"/); assert.match(component, /event\.key === "Tab"/); assert.match(component, /event\.key === "Escape"/); assert.match(component, /setActiveCell\(null\)/);
-assert.match(preview, /Hoja de despacho QA/); assert.match(preview, /Pedidos de Venta QA/); assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders">\("dispatch"\)/);
+assert.match(preview, /Hoja de despacho QA/); assert.match(preview, /Pedidos de Venta QA/); assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "movements">\("dispatch"\)/);
 console.log("Warehouse T2 dispatch sheet QA passed: supplier matrix, zones, local editing, totals, deltas and isolation.");

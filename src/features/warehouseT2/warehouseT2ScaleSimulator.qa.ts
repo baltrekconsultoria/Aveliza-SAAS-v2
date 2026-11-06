@@ -1,28 +1,34 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 
-const provider = new SimulatorScaleProvider(0);
+const provider = new SimulatorScaleProvider();
 const initial = provider.getSnapshot();
-
 assert.deepEqual(initial.map((reading) => reading.scaleId), ["BAL-01", "BAL-02", "BAL-03"]);
-assert.ok(initial.every((reading) => reading.unit === "kg" && reading.source === "simulator" && Number.isFinite(Date.parse(reading.capturedAt))));
-assert.deepEqual(initial.map((reading) => [reading.weightKg, reading.online, reading.stable]), [[24.8, true, true], [26.9, true, false], [0, false, true]]);
-
+assert.ok(initial.some((reading) => reading.online && reading.stable && reading.weightKg > 0), "at least one simulated scale is capturable");
+provider.start(); provider.stop(); provider.start(); provider.stop();
+assert.deepEqual(provider.getSnapshot(), initial, "start/stop does not advance readings");
 let notifications = 0;
-let lastSnapshot = initial;
-const unsubscribe = provider.subscribe((snapshot) => { notifications += 1; lastSnapshot = snapshot; });
-provider.step();
+const unsubscribe = provider.subscribe(() => { notifications += 1; });
+const captured = provider.getSnapshot().find((reading) => reading.scaleId === "BAL-01")!;
+provider.advanceAfterAcceptedCapture();
+const afterCapture = provider.getSnapshot();
+assert.notDeepEqual(afterCapture, initial, "an accepted capture advances the complete scene");
+assert.ok(afterCapture.some((reading) => reading.online && reading.stable && reading.weightKg > 0), "every scene retains an available scale");
+assert.equal(captured.weightKg, initial[0].weightKg, "the captured snapshot remains immutable");
 assert.equal(notifications, 1);
-assert.deepEqual(lastSnapshot.map((reading) => [reading.weightKg, reading.online, reading.stable]), [[25.1, true, false], [26.9, true, true], [18.4, true, false]]);
-
-unsubscribe();
-provider.step();
-assert.equal(notifications, 1, "unsubscribed listeners must not receive updates");
-
-const timerProvider = new SimulatorScaleProvider(5);
-timerProvider.start();
-timerProvider.stop();
-await new Promise((resolve) => setTimeout(resolve, 20));
-assert.deepEqual(timerProvider.getSnapshot().map((reading) => [reading.weightKg, reading.online, reading.stable]), [[24.8, true, true], [26.9, true, false], [0, false, true]], "stop clears the scheduled simulator advance");
-
+let hasOffline = initial.some((reading) => !reading.online);
+let hasUnstable = initial.some((reading) => reading.online && !reading.stable);
+for (let capture = 0; capture < 20; capture += 1) {
+  provider.advanceAfterAcceptedCapture();
+  const scene = provider.getSnapshot();
+  assert.ok(scene.some((reading) => reading.online && reading.stable && reading.weightKg > 0), `scene ${capture} retains an available scale`);
+  hasOffline ||= scene.some((reading) => !reading.online);
+  hasUnstable ||= scene.some((reading) => reading.online && !reading.stable);
+}
+assert.ok(hasOffline, "the scene sequence includes offline readings");
+assert.ok(hasUnstable, "the scene sequence includes unstable readings");
+unsubscribe(); provider.advanceAfterAcceptedCapture(); assert.equal(notifications, 21, "unsubscribe detaches listener");
+const source = readFileSync(new URL("./SimulatorScaleProvider.ts", import.meta.url), "utf8");
+assert.doesNotMatch(source, /setInterval|setTimeout/, "the simulator has no autonomous timer");
 console.log("warehouseT2 scale simulator QA: PASS");

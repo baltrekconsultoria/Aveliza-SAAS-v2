@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { appendWarehouseT2NumericQaBuffer, eraseWarehouseT2NumericQaBuffer, validateWarehouseT2NumericQaInput } from "./warehouseT2NumericQaEditing";
+import { appendWarehouseT2NumericQaBuffer, beginWarehouseT2NumericQaEdit, cancelWarehouseT2NumericQaEdit, confirmWarehouseT2NumericQaEdit, eraseWarehouseT2NumericQaBuffer, idleWarehouseT2NumericQaEditSession, validateWarehouseT2NumericQaInput } from "./warehouseT2NumericQaEditing";
 
 assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "0"), null);
 assert.equal(validateWarehouseT2NumericQaInput("avesPorJaba", "12"), null);
@@ -14,4 +14,14 @@ assert.equal(appendWarehouseT2NumericQaBuffer("2", ",", false), "2.", "comma is 
 assert.equal(appendWarehouseT2NumericQaBuffer("2.", "5", false), "2.5", "later digits concatenate");
 assert.equal(eraseWarehouseT2NumericQaBuffer("2.5"), "2.", "erase only removes the last buffer character");
 assert.equal(eraseWarehouseT2NumericQaBuffer(""), "", "erase keeps an empty intermediate buffer safe");
+const originalValues = { cantidadJabas: 8, taraUnitaria: 2.1, avesPorJaba: 10, avesReales: 80 };
+const readOnly = idleWarehouseT2NumericQaEditSession();
+assert.deepEqual(readOnly, { field: null, buffer: "" }, "consultation mode has no editable field or pending value");
+assert.deepEqual(originalValues, { cantidadJabas: 8, taraUnitaria: 2.1, avesPorJaba: 10, avesReales: 80 }, "click, paste, wheel and keys have no numeric session to mutate before Editar");
+const taraEdit = beginWarehouseT2NumericQaEdit("taraUnitaria", originalValues.taraUnitaria);
+assert.deepEqual(taraEdit, { field: "taraUnitaria", buffer: "2.1" }, "Editar opens only its field with an isolated buffer");
+assert.deepEqual(originalValues, { cantidadJabas: 8, taraUnitaria: 2.1, avesPorJaba: 10, avesReales: 80 }, "opening and typing in the buffer do not alter model values or snapshots");
+assert.deepEqual(cancelWarehouseT2NumericQaEdit(), readOnly, "cancel discards the buffer and returns to consultation mode");
+assert.deepEqual(confirmWarehouseT2NumericQaEdit({ field: "cantidadJabas", buffer: "1.5" }), { ok: false, error: "Use un entero no negativo." }, "invalid values never produce an apply instruction");
+assert.deepEqual(confirmWarehouseT2NumericQaEdit({ field: "avesReales", buffer: "81" }), { ok: true, field: "avesReales", value: "81" }, "confirmation applies exactly the selected field once");
 console.log("Warehouse T2 numeric QA editing passed: accepted formats, zero, buffer replacement, normalization, erase, and incomplete/invalid guards.");

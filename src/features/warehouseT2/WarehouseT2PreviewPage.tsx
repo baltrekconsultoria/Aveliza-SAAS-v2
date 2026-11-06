@@ -45,13 +45,15 @@ export function WarehouseT2PreviewPage() {
   const [contextStatus, setContextStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [contextError, setContextError] = useState<string | null>(null);
   const captureSequence = useRef(0);
+  const captureInFlight = useRef(false);
   const taraTotal = calculateTotalTare({ crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria });
   const avesTeoricas = calculateTheoreticalBirds({ crateCount: cantidadJabas, birdsPerCrate: avesPorJaba });
 
   useEffect(() => { let active = true; void receptionContextSource.listAvailableContexts().then((options) => { if (active) { setContextOptions(options); setContextsStatus("success"); } }).catch(() => { if (active) { setContextsStatus("error"); setContextError("No fue posible cargar los contextos T1."); } }); return () => { active = false; }; }, [receptionContextSource]);
   useEffect(() => { let active = true; if (!selectedContextId) { setReceptionContext(null); setContextStatus("idle"); return () => { active = false; }; } setContextStatus("loading"); setContextError(null); void receptionContextSource.getContext(selectedContextId).then((context) => { if (active) { setReceptionContext(context); setContextStatus("success"); } }).catch(() => { if (active) { setReceptionContext(null); setContextStatus("error"); setContextError("No fue posible cargar el contexto T1 seleccionado."); } }); return () => { active = false; }; }, [receptionContextSource, selectedContextId]);
   function capture(reading: ScaleReading) {
-    if (!canCaptureWeight({ reading, crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria, birdsPerCrate: avesPorJaba, actualBirds: avesReales })) return;
+    if (captureInFlight.current || !canCaptureWeight({ reading, crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria, birdsPerCrate: avesPorJaba, actualBirds: avesReales })) return;
+    captureInFlight.current = true;
     captureSequence.current += 1;
     const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `warehouse-t2-${Date.now()}-${captureSequence.current}`;
     const capturedAt = new Date().toISOString();
@@ -66,6 +68,9 @@ export function WarehouseT2PreviewPage() {
       const outcome = associateWarehouseT2QaCapture(current, { ticketId: selectedTicketId, capture: snapshot, associatedAt: capturedAt });
       return outcome.ok ? outcome.tickets : current;
     });
+    // The immutable capture is committed before the provider publishes its next full scene.
+    provider.advanceAfterAcceptedCapture();
+    queueMicrotask(() => { captureInFlight.current = false; });
   }
   function createTicket(position: number) {
     setTickets((current) => {

@@ -117,7 +117,7 @@ assert.doesNotMatch(hmi, /\{activeNumericDescriptor && <section aria-label="Tecl
 assert.match(hmi, /aria-label="Editar datos num.ricos QA"/, "numeric editor selection remains named");
 assert.match(hmi, /numericEditBuffer/, "numeric editing remains buffered");
 assert.match(hmi, /validateWarehouseT2NumericQaInput/, "numeric input remains validated");
-assert.match(hmi, /numericCallbacks\[activeNumericField\]\(numericEditBuffer\)/, "only the selected numeric callback is invoked");
+assert.match(hmi, /numericCallbacks\[result\.field\]\(result\.value\)/, "only the explicitly confirmed selected numeric callback is invoked");
 assert.match(hmi, /numericEditReplacementPending/, "the first digit replacement state remains explicit");
 assert.match(hmi, /appendWarehouseT2NumericQaBuffer/, "the keypad normalizes and appends through the shared buffer helper");
 assert.match(hmi, /eraseWarehouseT2NumericQaBuffer/, "the keypad erases through the shared buffer helper");
@@ -145,6 +145,8 @@ assert.match(hmi, /event\.key === "Enter"/, "Enter confirms the active touch edi
 assert.match(hmi, /event\.key === "Backspace"/, "Backspace erases the active touch buffer");
 assert.match(hmi, /target\?\.matches\("input, select, textarea, \[contenteditable='true'\]"\)/, "physical key handling avoids other forms");
 assert.match(hmi, /!activeNumericField && canCaptureWeight/, "capture is blocked while a buffer is pending");
+assert.match(hmi, /No hay captura elegible: revise jabas, tara unitaria, aves por jaba y aves reales/, "invalid form values receive a specific capture diagnostic");
+assert.match(hmi, /No hay balanza disponible: espere una escena/, "unavailable scales receive a distinct diagnostic");
 assert.match(hmi, /disabled=\{Boolean\(activeNumericField\)\}/, "shortcuts and direct numeric fields do not overwrite a pending edit");
 assert.match(hmi, /min-h-11/, "touch controls meet the 44px target size");
 assert.match(hmi, /Configurar atajos QA/, "shortcut configuration is explicitly available");
@@ -174,8 +176,10 @@ assert.doesNotMatch(hmi, /flex min-h-0 flex-col overflow-hidden rounded-sm borde
 assert.match(hmi, /overflow-x-auto pb-1/, "only the ticket row provides localized horizontal overflow for narrow windows");
 assert.match(hmi, /Deslice horizontalmente para ver todas las listas y sus acciones/, "narrow ticket-row scrolling has an operator-facing hint");
 assert.match(hmi, /Crear ticket/, "free positions retain a ticket creation action");
-assert.match(hmi, /Seleccionar \/ Ver/, "occupied positions retain a selection action");
-assert.match(hmi, /Ver seleccionado/, "the selected ticket remains visibly distinguished in its action");
+assert.match(hmi, /Seleccionar lista/, "the first action selects an open list without opening detail");
+assert.match(hmi, /Ver detalles/, "a second explicit action opens detail for the selected list");
+assert.match(hmi, /if \(selected\) selectTicket\(ticket\.id, true\); else selectTicket\(ticket\.id\)/, "selection and detail opening remain separate behaviors");
+assert.match(hmi, /ticket\.weighings\.map/, "each list renders only its associated weighing snapshots");
 assert.match(hmi, /Aves reales:/, "ticket cards name the actual-bird total explicitly");
 assert.match(hmi, /Kg netos:/, "ticket cards name the net-kilogram total explicitly");
 assert.match(hmi, /role="dialog" aria-modal="true" aria-labelledby="warehouse-t2-ticket-detail-title"/, "ticket detail opens as a modal instead of expanding above the seven positions");
@@ -196,8 +200,7 @@ assert.match(hmi, /disabled:bg-\[#e5e7eb\]/, "disabled Capture has the approved 
 assert.match(hmi, /disabled:text-\[#4b5563\]/, "disabled Capture has the approved neutral text");
 assert.match(hmi, /lg:h-\[calc\(100dvh-14\.5rem\)\]/, "HMI keeps responsive internal scroll height");
 assert.match(hmi, /overflow-y-auto overscroll-contain/, "HMI keeps contained vertical scrolling without creating page-wide horizontal clipping");
-assert.match(hmi, /number === 5 \? "border-cyan-500 bg-cyan-50"/, "list 5 retains its visual distinction");
-assert.match(hmi, /number === 6 \? "border-amber-500"/, "list 6 retains its visual distinction");
+assert.match(hmi, /ticket\?\.id === props\.selectedTicketId/, "active-list highlighting depends on selected ticket ID, not position");
 assert.match(hmi, /REGISTROS DE SESIÓN QA/, "confirmed registrations have a separate session log");
 assert.match(hmi, /Capturas pendientes de registro QA/, "capture and registration counters remain independent");
 assert.match(hmi, /Registro de prueba confirmado en memoria\. No guardado en el sistema operativo\./, "the ephemeral status is explicit");
@@ -215,6 +218,10 @@ assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\}/, "selected cra
 assert.match(hmi, /Sin envase · Tara \$\{props\.taraUnitaria === 2\.1 \? "predeterminada QA" : "manual"\}/, "tare state distinguishes the QA default from manual entry");
 assert.match(hmi, /Confirme o cancele la edición numérica antes de cambiar el envase\./, "pending numeric edits block crate changes without losing the buffer");
 assert.match(hmi, /const chooseCrateType = \(code: string\) => \{ if \(activeNumericField\)/, "crate callback has a numeric-edit guard");
+assert.match(hmi, /Solo lectura; use Editar \$\{label\}/, "numeric values explicitly announce consultation mode");
+assert.doesNotMatch(hmi, /onActivate/, "displayed numeric values cannot activate an editor");
+assert.match(hmi, /<output aria-label=\{`\$\{label\}: \$\{value\}\. Solo lectura/, "numeric values are non-input output elements");
+assert.match(hmi, /Editar \{field\.label\}/, "existing Editar buttons remain available");
 assert.match(hmi, /findWarehouseT2QaCrateType/, "HMI only enables catalog-backed crate references");
 assert.match(preview, /const \[selectedCrateTypeCode, setSelectedCrateTypeCode\] = useState<string \| null>\(null\)/, "crate selection starts empty and independent from the initial tare");
 assert.match(preview, /setSelectedCrateTypeCode\(crateType\.code\)[\s\S]*setTaraUnitaria\(crateType\.tareKg\)/, "crate selection applies only its documented unit tare");

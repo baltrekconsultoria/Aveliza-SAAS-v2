@@ -25,3 +25,27 @@ export function validateWarehouseT2NumericQaInput(field: WarehouseT2NumericQaFie
   const value = Number(buffer);
   return Number.isFinite(value) && value >= 0 ? null : "Ingrese un número finito no negativo.";
 }
+
+/**
+ * Small, framework-free contract for the HMI numeric editor.  Values remain
+ * outside this session until an explicit, valid confirmation is requested.
+ */
+export type WarehouseT2NumericQaEditSession = Readonly<{ field: WarehouseT2NumericQaField | null; buffer: string }>;
+
+export const idleWarehouseT2NumericQaEditSession = (): WarehouseT2NumericQaEditSession => ({ field: null, buffer: "" });
+
+export function beginWarehouseT2NumericQaEdit(field: WarehouseT2NumericQaField, currentValue: number): WarehouseT2NumericQaEditSession {
+  return { field, buffer: String(currentValue) };
+}
+
+export function cancelWarehouseT2NumericQaEdit(): WarehouseT2NumericQaEditSession {
+  return idleWarehouseT2NumericQaEditSession();
+}
+
+export function confirmWarehouseT2NumericQaEdit(session: WarehouseT2NumericQaEditSession):
+  | { ok: true; field: WarehouseT2NumericQaField; value: string }
+  | { ok: false; error: string } {
+  if (!session.field) return { ok: false, error: "Seleccione un campo antes de confirmar." };
+  const error = validateWarehouseT2NumericQaInput(session.field, session.buffer);
+  return error ? { ok: false, error } : { ok: true, field: session.field, value: session.buffer };
+}

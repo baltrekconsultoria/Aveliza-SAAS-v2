@@ -32,12 +32,9 @@ function readingFrom(state: SimulatedScaleState): ScaleReading {
 
 /** Deterministic in-memory provider intended only for the Warehouse T2 preview. */
 export class SimulatorScaleProvider implements ScaleProvider {
-  private cursor = 0;
   private readings: ScaleReading[] = SIMULATION_SEQUENCE[0].map(readingFrom);
+  private sceneIndex = 0;
   private listeners = new Set<ScaleListener>();
-  private timer: ReturnType<typeof setInterval> | null = null;
-
-  constructor(private readonly intervalMs = 3000) {}
 
   getSnapshot(): readonly ScaleReading[] {
     return this.readings.map((reading) => ({ ...reading }));
@@ -49,21 +46,17 @@ export class SimulatorScaleProvider implements ScaleProvider {
   }
 
   start(): void {
-    if (this.timer !== null || this.intervalMs <= 0) return;
-    this.timer = setInterval(() => this.step(), this.intervalMs);
+    // Deliberately inert: simulated readings advance only after a valid capture.
   }
 
   stop(): void {
-    if (this.timer !== null) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
+    // Kept for the provider lifecycle contract; there is no autonomous process.
   }
 
-  /** Advances one predefined state; exposed for deterministic QA without waiting. */
-  step(): void {
-    this.cursor = (this.cursor + 1) % SIMULATION_SEQUENCE.length;
-    this.readings = SIMULATION_SEQUENCE[this.cursor].map(readingFrom);
+  /** Advances one complete deterministic scene after, and only after, an accepted capture. */
+  advanceAfterAcceptedCapture(): void {
+    this.sceneIndex = (this.sceneIndex + 1) % SIMULATION_SEQUENCE.length;
+    this.readings = SIMULATION_SEQUENCE[this.sceneIndex].map(readingFrom);
     const snapshot = this.getSnapshot();
     this.listeners.forEach((listener) => listener(snapshot));
   }

@@ -1,6 +1,7 @@
 import type { WarehouseT2PreviewCapture } from "./types";
 import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
 import { findWarehouseT2QaCrateType } from "./warehouseT2QaCrateTypes";
+import { validateWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureEligibility";
 import { calculateWarehouseT2QaTicketTotals, type WarehouseT2QaTicket, type WarehouseT2QaTicketTotals } from "./warehouseT2QaTicketModel";
 
 /** Demonstration-only locations. They are not production warehouse identifiers. */
@@ -133,9 +134,12 @@ export function validateWarehouseT2QaMovementRegistration(movements: readonly Wa
     captureIds.add(weighing.captureId);
     if (!validNumbers(weighing.capturedSnapshot)) return { ok: false, reason: "invalid_weighing" };
     const capture = weighing.capturedSnapshot;
+    // A movement revalidates an existing immutable snapshot. Preserve its public
+    // rejection contract before applying the stricter shared HMI eligibility gate.
     if (capture.product === null || !isNonEmpty(capture.product.code) || !isNonEmpty(capture.product.description)) return { ok: false, reason: "product_not_selected" };
     if (capture.container.mode !== "catalog") return { ok: false, reason: "tare_not_from_catalog" };
     if (!isNonEmpty(capture.container.code) || findWarehouseT2QaCrateType(capture.container.code) === undefined) return { ok: false, reason: "container_not_selected" };
+    if (!validateWarehouseT2QaCaptureSnapshot(capture).ok) return { ok: false, reason: "invalid_weighing" };
   }
   const totals = calculateWarehouseT2QaTicketTotals(ticket);
   if (![totals.grossWeightKg, totals.totalTareKg, totals.netWeightKg, totals.crateCount, totals.actualBirds].every(Number.isFinite) || totals.netWeightKg <= 0 || totals.crateCount <= 0 || totals.actualBirds <= 0) return { ok: false, reason: "invalid_weighing" };

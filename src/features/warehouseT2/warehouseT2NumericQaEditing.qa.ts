@@ -1,9 +1,15 @@
 import { strict as assert } from "node:assert";
 import { appendWarehouseT2NumericQaBuffer, beginWarehouseT2NumericQaEdit, cancelWarehouseT2NumericQaEdit, confirmWarehouseT2NumericQaEdit, eraseWarehouseT2NumericQaBuffer, idleWarehouseT2NumericQaEditSession, validateWarehouseT2NumericQaInput } from "./warehouseT2NumericQaEditing";
 
-assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "0"), null);
+assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "1"), null);
+assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "10"), null);
+assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "0"), "Máximo provisional QA: 10 jabas");
+assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "11"), "Máximo provisional QA: 10 jabas");
 assert.equal(validateWarehouseT2NumericQaInput("avesPorJaba", "12"), null);
-assert.equal(validateWarehouseT2NumericQaInput("taraUnitaria", "2.10"), null);
+assert.equal(validateWarehouseT2NumericQaInput("avesPorJaba", "6"), null);
+assert.equal(validateWarehouseT2NumericQaInput("avesReales", "60"), null);
+assert.equal(validateWarehouseT2NumericQaInput("avesReales", "100"), null);
+assert.equal(validateWarehouseT2NumericQaInput("taraUnitaria", "7.1"), null);
 assert.equal(validateWarehouseT2NumericQaInput("avesReales", ""), "Ingrese un valor antes de confirmar.");
 assert.equal(validateWarehouseT2NumericQaInput("taraUnitaria", "0."), "Use un decimal no negativo completo.");
 assert.equal(validateWarehouseT2NumericQaInput("cantidadJabas", "1.5"), "Use un entero no negativo.");

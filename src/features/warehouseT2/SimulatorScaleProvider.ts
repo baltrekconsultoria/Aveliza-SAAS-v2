@@ -5,17 +5,17 @@ type SimulatedScaleState = Pick<ScaleReading, "scaleId" | "weightKg" | "stable" 
 
 const SIMULATION_SEQUENCE: readonly (readonly SimulatedScaleState[])[] = [
   [
-    { scaleId: "BAL-01", weightKg: 24.8, stable: true, online: true },
+    { scaleId: "BAL-01", weightKg: 96.8, stable: true, online: true },
     { scaleId: "BAL-02", weightKg: 26.9, stable: false, online: true },
     { scaleId: "BAL-03", weightKg: 0, stable: true, online: false },
   ],
   [
     { scaleId: "BAL-01", weightKg: 25.1, stable: false, online: true },
-    { scaleId: "BAL-02", weightKg: 26.9, stable: true, online: true },
+    { scaleId: "BAL-02", weightKg: 92.9, stable: true, online: true },
     { scaleId: "BAL-03", weightKg: 18.4, stable: false, online: true },
   ],
   [
-    { scaleId: "BAL-01", weightKg: 25.1, stable: true, online: true },
+    { scaleId: "BAL-01", weightKg: 89.5, stable: true, online: true },
     { scaleId: "BAL-02", weightKg: 0, stable: true, online: false },
     { scaleId: "BAL-03", weightKg: 18.7, stable: true, online: true },
   ],

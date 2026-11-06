@@ -4,17 +4,18 @@ import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2QaCapturedProduct, WarehouseT2ReceptionContext, WarehouseT2ReceptionContextOption } from "./types";
 import { createWarehouseT2ReceptionContextSource } from "./warehouseT2ReceptionContextSource";
 import { useScaleReadings } from "./useScaleReadings";
-import { calculateNetWeight, calculateTheoreticalBirds, calculateTotalTare, canCaptureWeight } from "./weighingCalculations";
+import { calculateNetWeight, calculateTheoreticalBirds, calculateTotalTare } from "./weighingCalculations";
 import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
 import { WarehouseT2DispatchBoard } from "./WarehouseT2DispatchBoard";
 import { WarehouseT2WeighingHmi } from "./WarehouseT2WeighingHmi";
 import { WarehouseT2SalesOrdersQaView } from "./WarehouseT2SalesOrdersQaView";
 import { WarehouseT2QaMovementsView, initialWarehouseT2QaMovementTransition, reduceWarehouseT2QaMovementTransition } from "./WarehouseT2QaMovementsView";
-import { WarehouseT2QaTraceabilityView } from "./WarehouseT2QaTraceabilityView";
+import { WarehouseT2QaTraceabilityView, initialWarehouseT2QaTraceabilitySession, type WarehouseT2QaTraceabilitySession } from "./WarehouseT2QaTraceabilityView";
 import { registerWarehouseT2QaCapture, type WarehouseT2QaRegistration } from "./warehouseT2QaRegistrationModel";
 import { applyWarehouseT2QaShortcut, initialWarehouseT2QaShortcuts, type WarehouseT2QaShortcut } from "./warehouseT2QaShortcuts";
 import { associateWarehouseT2QaCapture, createWarehouseT2QaTicket, getWarehouseT2QaTicket, type WarehouseT2QaTicket } from "./warehouseT2QaTicketModel";
 import { findWarehouseT2QaCrateType } from "./warehouseT2QaCrateTypes";
+import { isWarehouseT2QaCrateCount, validateWarehouseT2QaCapture, warehouseT2QaCaptureReasonMessage } from "./warehouseT2QaCaptureEligibility";
 
 function numberValue(value: string): number { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; }
 
@@ -26,15 +27,17 @@ export function WarehouseT2PreviewPage() {
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
   const [selectedCrateTypeCode, setSelectedCrateTypeCode] = useState<string | null>(null);
-  const [tareOrigin, setTareOrigin] = useState<"qa_default" | "manual">("qa_default");
   const [avesPorJaba, setAvesPorJaba] = useState(10);
   const [avesReales, setAvesReales] = useState(10);
+  const [avesRealesManuallyCorrected, setAvesRealesManuallyCorrected] = useState(false);
   const [shortcuts, setShortcuts] = useState<readonly WarehouseT2QaShortcut[]>(initialWarehouseT2QaShortcuts);
   const [selectedShortcutId, setSelectedShortcutId] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<WarehouseT2QaCapturedProduct | null>(null);
   const [captures, setCaptures] = useState<WarehouseT2PreviewCapture[]>([]);
   const [qaRegistrations, setQaRegistrations] = useState<WarehouseT2QaRegistration[]>([]);
   const [tickets, setTickets] = useState<readonly WarehouseT2QaTicket[]>([]);
+  // Lifted so the isolated synthetic demo survives a tab unmount, while a page refresh still clears it.
+  const [traceabilitySession, setTraceabilitySession] = useState<WarehouseT2QaTraceabilitySession>(initialWarehouseT2QaTraceabilitySession);
   const [movementTransition, dispatchMovementTransition] = useReducer(reduceWarehouseT2QaMovementTransition, initialWarehouseT2QaMovementTransition);
   const movements = movementTransition.movements;
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
@@ -51,8 +54,11 @@ export function WarehouseT2PreviewPage() {
 
   useEffect(() => { let active = true; void receptionContextSource.listAvailableContexts().then((options) => { if (active) { setContextOptions(options); setContextsStatus("success"); } }).catch(() => { if (active) { setContextsStatus("error"); setContextError("No fue posible cargar los contextos T1."); } }); return () => { active = false; }; }, [receptionContextSource]);
   useEffect(() => { let active = true; if (!selectedContextId) { setReceptionContext(null); setContextStatus("idle"); return () => { active = false; }; } setContextStatus("loading"); setContextError(null); void receptionContextSource.getContext(selectedContextId).then((context) => { if (active) { setReceptionContext(context); setContextStatus("success"); } }).catch(() => { if (active) { setReceptionContext(null); setContextStatus("error"); setContextError("No fue posible cargar el contexto T1 seleccionado."); } }); return () => { active = false; }; }, [receptionContextSource, selectedContextId]);
-  function capture(reading: ScaleReading) {
-    if (captureInFlight.current || !canCaptureWeight({ reading, crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria, birdsPerCrate: avesPorJaba, actualBirds: avesReales })) return;
+  function capture(reading: ScaleReading, numericEditPending: boolean): string | null {
+    if (captureInFlight.current) return "Hay una captura en curso; espere antes de repetirla.";
+    const container = selectedCrateTypeCode ? { mode: "catalog" as const, code: selectedCrateTypeCode, tareKg: taraUnitaria } : null;
+    const eligibility = validateWarehouseT2QaCapture({ reading, crateCount: cantidadJabas, tarePerCrateKg: taraUnitaria, birdsPerCrate: avesPorJaba, actualBirds: avesReales, product: selectedProduct, container, numericEditPending });
+    if (eligibility.ok === false) return warehouseT2QaCaptureReasonMessage(eligibility.reason);
     captureInFlight.current = true;
     captureSequence.current += 1;
     const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `warehouse-t2-${Date.now()}-${captureSequence.current}`;
@@ -61,7 +67,7 @@ export function WarehouseT2PreviewPage() {
       id, scaleId: reading.scaleId, pesoBruto: reading.weightKg, taraUnitaria, cantidadJabas, taraTotal,
       pesoNeto: calculateNetWeight({ grossWeightKg: reading.weightKg, totalTareKg: taraTotal }), avesPorJaba, avesTeoricas, avesReales, capturedAt, source: reading.source,
       product: selectedProduct ? { ...selectedProduct } : null,
-      container: selectedCrateTypeCode ? { mode: "catalog", code: selectedCrateTypeCode, tareKg: taraUnitaria } : { mode: "without_catalog", code: null, tareKg: taraUnitaria, origin: tareOrigin },
+      container: container!,
     };
     setCaptures((current) => [snapshot, ...current]);
     if (selectedTicketId) setTickets((current) => {
@@ -71,6 +77,7 @@ export function WarehouseT2PreviewPage() {
     // The immutable capture is committed before the provider publishes its next full scene.
     provider.advanceAfterAcceptedCapture();
     queueMicrotask(() => { captureInFlight.current = false; });
+    return null;
   }
   function createTicket(position: number) {
     setTickets((current) => {
@@ -87,6 +94,7 @@ export function WarehouseT2PreviewPage() {
     const proposal = applyWarehouseT2QaShortcut(shortcut, cantidadJabas);
     setAvesPorJaba(proposal.birdsPerCrate);
     setAvesReales(proposal.actualBirds);
+    setAvesRealesManuallyCorrected(false);
     setSelectedShortcutId(shortcut.id);
     setSelectedProduct({ code: shortcut.product.code, description: shortcut.product.description, source: "qa_shortcut" });
   }
@@ -99,16 +107,28 @@ export function WarehouseT2PreviewPage() {
   function setManualTare(value: string) {
     setTaraUnitaria(numberValue(value));
     setSelectedCrateTypeCode(null);
-    setTareOrigin("manual");
+  }
+  function setCrateCount(value: string) {
+    const parsed = Number(value);
+    if (!isWarehouseT2QaCrateCount(parsed)) return;
+    setCantidadJabas(parsed);
+    const shortcut = shortcuts.find((item) => item.id === selectedShortcutId && item.active);
+    if (shortcut && !avesRealesManuallyCorrected) setAvesReales(parsed * shortcut.birdsPerCrate);
+  }
+  function setDensity(value: string) {
+    const parsed = numberValue(value);
+    setAvesPorJaba(parsed);
+    const compatible = shortcuts.find((shortcut) => shortcut.active && shortcut.birdsPerCrate === parsed && selectedProduct?.code === shortcut.product.code && selectedProduct.description === shortcut.product.description);
+    setSelectedShortcutId(compatible?.id ?? null);
   }
   return <section className={activeView === "dispatch" ? "flex min-h-0 flex-1 flex-col gap-2 animate-fadeIn" : "space-y-2 animate-fadeIn"}>
-    <header className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 shadow-sm"><div className="flex min-w-0 items-center gap-2"><Scale className="size-5 shrink-0 text-slate-300" /><div className="min-w-0"><h1 className="text-sm font-bold text-slate-100">Almacén / Pesadas T2</h1><p className="truncate text-[11px] text-slate-400">QA efímero · simulador determinista · sin persistencia ni hardware</p></div></div><span className="hidden shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-400 sm:inline-flex"><Activity className="size-3.5" /> Ciclo activo</span></header>
-    <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-sm">{(["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const).map((view) => { const label = view === "dispatch" ? "Tablero de despacho" : view === "sheet" ? "Hoja de despacho QA" : view === "weighing" ? "Pesaje HMI" : view === "sales-orders" ? "Pedidos de Venta QA" : view === "movements" ? "Movimientos QA" : "Trazabilidad QA"; return <button key={view} type="button" role="tab" aria-selected={activeView === view} aria-controls={`warehouse-t2-${view}-view`} onClick={() => setActiveView(view)} className={`min-h-10 shrink-0 flex-1 rounded-lg border px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-slate-200 ${activeView === view ? "border-slate-300 bg-slate-200 text-slate-950" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800"}`}>{label}</button>; })}</nav>
+    <header className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white px-3 py-2 shadow-sm"><div className="flex min-w-0 items-center gap-2"><Scale className="size-5 shrink-0 text-cyan-700" /><div className="min-w-0"><h1 className="text-sm font-bold text-slate-950">Almacén / Pesadas T2</h1><p className="truncate text-[11px] text-slate-600">QA efímero · simulador determinista · sin persistencia ni hardware</p></div></div><span className="hidden shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600 sm:inline-flex"><Activity className="size-3.5" /> Ciclo activo</span></header>
+    <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-slate-300 bg-white p-1.5 shadow-sm">{(["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const).map((view) => { const label = view === "dispatch" ? "Tablero de despacho" : view === "sheet" ? "Hoja de despacho QA" : view === "weighing" ? "Pesaje HMI" : view === "sales-orders" ? "Pedidos de Venta QA" : view === "movements" ? "Movimientos QA" : "Trazabilidad QA"; return <button key={view} type="button" role="tab" aria-selected={activeView === view} aria-controls={`warehouse-t2-${view}-view`} onClick={() => setActiveView(view)} className={`min-h-10 shrink-0 flex-1 rounded-lg border px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 ${activeView === view ? "border-cyan-800 bg-cyan-800 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"}`}>{label}</button>; })}</nav>
     {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2DispatchBoard /></div>}
     {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}
-    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} cantidadJabas={cantidadJabas} taraUnitaria={taraUnitaria} selectedCrateTypeCode={selectedCrateTypeCode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={avesReales} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={() => setSelectedProduct(null)} onCantidadJabas={(value) => { setCantidadJabas(numberValue(value)); setSelectedShortcutId(null); }} onTaraUnitaria={setManualTare} onAvesPorJaba={(value) => { setAvesPorJaba(numberValue(value)); setSelectedShortcutId(null); }} onAvesReales={(value) => setAvesReales(numberValue(value))} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} /></div>}
+    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} cantidadJabas={cantidadJabas} taraUnitaria={taraUnitaria} selectedCrateTypeCode={selectedCrateTypeCode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={avesReales} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={() => setSelectedProduct(null)} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} /></div>}
     {activeView === "sales-orders" && <div id="warehouse-t2-sales-orders-view" role="tabpanel"><WarehouseT2SalesOrdersQaView /></div>}
     {activeView === "movements" && <div id="warehouse-t2-movements-view" role="tabpanel"><WarehouseT2QaMovementsView tickets={tickets} movements={movements} transition={movementTransition} onTransition={dispatchMovementTransition} /></div>}
-    {activeView === "traceability" && <div id="warehouse-t2-traceability-view" role="tabpanel"><WarehouseT2QaTraceabilityView /></div>}
+    {activeView === "traceability" && <div id="warehouse-t2-traceability-view" role="tabpanel"><WarehouseT2QaTraceabilityView tickets={tickets} session={traceabilitySession} onSessionChange={setTraceabilitySession} /></div>}
   </section>;
 }

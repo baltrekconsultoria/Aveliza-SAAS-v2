@@ -23,6 +23,7 @@ export function validateWarehouseT2NumericQaInput(field: WarehouseT2NumericQaFie
   const format = descriptor?.allowsDecimal ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
   if (!format.test(buffer)) return descriptor?.allowsDecimal ? "Use un decimal no negativo completo." : "Use un entero no negativo.";
   const value = Number(buffer);
+  if (field === "cantidadJabas" && (!Number.isInteger(value) || value < 1 || value > 10)) return "Máximo provisional QA: 10 jabas";
   return Number.isFinite(value) && value >= 0 ? null : "Ingrese un número finito no negativo.";
 }
 

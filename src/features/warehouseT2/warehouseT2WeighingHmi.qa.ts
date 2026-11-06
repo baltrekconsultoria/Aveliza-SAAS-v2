@@ -144,8 +144,9 @@ assert.throws(
 assert.match(hmi, /event\.key === "Enter"/, "Enter confirms the active touch edit");
 assert.match(hmi, /event\.key === "Backspace"/, "Backspace erases the active touch buffer");
 assert.match(hmi, /target\?\.matches\("input, select, textarea, \[contenteditable='true'\]"\)/, "physical key handling avoids other forms");
-assert.match(hmi, /!activeNumericField && canCaptureWeight/, "capture is blocked while a buffer is pending");
-assert.match(hmi, /No hay captura elegible: revise jabas, tara unitaria, aves por jaba y aves reales/, "invalid form values receive a specific capture diagnostic");
+assert.match(hmi, /numericEditPending: Boolean\(activeNumericField\)/, "capture eligibility blocks while a buffer is pending");
+assert.match(hmi, /warehouseT2QaCaptureReasonMessage/, "invalid form values receive a specific capture diagnostic");
+assert.match(hmi, /product: props\.selectedProduct[\s\S]*disabled=\{!canCapture\}/, "HMI rejects capture without a selected product");
 assert.match(hmi, /No hay balanza disponible: espere una escena/, "unavailable scales receive a distinct diagnostic");
 assert.match(hmi, /disabled=\{Boolean\(activeNumericField\)\}/, "shortcuts and direct numeric fields do not overwrite a pending edit");
 assert.match(hmi, /min-h-11/, "touch controls meet the 44px target size");
@@ -209,13 +210,13 @@ assert.doesNotMatch(hmi + preview, /localStorage|sessionStorage|indexedDB|\.inse
 assert.doesNotMatch(hmi + preview, /warehouseT2CargaListQaModel|resolveWarehouseT2CargaListQaState/, "lists remain isolated from destinations");
 assert.match(preview, /new SimulatorScaleProvider\(\)/, "the deterministic simulator remains reused");
 assert.match(preview, /useScaleReadings\(provider\)/, "scale hook remains reused");
-assert.match(preview, /canCaptureWeight/, "capture guards remain preserved");
+assert.match(preview, /validateWarehouseT2QaCapture/, "central capture guards remain preserved");
 assert.match(hmi, /selectedCrateTypeCode: string \| null/, "HMI receives the independent selected crate state");
 assert.match(hmi, /onSelectCrateType\(code: string\)/, "HMI receives the crate selection callback");
 assert.match(hmi, /Envase \$\{crateType\.code\}/, "known crate controls are explicitly labeled as crate context");
 assert.match(hmi, /Otros envases QA/, "additional crate types use a compact secondary selector");
 assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\}/, "selected crate and applied tare are visibly stated");
-assert.match(hmi, /Sin envase · Tara \$\{props\.taraUnitaria === 2\.1 \? "predeterminada QA" : "manual"\}/, "tare state distinguishes the QA default from manual entry");
+assert.match(hmi, /Seleccione un envase QA/, "missing crate selection is visibly stated");
 assert.match(hmi, /Confirme o cancele la edición numérica antes de cambiar el envase\./, "pending numeric edits block crate changes without losing the buffer");
 assert.match(hmi, /const chooseCrateType = \(code: string\) => \{ if \(activeNumericField\)/, "crate callback has a numeric-edit guard");
 assert.match(hmi, /Solo lectura; use Editar \$\{label\}/, "numeric values explicitly announce consultation mode");
@@ -227,7 +228,7 @@ assert.match(preview, /const \[selectedCrateTypeCode, setSelectedCrateTypeCode\]
 assert.match(preview, /setSelectedCrateTypeCode\(crateType\.code\)[\s\S]*setTaraUnitaria\(crateType\.tareKg\)/, "crate selection applies only its documented unit tare");
 assert.match(preview, /function setManualTare[\s\S]*setSelectedCrateTypeCode\(null\)/, "manual tare edits clear the crate selection");
 assert.match(preview, /onTaraUnitaria=\{setManualTare\}/, "both direct input and keypad confirmation use manual tare semantics");
-assert.match(preview, /container: selectedCrateTypeCode \? \{ mode: "catalog"/, "captures retain explicit crate identity when selected");
-assert.match(preview, /origin: tareOrigin/, "captures retain explicit non-catalog tare origin");
+assert.match(preview, /const container = selectedCrateTypeCode \? \{ mode: "catalog" as const/, "captures require explicit catalog crate identity");
+assert.doesNotMatch(preview, /origin: tareOrigin/, "new captures do not silently use a non-catalog tare origin");
 assert.match(preview, /selectedProduct \? \{ \.\.\.selectedProduct \} : null/, "captures retain explicit product identity independently from visual shortcut selection");
 console.log("Warehouse T2 weighing HMI QA passed: isolated capture tray and ephemeral QA registration flow.");

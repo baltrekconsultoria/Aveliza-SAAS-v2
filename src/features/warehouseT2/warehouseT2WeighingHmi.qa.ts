@@ -112,7 +112,7 @@ assert.match(hmi, /role="dialog"/, "the QA tray remains an accessible dialog");
 assert.match(hmi, /event\.key === "Escape"/, "Escape closes the tray or cancels only preparation");
 assert.match(hmi, /Teclado t.ctil num.rico QA/, "the touch numeric editor remains distinct");
 assert.equal((hmi.match(/aria-label="Teclado táctil numérico QA"/g) ?? []).length, 1, "there is exactly one touch numeric keypad");
-assert.match(hmi, /grid-cols-\[188px_minmax\(430px,1\.75fr\)_214px_250px\]/, "the keypad occupies the left HMI panel");
+assert.match(hmi, /grid-cols-\[188px_minmax\(430px,1\.75fr\)_minmax\(214px,0\.7fr\)_minmax\(230px,0\.75fr\)\]/, "the keypad occupies the left HMI panel (FIX01: four zones; commands+T1 share column 3, customers column 4)");
 assert.doesNotMatch(hmi, /\{activeNumericDescriptor && <section aria-label="Teclado táctil numérico QA"/, "the former conditional central keypad is removed");
 assert.match(hmi, /aria-label="Editar datos num.ricos QA"/, "numeric editor selection remains named");
 assert.match(hmi, /numericEditBuffer/, "numeric editing remains buffered");

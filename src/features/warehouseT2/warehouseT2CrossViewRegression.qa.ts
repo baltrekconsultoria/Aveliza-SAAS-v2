@@ -126,7 +126,7 @@ validatePreviewStructure(preview);
 const seventhTabPreview = preview.replace('["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const', '["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability", "unexpected"] as const');
 assert.notEqual(seventhTabPreview, preview, "negative fixture must add a seventh tab");
 assert.throws(() => validatePreviewStructure(seventhTabPreview), /exactly the six approved views/, "an unapproved seventh tab must fail the structural contract");
-const crossMountedPreview = preview.replace('<WarehouseT2DispatchBoard /></div>}', '<WarehouseT2DispatchBoard /><WarehouseT2DispatchSheet /></div>}');
+const crossMountedPreview = preview.replace('INITIAL_DISPATCH_BOARD_ORDERS))} /></div>}', 'INITIAL_DISPATCH_BOARD_ORDERS))} /><WarehouseT2DispatchSheet /></div>}'); // F2-FEEDBACK03: the Board now receives the shared sequence props
 assert.notEqual(crossMountedPreview, preview, "negative fixture must introduce a second view component in the dispatch branch");
 assert.throws(() => validatePreviewStructure(crossMountedPreview), /dispatch branch must not mount WarehouseT2DispatchSheet/, "a cross-mounted view must fail the structural contract");
 

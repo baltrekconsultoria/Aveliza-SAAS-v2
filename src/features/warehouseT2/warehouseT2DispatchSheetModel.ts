@@ -32,6 +32,29 @@ export const moveDispatchQaItem = (ids: readonly string[], id: string, direction
   if (index < 0 || target < 0 || target >= ids.length) return [...ids];
   const next = [...ids]; [next[index], next[target]] = [next[target], next[index]]; return next;
 };
+export type DispatchQaDropPosition = "before" | "after";
+export const moveDispatchQaItemToDropPosition = (ids: readonly string[], id: string, targetId: string, position: DispatchQaDropPosition): string[] => {
+  if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return [...ids];
+  const remaining = ids.filter((item) => item !== id);
+  const targetIndex = remaining.indexOf(targetId);
+  const insertionIndex = targetIndex + (position === "after" ? 1 : 0);
+  return [...remaining.slice(0, insertionIndex), id, ...remaining.slice(insertionIndex)];
+};
+export const moveDispatchQaRowToDropPosition = (
+  rowIdsByZone: Readonly<Record<string, readonly string[]>>,
+  lines: readonly DispatchSheetLine[],
+  sourceZoneId: string,
+  targetZoneId: string,
+  lineId: string,
+  targetLineId: string,
+  position: DispatchQaDropPosition,
+): Record<string, string[]> => {
+  const clonedOrder = Object.fromEntries(Object.entries(rowIdsByZone).map(([zoneId, ids]) => [zoneId, [...ids]]));
+  const line = lines.find((item) => item.id === lineId);
+  const target = lines.find((item) => item.id === targetLineId);
+  if (!line || !target || sourceZoneId !== targetZoneId || line.zoneId !== sourceZoneId || target.zoneId !== targetZoneId) return clonedOrder;
+  return { ...clonedOrder, [sourceZoneId]: moveDispatchQaItemToDropPosition(rowIdsByZone[sourceZoneId] ?? [], lineId, targetLineId, position) };
+};
 export const initialDispatchQaZoneOrder = (): string[] => INITIAL_DISPATCH_SHEET_ZONES.slice().sort((a, b) => a.presentationOrder - b.presentationOrder).map((zone) => zone.id);
 export const initialDispatchQaCustomerOrder = (lines: readonly DispatchSheetLine[] = INITIAL_DISPATCH_SHEET_LINES): Record<string, string[]> => Object.fromEntries(
   INITIAL_DISPATCH_SHEET_ZONES.map((zone) => [

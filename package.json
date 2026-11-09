@@ -33,6 +33,8 @@
     "qa:warehouse-t2-qa-source": "tsx src/features/warehouseT2/warehouseT2QaSource.qa.ts",
     "qa:warehouse-t2-dispatch-sheet": "tsx src/features/warehouseT2/warehouseT2DispatchSheet.qa.ts",
     "qa:warehouse-t2-dispatch-board": "tsx src/features/warehouseT2/warehouseT2DispatchBoard.qa.ts",
+    "qa:warehouse-t2-dispatch-sequence": "tsx src/features/warehouseT2/warehouseT2DispatchSequence.qa.ts",
+    "qa:warehouse-t2-clear-product": "tsx src/features/warehouseT2/warehouseT2ClearProduct.qa.ts",
     "qa:route-date-time": "tsx src/features/routes/routeDateTime.qa.ts",
     "qa:create-route-payload": "tsx src/features/routes/createRoutePayload.qa.ts",
     "qa:edit-route-eta": "tsx src/features/routes/editRouteEta.qa.ts",

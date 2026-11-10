@@ -25,6 +25,12 @@ export type WarehouseT2QaCapturedContainer =
   | { mode: "catalog"; code: string; tareKg: number }
   | { mode: "without_catalog"; code: null; tareKg: number; origin: "qa_default" | "manual" };
 
+/**
+ * Weighing modality. Absent on a historical snapshot = "CRATED" (traditional, with crates).
+ * "UNITS_NO_CRATE" is the weighing of loose birds with the master container SE ("Sin envase", tare 0 kg).
+ */
+export type WarehouseT2QaWeighingMode = "CRATED" | "UNITS_NO_CRATE";
+
 export interface WarehouseT2PreviewCapture {
   id: string;
   scaleId: string;
@@ -33,13 +39,17 @@ export interface WarehouseT2PreviewCapture {
   cantidadJabas: number;
   taraTotal: number;
   pesoNeto: number;
-  avesPorJaba: number;
-  avesTeoricas: number;
+  /** null = "not applicable" (UNITS_NO_CRATE). Never 0: zero would read as a real density. */
+  avesPorJaba: number | null;
+  /** null = "not applicable" (UNITS_NO_CRATE). */
+  avesTeoricas: number | null;
   avesReales: number;
   capturedAt: string;
   source: ScaleSource;
   product: WarehouseT2QaCapturedProduct | null;
   container: WarehouseT2QaCapturedContainer;
+  /** Optional discriminant; absent on historical snapshots, which are read as "CRATED". */
+  weighingMode?: WarehouseT2QaWeighingMode;
 }
 
 /**

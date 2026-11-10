@@ -228,7 +228,7 @@ assert.match(preview, /const \[selectedCrateTypeCode, setSelectedCrateTypeCode\]
 assert.match(preview, /setSelectedCrateTypeCode\(crateType\.code\)[\s\S]*setTaraUnitaria\(crateType\.tareKg\)/, "crate selection applies only its documented unit tare");
 assert.match(preview, /function setManualTare[\s\S]*setSelectedCrateTypeCode\(null\)/, "manual tare edits clear the crate selection");
 assert.match(preview, /onTaraUnitaria=\{setManualTare\}/, "both direct input and keypad confirmation use manual tare semantics");
-assert.match(preview, /const container = selectedCrateTypeCode \? \{ mode: "catalog" as const/, "captures require explicit catalog crate identity");
+assert.match(preview, /const container = effectiveCrateCode \? \{ mode: "catalog" as const/, "captures require explicit catalog crate identity");
 assert.doesNotMatch(preview, /origin: tareOrigin/, "new captures do not silently use a non-catalog tare origin");
 assert.match(preview, /selectedProduct \? \{ \.\.\.selectedProduct \} : null/, "captures retain explicit product identity independently from visual shortcut selection");
 console.log("Warehouse T2 weighing HMI QA passed: isolated capture tray and ephemeral QA registration flow.");

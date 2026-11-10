@@ -2,6 +2,7 @@ import type { WarehouseT2PreviewCapture } from "./types";
 import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
 import { findWarehouseT2QaCrateType } from "./warehouseT2QaCrateTypes";
 import { validateWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureEligibility";
+import { isWarehouseT2QaUnitsWeighing } from "./warehouseT2QaWeighingMode";
 import { calculateWarehouseT2QaTicketTotals, type WarehouseT2QaTicket, type WarehouseT2QaTicketTotals } from "./warehouseT2QaTicketModel";
 
 /** Demonstration-only locations. They are not production warehouse identifiers. */
@@ -100,9 +101,13 @@ export function linkWarehouseT2QaMovementTicket(movements: readonly WarehouseT2Q
   return { ok: true, movements: movements.map((candidate) => candidate.id === movement.id ? updated : candidate), movement: updated };
 }
 
-const validNumbers = (capture: WarehouseT2PreviewCapture): boolean =>
-  [capture.pesoBruto, capture.taraUnitaria, capture.cantidadJabas, capture.taraTotal, capture.pesoNeto, capture.avesPorJaba, capture.avesTeoricas, capture.avesReales].every(Number.isFinite)
-  && capture.pesoNeto > 0 && capture.cantidadJabas > 0 && capture.avesReales > 0;
+// Mode-aware: density fields are finite numbers only for crated weighings (null = not applicable for SE units).
+const validNumbers = (capture: WarehouseT2PreviewCapture): boolean => {
+  const units = isWarehouseT2QaUnitsWeighing(capture);
+  const values = [capture.pesoBruto, capture.taraUnitaria, capture.cantidadJabas, capture.taraTotal, capture.pesoNeto, capture.avesReales, ...(units ? [] : [capture.avesPorJaba, capture.avesTeoricas])];
+  return values.every((value) => typeof value === "number" && Number.isFinite(value))
+    && capture.pesoNeto > 0 && capture.avesReales > 0 && (units ? capture.cantidadJabas === 0 : capture.cantidadJabas > 0);
+};
 
 function snapshotTicket(ticket: WarehouseT2QaTicket): WarehouseT2QaMovementTicketSnapshot {
   const weighings = ticket.weighings.map((weighing) => Object.freeze({ captureId: weighing.captureId, associatedAt: weighing.associatedAt, capturedSnapshot: cloneWarehouseT2QaCaptureSnapshot(weighing.capturedSnapshot) }));
@@ -142,7 +147,7 @@ export function validateWarehouseT2QaMovementRegistration(movements: readonly Wa
     if (!validateWarehouseT2QaCaptureSnapshot(capture).ok) return { ok: false, reason: "invalid_weighing" };
   }
   const totals = calculateWarehouseT2QaTicketTotals(ticket);
-  if (![totals.grossWeightKg, totals.totalTareKg, totals.netWeightKg, totals.crateCount, totals.actualBirds].every(Number.isFinite) || totals.netWeightKg <= 0 || totals.crateCount <= 0 || totals.actualBirds <= 0) return { ok: false, reason: "invalid_weighing" };
+  if (![totals.grossWeightKg, totals.totalTareKg, totals.netWeightKg, totals.crateCount, totals.actualBirds].every(Number.isFinite) || totals.netWeightKg <= 0 || totals.crateCount < 0 || totals.actualBirds <= 0) return { ok: false, reason: "invalid_weighing" };
   const registered = movements.filter((candidate) => candidate.status === "REGISTERED_QA" && candidate.ticketSnapshot);
   if (registered.some((candidate) => candidate.ticketSnapshot!.ticketId === ticket.id)) return { ok: false, reason: "ticket_already_registered" };
   if (registered.some((candidate) => candidate.ticketSnapshot!.weighings.some((weighing) => captureIds.has(weighing.captureId)))) return { ok: false, reason: "capture_already_registered" };

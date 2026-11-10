@@ -3,8 +3,11 @@ import { calculateTotalTare } from "./weighingCalculations";
 import { findWarehouseT2QaCrateType, validateWarehouseT2QaCrateTypes, warehouseT2QaCrateTypes } from "./warehouseT2QaCrateTypes";
 
 const documented = new Map([["JA", 6.2], ["M", 7.0], ["CU", 5.1], ["BM", 3.0], ["BMA", 2.2], ["BA", 3.0], ["BT", 2.5], ["SL", 6.8], ["BJ", 4.5], ["BP", 7.1], ["JM", 6.7], ["JC", 6.9]]);
-assert.equal(warehouseT2QaCrateTypes.length, 12, "contains exactly the 12 documented crate codes");
-assert.deepEqual(new Map(warehouseT2QaCrateTypes.map(({ code, tareKg }) => [code, tareKg])), documented, "contains all exact documented tare values");
+// FB04-02: the catalog gains the master code SE "Sin envase" (tare 0). The 12 original codes are unchanged.
+assert.equal(warehouseT2QaCrateTypes.length, 13, "contains the 12 documented crate codes plus SE");
+assert.deepEqual(new Map(warehouseT2QaCrateTypes.filter(({ code }) => code !== "SE").map(({ code, tareKg }) => [code, tareKg])), documented, "contains all exact documented tare values");
+assert.equal(findWarehouseT2QaCrateType("SE")?.tareKg, 0, "SE has tare 0 kg");
+assert.equal(findWarehouseT2QaCrateType("se")?.description, "Sin envase", "SE description");
 assert.equal(validateWarehouseT2QaCrateTypes().length, 0, "catalog codes are unique and tares are finite and non-negative");
 assert.equal(findWarehouseT2QaCrateType("jc")?.tareKg, 6.9, "lookup ignores case");
 assert.equal(findWarehouseT2QaCrateType("M")?.tareKg, 7.0, "M has its documented tare");

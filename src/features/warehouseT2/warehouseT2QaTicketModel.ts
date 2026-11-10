@@ -1,5 +1,6 @@
 import type { WarehouseT2PreviewCapture } from "./types";
 import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
+import { isWarehouseT2QaNoCrateContainerCode, isWarehouseT2QaUnitsWeighing } from "./warehouseT2QaWeighingMode";
 
 export type WarehouseT2QaTicketStatus = "OPEN" | "CLOSED";
 export type WarehouseT2QaTicketRejectReason = "invalid_position" | "position_occupied" | "duplicate_ticket_id" | "ticket_not_found" | "ticket_closed" | "capture_not_found" | "capture_already_associated" | "duplicate_capture" | "ticket_not_closable" | "ticket_already_closed";
@@ -34,11 +35,19 @@ export const associateWarehouseT2QaCapture = (tickets: readonly WarehouseT2QaTic
   const updated: WarehouseT2QaTicket = { ...ticket, weighings: [...ticket.weighings, { captureId: input.capture.id, capturedSnapshot: cloneWarehouseT2QaCaptureSnapshot(input.capture), associatedAt: input.associatedAt }] };
   return { ok: true, tickets: tickets.map((candidate) => candidate.id === ticket.id ? updated : candidate), ticket: updated };
 };
+/** Mode-aware: crated weighings need crates > 0; SE (units) weighings need exactly 0 crates. Both need positive net weight and birds. */
 export const isWarehouseT2QaClosingWeighingValid = (weighing: WarehouseT2QaTicketWeighing): boolean => {
   const capture = weighing.capturedSnapshot;
-  return [capture.cantidadJabas, capture.avesReales, capture.pesoNeto].every(Number.isFinite) && capture.cantidadJabas > 0 && capture.avesReales > 0 && capture.pesoNeto > 0;
+  if (![capture.cantidadJabas, capture.avesReales, capture.pesoNeto].every(Number.isFinite) || capture.avesReales <= 0 || capture.pesoNeto <= 0) return false;
+  if (isWarehouseT2QaUnitsWeighing(capture)) return capture.cantidadJabas === 0 && Number.isInteger(capture.avesReales) && capture.container.mode === "catalog" && isWarehouseT2QaNoCrateContainerCode(capture.container.code);
+  return capture.cantidadJabas > 0;
 };
-export const canCloseWarehouseT2QaTicket = (ticket: WarehouseT2QaTicket): boolean => ticket.status === "OPEN" && ticket.weighings.some(isWarehouseT2QaClosingWeighingValid);
+/**
+ * FB04-02 compatibility change: a ticket closes only when it has weighings and EVERY weighing is valid.
+ * Before, one valid weighing was enough, so a mixed ticket could close and then fail movement registration.
+ * This only tightens the rule: nothing previously rejected is accepted now.
+ */
+export const canCloseWarehouseT2QaTicket = (ticket: WarehouseT2QaTicket): boolean => ticket.status === "OPEN" && ticket.weighings.length > 0 && ticket.weighings.every(isWarehouseT2QaClosingWeighingValid);
 export const closeWarehouseT2QaTicket = (tickets: readonly WarehouseT2QaTicket[], input: { ticketId: string; closedAt: string }): WarehouseT2QaTicketResult => {
   const ticket = getWarehouseT2QaTicket(tickets, input.ticketId);
   if (!ticket) return invalid(tickets, "ticket_not_found");

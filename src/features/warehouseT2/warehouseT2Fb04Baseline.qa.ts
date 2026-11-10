@@ -97,11 +97,13 @@ function ticketWith(captures: WarehouseT2PreviewCapture[], id = "t1", position =
   const closeZero = closeWarehouseT2QaTicket(onlyZero, { ticketId: "t1", closedAt: "x" });
   assert.equal(closeZero.ok, false); if (!closeZero.ok) assert.equal(closeZero.reason, "ticket_not_closable", "D2-11 LEGACY close rejects it");
 
-  // LEGACY gap documented: closing needs only ONE valid weighing (`some`), so a mixed ticket closes...
+  // FB04-02 COMPATIBILITY CHANGE (was: closing needed only ONE valid weighing, so this mixed ticket used to close).
+  // Now every weighing must be valid, so the ticket no longer closes. Only tightened; nothing new is accepted.
   const mixed = ticketWith([makeCapture("ok1"), zero]);
-  const closedMixed = must(closeWarehouseT2QaTicket(mixed, { ticketId: "t1", closedAt: "2026-11-10T11:00:00.000Z" }), "close mixed");
-  assert.equal(closedMixed.ticket.status, "CLOSED", "D2-12 LEGACY mixed ticket closes with one valid weighing");
-  // ...but movement registration re-validates EVERY snapshot and refuses it.
+  const closeMixed = closeWarehouseT2QaTicket(mixed, { ticketId: "t1", closedAt: "2026-11-10T11:00:00.000Z" });
+  assert.equal(closeMixed.ok, false); if (!closeMixed.ok) assert.equal(closeMixed.reason, "ticket_not_closable", "D2-12 FB04-02 mixed ticket with an invalid weighing no longer closes");
+  // Movement registration still re-validates EVERY snapshot, even for a forged CLOSED ticket.
+  const closedMixed = { tickets: [{ ...mixed[0], status: "CLOSED" as const, closedAt: "2026-11-10T11:00:00.000Z" }] };
   const draft = must(createWarehouseT2QaMovementDraft([], { id: "m1", code: "MOV-1", movementType: "RECEPTION", originId: "TRANSITO_T1", destinationId: "TEMPORAL_M1", createdAt: "x" }), "draft");
   const linked = must(linkWarehouseT2QaMovementTicket(draft.movements, closedMixed.tickets, { movementId: "m1", ticketId: "t1" }), "link");
   const registerMixed = registerWarehouseT2QaMovement(linked.movements, closedMixed.tickets, { movementId: "m1", registeredAt: "x" });

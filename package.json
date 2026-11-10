@@ -13,6 +13,7 @@
     "qa:warehouse-t2-scale-simulator": "tsx src/features/warehouseT2/warehouseT2ScaleSimulator.qa.ts",
     "qa:warehouse-t2-weighing": "tsx src/features/warehouseT2/warehouseT2WeighingCalculations.qa.ts",
     "qa:warehouse-t2-weighing-hmi": "tsx src/features/warehouseT2/warehouseT2WeighingHmi.qa.ts",
+    "qa:warehouse-t2-fb04-baseline": "tsx src/features/warehouseT2/warehouseT2Fb04Baseline.qa.ts",
     "qa:warehouse-t2-hmi-evidence-projection": "tsx src/features/warehouseT2/warehouseT2QaHmiEvidenceProjection.qa.ts",
     "qa:warehouse-t2-traceability-integration": "tsx src/features/warehouseT2/WarehouseT2QaTraceabilityIntegration.qa.ts",
     "qa:warehouse-t2-shortcuts": "tsx src/features/warehouseT2/warehouseT2QaShortcuts.qa.ts",

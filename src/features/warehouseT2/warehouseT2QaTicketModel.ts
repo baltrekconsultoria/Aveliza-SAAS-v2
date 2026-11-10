@@ -1,6 +1,6 @@
 import type { WarehouseT2PreviewCapture } from "./types";
 import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
-import { isWarehouseT2QaNoCrateContainerCode, isWarehouseT2QaUnitsWeighing } from "./warehouseT2QaWeighingMode";
+import { validateWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureEligibility";
 
 export type WarehouseT2QaTicketStatus = "OPEN" | "CLOSED";
 export type WarehouseT2QaTicketRejectReason = "invalid_position" | "position_occupied" | "duplicate_ticket_id" | "ticket_not_found" | "ticket_closed" | "capture_not_found" | "capture_already_associated" | "duplicate_capture" | "ticket_not_closable" | "ticket_already_closed";
@@ -35,12 +35,9 @@ export const associateWarehouseT2QaCapture = (tickets: readonly WarehouseT2QaTic
   const updated: WarehouseT2QaTicket = { ...ticket, weighings: [...ticket.weighings, { captureId: input.capture.id, capturedSnapshot: cloneWarehouseT2QaCaptureSnapshot(input.capture), associatedAt: input.associatedAt }] };
   return { ok: true, tickets: tickets.map((candidate) => candidate.id === ticket.id ? updated : candidate), ticket: updated };
 };
-/** Mode-aware: crated weighings need crates > 0; SE (units) weighings need exactly 0 crates. Both need positive net weight and birds. */
+/** A ticket only closes when every frozen weighing satisfies the shared intrinsic snapshot contract. */
 export const isWarehouseT2QaClosingWeighingValid = (weighing: WarehouseT2QaTicketWeighing): boolean => {
-  const capture = weighing.capturedSnapshot;
-  if (![capture.cantidadJabas, capture.avesReales, capture.pesoNeto].every(Number.isFinite) || capture.avesReales <= 0 || capture.pesoNeto <= 0) return false;
-  if (isWarehouseT2QaUnitsWeighing(capture)) return capture.cantidadJabas === 0 && Number.isInteger(capture.avesReales) && capture.container.mode === "catalog" && isWarehouseT2QaNoCrateContainerCode(capture.container.code);
-  return capture.cantidadJabas > 0;
+  return validateWarehouseT2QaCaptureSnapshot(weighing.capturedSnapshot).ok;
 };
 /**
  * FB04-02 compatibility change: a ticket closes only when it has weighings and EVERY weighing is valid.

@@ -93,6 +93,7 @@ assert.equal(snapReason(unitsCapture("u", { taraTotal: 1, pesoNeto: 17.4 })), "t
 assert.equal(snapReason(unitsCapture("u", { pesoNeto: 10 })), "gross_not_above_tare", "05g net must equal gross");
 assert.equal(snapReason(cratedCapture("c", { weighingMode: "UNITS_NO_CRATE" })), "weighing_mode_incoherent", "05h units mode with crates and density is incoherent");
 assert.equal(snapReason(cratedCapture("c", { cantidadJabas: 0, taraTotal: 0, container: { ...seContainer }, taraUnitaria: 0, pesoNeto: 100 })), "crate_count_invalid", "05i traditional + SE + 0 crates is incoherent");
+assert.equal(snapReason(cratedCapture("rounding", { pesoBruto: 100.1, taraTotal: 24.800000000000004, pesoNeto: 75.3 })), "ok", "05j binary floating-point residue does not invalidate a coherent snapshot");
 
 // 06 Shortcuts: legacy helper would compute density; the units flow must not use its birds-per-crate proposal.
 const shortcut = initialWarehouseT2QaShortcuts.find((item) => item.code === "M7")!;
@@ -203,14 +204,15 @@ assert.equal(registerForged(cratedCapture("f8", { cantidadJabas: 0, taraTotal: 0
   assert.ok(summaryKeys.length >= 7, "11g0 the summary is the real one");
   assert.ok(!summaryKeys.some((key) => /stock|merma|inventar|balance|saldo/i.test(key)), "11g no stock/merma/inventory field in the QA summary");
   assert.ok(!Object.keys(registered.movement).some((key) => /stock|merma|inventar|balance|saldo|lot|lote/i.test(key)), "11h movement carries no stock/merma/inventory/lot field");
-  // Mixed tickets: allowed by the current code ONLY as an unapproved behaviour; the functional answer is pending (do not treat as a rule).
-  assert.equal(closeThenRegister([cratedCapture("x1"), unitsCapture("x2")]).registered, "REGISTERED", "11i PENDING-FUNCTIONAL: mixed ticket currently closes and registers; not an approved business rule");
-  // KNOWN RESIDUAL (documented, not fixed here): closing is lighter than registration for snapshots that the HMI can never create
-  // (missing product, tare differing from the catalog, non-catalog container, density 0). Such a ticket can close and is then refused at registration.
-  // Tightening it would require reworking the fixtures of three legacy suites, so it is left as a reported risk.
+  assert.equal(closeThenRegister([cratedCapture("x1"), unitsCapture("x2")]).registered, "REGISTERED", "11i mixed valid ticket closes and registers");
   const malformed = cratedCapture("mal", { product: null });
-  assert.equal(closeThenRegister([malformed]).closed, true, "11j RESIDUAL: a malformed snapshot (no product) can still close");
-  assert.equal(closeThenRegister([malformed]).registered, "product_not_selected", "11k RESIDUAL: and it is then refused at registration");
+  assert.equal(closeThenRegister([malformed]).closed, false, "11j missing product blocks closure");
+  for (const [label, malformedCapture] of [
+    ["unknown container", cratedCapture("bad-container", { container: { mode: "catalog", code: "UNKNOWN", tareKg: 6.2 } })],
+    ["incoherent tare", cratedCapture("bad-tare", { taraUnitaria: 5, taraTotal: 20, pesoNeto: 80 })],
+    ["invalid density", cratedCapture("bad-density", { avesPorJaba: 0, avesTeoricas: 0 })],
+    ["non-finite weight", cratedCapture("bad-weight", { pesoNeto: Number.NaN })],
+  ] as const) assert.equal(closeThenRegister([malformedCapture]).closed, false, `11k ${label} blocks closure`);
 }
 
 console.log("Warehouse T2 FB04 no-crate (SE) QA passed.");

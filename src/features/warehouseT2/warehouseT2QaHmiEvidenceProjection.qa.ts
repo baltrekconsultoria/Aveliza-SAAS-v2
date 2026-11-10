@@ -3,8 +3,8 @@ import { associateWarehouseT2QaCapture, closeWarehouseT2QaTicket, createWarehous
 import { projectWarehouseT2QaHmiEvidence } from "./warehouseT2QaHmiEvidenceProjection";
 import type { WarehouseT2PreviewCapture } from "./types";
 
-const capture = (id: string, net: number, product: WarehouseT2PreviewCapture["product"] = { code: "P-01", description: "Pollo", source: "qa_shortcut" }, container: WarehouseT2PreviewCapture["container"] = { mode: "catalog", code: "JB", tareKg: 2 }) => ({
-  id, scaleId: "B-01", pesoBruto: net + 10, taraUnitaria: 2, cantidadJabas: 5, taraTotal: 10, pesoNeto: net,
+const capture = (id: string, net: number, product: WarehouseT2PreviewCapture["product"] = { code: "P-01", description: "Pollo", source: "qa_shortcut" }, container: WarehouseT2PreviewCapture["container"] = { mode: "catalog", code: "BMA", tareKg: 2.2 }) => ({
+  id, scaleId: "B-01", pesoBruto: net + 11, taraUnitaria: 2.2, cantidadJabas: 5, taraTotal: 11, pesoNeto: net,
   avesPorJaba: 4, avesTeoricas: 20, avesReales: 19, capturedAt: "2026-11-06T10:00:00.000Z", source: "simulator" as const, product, container,
 });
 const ticket = (id: string, position: number): WarehouseT2QaTicket => {
@@ -22,7 +22,7 @@ let one = add([open], open.id, capture("cap-1", 90));
 let evidence = projectWarehouseT2QaHmiEvidence(one)[0];
 assert.equal(evidence.captures.length, 1); assert.equal(evidence.netWeightKg, 90); assert.equal(evidence.crateCount, 5);
 one = add(one, open.id, capture("cap-2", 110)); evidence = projectWarehouseT2QaHmiEvidence(one)[0];
-assert.deepEqual([evidence.weighingCount, evidence.grossWeightKg, evidence.tareKg, evidence.netWeightKg, evidence.crateCount, evidence.actualBirds], [2, 220, 20, 200, 10, 38], "multiple snapshots total correctly");
+assert.deepEqual([evidence.weighingCount, evidence.grossWeightKg, evidence.tareKg, evidence.netWeightKg, evidence.crateCount, evidence.actualBirds], [2, 222, 22, 200, 10, 38], "multiple snapshots total correctly");
 const closed = closeWarehouseT2QaTicket(one, { ticketId: open.id, closedAt: "2026-11-06T11:00:00.000Z" });
 assert.equal(closed.ok, true); if (!closed.ok) throw new Error("fixture");
 assert.equal(projectWarehouseT2QaHmiEvidence(closed.tickets)[0].status, "CLOSED", "closed status and date are projected");

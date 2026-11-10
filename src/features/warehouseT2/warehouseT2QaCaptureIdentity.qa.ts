@@ -40,7 +40,10 @@ assert.equal(associated.ticket.weighings[0].capturedSnapshot.container.tareKg, 9
 const registration = registerWarehouseT2QaCapture({ captures: [catalog], registrations: [], captureId: catalog.id, syntheticDestinationId: "qa-destination-a", registeredAt: "x" });
 (catalog.product as { description: string }).description = "Otra mutación";
 assert.equal(registration[0].capturedSnapshot.product?.description, "Cambio posterior", "16 registration nested copy independent");
-const closed = closeWarehouseT2QaTicket(associated.tickets, { ticketId: "ticket", closedAt: "y" }); if (!closed.ok) throw new Error("closing fixture");
+const closingCapture = base({ id: "capture-close", product: { code: "M", description: "Cambio posterior", source: "qa_shortcut" }, taraUnitaria: 7, cantidadJabas: 4, taraTotal: 28, pesoNeto: 72, container: { mode: "catalog", code: "M", tareKg: 7 } });
+const closingTicket = createWarehouseT2QaTicket([], { id: "closing-ticket", code: "QA-close", position: 2, createdAt: "x" }); if (!closingTicket.ok) throw new Error("closing ticket fixture");
+const closingAssociated = associateWarehouseT2QaCapture(closingTicket.tickets, { ticketId: "closing-ticket", capture: closingCapture, associatedAt: "x" }); if (!closingAssociated.ok) throw new Error("closing association fixture");
+const closed = closeWarehouseT2QaTicket(closingAssociated.tickets, { ticketId: "closing-ticket", closedAt: "y" }); if (!closed.ok) throw new Error("closing fixture");
 assert.equal(closed.ticket.weighings[0].capturedSnapshot.product?.description, "Cambio posterior", "17 closed ticket preserves identity");
 const second = base({ id: "capture-2", product: null, container: { mode: "without_catalog", code: null, tareKg: 2.1, origin: "qa_default" } });
 const mixed = associateWarehouseT2QaCapture(associated.tickets, { ticketId: "ticket", capture: second, associatedAt: "x" }); if (!mixed.ok) throw new Error("mixed fixture");

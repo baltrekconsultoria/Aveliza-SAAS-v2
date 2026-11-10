@@ -37,6 +37,9 @@ export const warehouseT2QaCaptureReasonMessage = (reason: WarehouseT2QaCaptureRe
 })[reason];
 
 const isPositiveInteger = (value: number | null): boolean => typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value > 0;
+/** Allows only binary floating-point residue; it is not a business rounding rule. */
+const sameDerivedNumber = (actual: number, expected: number): boolean => Number.isFinite(actual) && Number.isFinite(expected)
+  && Math.abs(actual - expected) <= Number.EPSILON * 32 * Math.max(1, Math.abs(actual), Math.abs(expected));
 
 export function isWarehouseT2QaCrateCount(value: number): boolean {
   return Number.isFinite(value) && Number.isInteger(value) && value >= WAREHOUSE_T2_QA_MIN_CRATES && value <= WAREHOUSE_T2_QA_MAX_CRATES;
@@ -78,11 +81,19 @@ export function validateWarehouseT2QaCapture(input: WarehouseT2QaCaptureEligibil
 /** Rechecks new snapshots before they can enter a ticket or movement; historical snapshots are not mutated. */
 export function validateWarehouseT2QaCaptureSnapshot(capture: WarehouseT2PreviewCapture): Outcome {
   const weighingMode = getWarehouseT2QaWeighingMode(capture);
+  const intrinsic = validateWarehouseT2QaCapture({ reading: { online: true, stable: true, weightKg: capture.pesoBruto }, crateCount: capture.cantidadJabas, tarePerCrateKg: capture.taraUnitaria, birdsPerCrate: capture.avesPorJaba, actualBirds: capture.avesReales, product: capture.product, container: capture.container, numericEditPending: false, weighingMode });
+  if (!intrinsic.ok) return intrinsic;
   if (weighingMode === "UNITS_NO_CRATE") {
     // Frozen derived fields must be coherent: density not applicable (null, never 0), tare 0, net = gross.
     if (capture.avesPorJaba !== null || capture.avesTeoricas !== null) return { ok: false, reason: "weighing_mode_incoherent" };
-    if (capture.taraTotal !== 0) return { ok: false, reason: "tare_incoherent" };
-    if (!Number.isFinite(capture.pesoNeto) || capture.pesoNeto !== capture.pesoBruto) return { ok: false, reason: "gross_not_above_tare" };
+    if (!sameDerivedNumber(capture.taraTotal, 0)) return { ok: false, reason: "tare_incoherent" };
+    if (!sameDerivedNumber(capture.pesoNeto, capture.pesoBruto)) return { ok: false, reason: "gross_not_above_tare" };
+  } else {
+    // Ticket and movement snapshots retain these derived values. Recheck them so
+    // an externally malformed snapshot cannot pass one workflow and fail another.
+    if (!sameDerivedNumber(capture.taraTotal, capture.cantidadJabas * capture.taraUnitaria)) return { ok: false, reason: "tare_incoherent" };
+    if (!sameDerivedNumber(capture.pesoNeto, capture.pesoBruto - capture.taraTotal)) return { ok: false, reason: "gross_not_above_tare" };
+    if (capture.avesPorJaba === null || !sameDerivedNumber(capture.avesTeoricas, capture.cantidadJabas * capture.avesPorJaba)) return { ok: false, reason: "density_invalid" };
   }
-  return validateWarehouseT2QaCapture({ reading: { online: true, stable: true, weightKg: capture.pesoBruto }, crateCount: capture.cantidadJabas, tarePerCrateKg: capture.taraUnitaria, birdsPerCrate: capture.avesPorJaba, actualBirds: capture.avesReales, product: capture.product, container: capture.container, numericEditPending: false, weighingMode });
+  return { ok: true };
 }

@@ -130,7 +130,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
   const isNumericEditValid = activeNumericField !== null && numericEditValidation === null;
   const beginNumericEdit = (field: WarehouseT2NumericQaField) => { const session = beginWarehouseT2NumericQaEdit(field, numericValues[field]); setActiveNumericField(session.field); setNumericEditBuffer(session.buffer); setNumericEditError(null); numericEditReplacementPending.current = true; };
   const cancelNumericEdit = () => { const session = cancelWarehouseT2NumericQaEdit(); setActiveNumericField(session.field); setNumericEditBuffer(session.buffer); setNumericEditError(null); numericEditReplacementPending.current = false; };
-  const appendNumericKey = (key: string) => { setNumericEditBuffer((current) => appendWarehouseT2NumericQaBuffer(current, key, numericEditReplacementPending.current)); numericEditReplacementPending.current = false; setNumericEditError(null); };
+  const appendNumericKey = (key: string) => { const replaceCurrentValue = numericEditReplacementPending.current; numericEditReplacementPending.current = false; setNumericEditBuffer((current) => appendWarehouseT2NumericQaBuffer(current, key, replaceCurrentValue)); setNumericEditError(null); };
   const eraseNumericKey = () => { setNumericEditBuffer((current) => eraseWarehouseT2NumericQaBuffer(current)); numericEditReplacementPending.current = false; setNumericEditError(null); };
   const clearNumericEdit = () => { setNumericEditBuffer(""); numericEditReplacementPending.current = false; setNumericEditError(null); };
   const confirmQaRegistration = () => { if (!preparedCapture || !destination) return; props.onConfirmQaRegistration(preparedCapture.id, destination.id); cancelQaRegistration(); setRegistrationNotice(true); };

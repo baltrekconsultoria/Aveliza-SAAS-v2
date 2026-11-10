@@ -119,6 +119,7 @@ assert.match(hmi, /numericEditBuffer/, "numeric editing remains buffered");
 assert.match(hmi, /validateWarehouseT2NumericQaInput/, "numeric input remains validated");
 assert.match(hmi, /numericCallbacks\[result\.field\]\(result\.value\)/, "only the explicitly confirmed selected numeric callback is invoked");
 assert.match(hmi, /numericEditReplacementPending/, "the first digit replacement state remains explicit");
+assert.match(hmi, /const replaceCurrentValue = numericEditReplacementPending\.current; numericEditReplacementPending\.current = false; setNumericEditBuffer\(\(current\) => appendWarehouseT2NumericQaBuffer\(current, key, replaceCurrentValue\)\)/, "the HMI captures replacement intent before React can defer its functional buffer update");
 assert.match(hmi, /appendWarehouseT2NumericQaBuffer/, "the keypad normalizes and appends through the shared buffer helper");
 assert.match(hmi, /eraseWarehouseT2NumericQaBuffer/, "the keypad erases through the shared buffer helper");
 assert.match(hmi, /Borrar/, "touch editor supports erase");

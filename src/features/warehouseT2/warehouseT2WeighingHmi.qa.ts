@@ -188,8 +188,15 @@ assert.match(hmi, /role="dialog" aria-modal="true" aria-labelledby="warehouse-t2
 assert.match(hmi, /ticketDetailCloseRef\.current\?\.focus\(\)/, "ticket detail receives initial focus");
 assert.match(hmi, /ticketDetailTriggerRef\.current\?\.focus\(\)/, "ticket detail restores focus to its trigger when closed");
 assert.match(hmi, /Confirmar cierre/, "ticket close retains an explicit confirmation action");
-assert.match(hmi, /No se puede cerrar este ticket\. Registre al menos una pesada válida/, "known ticket close failures are translated for operators");
-assert.match(hmi, /\(\$\{reason\}\)/, "translated ticket errors retain their technical code for diagnosis");
+assert.match(hmi, /No se puede cerrar: hay un repesaje pendiente/, "pending reweighing has a specific close diagnostic");
+assert.match(hmi, /no queda ninguna pesada vigente válida/, "close diagnostic distinguishes a ticket with only annulled history");
+assert.match(hmi, /role="alert" aria-live="assertive"/, "close error remains accessible inside the ticket detail modal");
+assert.match(hmi, /ticketCloseError/, "close error stays visible next to its confirmation controls until resolved");
+assert.match(hmi, /ANULADA[\s\S]*Excluida de totales/, "annulled weighing status is explicit in ticket detail");
+assert.match(hmi, /VIGENTE[\s\S]*Incluida en totales/, "active weighing status is explicit in ticket detail");
+assert.match(hmi, /warehouse-t2-reweighing-title/, "reweighing confirmation has an accessible title");
+assert.match(hmi, /bg-\[#fffbeb\][\s\S]*text-\[#111827\]/, "reweighing dialog uses explicit readable contrast");
+assert.match(hmi, /focus:ring-\[#1d4ed8\]/, "reweighing controls retain visible focus styling");
 assert.match(hmi, /Historial de tickets QA cerrados/, "closed-ticket history remains accessible in a separate dialog");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "capture totals remain capture-derived");
 assert.match(hmi, /disabled title="No disponible en este prototipo"/, "operational actions remain disabled");
@@ -233,3 +240,9 @@ assert.match(preview, /const container = effectiveCrateCode \? \{ mode: "catalog
 assert.doesNotMatch(preview, /origin: tareOrigin/, "new captures do not silently use a non-catalog tare origin");
 assert.match(preview, /selectedProduct \? \{ \.\.\.selectedProduct \} : null/, "captures retain explicit product identity independently from visual shortcut selection");
 console.log("Warehouse T2 weighing HMI QA passed: isolated capture tray and ephemeral QA registration flow.");
+
+// RC2 wiring: confirmation cancellation only clears dialog state; recovery is explicit.
+assert.match(hmi, /Continuar repesaje/);
+assert.match(hmi, /disabled=\{Boolean\(props\.pendingReweighingCaptureId\)\}/);
+assert.match(hmi, /props\.onContinueReweighing\(\)/);
+assert.match(hmi, /setReweighingCaptureId\(null\); setReweighingNote\(""\); \}\}[^>]*>Cancelar/);

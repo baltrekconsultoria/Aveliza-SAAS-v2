@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import net from "node:net";
+import http from "node:http";
+import https from "node:https";
+import dns from "node:dns";
+import dgram from "node:dgram";
+import { syncBuiltinESMExports } from "node:module";
+import { JSDOM } from "jsdom";
+
+const attempts = [];
+const blocked = name => (..._args) => { const origin = new Error().stack?.split("\n")[2]?.trim() ?? "unknown origin"; attempts.push(name + " at " + origin); throw new Error("Blocked network mechanism: " + name); };
+const original = { fetch: globalThis.fetch, connect: net.Socket.prototype.connect, httpRequest: http.request, httpGet: http.get, httpsRequest: https.request, httpsGet: https.get, lookup: dns.lookup, udpSend: dgram.Socket.prototype.send };
+globalThis.fetch = blocked("fetch");
+net.Socket.prototype.connect = blocked("socket.connect");
+http.request = blocked("http.request"); http.get = blocked("http.get");
+https.request = blocked("https.request"); https.get = blocked("https.get");
+dns.lookup = blocked("dns.lookup"); dgram.Socket.prototype.send = blocked("udp.send");
+syncBuiltinESMExports();
+const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/" });
+const { window } = dom;
+const globals = ["window", "document", "navigator", "HTMLElement", "Element", "Node", "Event", "MouseEvent", "XMLHttpRequest", "WebSocket", "EventSource", "IS_REACT_ACT_ENVIRONMENT"];
+const descriptors = Object.fromEntries(globals.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+let root;
+const activeTimers = new Set();
+const timerFns = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), setInterval: window.setInterval.bind(window), clearInterval: window.clearInterval.bind(window) };
+window.setTimeout = (fn, delay, ...args) => { let id; id = timerFns.setTimeout((...values) => { activeTimers.delete(id); fn(...values); }, delay, ...args); activeTimers.add(id); return id; };
+window.clearTimeout = id => { activeTimers.delete(id); return timerFns.clearTimeout(id); };
+window.setInterval = (fn, delay, ...args) => { const id = timerFns.setInterval(fn, delay, ...args); activeTimers.add(id); return id; };
+window.clearInterval = id => { activeTimers.delete(id); return timerFns.clearInterval(id); };
+try {
+  Object.defineProperties(globalThis, Object.fromEntries(["window", "document", "navigator", "HTMLElement", "Element", "Node", "Event", "MouseEvent"].map(k => [k, { value: window[k], configurable: true, writable: true }])));
+  window.fetch = globalThis.fetch;
+  window.XMLHttpRequest = class { constructor() { blocked("XMLHttpRequest")(); } };
+  window.WebSocket = class { constructor() { blocked("WebSocket")(); } };
+  window.EventSource = class { constructor() { blocked("EventSource")(); } };
+  globalThis.XMLHttpRequest = window.XMLHttpRequest;
+  globalThis.WebSocket = window.WebSocket;
+  globalThis.EventSource = window.EventSource;
+  // Probe the guards without making a request; subsequent attempts fail the run.
+  assert.throws(() => window.fetch("synthetic"), /Blocked network mechanism/);
+  assert.throws(() => new window.XMLHttpRequest(), /Blocked network mechanism/);
+  assert.throws(() => new window.WebSocket("synthetic"), /Blocked network mechanism/);
+  assert.throws(() => new window.EventSource("synthetic"), /Blocked network mechanism/);
+  assert.throws(() => new net.Socket().connect(1, "127.0.0.1"), /Blocked network mechanism/);
+  attempts.length = 0;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { WarehouseT2PreviewPage } = await import("./WarehouseT2PreviewPage.tsx");
+  const { act } = React;
+  const container = document.getElementById("root");
+  const all = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+  const button = (label, scope = document) => {
+    const found = all("button", scope).filter(x => x.textContent.trim() === label);
+    assert.equal(found.length, 1, "button " + label + " count=" + found.length);
+    return found[0];
+  };
+  const click = async el => { assert(el && !el.disabled, "control must be enabled"); await act(async () => { el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true })); }); };
+  const card = n => document.querySelector('article[aria-label^="Lista ' + n + ':"]');
+  const dialog = () => document.querySelector('[role="dialog"][aria-labelledby="warehouse-t2-ticket-detail-title"]');
+  const select = async n => { const c = card(n); const b = all("button", c)[0]; if (b.textContent.trim() === "Seleccionar lista") await click(b); };
+  const details = async n => { await select(n); await click(button("Ver detalles", card(n))); assert(dialog()); };
+  const scaleCapture = async () => { const b = all('section[aria-label="Balanzas y datos rápidos"] button').find(x => x.textContent.trim() === "Capturar" && !x.disabled); assert(b, "stable synthetic scale capture"); await click(b); };
+  root = createRoot(container);
+  await act(async () => { root.render(React.createElement(WarehouseT2PreviewPage)); });
+  await click(button("Pesaje HMI"));
+  assert.match(document.body.textContent, /PC-T1-MOCK-001/);
+  await click(button("Crear ticket", card(1)));
+  await click(all('section[aria-label="Comandos rápidos"] button').find(x => x.textContent.trim() === "M6Macho"));
+  await click(all('div[aria-label="Selección de envases QA"] button').find(x => x.textContent.includes("Envase JA")));
+  await scaleCapture();
+  await click(button("Crear ticket", card(2)));
+  await click(all('section[aria-label="Comandos rápidos"] button').find(x => x.textContent.trim() === "H7Hembra"));
+  await click(all('div[aria-label="Selección de envases QA"] button').find(x => x.textContent.includes("Envase M")));
+  await scaleCapture();
+
+  await details(1);
+  let originalArticle = all("article", dialog()).find(x => x.textContent.includes("VIGENTE"));
+  const originalId = originalArticle.querySelector("b").textContent;
+  const originalText = originalArticle.textContent;
+  await click(button("Repesar", originalArticle));
+  let confirm = document.querySelector('[role="dialog"][aria-labelledby="warehouse-t2-reweighing-title"]');
+  assert(confirm); await click(button("Cancelar", confirm));
+  assert(!document.querySelector('[role="dialog"][aria-labelledby="warehouse-t2-reweighing-title"]'));
+  assert.equal(all("article", dialog()).find(x => x.textContent.includes(originalId)).textContent, originalText);
+  await click(button("Repesar", originalArticle));
+  confirm = document.querySelector('[role="dialog"][aria-labelledby="warehouse-t2-reweighing-title"]');
+  await click(button("Confirmar Repesar", confirm));
+  assert.match(document.body.textContent, new RegExp("Repesaje pendiente en QA-001.*" + originalId));
+  assert.match(dialog().textContent, /ANULADA.*Excluida de totales/);
+  console.log("RC-M1: PASS");
+
+  await click(button("Volver a listas", dialog()));
+  await details(2);
+  const bArticle = all("article", dialog()).find(x => x.textContent.includes("VIGENTE"));
+  assert(button("Repesar", bArticle).disabled);
+  assert.match(document.body.textContent, new RegExp("Repesaje pendiente en QA-001.*" + originalId));
+  assert(!bArticle.textContent.includes("ANULADA"));
+  console.log("RC-M2: PASS");
+
+  await click(button("Continuar repesaje"));
+  assert.match(document.body.textContent, /Ticket QA-001 seleccionado/);
+  assert.match(document.body.textContent, /Producto QA: Macho \(M\)/);
+  assert.match(document.body.textContent, /ENVASE QA: JA.*TARA: 6.2 kg/);
+  assert.equal(document.querySelector('output[aria-label^="Jabas:"]').textContent, "1");
+  assert.equal(document.querySelector('output[aria-label^="Aves/jaba:"]').textContent, "6");
+  assert.equal(document.querySelector('output[aria-label^="Aves reales:"]').textContent, "6");
+  assert.match(document.body.textContent, new RegExp("Repesaje pendiente en QA-001.*" + originalId));
+  console.log("RC-M3: PASS");
+
+  await details(1);
+  originalArticle = all("article", dialog()).find(x => x.textContent.includes(originalId));
+  assert.match(originalArticle.textContent, /ANULADA.*Repesaje pendiente/);
+  assert.match(originalArticle.textContent, /Macho.*Envase: JA/);
+  console.log("RC-M4: PASS");
+
+  await click(button("Volver a listas", dialog()));
+  await scaleCapture();
+  assert(!document.body.textContent.includes("Repesaje pendiente en QA-001"));
+  await details(1);
+  const articles = all("article", dialog());
+  assert.equal(articles.length, 2);
+  originalArticle = articles.find(x => x.textContent.includes(originalId));
+  const replacement = articles.find(x => !x.textContent.includes(originalId));
+  const replacementId = replacement.querySelector("b").textContent;
+  assert.notEqual(replacementId, originalId);
+  assert.match(originalArticle.textContent, new RegExp("ANULADA.*Reemplazada por " + replacementId));
+  assert.match(replacement.textContent, /VIGENTE.*Incluida en totales/);
+  assert.match(dialog().textContent, /Capturas históricas · vigentes2 · 1/);
+  assert.match(dialog().textContent, /Kg netos vigentes83[.,]30/);
+  console.log("RC-M5: PASS");
+  assert.deepEqual(attempts, []);
+} finally {
+  if (root) { const { act } = await import("react"); await act(async () => root.unmount()); }
+  const leakedTimers = activeTimers.size;
+  dom.window.close();
+  for (const key of globals) { if (descriptors[key]) Object.defineProperty(globalThis, key, descriptors[key]); else delete globalThis[key]; }
+  globalThis.fetch = original.fetch; net.Socket.prototype.connect = original.connect;
+  http.request = original.httpRequest; http.get = original.httpGet;
+  https.request = original.httpsRequest; https.get = original.httpsGet;
+  dns.lookup = original.lookup; dgram.Socket.prototype.send = original.udpSend;
+  syncBuiltinESMExports();
+  if (attempts.length) throw new Error("Blocked network attempts: " + attempts.join(", "));
+  if (leakedTimers) throw new Error("Uncleared window timers: " + leakedTimers);
+}

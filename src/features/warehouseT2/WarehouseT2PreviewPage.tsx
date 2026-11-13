@@ -16,7 +16,7 @@ import { WarehouseT2QaMovementsView, initialWarehouseT2QaMovementTransition, red
 import { WarehouseT2QaTraceabilityView, initialWarehouseT2QaTraceabilitySession, type WarehouseT2QaTraceabilitySession } from "./WarehouseT2QaTraceabilityView";
 import { registerWarehouseT2QaCapture, type WarehouseT2QaRegistration } from "./warehouseT2QaRegistrationModel";
 import { applyWarehouseT2QaShortcut, initialWarehouseT2QaShortcuts, type WarehouseT2QaShortcut } from "./warehouseT2QaShortcuts";
-import { associateWarehouseT2QaCapture, createWarehouseT2QaTicket, getWarehouseT2QaTicket, type WarehouseT2QaTicket } from "./warehouseT2QaTicketModel";
+import { startWarehouseT2QaSessionReweighing, findWarehouseT2QaPendingReweighing, associateWarehouseT2QaCapture, createWarehouseT2QaTicket, getWarehouseT2QaTicket, type WarehouseT2QaTicket } from "./warehouseT2QaTicketModel";
 import { findWarehouseT2QaCrateType } from "./warehouseT2QaCrateTypes";
 import { isWarehouseT2QaCrateCount, validateWarehouseT2QaCapture, warehouseT2QaCaptureReasonMessage } from "./warehouseT2QaCaptureEligibility";
 
@@ -48,6 +48,9 @@ export function WarehouseT2PreviewPage() {
   const [movementTransition, dispatchMovementTransition] = useReducer(reduceWarehouseT2QaMovementTransition, initialWarehouseT2QaMovementTransition);
   const movements = movementTransition.movements;
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const ticketsRef = useRef(tickets);
+  ticketsRef.current = tickets;
+  const pendingReweighing = findWarehouseT2QaPendingReweighing(tickets);
   // F2-FEEDBACK03: ephemeral Board presentation sequence shared with the HMI. Assignments stay inside the Board; reload restarts both.
   const [dispatchSequence, setDispatchSequence] = useState<DispatchBoardSequence>(() => initialDispatchBoardSequence(INITIAL_DISPATCH_BOARD_ORDERS));
   const [selectedDispatchCustomerKey, setSelectedDispatchCustomerKey] = useState<string | null>(null);
@@ -80,22 +83,53 @@ export function WarehouseT2PreviewPage() {
     captureSequence.current += 1;
     const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `warehouse-t2-${Date.now()}-${captureSequence.current}`;
     const capturedAt = new Date().toISOString();
+    const pending = findWarehouseT2QaPendingReweighing(ticketsRef.current);
+    const replacementOf = pending && pending.ticket.id === selectedTicketId ? pending.weighing.captureId : null;
     const snapshot: WarehouseT2PreviewCapture = {
       id, scaleId: reading.scaleId, pesoBruto: reading.weightKg, taraUnitaria: effectiveTare, cantidadJabas: effectiveCrates, taraTotal,
       pesoNeto: calculateNetWeight({ grossWeightKg: reading.weightKg, totalTareKg: taraTotal }), avesPorJaba: unitsMode ? null : avesPorJaba, avesTeoricas, avesReales: effectiveBirds, capturedAt, source: reading.source,
       product: selectedProduct ? { ...selectedProduct } : null,
       container: container!,
+      ...(replacementOf ? { id_pesada_anulada: replacementOf } : {}),
       // Traditional captures keep the exact historical shape (no discriminant); only SE captures carry it.
       ...(unitsMode ? { weighingMode: "UNITS_NO_CRATE" as const } : {}),
     };
+    if (selectedTicketId) {
+      const original = replacementOf ? pending?.weighing : null;
+      const outcome = associateWarehouseT2QaCapture(ticketsRef.current, { ticketId: selectedTicketId, capture: snapshot, associatedAt: capturedAt, ...(original?.logisticsContext ? { logisticsContext: original.logisticsContext } : {}) });
+      if (outcome.ok === false) { captureInFlight.current = false; return "No se pudo asociar la captura: " + outcome.reason + ". Continúe el repesaje para recuperar producto y envase."; }
+      ticketsRef.current = outcome.tickets;
+      setTickets(outcome.tickets);
+    }
     setCaptures((current) => [snapshot, ...current]);
-    if (selectedTicketId) setTickets((current) => {
-      const outcome = associateWarehouseT2QaCapture(current, { ticketId: selectedTicketId, capture: snapshot, associatedAt: capturedAt });
-      return outcome.ok ? outcome.tickets : current;
-    });
     // The immutable capture is committed before the provider publishes its next full scene.
     provider.advanceAfterAcceptedCapture();
     queueMicrotask(() => { captureInFlight.current = false; });
+    return null;
+  }
+  function continueReweighing() {
+    const pending = findWarehouseT2QaPendingReweighing(ticketsRef.current);
+    if (!pending) return;
+    const original = pending.weighing.capturedSnapshot;
+    setSelectedTicketId(pending.ticket.id);
+    setSelectedProduct(original.product ? { ...original.product } : null);
+    setSelectedShortcutId(null);
+    setWeighingMode(original.weighingMode === "UNITS_NO_CRATE" ? "UNITS_NO_CRATE" : "CRATED");
+    if (original.weighingMode !== "UNITS_NO_CRATE") {
+      setCantidadJabas(original.cantidadJabas);
+      setTaraUnitaria(original.taraUnitaria);
+      setSelectedCrateTypeCode(original.container.mode === "catalog" ? original.container.code : null);
+      setAvesPorJaba(original.avesPorJaba ?? 0);
+      setAvesReales(original.avesReales);
+      setAvesRealesManuallyCorrected(true);
+    } else setAvesUnidades(original.avesReales);
+  }
+  function startReweighing(ticketId: string, captureId: string, operatorId: string, operatorDisplay: string, additionalText: string): string | null {
+    const outcome = startWarehouseT2QaSessionReweighing(ticketsRef.current, { ticketId, captureId, operatorId, operatorDisplay, additionalText, annulledAt: new Date().toISOString() });
+    if (outcome.ok === false) return outcome.reason === "reweighing_pending" ? "Ya existe un repesaje pendiente. Continúe ese repesaje antes de iniciar otro." : "No se pudo iniciar el repesaje: " + outcome.reason;
+    ticketsRef.current = outcome.tickets;
+    setTickets(outcome.tickets);
+    continueReweighing();
     return null;
   }
   function createTicket(position: number) {
@@ -161,7 +195,7 @@ export function WarehouseT2PreviewPage() {
     <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-slate-300 bg-white p-1.5 shadow-sm">{(["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const).map((view) => { const label = view === "dispatch" ? "Tablero de despacho" : view === "sheet" ? "Hoja de despacho QA" : view === "weighing" ? "Pesaje HMI" : view === "sales-orders" ? "Pedidos de Venta QA" : view === "movements" ? "Movimientos QA" : "Trazabilidad QA"; return <button key={view} type="button" role="tab" aria-selected={activeView === view} aria-controls={`warehouse-t2-${view}-view`} onClick={() => setActiveView(view)} className={`min-h-10 shrink-0 flex-1 rounded-lg border px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 ${activeView === view ? "border-cyan-800 bg-cyan-800 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"}`}>{label}</button>; })}</nav>
     {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2DispatchBoard sequence={dispatchSequence} onSequenceChange={setDispatchSequence} onRestoreSequence={() => setDispatchSequence(initialDispatchBoardSequence(INITIAL_DISPATCH_BOARD_ORDERS))} /></div>}
     {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}
-    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} cantidadJabas={effectiveCrates} taraUnitaria={effectiveTare} selectedCrateTypeCode={effectiveCrateCode} weighingMode={weighingMode} onSelectWeighingMode={setWeighingMode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={effectiveBirds} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={clearProduct} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { if (unitsMode) { setAvesUnidades(numberValue(value)); return; } setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={unitsMode ? null : selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} dispatchCustomerBlocks={dispatchCustomerBlocks} selectedDispatchCustomerKey={selectedDispatchCustomerKey} onSelectDispatchCustomer={setSelectedDispatchCustomerKey} /></div>}
+    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} pendingReweighingCaptureId={pendingReweighing?.weighing.captureId ?? null} pendingReweighingTicketCode={pendingReweighing?.ticket.code ?? null} onContinueReweighing={continueReweighing} onStartReweighing={startReweighing} cantidadJabas={effectiveCrates} taraUnitaria={effectiveTare} selectedCrateTypeCode={effectiveCrateCode} weighingMode={weighingMode} onSelectWeighingMode={setWeighingMode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={effectiveBirds} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={clearProduct} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { if (unitsMode) { setAvesUnidades(numberValue(value)); return; } setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={unitsMode ? null : selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} dispatchCustomerBlocks={dispatchCustomerBlocks} selectedDispatchCustomerKey={selectedDispatchCustomerKey} onSelectDispatchCustomer={setSelectedDispatchCustomerKey} /></div>}
     {activeView === "sales-orders" && <div id="warehouse-t2-sales-orders-view" role="tabpanel"><WarehouseT2SalesOrdersQaView /></div>}
     {activeView === "movements" && <div id="warehouse-t2-movements-view" role="tabpanel"><WarehouseT2QaMovementsView tickets={tickets} movements={movements} transition={movementTransition} onTransition={dispatchMovementTransition} /></div>}
     {activeView === "traceability" && <div id="warehouse-t2-traceability-view" role="tabpanel"><WarehouseT2QaTraceabilityView tickets={tickets} session={traceabilitySession} onSessionChange={setTraceabilitySession} /></div>}

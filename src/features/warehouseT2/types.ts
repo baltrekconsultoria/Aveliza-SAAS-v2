@@ -33,6 +33,8 @@ export type WarehouseT2QaWeighingMode = "CRATED" | "UNITS_NO_CRATE";
 
 export interface WarehouseT2PreviewCapture {
   id: string;
+  /** P5 QA only: a replacement capture points at the annulled physical weighing. */
+  id_pesada_anulada?: string | null;
   scaleId: string;
   pesoBruto: number;
   taraUnitaria: number;

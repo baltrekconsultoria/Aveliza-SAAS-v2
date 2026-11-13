@@ -17,6 +17,8 @@ export interface WarehouseT2QaHmiEvidenceCapture {
   crateCount: number;
   actualBirds: number;
   capturedAt: string;
+  /** Projected only when the HMI ticket model explicitly recorded an annulment. */
+  weighingStatus?: "ANULADA";
 }
 
 export interface WarehouseT2QaHmiEvidenceTicket {
@@ -43,12 +45,13 @@ export function projectWarehouseT2QaHmiEvidence(tickets: readonly WarehouseT2QaT
       createdAt: ticket.createdAt, closedAt: ticket.closedAt, weighingCount: totals.weighingCount,
       grossWeightKg: totals.grossWeightKg, tareKg: totals.totalTareKg, netWeightKg: totals.netWeightKg,
       crateCount: totals.crateCount, actualBirds: totals.actualBirds,
-      captures: Object.freeze(ticket.weighings.map(({ captureId, capturedSnapshot }) => Object.freeze({
+      captures: Object.freeze(ticket.weighings.map(({ captureId, capturedSnapshot, status }) => Object.freeze({
         captureId, scaleId: capturedSnapshot.scaleId, product: capturedSnapshot.product,
         container: capturedSnapshot.container, grossWeightKg: capturedSnapshot.pesoBruto,
         tareKg: capturedSnapshot.taraTotal, netWeightKg: capturedSnapshot.pesoNeto,
         crateCount: capturedSnapshot.cantidadJabas, actualBirds: capturedSnapshot.avesReales,
         capturedAt: capturedSnapshot.capturedAt,
+        ...(status === "ANULADA" ? { weighingStatus: "ANULADA" as const } : {}),
       }))),
     });
   });

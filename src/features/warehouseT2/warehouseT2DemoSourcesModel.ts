@@ -1,12 +1,12 @@
 import { toWarehouseT2RawHeader, toWarehouseT2RawLine, type WarehouseT2GraphListItem } from "./warehouseT2SharePointSalesOrderAdapter";
 import type { OperationalPurchaseOrder, PurchaseOrderItem, PurchaseOrderItemCoverage } from "../../types/purchaseOrdersCloud";
 
-export type DemoPurchase = Pick<OperationalPurchaseOrder, "supabaseId" | "code" | "supplierName" | "operationalStatus" | "items" | "itemCoverage">;
+export type DemoPurchase = Pick<OperationalPurchaseOrder, "supabaseId" | "code" | "supplierName" | "operationalStatus" | "items" | "itemCoverage"> & Partial<OperationalPurchaseOrder>;
 export interface DemoPurchaseRow { order: DemoPurchase; item: PurchaseOrderItem; coverage: PurchaseOrderItemCoverage | null; diagnostic: string | null }
 export function projectDemoPurchaseRows(orders: readonly DemoPurchase[]): DemoPurchaseRow[] {
   return orders.flatMap(order => order.items.map(item => {
-    const matches = order.itemCoverage.filter(coverage => coverage.purchaseOrderItemId === item.id);
-    return { order, item, coverage: matches.length === 1 ? matches[0] : null, diagnostic: matches.length === 0 ? "Cobertura no disponible" : matches.length > 1 ? "Cobertura ambigua" : null };
+    const matches = order.items.filter(other => other.id === item.id).length > 1 ? [] : order.itemCoverage.filter(coverage => coverage.purchaseOrderItemId === item.id);
+    return { order, item, coverage: matches.length === 1 ? matches[0] : null, diagnostic: order.items.filter(other => other.id === item.id).length > 1 ? "ID de línea repetido; cobertura ambigua" : matches.length === 0 ? "Cobertura no disponible" : matches.length > 1 ? "Cobertura ambigua" : null };
   }));
 }
 

@@ -1,10 +1,11 @@
 import { Activity, Scale } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { SimulatorScaleProvider } from "./SimulatorScaleProvider";
+import type { ScaleProvider } from "./scaleProvider";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2QaCapturedProduct, WarehouseT2QaWeighingMode, WarehouseT2ReceptionContext, WarehouseT2ReceptionContextOption } from "./types";
 import { WAREHOUSE_T2_QA_NO_CRATE_CODE } from "./warehouseT2QaCrateTypes";
 import { createWarehouseT2ReceptionContextSource } from "./warehouseT2ReceptionContextSource";
-import { useScaleReadings } from "./useScaleReadings";
+import { isValidScaleReading, useScaleReadings } from "./useScaleReadings";
 import { calculateNetWeight, calculateTheoreticalBirds, calculateTotalTare } from "./weighingCalculations";
 import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
 import { WarehouseT2DispatchBoard } from "./WarehouseT2DispatchBoard";
@@ -22,10 +23,13 @@ import { isWarehouseT2QaCrateCount, validateWarehouseT2QaCapture, warehouseT2QaC
 
 function numberValue(value: string): number { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; }
 
-export function WarehouseT2PreviewPage() {
-  const provider = useMemo(() => new SimulatorScaleProvider(), []);
+export function WarehouseT2PreviewPage({ scaleProvider }: { scaleProvider?: ScaleProvider } = {}) {
+  const simulator = useMemo(() => new SimulatorScaleProvider(), []);
+  const provider: ScaleProvider = scaleProvider ?? simulator;
+  // Scene advancement is a composition concern for the default QA simulator only.
+  const onQaCaptureAccepted = scaleProvider ? undefined : () => simulator.advanceAfterAcceptedCapture();
   const receptionContextSource = useMemo(() => createWarehouseT2ReceptionContextSource(), []);
-  const readings = useScaleReadings(provider);
+  const { readings, getCurrentReadings } = useScaleReadings(provider);
   const [activeView, setActiveView] = useState<"dispatch" | "sheet" | "weighing" | "sales-orders" | "movements" | "traceability">("dispatch");
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
@@ -76,6 +80,15 @@ export function WarehouseT2PreviewPage() {
   useEffect(() => { let active = true; if (!selectedContextId) { setReceptionContext(null); setContextStatus("idle"); return () => { active = false; }; } setContextStatus("loading"); setContextError(null); void receptionContextSource.getContext(selectedContextId).then((context) => { if (active) { setReceptionContext(context); setContextStatus("success"); } }).catch(() => { if (active) { setReceptionContext(null); setContextStatus("error"); setContextError("No fue posible cargar el contexto T1 seleccionado."); } }); return () => { active = false; }; }, [receptionContextSource, selectedContextId]);
   function capture(reading: ScaleReading, numericEditPending: boolean): string | null {
     if (captureInFlight.current) return "Hay una captura en curso; espere antes de repetirla.";
+    const current = getCurrentReadings().find((candidate) => candidate.scaleId === reading.scaleId);
+    const providerSnapshot = provider.getSnapshot().find((candidate) => candidate?.scaleId === reading.scaleId);
+    const sameReading = (candidate: unknown): candidate is ScaleReading => isValidScaleReading(candidate) &&
+      candidate.online && candidate.stable && candidate.scaleId === reading.scaleId &&
+      candidate.weightKg === reading.weightKg && candidate.unit === reading.unit &&
+      candidate.capturedAt === reading.capturedAt && candidate.source === reading.source &&
+      candidate.online === reading.online && candidate.stable === reading.stable;
+    // Both the last notification and the provider's current snapshot must agree.
+    if (!sameReading(current) || !sameReading(providerSnapshot)) return "La lectura cambió o dejó de estar disponible.";
     const container = effectiveCrateCode ? { mode: "catalog" as const, code: effectiveCrateCode, tareKg: effectiveTare } : null;
     const eligibility = validateWarehouseT2QaCapture({ reading, crateCount: effectiveCrates, tarePerCrateKg: effectiveTare, birdsPerCrate: unitsMode ? null : avesPorJaba, actualBirds: effectiveBirds, product: selectedProduct, container, numericEditPending, weighingMode });
     if (eligibility.ok === false) return warehouseT2QaCaptureReasonMessage(eligibility.reason);
@@ -103,7 +116,7 @@ export function WarehouseT2PreviewPage() {
     }
     setCaptures((current) => [snapshot, ...current]);
     // The immutable capture is committed before the provider publishes its next full scene.
-    provider.advanceAfterAcceptedCapture();
+    onQaCaptureAccepted?.();
     queueMicrotask(() => { captureInFlight.current = false; });
     return null;
   }

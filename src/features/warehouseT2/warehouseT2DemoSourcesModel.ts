@@ -33,3 +33,12 @@ export function projectDemoSalesLines(headers: readonly WarehouseT2GraphListItem
     return {original:item, orderIndex: state === "provisional" ? matches[0].index : null, state, incidents};
   });
 }
+
+/** Display projection keeps transport names out of the component. */
+export function demoSalesLineDisplay(line: DemoSalesLine) {
+  const f = line.original.fields;
+  return {id:line.original.id, title:f?.Title, customer:f?.cliente, product:f?.Producto0, quantity:f?.cantidad, female:f?.cantidadhembra, male:f?.cantidadmacho, unit:f?.unidades, presale:f?.Cantidad_confirmada, presaleFemale:f?.Hembra_Confirmado, presaleMale:f?.Macho_confirmado};
+}
+export function demoHeaderIncidents(headers: readonly WarehouseT2GraphListItem[]) {
+  return headers.flatMap(header => toWarehouseT2RawHeader(header).issues.map(issue => ({id:header.id, field:issue.field, code:issue.code})));
+}

@@ -19,6 +19,7 @@ const views = [
   ["sheet", "Hoja de despacho QA", "warehouse-t2-sheet-view", "WarehouseT2DispatchSheet"],
   ["weighing", "Pesaje HMI", "warehouse-t2-weighing-view", "WarehouseT2WeighingHmi"],
   ["sales-orders", "Pedidos de Venta QA", "warehouse-t2-sales-orders-view", "WarehouseT2SalesOrdersQaView"],
+  ["demo-sources", "Fuentes Ventas y Compras QA", "warehouse-t2-demo-sources-view", "WarehouseT2DemoSourcesView"],
   ["movements", "Movimientos QA", "warehouse-t2-movements-view", "WarehouseT2QaMovementsView"],
   ["traceability", "Trazabilidad QA", "warehouse-t2-traceability-view", "WarehouseT2QaTraceabilityView"],
 ] as const;
@@ -106,7 +107,7 @@ const validatePreviewStructure = (source: string) => {
   visit(sourceFile);
 
   assert.equal(tabCollections.length, 1, "exactly one literal collection must generate role=tab buttons");
-  assert.deepEqual(tabCollections[0], expectedViewIds, "tab collection must contain exactly the six approved views, once each");
+  assert.deepEqual(tabCollections[0], expectedViewIds, "tab collection must contain exactly the seven approved views, once each");
   assert.deepEqual(branches.map(({ view }) => view).sort(), [...expectedViewIds].sort(), "exactly one complete activeView render branch must exist for each approved view");
   for (const [view, , , component] of views) {
     const branch = branches.find((candidate) => candidate.view === view);
@@ -118,14 +119,14 @@ const validatePreviewStructure = (source: string) => {
   }
 };
 
-assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "movements" \| "traceability">\("dispatch"\)/, "dispatch remains the initial QA view");
-assert.match(preview, /aria-label="Vistas de Warehouse T2"/, "the six-view navigation remains named");
+assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "demo-sources" \| "movements" \| "traceability">\("dispatch"\)/, "dispatch remains the initial QA view");
+assert.match(preview, /aria-label="Vistas de Warehouse T2"/, "the seven-view navigation remains named");
 assert.match(preview, /aria-controls=\{`warehouse-t2-\$\{view\}-view`\}/, "tabs retain their panel linkage");
-assert.match(preview, /view === "dispatch" \? "Tablero de despacho" : view === "sheet" \? "Hoja de despacho QA" : view === "weighing" \? "Pesaje HMI" : view === "sales-orders" \? "Pedidos de Venta QA" : view === "movements" \? "Movimientos QA" : "Trazabilidad QA"/, "the typed six-view switch retains its visible label correspondence");
+assert.match(preview, /view === "dispatch" \? "Tablero de despacho" : view === "sheet" \? "Hoja de despacho QA" : view === "weighing" \? "Pesaje HMI" : view === "sales-orders" \? "Pedidos de Venta QA" : view === "demo-sources" \? "Fuentes Ventas y Compras QA" : view === "movements" \? "Movimientos QA" : "Trazabilidad QA"/, "the typed seven-view switch retains its visible label correspondence");
 validatePreviewStructure(preview);
-const seventhTabPreview = preview.replace('["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability"] as const', '["dispatch", "sheet", "weighing", "sales-orders", "movements", "traceability", "unexpected"] as const');
-assert.notEqual(seventhTabPreview, preview, "negative fixture must add a seventh tab");
-assert.throws(() => validatePreviewStructure(seventhTabPreview), /exactly the six approved views/, "an unapproved seventh tab must fail the structural contract");
+const eighthTabPreview = preview.replace('["dispatch", "sheet", "weighing", "sales-orders", "demo-sources", "movements", "traceability"] as const', '["dispatch", "sheet", "weighing", "sales-orders", "demo-sources", "movements", "traceability", "unexpected"] as const');
+assert.notEqual(eighthTabPreview, preview, "negative fixture must add a eighth tab");
+assert.throws(() => validatePreviewStructure(eighthTabPreview), /exactly the seven approved views/, "an unapproved eighth tab must fail the structural contract");
 const crossMountedPreview = preview.replace('INITIAL_DISPATCH_BOARD_ORDERS))} /></div>}', 'INITIAL_DISPATCH_BOARD_ORDERS))} /><WarehouseT2DispatchSheet /></div>}'); // F2-FEEDBACK03: the Board now receives the shared sequence props
 assert.notEqual(crossMountedPreview, preview, "negative fixture must introduce a second view component in the dispatch branch");
 assert.throws(() => validatePreviewStructure(crossMountedPreview), /dispatch branch must not mount WarehouseT2DispatchSheet/, "a cross-mounted view must fail the structural contract");

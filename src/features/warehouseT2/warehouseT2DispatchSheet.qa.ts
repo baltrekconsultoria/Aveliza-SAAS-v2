@@ -52,5 +52,5 @@ assert.match(component, /Teclado numérico táctil de despacho/); assert.match(c
 assert.match(component, /Seleccione una celda M\/H para habilitar la edición/, "keypad stays visible and inactive without a selected cell");
 assert.match(component, /disabled=\{!activeCell\}/, "touch keys are disabled until a M/H cell is selected");
 assert.match(component, /min-h-11 min-w-11/, "reordering controls retain 44px touch targets");
-assert.match(preview, /Hoja de despacho QA/); assert.match(preview, /Pedidos de Venta QA/); assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "movements" \| "traceability">\("dispatch"\)/);
+assert.match(preview, /Hoja de despacho QA/); assert.match(preview, /Pedidos de Venta QA/); assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "demo-sources" \| "movements" \| "traceability">\("dispatch"\)/);
 console.log("Warehouse T2 dispatch sheet QA passed: supplier matrix, zones, local editing, totals, deltas and isolation.");

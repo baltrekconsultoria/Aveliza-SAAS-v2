@@ -1,3 +1,106 @@
+/* QA theme: local tokens and scoped preview styles; no external fonts. */
 @import "tailwindcss";
-body { font-family: system-ui, sans-serif; margin: 0; background: #f1f5f9; color: #0f172a; }
-.bg-white.text-slate-100 { color: #0f172a; }
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
+
+  /* Custom palette from user's attached image */
+  --color-primary: #971d75;       /* Primary Deep Plum / Magenta */
+  --color-secondary: #f01d76;     /* Secondary Bright Pink */
+  --color-tertiary: #87cc59;      /* Tertiary Leaf Green */
+  --color-neutral-dark: #1a1c1e;  /* Neutral Charcoal / Almost Black */
+
+  /* Map existing Tailwind color tokens to our customized color palette to seamlessly transform the dark layout into a beautiful, crisp light-mode dashboard matching the exact mockup design! */
+  --color-slate-950: #f4f4f6;     /* Light grayish background */
+  --color-slate-900: #ffffff;     /* Solid white for cards/panels */
+  --color-slate-850: #edeef1;     /* Shaded gray for inner cards and lists */
+  --color-slate-800: #e2e2e5;     /* Soft border color */
+  --color-slate-700: #dadadc;     /* Darker border color */
+  --color-slate-600: #9ea0a5;     /* Muted metadata / secondary borders */
+  --color-slate-500: #7b7d82;     /* Medium-grey muted text / icons */
+  --color-slate-400: #54565b;     /* Slate text / description labels */
+  --color-slate-300: #3c3e42;     /* Standard dark body text */
+  --color-slate-200: #1a1c1e;     /* Primary bold text / headings */
+  --color-slate-100: #121315;     /* Extra dark bold text */
+  --color-slate-50: #0a0b0d;      /* Deepest dark text */
+
+  /* Override blue and emerald to utilize the new gorgeous magenta/pink and green color scheme from the image */
+  --color-blue-600: #971d75;      /* Magenta primary buttons */
+  --color-blue-500: #f01d76;      /* Bright pink secondary buttons & progress */
+  --color-blue-400: #971d75;      /* Plum accents */
+  --color-blue-300: #971d75;
+  --color-blue-500-10: rgba(151, 29, 117, 0.08);
+  --color-blue-500-20: rgba(151, 29, 117, 0.15);
+
+  --color-emerald-500: #87cc59;   /* Leaf Green positive status */
+  --color-emerald-400: #87cc59;
+}
+
+/* The shell and named light-first QA views use conventional slate tokens. */
+.warehouse-t2-qa {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.warehouse-t2-qa > main > section > header,
+.warehouse-t2-qa > main > section > nav,
+.warehouse-t2-qa #warehouse-t2-sheet-view,
+.warehouse-t2-qa #warehouse-t2-traceability-view,
+.warehouse-t2-qa [aria-label="Selección de envases QA"] {
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+}
+
+/* HMI numeric entry is a light work panel; state colors remain explicit. */
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] {
+  border-color: #94a3b8;
+  background-color: #ffffff;
+}
+
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > h2,
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > div > p {
+  color: #0f172a;
+}
+
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > div {
+  border-color: #7dd3fc;
+  background-color: #ecfeff;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scaleUp {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-scaleUp {
+  animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+/* Mi reparto uses light-first slate utilities, independently of the dark-style preview tokens. */
+.driver-reparto-t2-qa {
+  --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8; --color-slate-500: #64748b;
+  --color-slate-600: #475569; --color-slate-700: #334155; --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a; --color-slate-950: #020617;
+}
+
+/* The module switcher is light-first. */
+.warehouse-t2-qa > nav { --color-slate-900: #0f172a; }

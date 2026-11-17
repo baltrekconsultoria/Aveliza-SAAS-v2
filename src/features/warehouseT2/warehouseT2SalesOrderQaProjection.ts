@@ -10,7 +10,7 @@ import {
   adaptWarehouseT2GraphPayload,
   type WarehouseT2GraphAdapterIssue,
   type WarehouseT2GraphListItem,
-} from "./warehouseT2SharePointSalesOrderAdapter";
+} from "./warehouseT2SalesRecordAdapter";
 import type { WarehouseT2SalesOrderLine } from "./warehouseT2SalesOrderSource";
 
 /** Describes a read-only association; it never grants an operational permission. */

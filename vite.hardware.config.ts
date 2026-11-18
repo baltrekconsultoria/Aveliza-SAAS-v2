@@ -33,7 +33,7 @@ const hwIsolation: Plugin = {
       if (/\b(localStorage|sessionStorage|indexedDB)\b/.test(code)) this.error("Unexpected persistent browser storage: " + id);
     }
     if (!checkedProvider) this.error("Hardware provider not bundled");
-    this.warn("HW-01: hardware QA bundle isolation checks passed");
+    this.warn("HW-02: hardware QA bundle isolation checks passed");
   },
   closeBundle() {
     renameSync("dist-qa-hardware/qa-hardware.html", "dist-qa-hardware/index.html");
@@ -54,7 +54,7 @@ export default defineConfig({
   define: {
     __QA_BUILD__: JSON.stringify({
       commit: gitValue(["rev-parse", "--short=12", "HEAD"]),
-      builtAt: new Date().toISOString(), buildId: "F2-HW-01",
+      builtAt: new Date().toISOString(), buildId: "F2-HW-02",
       dirty: gitValue(["status", "--porcelain"]).length > 0,
     }),
   },

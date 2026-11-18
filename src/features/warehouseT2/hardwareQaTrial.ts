@@ -18,6 +18,7 @@ export interface HardwareQaTrialState {
   acknowledgedWeightKg: number | null;
   blockedUntilUnload: boolean;
   consecutiveZero: number;
+  lastSeenTimestamp: string | null;
 }
 export interface HardwareQaTrialReceipt {
   id: string;
@@ -31,7 +32,7 @@ export interface HardwareQaTrialReceipt {
   sampleCount: number;
 }
 export const emptyHardwareQaTrialState = (): HardwareQaTrialState => ({
-  samples: [], acknowledgedWeightKg: null, blockedUntilUnload: false, consecutiveZero: 0,
+  samples: [], acknowledgedWeightKg: null, blockedUntilUnload: false, consecutiveZero: 0, lastSeenTimestamp: null,
 });
 
 export function isFreshTrialReading(reading: ScaleReading | undefined, now: number): reading is ScaleReading {
@@ -50,13 +51,13 @@ export function advanceTrialState(previous: HardwareQaTrialState, reading: Scale
   };
   const last = previous.samples.at(-1);
   const time = Date.parse(reading.capturedAt);
-  if (last && Date.parse(last.capturedAt) >= time) return previous;
+  if (previous.lastSeenTimestamp && Date.parse(previous.lastSeenTimestamp) >= time) return previous;
   if (reading.weightKg <= QA_ZERO_KG) {
     const consecutiveZero = previous.consecutiveZero + 1;
     return {
       ...previous, samples: [], acknowledgedWeightKg: null,
       blockedUntilUnload: previous.blockedUntilUnload && consecutiveZero < QA_REARM_ZERO_SAMPLES,
-      consecutiveZero,
+      consecutiveZero, lastSeenTimestamp: reading.capturedAt,
     };
   }
   const consistent = last && (time - Date.parse(last.capturedAt)) <= QA_MAX_SAMPLE_GAP_MS &&
@@ -68,7 +69,7 @@ export function advanceTrialState(previous: HardwareQaTrialState, reading: Scale
   const acknowledgedWeightKg = previous.acknowledgedWeightKg !== null &&
     Math.abs(reading.weightKg - previous.acknowledgedWeightKg) <= QA_MAX_SPREAD_KG
     ? previous.acknowledgedWeightKg : null;
-  return { ...previous, samples, acknowledgedWeightKg, consecutiveZero: 0 };
+  return { ...previous, samples, acknowledgedWeightKg, consecutiveZero: 0, lastSeenTimestamp: reading.capturedAt };
 }
 
 export type TrialObservation =

@@ -1,0 +1,54 @@
+name: Aveliza HW02 supervised QA build
+on:
+  push:
+    branches:
+      - feat/phase2-hw02-supervised-capture-qa
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-hardware-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated HW02 branch
+        uses: actions/checkout@v4
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript checking
+        run: npm run lint
+      - name: HW01 TCP provider contract QA
+        run: npm run qa:warehouse-t2-local-tcp-hardware
+      - name: HW02 supervised rehearsal model QA
+        run: npm run qa:warehouse-t2-hardware-trial
+      - name: Synthetic scale regression
+        run: npm run qa:warehouse-t2-scale-simulator
+      - name: Build unmodified synthetic QA and verify isolation
+        run: npx vite build --config vite.qa.config.ts
+      - name: Build separate HW02 frontend
+        run: npm run build:qa-hardware
+      - name: Verify isolated output structure
+        shell: bash
+        run: |
+          test -f dist-qa-hardware/index.html
+          test -d dist-qa-hardware/assets
+          grep -q '/qa-hardware/assets/' dist-qa-hardware/index.html
+      - name: Package Hostinger ZIP
+        shell: bash
+        run: |
+          cd dist-qa-hardware
+          zip -qr ../Aveliza_HW02_Hostinger.zip .
+          cd ..
+          unzip -l Aveliza_HW02_Hostinger.zip | head -30
+      - name: Upload tested Hostinger ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aveliza_HW02_Hostinger_ZIP
+          path: Aveliza_HW02_Hostinger.zip
+          retention-days: 14
+          if-no-files-found: error

@@ -49,7 +49,7 @@ const accents = ["Zona Norte", "Zona Centro", "Zona Sur"].map(dispatchZoneAccent
 assert.equal(new Set(accents.map((accent) => accent.stripe)).size, 3, "each zone has its own stripe");
 assert.equal(new Set(accents.map((accent) => accent.badge)).size, 3, "each zone has its own badge");
 assert.doesNotMatch(JSON.stringify(accents), /amber|red-|rose|orange|yellow/, "zone colours never reuse warning hues");
-assert.match(model, /text-sky-950/); assert.match(model, /text-violet-950/); assert.match(model, /text-teal-950/, "dark text on light tints");
+assert.match(model, /text-sky-950/); assert.match(model, /text-emerald-950/); assert.match(model, /text-teal-950/, "dark text on light tints");
 assert.match(board, /function ZoneBadge/); assert.match(board, /\{zone\}<\/span>/, "the zone name is printed, not colour alone");
 
 // ---- Customer blocks (HMI) ----

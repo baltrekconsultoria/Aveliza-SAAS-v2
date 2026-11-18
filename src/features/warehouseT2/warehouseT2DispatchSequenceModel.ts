@@ -12,7 +12,7 @@ export interface DispatchZoneAccent { readonly label: string; readonly stripe: s
 /** Zone colours are identity cues only; amber/red stay reserved for capacity and data warnings. The zone name is always printed. */
 const ZONE_ACCENTS: Readonly<Record<string, DispatchZoneAccent>> = {
   "Zona Norte": { label: "Norte", stripe: "border-l-sky-600", badge: "border-sky-400 bg-sky-100 text-sky-950" },
-  "Zona Centro": { label: "Centro", stripe: "border-l-violet-600", badge: "border-violet-400 bg-violet-100 text-violet-950" },
+  "Zona Centro": { label: "Centro", stripe: "border-l-emerald-600", badge: "border-emerald-400 bg-emerald-100 text-emerald-950" },
   "Zona Sur": { label: "Sur", stripe: "border-l-teal-600", badge: "border-teal-400 bg-teal-100 text-teal-950" },
 };
 const NEUTRAL_ACCENT: DispatchZoneAccent = { label: "Sin color", stripe: "border-l-gray-500", badge: "border-gray-400 bg-gray-100 text-gray-900" };

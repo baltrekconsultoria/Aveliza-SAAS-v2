@@ -8,7 +8,18 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=true;const React=await import('react');const
 const click=async element=>{assert(element);await act(async()=>element.dispatchEvent(new w.MouseEvent('click',{bubbles:true})))};const named=text=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===text);
 try{
  await act(async()=>root.render(React.createElement(WarehouseT2StandaloneQaApp)));
- const nav=document.querySelector('[aria-label="Vistas de Warehouse T2"]');assert.deepEqual([...nav.querySelectorAll('button')].map(x=>x.textContent.trim()),['Tablero de despacho','Hoja de despacho QA','Pesaje HMI','Compras y Balance QA']);
+ const nav=document.querySelector('[aria-label="Vistas de Warehouse T2"]');assert.deepEqual([...nav.querySelectorAll('button')].map(x=>x.textContent.trim()),['Compras y Balance QA','Hoja de despacho QA','Tablero de despacho','Pesaje HMI']);
+ const tabs = [...nav.querySelectorAll('[role="tab"]')];
+ const activeTab = () => tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+ assert.equal(activeTab(), tabs[2]);
+ const panelIds = ['demo-sources','sheet','dispatch','weighing'].map(view => 'warehouse-t2-' + view + '-view');
+ assert.deepEqual(tabs.map(tab => tab.getAttribute('aria-controls')), panelIds);
+ for (const [index, tab] of tabs.entries()) {
+  await click(tab);
+  assert.equal(activeTab(), tab);
+  assert.deepEqual([...document.querySelectorAll('[role=tabpanel]')].map(panel => panel.id), [panelIds[index]]);
+ }
+ await click(tabs[2]);
  assert.doesNotMatch(nav.textContent,/Movimientos|Trazabilidad/);
  const order=()=>[...document.querySelectorAll('[data-board-drag-kind="zone"]')].map(x=>x.dataset.boardDragId);
  const initial=order();assert(initial.length>=2);await click(document.querySelector('[aria-label="Bajar zona Zona Norte"]'));const changed=order();assert.notDeepEqual(changed,initial);

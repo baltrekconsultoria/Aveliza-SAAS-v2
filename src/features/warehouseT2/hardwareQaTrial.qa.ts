@@ -36,7 +36,10 @@ assert.equal(attemptHardwareQaTrial(state,visible,reading(base+5_500,25),base+5_
 assert.equal(attemptHardwareQaTrial(state,visible,reading(base+5_000,25.5),base+5_300).ok,false,"changed weight rejected");
 
 for (let i=0;i<2;i++) {
-  state=advanceTrialState(state,reading(base+6_000+i*1000,0),base+6_200+i*1000);
+  const zero = reading(base+6_000+i*1000,0);
+  state=advanceTrialState(state,zero,base+6_200+i*1000);
+  const unchanged = advanceTrialState(state,zero,base+6_300+i*1000);
+  assert.equal(unchanged,state,"repeated zero sample cannot rearm");
   assert(state.blockedUntilUnload,"zero must be repeated three distinct times");
 }
 state=advanceTrialState(state,reading(base+8_000,0),base+8_200);

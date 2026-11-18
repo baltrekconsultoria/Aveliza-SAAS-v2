@@ -24,3 +24,16 @@
 - Estado de ejecución local: `npm run lint` pasó. La ejecución de `tsx` quedó pendiente por `ENOMEM` de Node; `npm run build` quedó bloqueado por permisos de lectura del sandbox al resolver `vite.config.ts`.
 - Checklist manual: seleccionar M6 + envase M, editar 10→4 y comprobar 60→24; corregir Aves reales y repetir; intentar capturar sin producto/densidad/envase; intentar 0/11; completar 20 capturas válidas y navegar Movimientos, Trazabilidad y pestañas.
 - Riesgo abierto: el límite de 10 todavía no es configurable y no existe contrato funcional para modo Unidades.
+
+
+## Presentación HMI QA sobre R5
+
+El teclado compacto aparece con un campo activo. La confirmación sigue siendo
+explícita y el campo editado conserva sus límites y reglas previas. El panel
+derecho presenta el contexto T1 de solo lectura y la secuencia de clientes en
+secciones independientes.
+
+La selección de cliente sigue siendo visual. Quedan pendientes del funcional
+la identidad del camión, la asignación de módulo y las reglas documentadas de
+elegibilidad de productos, atajos y envases. El HMI QA conserva sus catálogos
+actuales y el modo SE, sin aplicar filtros por camión.

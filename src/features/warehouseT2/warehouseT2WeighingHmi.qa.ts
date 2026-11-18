@@ -112,8 +112,8 @@ assert.match(hmi, /role="dialog"/, "the QA tray remains an accessible dialog");
 assert.match(hmi, /event\.key === "Escape"/, "Escape closes the tray or cancels only preparation");
 assert.match(hmi, /Teclado t.ctil num.rico QA/, "the touch numeric editor remains distinct");
 assert.equal((hmi.match(/aria-label="Teclado táctil numérico QA"/g) ?? []).length, 1, "there is exactly one touch numeric keypad");
-assert.match(hmi, /grid-cols-\[188px_minmax\(430px,1\.75fr\)_minmax\(214px,0\.7fr\)_minmax\(230px,0\.75fr\)\]/, "the keypad occupies the left HMI panel (FIX01: four zones; commands+T1 share column 3, customers column 4)");
-assert.doesNotMatch(hmi, /\{activeNumericDescriptor && <section aria-label="Teclado táctil numérico QA"/, "the former conditional central keypad is removed");
+assert.match(hmi, /xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,11\.5rem\)\]/, "the active keypad uses the compact weighing subgrid");
+assert.match(hmi, /\{activeNumericDescriptor && <section ref=\{numericEditorRef\}/, "the keypad appears only during numeric editing");
 assert.match(hmi, /aria-label="Editar datos num.ricos QA"/, "numeric editor selection remains named");
 assert.match(hmi, /numericEditBuffer/, "numeric editing remains buffered");
 assert.match(hmi, /validateWarehouseT2NumericQaInput/, "numeric input remains validated");
@@ -125,7 +125,7 @@ assert.match(hmi, /eraseWarehouseT2NumericQaBuffer/, "the keypad erases through 
 assert.match(hmi, /Borrar/, "touch editor supports erase");
 assert.match(hmi, /Limpiar/, "touch editor supports clear");
 assert.match(hmi, /Cancelar/, "touch editor supports cancel");
-assert.match(hmi, /label="10 · 11 · 12 · \+"/, "legacy 10, 11, 12 and plus remain inactive visual references");
+assert.doesNotMatch(hmi, /label="10.*11.*12.*\+"/, "decorative keys are removed");
 assert.deepEqual(warehouseT2NumericQaFields.map(({ id, allowsDecimal }) => ({ id, allowsDecimal })), [
   { id: "cantidadJabas", allowsDecimal: false },
   { id: "taraUnitaria", allowsDecimal: true },
@@ -199,7 +199,7 @@ assert.match(hmi, /bg-\[#fffbeb\][\s\S]*text-\[#111827\]/, "reweighing dialog us
 assert.match(hmi, /focus:ring-\[#1d4ed8\]/, "reweighing controls retain visible focus styling");
 assert.match(hmi, /Historial de tickets QA cerrados/, "closed-ticket history remains accessible in a separate dialog");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "capture totals remain capture-derived");
-assert.match(hmi, /disabled title="No disponible en este prototipo"/, "operational actions remain disabled");
+assert.doesNotMatch(hmi, /DisabledReferenceButton/, "inoperative reference actions leave the workspace");
 assert.match(hmi, /Preparar registro QA/, "registration is separately prepared");
 assert.match(hmi, /Confirmar registro QA/, "registration requires confirmation");
 assert.match(hmi, /bg-\[#111827\]/, "enabled Capture has the approved dark background");

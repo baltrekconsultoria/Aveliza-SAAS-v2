@@ -98,7 +98,7 @@ assert.doesNotMatch(hmi, /selectedDispatchCustomerKey[\s\S]{0,60}(taraUnitaria|p
 assert.match(hmi, /Contexto T1 · solo lectura · pedidos de compra/);
 assert.doesNotMatch(hmi, /aria-label="Contexto T1 solo lectura" value=/, "T1 dropdown replaced by cards");
 assert.match(hmi, /props\.onSelectContext\(isSelected \? "" : option\.id\)/, "T1 reads still go through the existing selection callback");
-assert.match(hmi, /\{option\.code\}<\/span> · \{option\.supplierName\}/, "cards keep purchase-order code and supplier");
+assert.match(hmi, /\{option\.code\}/); assert.match(hmi, /\{option\.supplierName\}/, "cards keep purchase-order code and supplier");
 assert.match(hmi, /Cargando contextos T1/); assert.match(hmi, /Sin pedidos de compra T1 disponibles/); assert.match(hmi, /No fue posible listar los contextos T1/); assert.match(hmi, /No altera las capturas\./);
 assert.match(preview, /receptionContextSource\.listAvailableContexts\(\)/); assert.match(preview, /receptionContextSource\.getContext\(selectedContextId\)/);
 assert.doesNotMatch(preview, /setSelectedContextId\([^)]*dispatch/i, "T1 ids are never fed from dispatch customers");
@@ -108,11 +108,12 @@ assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\} · TARA: \$\{pr
 assert.match(hmi, /Seleccione un envase QA/);
 assert.match(hmi, /border-2 border-\[#0e7490\] bg-\[#ecfeff\] px-2 py-1 text-right text-\[12px\] font-extrabold leading-tight text-\[#0f172a\]/, "explicit light background and dark text: the sibling of the crate grid sits outside the light slate scope, where slate-950 resolves to a near-white colour");
 assert.doesNotMatch(hmi.match(/<p className="rounded border-2 border-\[#0e7490\][^>]*>/)?.[0] ?? "", /slate-/, "the indicator no longer depends on the remapped slate tokens");
-// FIX01 layout: exactly four direct grid zones, so no fifth child wraps into an isolated second row.
-assert.match(hmi, /xl:grid-cols-\[188px_minmax\(430px,1\.75fr\)_minmax\(214px,0\.7fr\)_minmax\(230px,0\.75fr\)\] xl:items-start/);
-const gridBlock = hmi.slice(hmi.indexOf('xl:grid-cols-[188px'), hmi.indexOf('aria-label="Siete posiciones de tickets QA"'));
-assert.ok(gridBlock.indexOf('aria-label="Comandos rápidos"') < gridBlock.indexOf('aria-label="Proveedores módulos y contexto QA"') && gridBlock.indexOf('aria-label="Proveedores módulos y contexto QA"') < gridBlock.indexOf("<WarehouseT2DispatchCustomerBlocks"), "commands and T1 context share one column, customers take the fourth");
-assert.match(hmi, /<div className="flex min-w-0 flex-col gap-2">\s*<section aria-label="Comandos rápidos"/, "quick commands and T1 context stack in one wrapper");
+
+assert.match(hmi, /aria-label="Mesa de pesaje QA"[^>]*lg:grid-cols-\[minmax\(0,3fr\)_minmax\(0,2fr\)\]/);
+const contextColumn = hmi.slice(hmi.indexOf('<aside aria-label="Contexto operativo QA"'), hmi.indexOf('aria-label="Resumen descriptivo de sesión QA"'));
+assert.ok(contextColumn.indexOf('aria-label="Proveedores módulos y contexto QA"') >= 0);
+assert.ok(contextColumn.indexOf('aria-label="Proveedores módulos y contexto QA"') < contextColumn.indexOf("<WarehouseT2DispatchCustomerBlocks"));
+assert.doesNotMatch(contextColumn, /aria-label="Comandos rápidos"/, "products stay separate from both context sections");
 assert.doesNotMatch(hmi, /<p className="rounded border-2 border-\[#0e7490\][^>]*(onClick|role="button"|tabIndex)/, "indicator stays non-interactive");
 
 console.log("F2-FEEDBACK03 QA passed: board sequence, zone accents, customer blocks, T1 context cards and crate indicator.");
@@ -123,12 +124,8 @@ console.log("F2-FEEDBACK03 QA passed: board sequence, zone accents, customer blo
   assert.match(hmiSrc, /aria-label="Resumen descriptivo de sesión QA"[^]*?<dl className="flex flex-wrap items-end gap-x-5 gap-y-1 text-\[10px\]">/, "summary stats are one wrapping row, not a 3-column grid");
   for (const label of ["Capturas QA", "Registros QA", "Capturas pendientes de registro QA", "Peso neto acumulado", "Jabas capturadas", "Historial cerrados", "Revisar capturas QA"]) assert.ok(hmiSrc.includes(label), `summary keeps ${label}`);
   assert.doesNotMatch(hmiSrc, /grid-cols-\[minmax\(0,1fr\)_126px\]/, "the 126px right-hand action column is gone");
-  assert.match(hmiSrc, /aria-label="Acciones laterales"/);
-  const actionsAt = hmiSrc.indexOf('aria-label="Acciones laterales"'); const ticketsAt = hmiSrc.indexOf('aria-label="Siete posiciones de tickets QA"');
-  assert.ok(actionsAt > ticketsAt, "the action bar sits right below the seven ticket lists");
-  assert.match(hmiSrc, /aria-label="Acciones laterales"><h2[^>]*>Acciones<\/h2>\{\["Clientes", "Grabar registro", "Consulta registros", "Quitar pesada", "Estándar ave"\]\.map\(\(label\) => <DisabledReferenceButton key=\{label\} label=\{label\} \/>\)\}<DisabledReferenceButton label="Cerrar" \/>/, "all six existing actions are preserved, unchanged (still non-operative reference buttons)");
-  assert.match(hmiSrc, /compact \? "min-h-10" : "min-h-11"/,"action buttons keep 44px touch targets");
+  assert.doesNotMatch(hmiSrc, /aria-label="Acciones laterales"/);
   assert.match(hmiSrc, /Otros envases QA/); assert.match(hmiSrc, /Limpiar producto QA/); assert.match(hmiSrc, /Tara total/); assert.match(hmiSrc, /Aves teóricas/);
-  assert.match(hmiSrc, /<div className="mt-2 flex items-stretch gap-1"><div className="grid min-w-0 flex-1 grid-cols-4 gap-1" aria-label="Selección de envases QA">/, "the four quick crates stay visible next to 'Otros envases QA'");
+  assert.match(hmiSrc, /grid-cols-2 gap-1 sm:grid-cols-4" aria-label="Selección de envases QA"/, "quick crates use two columns on narrow screens");
   assert.ok((hmiSrc.match(/overflow-hidden/g) ?? []).length <= 3, "no new overflow-hidden beyond the 3 pre-existing dialog containers of the base commit");
 }

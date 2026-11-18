@@ -48,7 +48,7 @@ try {
  const metadata=process.argv.includes('--artifact') ? JSON.parse(readFileSync('dist-qa-standalone/build-info.json','utf8')) : {commit:'123456789abc',builtAt:'2026-11-17T12:00:00.000Z',buildId:'test-build-id',dirty:false};
  if(process.argv.includes('--artifact')) assert.equal(metadata.dirty,false);
  await act(async()=>root.render(React.createElement(QaBuildBanner,{metadata})));
- for(const s of ['Aveliza · Fase 2 · R6 QA','DATOS SINTÉTICOS',metadata.commit,metadata.builtAt,metadata.buildId,'RELEASE QA']) assert(document.body.textContent.includes(s));
+ for(const s of ['Aveliza · Fase 2 · R6.1 QA','DATOS SINTÉTICOS',metadata.commit,metadata.builtAt,metadata.buildId,'RELEASE QA']) assert(document.body.textContent.includes(s));
  assert(!document.body.textContent.includes('CAMBIOS LOCALES'));
  await act(async()=>root.render(React.createElement(QaBuildBanner,{metadata:{...metadata,dirty:true}})));
  assert.match(document.body.textContent,/DEV \/ CAMBIOS LOCALES/);

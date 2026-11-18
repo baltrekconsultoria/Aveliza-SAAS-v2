@@ -6,7 +6,7 @@ const assets=readdirSync('dist-qa-standalone/assets');
 const js=assets.filter(x=>x.endsWith('.js')).map(x=>readFileSync(`dist-qa-standalone/assets/${x}`,'utf8')).join('\n');
 assert.equal(info.commit,execFileSync('git',['rev-parse','--short=12','HEAD'],{encoding:'utf8'}).trim());
 assert.match(info.builtAt,/^\d{4}-\d\d-\d\dT/); assert.match(info.buildId,/^[0-9a-f-]{36}$/); assert.equal(info.dirty,process.argv.includes('--dirty'));
-for(const value of [info.commit,info.builtAt,info.buildId,'Aveliza · Fase 2 · R6 QA',info.dirty?'DEV / CAMBIOS LOCALES':'RELEASE QA']) assert(js.includes(value),`Missing ${value}`);
+for(const value of [info.commit,info.builtAt,info.buildId,'Aveliza · Fase 2 · R6.1 QA',info.dirty?'DEV / CAMBIOS LOCALES':'RELEASE QA']) assert(js.includes(value),`Missing ${value}`);
 assert(!readdirSync('dist-qa-standalone').some(x=>/service-worker|sw\.js|manifest/i.test(x)));
 assert(existsSync('src/features/warehouseT2/WarehouseT2QaMovementsView.tsx'));assert(existsSync('src/features/warehouseT2/WarehouseT2QaTraceabilityView.tsx'));assert(existsSync('src/features/warehouseT2/WarehouseT2SalesOrdersQaView.tsx'));
 console.log('CV build provenance, dirty state, retained components and no PWA PASS',info);

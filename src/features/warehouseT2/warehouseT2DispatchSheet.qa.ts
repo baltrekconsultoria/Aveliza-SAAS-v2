@@ -38,7 +38,7 @@ const frozen = JSON.stringify(INITIAL_DISPATCH_SHEET_LINES); const changed = upd
 assert.equal(changed[0].distribution["supplier-demo-b"].M, 7); assert.equal(changed[0].distribution["supplier-demo-a"].M, 20, "other cells remain intact"); assert.equal(JSON.stringify(INITIAL_DISPATCH_SHEET_LINES), frozen, "fixtures remain immutable");
 assert.equal(dispatchSheetTotal(changed[0]), 42); assert.equal(dispatchSheetDelta(changed[0]), 2); assert.equal(dispatchSheetSupplierTotal(changed, "supplier-demo-b"), 42); assert.equal(dispatchSheetZoneTotal(changed, "zone-north"), 72); assert.equal(dispatchSheetAccumulatedDelta(changed), 0, "the intentionally unmatched synthetic south row offsets this local edit");
 assert.equal(isDispatchSheetInteger("0"), true); for (const invalid of ["", "1.5", "Infinity", "NaN", "-1"]) assert.equal(isDispatchSheetInteger(invalid), false);
-assert.match(component, /event\.key === "Enter"/); assert.match(component, /event\.key === "Tab"/); assert.match(component, /event\.key === "Escape"/); assert.match(component, /setActiveCell\(null\)/);
+assert.match(component, /event\.key === [\'"]Enter[\'"]/); assert.match(component, /event\.key === [\'"]Tab[\'"]/); assert.match(component, /event\.key === [\'"]Escape[\'"]/); assert.match(component, /setActiveCell\(null\)/);
 assert.match(component, /Subir zona/); assert.match(component, /Bajar zona/); assert.match(component, /Subir fila/); assert.match(component, /Bajar fila/); assert.match(component, /Restaurar orden/);
 assert.match(component, /onPointerDown/); assert.match(component, /onPointerMove/); assert.match(component, /onPointerUp/); assert.match(component, /onPointerCancel/, "Pointer Events support mouse, touch and cancellation");
 assert.match(component, /touch-none/); assert.match(component, /GripVertical/); assert.match(component, /Arrastre activo/, "drag handles and drop feedback are visible");
@@ -47,10 +47,10 @@ assert.match(component, /Arrastrar zona/); assert.match(component, /Arrastrar pe
 assert.match(component, /destino resaltado indica si se insertará antes o después/, "the table gives a clear drop destination");
 assert.match(component, /moveDispatchQaRowToDropPosition/, "the UI delegates cross-zone protection to the pure model");
 assert.match(component, /const canReorder = !activeCell/); assert.match(component, /disabled=\{!canReorder\}/, "drag handles are blocked during numeric editing");
-assert.match(component, /Confirme o cancele la edición antes de reordenar/, "reordering is blocked while editing");
-assert.match(component, /Teclado numérico táctil de despacho/); assert.match(component, /Borrar/); assert.match(component, /Limpiar/); assert.match(component, /Confirmar/); assert.match(component, /Cancelar/);
-assert.match(component, /Seleccione una celda M\/H para habilitar la edición/, "keypad stays visible and inactive without a selected cell");
-assert.match(component, /disabled=\{!activeCell\}/, "touch keys are disabled until a M/H cell is selected");
+assert.match(component, /Confirme o cancele antes de tocar otra celda o reordenar/, "reordering is blocked while editing");
+assert.match(component, /Teclado numérico táctil de despacho/); assert.match(component, /Confirmar/); assert.match(component, /Cancelar/);
+assert.match(component, /data-sheet-editor-row/, "the compact editor is adjacent to the active row");
+assert.match(component, /wide && activeCell &&/, "desktop uses the single contextual editor in the right column");
 assert.match(component, /min-h-11 min-w-11/, "reordering controls retain 44px touch targets");
 assert.match(preview, /Hoja de despacho QA/); assert.match(preview, /Pedidos de Venta QA/); assert.match(preview, /useState<"dispatch" \| "sheet" \| "weighing" \| "sales-orders" \| "demo-sources" \| "movements" \| "traceability">\("dispatch"\)/);
 console.log("Warehouse T2 dispatch sheet QA passed: supplier matrix, zones, local editing, totals, deltas and isolation.");

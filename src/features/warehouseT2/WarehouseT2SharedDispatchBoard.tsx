@@ -12,8 +12,8 @@ import { dispatchZoneAccent, moveDispatchBoardOrderToDrop, moveDispatchBoardZone
 
 
 type BoardEditor =
-  | { kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; amount: string; unit: BoardInputUnit; error: string }
-  | { kind: 'reduce'; allocationId: string; truckId: string; amount: string; error: string };
+  | { kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; initialAmount: string; amount: string; unit: BoardInputUnit; error: string }
+  | { kind: 'reduce'; allocationId: string; truckId: string; initialAmount: string; amount: string; error: string };
 
 
 function preventNativeDragGesture(event: TouchEvent) {
@@ -66,6 +66,12 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   const dragRef = useRef<BoardDrag | null>(null);
 
 
+  const hasDraft = Boolean(editor && editor.amount !== '' && editor.amount !== editor.initialAmount);
+  const keepDraft = () => {
+    if (hasDraft) setNotice('Confirme, limpie o cancele el borrador antes de cambiar de asignación.');
+    return hasDraft;
+  };
+
   const closeEditor = (message: string, truckId?: string) => {
     setEditor(null);
     setNotice(message);
@@ -76,10 +82,12 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
 
   const selectPartialLine = (source: BoardSource, line: BoardLine, truckId: string, pending: number) => {
     const limit = getAssignmentLimit(session.ledger, line, truckId, pending);
-    setEditor({ kind: 'assign', source, line, truckId, amount: limit ? String(limit) : '', unit: 'aves', error: '' });
+    const amount = limit ? String(limit) : '';
+    setEditor({ kind: 'assign', source, line, truckId, initialAmount: amount, amount, unit: 'aves', error: '' });
   };
 
   const assignToTruck = (source: BoardSource, truckId: string) => {
+    if (keepDraft()) return;
     const operationId = `r4-${Date.now()}-${++allocationId.current}`;
     const assign = (current: BoardLedger) => assignBoardSource(current, source, truckId, operationId);
     if (assign(session.ledger) !== session.ledger) {
@@ -377,29 +385,33 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
             </p>
             <TruckContents truck={truck} ledger={session.ledger} allocations={allocations}
               onEdit={(item, source) => {
+                if (keepDraft()) return;
                 focusSource.current = source;
                 setNotice('');
-                setEditor({ kind: 'reduce', allocationId: item.id, truckId: id, amount: String(item.quantity), error: '' });
+                const amount = String(item.quantity);
+                setEditor({ kind: 'reduce', allocationId: item.id, truckId: id, initialAmount: amount, amount, error: '' });
               }}
               onCancel={() => {
+                if (keepDraft()) return;
                 session.setLedger(current => ({ ...current, allocations: current.allocations.filter(item => item.truckId !== id || item.projectionId !== BOARD_PROJECTION_ID) }));
                 if (active?.kind === 'reduce') closeEditor('Asignaciones del camión retiradas.', id);
               }} />
 
             {canUndo && <button type="button" className={`mt-2 ${boardButtonClass}`} onClick={() => {
+              if (keepDraft()) return;
               session.setLedger(undoBoardAssignment);
               closeEditor('Asignación deshecha. Las aves volvieron al saldo pendiente.', id);
             }}>Deshacer asignación</button>}
             {active?.kind === 'assign' && selectedOrder && <div key={`${active.line.orderId}-${active.line.lineId}`}><WarehouseT2BoardPartial
               order={selectedOrder} line={active.line} pending={pendingQuantity}
               limit={selectedRow ? getAssignmentLimit(session.ledger, active.line, id, selectedRow.pending) : 0}
-              amount={active.amount} error={active.error} unit={active.unit}
+              amount={active.amount} error={active.error} unit={active.unit} hasDraft={hasDraft}
               choices={active.source.kind === 'line' ? undefined : editorRows}
               onChooseLine={index => {
                 const row = editorRows[index];
                 if (row) selectPartialLine(active.source, row.line, id, row.pending);
               }}
-              onUnit={unit => setEditor({ ...active, unit, amount: '', error: '' })}
+              onUnit={unit => setEditor({ ...active, unit, initialAmount: '', amount: '', error: '' })}
               onAmount={amount => setEditor({ ...active, amount, error: '' })} onConfirm={confirmAssignment}
               onCancel={() => closeEditor('Asignación cancelada.')} /></div>}
             {active?.kind === 'reduce' && allocation && selectedOrder && editLine && <div key={allocation.id}><WarehouseT2BoardReduction

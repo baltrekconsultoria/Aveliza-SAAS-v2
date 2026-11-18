@@ -25,7 +25,7 @@ assert.equal(attemptHardwareQaTrial(state,visible,visible,base+5_300).ok,false,"
 state = acknowledgeTrialState(state, visible,base+5_300);
 let result = attemptHardwareQaTrial(state,visible,visible,base+5_300);
 assert(result.ok, "visual check + same current sample permits dry-run");
-if (!result.ok) throw Error(result.error);
+if (result.ok === false) throw Error(result.error);
 assert.equal(result.receipt.weightKg,25);
 assert.equal(result.receipt.status,"ENSAYO_NO_OPERATIVO");
 assert.equal(result.receipt.checkedVisually,true);

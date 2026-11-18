@@ -22,3 +22,27 @@ Evidencia ejecutable: ejecutar los comandos indicados desde la raíz. Los result
 | 16 | Tablero y asignación parcial conservados | Suite CV-04 y `npx tsx src/features/warehouseT2/WarehouseT2PartialDispatchMounted.qa.mjs` | PASS; secuencia del tablero persiste entre vistas, ledger parcial se reinicia al desmontar como en la implementación existente. |
 
 La configuración usa `.vite-qa` local y `dist-qa-standalone` local. Las dependencias se leen mediante una unión a otro worktree; no deben limpiarse ni modificarse desde este proceso. La evidencia del artefacto definitivo y el smoke visual se registran en el informe de entrega, no en este archivo versionado.
+
+
+## Correcciones de recepción QA sobre R4
+
+Compras Programadas conserva la compra original. Producto, Dimensión, jabas y
+densidad observada se guardan en una corrección QA por ID de compra. Las
+correcciones se mantienen al cambiar de pestaña y se reinician al recargar.
+La cantidad UND conserva su unidad y queda de solo lectura. Multijaba es una
+simulación independiente y queda inmediatamente debajo de Compras Programadas.
+
+Las opciones Pollo Macho y Pollo Hembra están acreditadas por
+[PURCHASE_ORDERS_CLOUD_DECISIONS.md](PURCHASE_ORDERS_CLOUD_DECISIONS.md) y
+[CATALOG_PRODUCTS.md](CATALOG_PRODUCTS.md). Se conservan las denominaciones
+originales del fixture y las opciones Macho, Hembra y No aplica del campo
+`sex`. Quedan pendientes el catálogo completo de T1 y la correspondencia
+funcional entre Dimensión y `sex`. T1 acredita «aves por jaba» para el pedido
+programado. La densidad observada QA empieza sin dato y acepta un valor
+numérico positivo y finito. La regla operativa de rango, precisión y
+conversión de recepción sigue pendiente.
+
+Balance conserva sus registros y fórmulas. Los valores de recepción se
+consultan en Compras. Queda pendiente definir si una recepción observada
+participará en una conciliación futura y qué validación se requerirá para
+considerarla un ingreso confirmado.

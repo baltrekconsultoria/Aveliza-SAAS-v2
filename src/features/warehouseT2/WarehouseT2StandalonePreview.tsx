@@ -14,6 +14,7 @@ import { INITIAL_DISPATCH_BOARD_ORDERS } from "./warehouseT2DispatchBoardModel";
 import { deriveDispatchCustomerBlocks, initialDispatchBoardSequence, type DispatchBoardSequence } from "./warehouseT2DispatchSequenceModel";
 import { WarehouseT2WeighingHmi } from "./WarehouseT2WeighingHmi";
 import { WarehouseT2StandaloneSources } from "./WarehouseT2StandaloneSources";
+import { updatePurchaseReceptionCorrection, type PurchaseReceptionCorrections } from "./warehouseT2PurchaseReceptionQa";
 
 import { WarehouseT2QaMovementsView, initialWarehouseT2QaMovementTransition, reduceWarehouseT2QaMovementTransition } from "./WarehouseT2QaMovementsView";
 import { WarehouseT2QaTraceabilityView, initialWarehouseT2QaTraceabilitySession, type WarehouseT2QaTraceabilitySession } from "./WarehouseT2QaTraceabilityView";
@@ -33,6 +34,7 @@ export function WarehouseT2StandalonePreview() {
   const receptionContextSource = useMemo(() => createWarehouseT2ReceptionContextSource(), []);
   const { readings, getCurrentReadings } = useScaleReadings(provider);
   const [dispatchLedger, setDispatchLedger] = useState(createBoardLedger);
+  const [purchaseCorrections, setPurchaseCorrections] = useState<PurchaseReceptionCorrections>(() => new Map());
   const [activeView, setActiveView] = useState<"dispatch" | "sheet" | "weighing" | "sales-orders" | "demo-sources" | "movements" | "traceability">("dispatch");
   const [cantidadJabas, setCantidadJabas] = useState(1);
   const [taraUnitaria, setTaraUnitaria] = useState(2.1);
@@ -213,7 +215,7 @@ export function WarehouseT2StandalonePreview() {
     {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}
     {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} pendingReweighingCaptureId={pendingReweighing?.weighing.captureId ?? null} pendingReweighingTicketCode={pendingReweighing?.ticket.code ?? null} onContinueReweighing={continueReweighing} onStartReweighing={startReweighing} cantidadJabas={effectiveCrates} taraUnitaria={effectiveTare} selectedCrateTypeCode={effectiveCrateCode} weighingMode={weighingMode} onSelectWeighingMode={setWeighingMode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={effectiveBirds} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={clearProduct} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { if (unitsMode) { setAvesUnidades(numberValue(value)); return; } setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={unitsMode ? null : selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} dispatchCustomerBlocks={dispatchCustomerBlocks} selectedDispatchCustomerKey={selectedDispatchCustomerKey} onSelectDispatchCustomer={setSelectedDispatchCustomerKey} /></div>}
 
-    {activeView === "demo-sources" && <div id="warehouse-t2-demo-sources-view" role="tabpanel"><WarehouseT2StandaloneSources /></div>}
+    {activeView === "demo-sources" && <div id="warehouse-t2-demo-sources-view" role="tabpanel"><WarehouseT2StandaloneSources corrections={purchaseCorrections} onCorrection={(id, correction) => setPurchaseCorrections(current => updatePurchaseReceptionCorrection(current, id, correction))} /></div>}
     {activeView === "movements" && <div id="warehouse-t2-movements-view" role="tabpanel"><WarehouseT2QaMovementsView tickets={tickets} movements={movements} transition={movementTransition} onTransition={dispatchMovementTransition} /></div>}
     {activeView === "traceability" && <div id="warehouse-t2-traceability-view" role="tabpanel"><WarehouseT2QaTraceabilityView tickets={tickets} session={traceabilitySession} onSessionChange={setTraceabilitySession} /></div>}
   </section>;

@@ -53,7 +53,7 @@ export function HardwareQaDryRunPanel({ readings, getCurrentReadings }: Props) {
   const runTrial = (id: string, visible: ScaleReading | undefined) => {
     const current = getCurrentReadings().find(r => r.scaleId === id);
     const result = attemptHardwareQaTrial(statesRef.current[id], visible, current, Date.now());
-    if (!result.ok) { setNotice(result.error); return; }
+    if (result.ok === false) { setNotice(result.error); return; }
     update(id, result.next); // synchronous lock before the next click
     setReceipts(previous => [result.receipt, ...previous].slice(0, 15));
     setNotice(`ENSAYO QA ${id}: ${result.receipt.weightKg.toFixed(1)} kg. NO es una pesada registrada.`);
@@ -73,7 +73,7 @@ export function HardwareQaDryRunPanel({ readings, getCurrentReadings }: Props) {
           <p className="text-xs font-extrabold text-white">{id}</p>
           <p className="mt-1 text-[11px] text-slate-200">{observation.ready
             ? `Variación acotada ${observation.spreadKg.toFixed(2)} kg en ${observation.count} lecturas (${(observation.elapsedMs / 1000).toFixed(1)} s)`
-            : `${reasonLabel[observation.reason]} · ${observation.count}/${QA_MIN_SAMPLES} lecturas`}</p>
+            : `${reasonLabel[observation.ready === false ? observation.reason : "muestras_insuficientes"]} · ${observation.count}/${QA_MIN_SAMPLES} lecturas`}</p>
           <p className="mt-1 text-[10px] font-semibold text-amber-300">ESTABILIDAD FÍSICA NO CERTIFICADA</p>
           <label className="mt-2 flex min-h-10 items-start gap-2 text-[11px]">
             <input type="checkbox" className="mt-1" aria-label={`Verifiqué visualmente ${id}`} checked={Boolean(manual)}

@@ -1,0 +1,51 @@
+name: Aveliza HW01 QA hardware build
+on:
+  push:
+    branches:
+      - feat/phase2-hw01-local-tcp-readonly-qa
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-hardware-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout isolated HW01 branch
+        uses: actions/checkout@v4
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript checking
+        run: npm run lint
+      - name: Hardware provider contract QA
+        run: npm run qa:warehouse-t2-local-tcp-hardware
+      - name: Synthetic scale regression
+        run: npm run qa:warehouse-t2-scale-simulator
+      - name: Build separate hardware QA frontend
+        run: npm run build:qa-hardware
+      - name: Verify isolated output structure
+        shell: bash
+        run: |
+          test -f dist-qa-hardware/index.html
+          test -d dist-qa-hardware/assets
+          test ! -f dist-qa-hardware/.env
+          grep -q '/qa-hardware/assets/' dist-qa-hardware/index.html
+      - name: Package root-level Hostinger upload ZIP
+        shell: bash
+        run: |
+          cd dist-qa-hardware
+          zip -qr ../Aveliza_Hardware_QA_Hostinger.zip .
+          cd ..
+          unzip -l Aveliza_Hardware_QA_Hostinger.zip | head -30
+      - name: Upload Hostinger ZIP as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aveliza_HW01_Hostinger_ZIP
+          path: Aveliza_Hardware_QA_Hostinger.zip
+          retention-days: 14
+          if-no-files-found: error

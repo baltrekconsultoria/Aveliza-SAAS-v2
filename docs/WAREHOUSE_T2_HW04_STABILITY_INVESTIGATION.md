@@ -1,6 +1,6 @@
 # F2-HW-04 | Investigación del estado de estabilidad de balanzas E. Accura 7510
 
-**Estado:** Investigación inicial documentada; pendiente evidencia del modelo/protocolo instalado. **NO AUTORIZA capturas reales.**
+**Estado:** Investigación y auditoría estática de bytecode documentadas; pendiente evidencia del modelo/protocolo instalado. **NO AUTORIZA capturas reales.**
 **Base de trabajo:** HW03 `4dd3e68515be5cf7561579701a501ebb5f371030`.
 **Alcance:** solo documentación y técnicas de observación sin escritura. No se cambia Avicola5, COM, RS232, configuración C18/C19, calibración, Supabase, Hostinger ni el Programador de tareas.
 
@@ -18,16 +18,16 @@ Manuales publicados de indicadores **LP7510** describen formato serial con `S1=S
 ATENCION: los manuales difieren en numeración/valores de `C18`. El indicador físico es **tipo 7510**, y la identidad exacta LP7510, firmware, fabricante y modalidad serial no están demostradas. Nunca deducir configuración real de esos manuales ni enviar comandos `T/Z/R/P`.
 
 ## 3. Árbol de hipótesis
-H1: el 7510 emite un marco con estado y el Java `SerialEndpoint` elimina los campos antes de transmitir solo número.
+H1: el 7510 emite un marco con estado y el Java `SerialEndpoint` elimina los campos antes de transmitir solo número. **Confirmado el filtrado Java; sigue sin demostrarse que el indicador transmita estado**.
 H2: el 7510 emite solo número por un modo de salida distinto, aunque soporta estados en otra configuración.
 H3: los tres equipos son una variante/firma diferente sin el protocolo de manual LP7510.
 H4: la estabilidad solo se muestra como LED en panel físico y no está disponible en la interfaz serial configurada.
-Ninguna está demostrada. No usar variación acotada como sustituto silencioso de `ST`.
+El descarte de caracteres no numéricos en Java está confirmado mediante auditoría offline de clases; las hipótesis sobre el formato RS232 de entrada siguen abiertas. No usar variación acotada como sustituto silencioso de `ST`. Ver `docs/WAREHOUSE_T2_HW04_JAVA_BYTECODE_AUDIT.md`.
 
 ## 4. Plan de evidencia sin intervenir la planta
 **A. Identificación externa:** reunir fotos legibles de etiqueta de cada indicador (fabricante/modelo/revisión) y, sin acceder a parámetros, un video corto del display mientras el operador coloca y retira una carga de prueba. Confirmar si hay indicador luminoso o icono de estabilidad y cuál es su secuencia.
 **B. Documentación del proveedor:** pedir manual exacto del indicador instalado y especificación del protocolo configurado, formato de las tramas y señales de estado, incluyendo información de capacidad, división y calibración aplicable.
-**C. Análisis offline del puente existente:** obtener COPIA del código fuente o solo las clases de balanza autorizadas (`balanza/SerialEndpoint`, `balanza/SerialTcpBridge`, `balanza/TCPBroadCastServer`, si aplica `LecturaBalanzas.jar`). Leer sin ejecutar y determinar si `SerialEndpoint` recibe tramas crudas y qué partes retransmite; buscar referencias a `ST`, `US`, `OL`, regex, substring, split, ASCII, `setComPortParameters`, `readBytes`, `writeBytes`. No compartir configuraciones con contraseñas ni dumps de toda la app sin revisar.
+**C. Análisis offline del puente existente: COMPLETADO para las clases autorizadas.** `SerialEndpoint$1.extractNumeric` elimina explícitamente cualquier carácter diferente de dígitos y punto decimal: elimina estados ST/US/OL, bruto/neto y también el signo negativo. El servidor TCP agrega clientes y no se observó remoción de los desconectados. Falta comprobar si esos bytecodes corresponden exactamente al JAR cargado actualmente. Auditoría detallada: `docs/WAREHOUSE_T2_HW04_JAVA_BYTECODE_AUDIT.md`. No compartir configuraciones con contraseñas ni dumps de toda la app sin revisar.
 **D. Correlación de campo:** registrar hora, pantalla física, LED de estabilidad y valores recibidos en Aveliza con tres casos por balanza: vacío / carga constante / carga en movimiento. No enviar comandos, abrir COM en paralelo, desconectar equipos ni cambiar modo de salida.
 **E. Decisión técnica:** si se recupera estado explícito verificable en el flujo **sin afectar Avicola5**, diseñar el adaptador; si no, elevar elección funcional al cliente: piloto asistido sin validez metrológica vs. adaptación oficial de hardware/puente bajo ventana controlada y con técnico del fabricante.
 
@@ -39,7 +39,7 @@ Ninguna está demostrada. No usar variación acotada como sustituto silencioso d
 | Firmware y C18 real | Fabricante o técnico | Desconocido | Consultar sin modificar |
 | ST/US/OL RS232 disponible | Manual variante LP7510 | Hipótesis | Demostrar coincidencia con equipo |
 | LED/símbolo estable en indicador | Operador | Pendiente | Video/test visual |
-| Transformación en Java a TCP | Clase Java offline | Pendiente | Auditar parsing |
+| Transformación en Java a TCP | Clases Java offline | Confirmada (clases entregadas) | Descarta estados y signo; correlacionar versión en ejecución |
 | Unidades, gross/net y overload reales | Trama cruda | Pendiente | No inferir |
 
 ## 6. Contrato futuro (propuesta; no implementado)

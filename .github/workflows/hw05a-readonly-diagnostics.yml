@@ -1,0 +1,37 @@
+name: Aveliza HW05-A readonly Windows diagnostics
+on:
+  push:
+    branches:
+      - feat/phase2-hw05a-connector-diagnostics
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assert no common mutations
+        run: node tools/hardware-connector/hw05a/Diagnostico-HW05.static.test.cjs
+      - name: Package readonly diagnostic only
+        shell: bash
+        run: |
+          mkdir -p dist-hw05a
+          cp tools/hardware-connector/hw05a/Diagnostico-HW05.ps1 dist-hw05a/
+          cp tools/hardware-connector/hw05a/LEEME_HW05_A.txt dist-hw05a/
+          cd dist-hw05a
+          zip -q ../Aveliza_HW05A_Diagnostico_SoloLectura.zip Diagnostico-HW05.ps1 LEEME_HW05_A.txt
+          cd ..
+          unzip -l Aveliza_HW05A_Diagnostico_SoloLectura.zip
+          sha256sum Aveliza_HW05A_Diagnostico_SoloLectura.zip
+      - name: Upload verified diagnostic ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aveliza_HW05A_Diagnostico_SoloLectura
+          path: Aveliza_HW05A_Diagnostico_SoloLectura.zip
+          retention-days: 14
+          if-no-files-found: error

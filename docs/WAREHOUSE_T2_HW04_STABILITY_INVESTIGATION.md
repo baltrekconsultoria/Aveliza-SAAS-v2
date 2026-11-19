@@ -76,3 +76,19 @@ Para un `weightKg` numérico aislado: `stability=UNKNOWN`, `stabilityEvidence=NO
 3. Se determina con evidencia si se puede recuperar estado ST/US/OL sin alterar Avicola5.
 4. Se aprueba por el cliente el origen válido de estabilidad y reglas de captura.
 5. Pruebas aisladas automatizadas para un futuro parser en base a tramas **reales, anonimizadas y autorizadas**; 0 escrituras al hardware.
+
+## 9. Evidencia fotográfica adicional — 19 de noviembre de 2026
+
+El cliente remitió una captura de la web QA `/qa-hardware/` y una foto del indicador de peso en la misma comunicación.
+
+**Observado (no inferido):**
+- La web muestra `BAL-01 = 20.0 kg`, `BAL-02 = 20.0 kg`, `BAL-03 = 20.1 kg`. Encabezado visible: `F2-HW-01 · QA HARDWARE / SOLO LECTURA`; la versión visible todavía no es HW02.
+- La pantalla física indica `20.1 kg` y tiene visible la palabra `Gross`.
+- En la parte inferior izquierda se ve un símbolo geométrico que podría ser el testigo de estabilidad; a la derecha aparece un pictograma que parece ser batería.
+- La cifra `20.1` coincide con BAL-03 en la captura, **pero la fotografía no prueba la identidad de la balanza ni simultaneidad temporal exacta**.
+
+**Comparación documental:** el manual de referencia LP7510 describe testigos distintos para `stable`, `gross`, unidad y batería, y el estado `ST/US/OL` en ciertos modos seriales. Fuente HTML: https://manualzilla.com/doc/5863366/lp7510-user-manual_%E8%8B%B1%E6%96%87_. La similitud visual es indicio, **no prueba de identidad de modelo/firmware**.
+
+**Incógnitas:** no se puede diferenciar con una imagen estática si el testigo inferior izquierdo está encendido o solo visible de fondo; falta imagen/video con peso oscilante y luego detenido, a la misma iluminación/ángulo. No se ha capturado la trama RS232 original.
+
+**Prueba siguiente con operador, no intrusiva:** solicitar grabación breve de la pantalla física mientras se coloca una carga de ensayo, oscila y se inmoviliza, sin pulsar botones, desconectar cables ni intervenir el software Java. Observar si aparece/desaparece el símbolo inferior izquierdo. Confirmar expresamente a qué BAL-0x corresponde el video. Contrastar en paralelo solo valores TCP; NO promover la lectura a `stable=true`.

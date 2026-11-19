@@ -54,3 +54,10 @@ Node.js 22 Linux con tres emisores de prueba en `127.0.0.1:5003/5005/5013`, sin 
 
 ## Siguiente secuencia
 HW05-B/QA en simulación = **PASS**. Windows staging = **pendiente**. HW05-C (seguridad acceso/autenticación local), HW05-D (instalación y rollback) = pendientes.
+
+## Validación estática en Windows 11 del cliente — 2026-11-19
+El operador localizó `C:\Users\USER\Downloads\Aveliza_HW05B_QA_Candidato_NoInstalar\lector_hw05b.cjs` y ejecutó `node.exe --check` con Node.js 24.22.3. El proceso no emitió errores de sintaxis. `Get-FileHash` devolvió `E5CC59449E3FDD34830BEF9599EF308C62BE114EA608EF18FD0F3E55296BBDD9`, coincidente con el SHA-256 esperado (sin distinguir mayúsculas/minúsculas). **PASS para sintaxis e integridad de archivo; NO prueba de ejecución, compatibilidad Windows del servicio ni conectividad real.**
+
+Un error posterior `else : El término 'else' no se reconoce` se debió a enviar la cláusula `else` como comando independiente luego de cerrar `if`. No afecta las dos verificaciones exitosas.
+
+**Gate vigente:** No ejecutar `lector_hw05b.cjs` ni pruebas de emisores simulados en la máquina de Avicola5. Mantener HW03 instalado y operativo. Antes de la prueba piloto de HW05-B: incorporar fuente y pruebas completas en repositorio, CI, plan de copia/respaldo, verificación de puerto libre en ventana coordinada y rollback HW03, sin reconexiones automáticas.

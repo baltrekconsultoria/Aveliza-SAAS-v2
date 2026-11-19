@@ -1,0 +1,32 @@
+# HW04 - Auditoría estática de clases Java de balanzas
+
+**Método:** inspección sin ejecución con `javap -classpath . -c -p -l`, de los archivos .class autorizados aportados por el cliente. No se modificó ni conectó Avicola5.
+**Archivos analizados:**
+- `Aveliza_Balanzas_Clases.zip`: SHA256 `b5a3fd51a3eae40607bd45327dad411773ed6165ed1c7c037927d6f7e7cc7cbc`.
+- `Aveliza_Balanzas_Internas_20261118_144358.zip`: SHA256 `4330e31c9cf425bef7eb323ed4798491461df423dd94fa3e284507ccaacf7e0f`.
+- `balanza/SerialEndpoint$1.class`: SHA256 `b45531d8493b68ecb187acf4c8ff114c65f5dca40f43c1b61219b0c50593c450`.
+- `balanza/TCPBroadCastServer.class`: SHA256 `758b327e2ee8ef20f6b90660040b34a1e37b914adfa0990594775912cf372371`.
+
+**Limitación de procedencia:** falta correlacionar estos hashes con el JAR actualmente cargado por el PID de Avicola5. Las conclusiones describen las clases entregadas, no certifican que el runtime sea idéntico.
+
+## Hallazgos observados en bytecode
+1. `SerialTcpBridge.launchSerial` crea `SerialEndpoint("COM5",5003)`, `("COM3",5005)` y `("COM13",5013)`. Coincide con mapeo de pruebas reales.
+2. `SerialEndpoint.start` configura explícitamente `SerialPort.setComPortParameters(9600,8,1,0)`, `setComPortTimeouts(0,0,0)` y `openPort`; registra un listener. **No implica que C18 real sea conocido.**
+3. `SerialEndpoint$1.serialEvent` lee bytes disponibles, convierte a cadena, acumula caracteres, y marca el final de trama al encontrar `'k'` (ASCII 107). Luego pasa el texto a `extractNumeric` y lo entrega a `TCPBroadCastServer.broadcast`.
+4. `SerialEndpoint$1.extractNumeric` itera caracteres y agrega SOLO los que cumplen `Character.isDigit(ch)` o `ch == '.'`. **Elimina `ST`, `US`, `OL`, `GS`, `NT`, unidad, espacios y signo `-`**. No se observó ningún `broadcast` de marco original ni de metadatos de estado.
+5. **Riesgo adicional:** el signo negativo también se pierde. Una lectura negativa serial puede representarse como positiva después del filtrado. Asimismo, cifras de campos adicionales podrían concatenarse. No utilizar este flujo como evidencia de peso apto para registro sin contrato/protocolo.
+6. `TCPBroadCastServer` crea `new ServerSocket(port)` sin limitar bind a loopback; es potencialmente accesible desde otras interfaces, sujeto al firewall. Agrega cada `PrintWriter` aceptado a una `CopyOnWriteArrayList`; el método `broadcast` recorre la lista y hace `println`. **No se encontró ruta que quite clientes desconectados ni chequeo de `PrintWriter.checkError`.** Es un riesgo de retención progresiva, no evidencia de que ya esté ocurriendo en planta.
+7. `ScaleTcpClient$1` lee líneas desde el socket, vuelve al comienzo al obtener EOF y, ante excepciones, espera 2 s antes de intentar conectar otra vez. Considerar este comportamiento si el entorno Java usa esa clase.
+
+## Consecuencia para HW04
+- Está confirmado en estas clases que el punto Java **descarta explícitamente el estado no numérico**.
+- **No está confirmado** si el indicador transmite `ST/US/OL` al nivel serial.
+- No es seguro habilitar la captura operativa basándose en la API TCP actual ni en un booleano `stable` artificial.
+- La evidencia siguiente de mayor valor es manual/identificador exacto del fabricante y una inspección autorizada **sin cambio** de la trama serial original, o fuente del puente antes de `extractNumeric` en copia offline.
+- Cualquier futura modificación del puente necesitaría contrato técnico, autorización del cliente, pruebas de compatibilidad con Avicola5 y ventana de mantenimiento con rollback; NO hacerlo en HW04.
+
+## Impacto prioritario en HW05
+- Evitar reconexiones agresivas o múltiples clientes a los puertos Java.
+- Verificar firewall real de 5003/5005/5013 y restringir acceso LAN a la fuente Java con TI; el conector Node no corrige exposición previa del bridge.
+- Mantener los comandos y COM fuera de la superficie HTTP.
+- Exigir señal de calidad de datos para capturas futuras: signo, bruto/neto, unidad, sobrecarga, secuencia y procedencia. El peso numeric-only no es un contrato de medición completo.

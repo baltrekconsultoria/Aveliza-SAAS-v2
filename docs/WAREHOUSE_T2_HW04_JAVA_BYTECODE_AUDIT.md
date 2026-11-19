@@ -54,3 +54,15 @@ Para correlacionar la clase entregada con el JAR actualmente presente en disco (
 
 Hash esperado del class aportado previamente: `b45531d8493b68ecb187acf4c8ff114c65f5dca40f43c1b61219b0c50593c450`.
 Si coincide, confirma equivalencia del .class en el JAR del disco con la copia auditada. No certifica por sí solo el estado en memoria del proceso en ejecución. No enviar el JAR ni imprimir secretos. No intentar desensamblar sobre el proceso vivo.
+
+## Confirmación del JAR instalado — 2026-11-19
+El operador ejecutó en Windows 11 Pro, en solo lectura, el hash SHA-256 de la entrada `balanza/SerialEndpoint$1.class` dentro de `C:\Disco D OLD\Avicola5\Avicola5_TouchScreen.jar`.
+
+Resultado proporcionado:
+```text
+b45531d8493b68ecb187acf4c8ff114c65f5dca40f43c1b61219b0c50593c450
+```
+
+**PASS:** coincidencia exacta con el `.class` previamente auditado. Se confirma que el JAR en ese disco contiene el mismo parser que conserva solo dígitos y punto. **Límite:** la comparación de archivos no confirma de forma independiente qué clases están cargadas en memoria por el proceso Java en ejecución, ni la trama RS-232 que recibe el equipo.
+
+**Siguiente gate seguro:** comprobar marca/firmware y salida configurada con documentación del fabricante y/o evidencia visual de pantalla de estabilidad. No interceptar COM en paralelo, no cambiar cableado, no lanzar un lector serial paralelo, no enviar comandos ni detener Avicola5. Si es indispensable inspeccionar tramas sin filtrado, diseñar una intervención técnica autorizada con procedimiento de rollback y ventana acordada con el cliente.

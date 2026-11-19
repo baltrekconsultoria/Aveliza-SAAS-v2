@@ -1,5 +1,8 @@
 # F2-DB-01.1 — Resolución documental de decisiones prioritarias (carga, asignación, cross-dock, liquidación)
 
+
+> **ACTUALIZACIÓN SOBREVENIDA (2026-11-19):** las cuatro respuestas posteriores del proyecto están consignadas en [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md). Leerla como fuente vigente sobre: `id_carga` **nuevo por salida** (no hasta liquidación), **pesadas separadas por pedido**, CONTROL **repesada no operativa**, salida autorizada por el **Auxiliar**, y merma `final-inicial` negativa en el ejemplo. La matriz de preguntas de este documento es histórica y no debe interpretarse como estado actualizado de esas cuatro respuestas; la autorización de segunda salida sin liquidación, el CONTROL detallado y el cuadre CRG-03 permanecen pendientes.
+
 **Fecha:** 2026-11-19  
 **Estado general:** **PARCIALMENTE RESUELTO / ESPERANDO RESPUESTAS FUNCIONALES**.  
 **Alcance:** solo evidencia y decisiones propuestas para revisión. **NO cambia SQL, Supabase, frontend, HMI, capturas o hardware.**  

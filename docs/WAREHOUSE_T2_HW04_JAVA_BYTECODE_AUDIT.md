@@ -30,3 +30,27 @@
 - Verificar firewall real de 5003/5005/5013 y restringir acceso LAN a la fuente Java con TI; el conector Node no corrige exposición previa del bridge.
 - Mantener los comandos y COM fuera de la superficie HTTP.
 - Exigir señal de calidad de datos para capturas futuras: signo, bruto/neto, unidad, sobrecarga, secuencia y procedencia. El peso numeric-only no es un contrato de medición completo.
+
+## Validación adicional no intrusiva en la PC del cliente
+Para correlacionar la clase entregada con el JAR actualmente presente en disco (sin ejecutar código Java ni cambiar Avicola5), abrir PowerShell estándar y pegar este bloque de una sola vez:
+
+```powershell
+& {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $jar = 'C:\Disco D OLD\Avicola5\Avicola5_TouchScreen.jar'
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($jar)
+  try {
+    $entry = $zip.GetEntry('balanza/SerialEndpoint$1.class')
+    if ($null -eq $entry) { throw 'Clase de balanza no encontrada en el JAR.' }
+    $stream = $entry.Open()
+    try {
+      $sha = [System.Security.Cryptography.SHA256]::Create()
+      try { ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) -join '' }
+      finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+  } finally { $zip.Dispose() }
+}
+```
+
+Hash esperado del class aportado previamente: `b45531d8493b68ecb187acf4c8ff114c65f5dca40f43c1b61219b0c50593c450`.
+Si coincide, confirma equivalencia del .class en el JAR del disco con la copia auditada. No certifica por sí solo el estado en memoria del proceso en ejecución. No enviar el JAR ni imprimir secretos. No intentar desensamblar sobre el proceso vivo.

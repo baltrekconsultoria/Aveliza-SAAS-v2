@@ -11,9 +11,15 @@ export interface QaDiagnostic {
   displayLabel?: string;
 }
 
-export interface QaSalesOrder extends Readonly<WarehouseT2RawSalesOrderHeader> {
+export interface QaOriginFields {
+  readonly invalidFields?: Readonly<Record<string, string>>;
+}
+
+export interface QaSalesLine extends Readonly<WarehouseT2RawSalesOrderLine>, QaOriginFields {}
+
+export interface QaSalesOrder extends Readonly<WarehouseT2RawSalesOrderHeader>, QaOriginFields {
   readonly salesStatus: string | null;
-  readonly lines: readonly Readonly<WarehouseT2RawSalesOrderLine>[];
+  readonly lines: readonly QaSalesLine[];
 }
 
 export interface QaSnapshot {
@@ -24,12 +30,16 @@ export interface QaSnapshot {
   readonly diagnostics: readonly Readonly<QaDiagnostic>[];
 }
 
+function freezeOriginFields<T extends QaOriginFields>(record: T): Readonly<T> {
+  return Object.freeze({ ...record, invalidFields: record.invalidFields && Object.freeze({ ...record.invalidFields }) });
+}
+
 export function freezeSnapshot(snapshot: QaSnapshot): QaSnapshot {
   return Object.freeze({
     ...snapshot,
     orders: Object.freeze(snapshot.orders.map((order) => Object.freeze({
-      ...order,
-      lines: Object.freeze(order.lines.map((line) => Object.freeze({ ...line }))),
+      ...freezeOriginFields(order),
+      lines: Object.freeze(order.lines.map(freezeOriginFields)),
     }))),
     diagnostics: Object.freeze(snapshot.diagnostics.map((issue) => Object.freeze({ ...issue }))),
   });

@@ -17,3 +17,8 @@ coverage/
 dist-qa-sharepoint*/
 .vite-qa-sharepoint/
 evidence-qa-sharepoint/
+
+# Local R7 QA build and browser evidence
+dist-qa-standalone/
+dist-qa-hardware/
+.vite-qa/

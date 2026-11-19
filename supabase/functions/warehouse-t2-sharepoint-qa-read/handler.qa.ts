@@ -27,7 +27,7 @@ const detailItem = { id: "201", fields: {
 function harness(options: {
   userStatus?: number; userId?: string; anonymous?: boolean;
   active?: boolean; role?: string; indexed?: boolean; duplicate?: boolean; headerNext?: boolean; detailNext?: boolean;
-  detailStatus?: number; malformed?: boolean; timeout?: boolean; config?: Record<string, string>;
+  detailStatus?: number; brokenEnvelope?: boolean; malformed?: boolean; timeout?: boolean; config?: Record<string, string>;
 } = {}) {
   const calls: { url: URL; init: RequestInit }[] = [];
   const transport: typeof fetch = async (input, init) => {
@@ -69,6 +69,7 @@ function harness(options: {
     assert.equal(url.searchParams.get("$top"), "20");
     if (options.timeout) throw new DOMException("private upstream detail", "TimeoutError");
     if (options.detailStatus) return Response.json({ upstream_private: "must not return" }, { status: options.detailStatus });
+    if (options.brokenEnvelope) return Response.json({ value: [{ id: "201" }] });
     const item = options.malformed ? { ...detailItem, fields: { ...detailItem.fields, cantidad: "0" } } : detailItem;
     return Response.json({
       value: [item, { id: "202", fields: { ...detailItem.fields, Title: title.toLowerCase() } }],
@@ -119,7 +120,9 @@ test("Lectura acotada con asociación literal y seis cantidades independientes",
   assert.equal(reply.headers.get("Cache-Control"), "no-store");
   const { snapshot } = await reply.json();
   assert.equal(snapshot.source, "sharepoint");
-  assert.equal(snapshot.coverage, "complete");
+  assert.equal(snapshot.coverage, "partial");
+  assert.ok(snapshot.diagnostics.some(issue => issue.code === "unaccredited_detail_association"));
+  assert.ok(!JSON.stringify(snapshot).includes('"202"'));
   assert.equal(snapshot.orders.length, 1);
   const [order] = snapshot.orders;
   assert.equal(order.externalId, "157");
@@ -158,7 +161,7 @@ test("Falla sin mostrar datos ante falta de índice, permisos, timeout y payload
   for (const [options, status, code] of [
     [{ indexed: false }, 503, "title_index_unverified"], [{ detailStatus: 403 }, 503, "microsoft_forbidden"],
     [{ detailStatus: 429 }, 503, "rate_limited"], [{ timeout: true }, 504, "timeout"],
-    [{ malformed: true }, 502, "incomplete_data"],
+    [{ brokenEnvelope: true }, 502, "incomplete_data"],
   ] as const) {
     const { request, calls } = harness(options);
     const response = await request();
@@ -166,6 +169,17 @@ test("Falla sin mostrar datos ante falta de índice, permisos, timeout y payload
     assert.deepEqual(await response.json(), { code });
     if (options.indexed === false) assert.ok(!calls.some(({ url }) => url.pathname.includes("/items")));
   }
+});
+
+test("Expone el tipo inválido literal sin sustituirlo por cero ni perder la línea", async () => {
+  const { request } = harness({ malformed: true });
+  const response = await request();
+  assert.equal(response.status, 200);
+  const { snapshot } = await response.json();
+  const [line] = snapshot.orders[0].lines;
+  assert.equal(line.invalidFields.cantidad, '"0"');
+  assert.equal(line.femaleQuantity, null);
+  assert.ok(snapshot.diagnostics.some(issue => issue.detailExternalId === "201" && issue.code === "invalid_graph_field_type"));
 });
 
 test("Sólo acepta los IDs configurados en backend y exige su configuración", async () => {

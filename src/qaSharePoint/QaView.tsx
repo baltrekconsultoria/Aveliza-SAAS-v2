@@ -2,9 +2,11 @@ import { AlertCircle, ArrowRight, ClipboardList, Database, FlaskConical, ListFil
 import { useState, type ReactNode } from "react";
 import { classifyWarehouseT2SalesOrderStatus } from "../features/warehouseT2/warehouseT2SalesOrderEligibility";
 import { makeDraft, parseDraft, quantityFields, quantityGroups, readQuantities,
-  type Quantities, type QuantityDraft, type QaSnapshot, type QaSalesOrder } from "./snapshot";
+  type Quantities, type QuantityDraft, type QaSnapshot, type QaSalesOrder, type QaOriginFields } from "./snapshot";
 
 const literal = (value: string | number | null) => value === null ? "null" : value === "" ? '""' : String(value);
+const originalValue = (record: QaOriginFields, field: string, value: string | number | null) =>
+  record.invalidFields?.[field] === undefined ? literal(value) : `Inválido · ${record.invalidFields[field]}`;
 const queriedAt = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "America/Lima",
 });
@@ -28,9 +30,10 @@ export function Frame({ children, action }: { children: ReactNode; action?: Reac
   </>;
 }
 
-function Status({ value }: { value: QaSalesOrder["salesStatus"] }) {
+function Status({ order }: { order: QaSalesOrder }) {
+  const value = order.salesStatus;
   const status = classifyWarehouseT2SalesOrderStatus(value);
-  return <span className={"status status-" + status.classification}>{literal(value)}</span>;
+  return <span className={"status status-" + status.classification}>{originalValue(order, "Estado_venta", value)}</span>;
 }
 
 export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
@@ -86,7 +89,7 @@ export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
       <div className="panel-header"><h2>Diagnósticos de asociaciones</h2><p>Las referencias se comparan por igualdad literal de Title.</p></div>
       {snapshot.diagnostics.length === 0 ? <p className="empty">Sin incidencias en esta consulta.</p> : <ul className="diagnostics">
         {snapshot.diagnostics.map((issue, index) => <li key={index}>
-          <AlertCircle size={17} /><div><strong>{issue.message}</strong><small>{issue.code}{issue.headerId && " · ID pedido " + issue.headerId}{issue.detailExternalId && " · ID detalle " + issue.detailExternalId}</small></div>
+          <AlertCircle size={17} /><div><strong>{issue.message}</strong><small>{issue.code}{issue.headerId && " · ID pedido " + issue.headerId}{issue.detailExternalId && " · ID detalle " + issue.detailExternalId}{issue.displayLabel !== undefined && " · Title " + issue.displayLabel}</small></div>
         </li>)}
       </ul>}
     </section> : <div className="workspace">
@@ -95,9 +98,9 @@ export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
         {snapshot.orders.length === 0 && <p className="empty">La consulta no devolvió pedidos.</p>}
         {snapshot.orders.map((item, index) => <button type="button" key={item.externalId + "-" + index}
           className="order-button" aria-pressed={index === selectedIndex} onClick={() => selectOrder(index)}>
-          <span className="order-reference">{literal(item.displayLabel)}</span>
-          <span className="order-client">{literal(item.customerName)}</span>
-          <span className="order-metadata"><Status value={item.salesStatus} /><code>ID {item.externalId}</code></span>
+          <span className="order-reference">{originalValue(item, "Title", item.displayLabel)}</span>
+          <span className="order-client">{originalValue(item, "cliente", item.customerName)}</span>
+          <span className="order-metadata"><Status order={item} /><code>ID {item.externalId}</code></span>
           <ArrowRight className="order-arrow" size={17} />
         </button>)}
       </section>
@@ -106,26 +109,26 @@ export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
           <div className="detail-header">
             <div>
               <div className="detail-label">Detalle del pedido</div>
-              <h2>{literal(order.displayLabel)}</h2>
-              <p>{literal(order.customerName)} <span>·</span> <code>ID {order.externalId}</code></p>
+              <h2>{originalValue(order, "Title", order.displayLabel)}</h2>
+              <p>{originalValue(order, "cliente", order.customerName)} <span>·</span> <code>ID {order.externalId}</code></p>
             </div>
-            <div className="detail-meta"><Status value={order.salesStatus} /><span>{order.lines.length} {order.lines.length === 1 ? "línea asociada" : "líneas asociadas"}</span></div>
+            <div className="detail-meta"><Status order={order} /><span>{order.lines.length} {order.lines.length === 1 ? "línea asociada" : "líneas asociadas"}</span></div>
           </div>
           <div className="detail-body">
             {snapshot.diagnostics.filter((issue) => issue.headerId === order.externalId ||
               (issue.code === "duplicate_header_title" && issue.displayLabel === order.displayLabel))
               .map((issue, index) => <p className="detail-warning" key={index}><AlertCircle size={16} />{issue.message}</p>)}
-            {order.lines.length === 0 && <p className="empty">No se encontraron líneas asociadas en esta consulta.</p>}
+            {order.lines.length === 0 && <p className="empty">Sin asociación acreditada en esta consulta.</p>}
             {order.lines.map((line) => {
               const id = line.externalLineId;
               const correction = corrections.get(id);
               const activeDraft = editing?.id === id ? editing : null;
-              return <article className={"line-card" + (correction ? " corrected" : "")} key={id} aria-label={literal(line.productName)}>
+              return <article className={"line-card" + (correction ? " corrected" : "")} key={id} aria-label={originalValue(line, "Producto0", line.productName)}>
                 <div className="line-header">
-                  <div><h3>{literal(line.productName)}</h3><code>ID detalle {id}</code></div>
+                  <div><h3>{originalValue(line, "Producto0", line.productName)}</h3><code>ID detalle {id}</code></div>
                   <div className="line-actions">
                     {correction && !activeDraft && <button type="button" className="button plain" onClick={() => restore(id)}><RotateCcw size={15} />Restaurar original</button>}
-                    {!activeDraft && <button type="button" className="button" disabled={!!editing} onClick={() => {
+                    {!activeDraft && <button type="button" className="button" disabled={!!editing || !!line.invalidFields} title={line.invalidFields && "La línea contiene valores inválidos en el origen."} onClick={() => {
                       setValidation("");
                       setEditing({ id, values: makeDraft(correction ?? readQuantities(line)) });
                     }}><Pencil size={15} />Editar</button>}
@@ -133,10 +136,10 @@ export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
                 </div>
                 {correction && <div className="correction-label"><FlaskConical size={16} />CORRECCIÓN SIMULADA · NO GUARDADA EN SHAREPOINT</div>}
                 <dl className="line-facts">
-                  <div><dt>Ave / dimensión</dt><dd>{literal(line.birdType)}</dd></div>
-                  <div><dt>Proveedor</dt><dd>{literal(line.supplierName)}</dd></div>
-                  <div><dt>Unidad</dt><dd>{literal(line.unit)}</dd></div>
-                  <div><dt>Cliente del detalle</dt><dd>{literal(line.customerName)}</dd></div>
+                  <div><dt>Ave / dimensión</dt><dd>{originalValue(line, "Ave", line.birdType)}</dd></div>
+                  <div><dt>Proveedor</dt><dd>{originalValue(line, "Proveedor", line.supplierName)}</dd></div>
+                  <div><dt>Unidad</dt><dd>{originalValue(line, "unidades", line.unit)}</dd></div>
+                  <div><dt>Cliente del detalle</dt><dd>{originalValue(line, "cliente", line.customerName)}</dd></div>
                 </dl>
                 <form onSubmit={(event) => {
                   event.preventDefault();
@@ -148,9 +151,14 @@ export function QaView({ snapshot }: { snapshot: QaSnapshot }) {
                       <tr>{quantityGroups.flatMap((group) => group.fields.map((field) => <th key={field.key} scope="col" title={field.internalName}>{field.label}</th>))}</tr>
                     </thead>
                     <tbody>
-                      <tr><th scope="row">{original}</th>{quantityFields.map(({ key }) => <td key={key} className={line[key] === null ? "null" : ""}>{literal(line[key])}</td>)}</tr>
+                      <tr><th scope="row">{original}</th>{quantityFields.map(({ key, internalName }) => <td key={key} className={line[key] === null && !line.invalidFields?.[internalName] ? "null" : ""}>{originalValue(line, internalName, line[key])}</td>)}</tr>
                       {correction && <tr className="comparison"><th scope="row">Corrección QA</th>{quantityFields.map(({ key }) =>
                         <td key={key} className={(correction[key] === line[key] ? "" : "changed ") + (correction[key] === null ? "null" : "")}>{literal(correction[key])}</td>)}</tr>}
+                      {correction && <tr><th scope="row">Diferencia</th>{quantityFields.map(({ key }) => {
+                        const before = line[key];
+                        const after = correction[key];
+                        return <td key={key}>{before === after ? "—" : `${literal(before)} → ${literal(after)}`}</td>;
+                      })}</tr>}
                       {activeDraft && <tr className="draft"><th scope="row">Borrador QA</th>{quantityGroups.flatMap((group) => group.fields.map(({ key, label }) =>
                         <td key={key}><input aria-label={label + " " + group.label} inputMode="decimal" placeholder="null" value={activeDraft.values[key]} onChange={(event) => {
                           setValidation("");

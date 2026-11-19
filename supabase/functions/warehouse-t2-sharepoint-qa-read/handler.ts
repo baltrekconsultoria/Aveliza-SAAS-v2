@@ -1,5 +1,5 @@
 import {
-  adaptWarehouseT2GraphPayload,
+  toWarehouseT2RawHeader, toWarehouseT2RawLine,
   type WarehouseT2GraphListItem,
 } from "../../../src/features/warehouseT2/warehouseT2SalesRecordAdapter.ts";
 import { mapWarehouseT2SalesOrders } from "../../../src/features/warehouseT2/warehouseT2SalesOrderMapping.ts";
@@ -23,6 +23,10 @@ const ITEM_ID = /^[1-9]\d{0,9}$/;
 type Env = (name: string) => string | undefined;
 type JsonRecord = Record<string, unknown>;
 type List = { id: string; titleColumnId: string };
+function invalidOriginFields(item: WarehouseT2GraphListItem, fields: readonly string[]) {
+  return fields.length ? Object.fromEntries(fields.map(field => [field, JSON.stringify(item.fields?.[field])])) : undefined;
+}
+
 type ReadOrder = { order: QaSalesOrder; diagnostics: QaDiagnostic[]; partial: boolean };
 
 class QaReadError extends Error {
@@ -181,47 +185,65 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         const continuation = result["@odata.nextLink"];
         if (!Array.isArray(values) || values.length > cap || !values.every(validItem) ||
           new Set(values.map((item) => item.id)).size !== values.length ||
-          !values.every((item) => typeof item.fields.Title === "string") ||
           (continuation !== undefined && (typeof continuation !== "string" || continuation.length === 0))) {
           throw new QaReadError(502, "incomplete_data");
         }
-        return { exact: values.filter((item) => item.fields.Title === title), partial: continuation !== undefined };
+        const exact = values.filter((item) => item.fields.Title === title);
+        return { exact, unmatched: values.length - exact.length, partial: continuation !== undefined };
       };
 
       const results = await Promise.all(headerIds.map(async (id): Promise<ReadOrder> => {
         const item = await graph(header, "/items/" + id, { $expand: "fields($select=" + HEADER_FIELDS + ")" });
         if (!validItem(item) || item.id !== id) throw new QaReadError(502, "incomplete_data");
         const status = item.fields.Estado_venta ?? null;
-        const adaptedHeader = adaptWarehouseT2GraphPayload([item], []);
-        if (adaptedHeader.adapterIssues.length || (status !== null && typeof status !== "string")) {
-          throw new QaReadError(502, "incomplete_data");
-        }
-        const rawHeader = adaptedHeader.headers[0];
-        const order: QaSalesOrder = { ...rawHeader, salesStatus: status as string | null, lines: [] };
+        const adaptedHeader = toWarehouseT2RawHeader(item);
+        if (!adaptedHeader.raw) throw new QaReadError(502, "incomplete_data");
+        const fields = adaptedHeader.issues.map(issue => issue.field);
+        if (status !== null && typeof status !== "string") fields.push("Estado_venta");
+        const rawHeader = adaptedHeader.raw;
+        const order: QaSalesOrder = {
+          ...rawHeader, salesStatus: typeof status === "string" ? status : null,
+          invalidFields: invalidOriginFields(item, fields), lines: [],
+        };
+        const diagnostics: QaDiagnostic[] = fields.map(field => ({
+          code: "invalid_header_field", headerId: id, message: "Campo de cabecera inválido: " + field,
+        }));
         const title = rawHeader.displayLabel;
         if (title === null || title.trim().length === 0) {
-          return { order, partial: true, diagnostics: [{ code: "blank_header_title", headerId: id, message: "Title vacío. El detalle queda sin asociar." }] };
+          return { order, partial: true, diagnostics: [...diagnostics, { code: "blank_header_title", headerId: id, message: "Sin asociación acreditada. Title vacío o inválido." }] };
         }
 
         // Check competing headers across all statuses before associating literal matches.
         const headersForTitle = await queryTitle(header, title, "Title", MAX_TITLE_CANDIDATES);
         if (headersForTitle.exact.length > 1) {
-          return { order, partial: true, diagnostics: [{ code: "duplicate_header_title", headerId: id, message: "Más de una cabecera tiene el mismo Title. El detalle queda sin asociar." }] };
+          return { order, partial: true, diagnostics: [...diagnostics, { code: "duplicate_header_title", headerId: id, message: "Sin asociación acreditada. Más de una cabecera tiene el mismo Title." }] };
         }
         if (headersForTitle.partial || headersForTitle.exact[0]?.id !== id) {
-          return { order, partial: true, diagnostics: [{ code: "unverified_header_title", headerId: id, message: "La búsqueda acotada no pudo verificar una cabecera única. El detalle queda sin asociar." }] };
+          return { order, partial: true, diagnostics: [...diagnostics, { code: "unverified_header_title", headerId: id, message: "Sin asociación acreditada. La búsqueda acotada no pudo verificar una cabecera única." }] };
         }
 
         const detailsForTitle = await queryTitle(detail, title, DETAIL_FIELDS, MAX_LINES_PER_ORDER);
-        const adapted = adaptWarehouseT2GraphPayload([], detailsForTitle.exact);
-        if (adapted.adapterIssues.length) throw new QaReadError(502, "incomplete_data");
-        const mapped = mapWarehouseT2SalesOrders([rawHeader], adapted.details);
+        const lines = detailsForTitle.exact.map(item => {
+          const adapted = toWarehouseT2RawLine(item);
+          if (!adapted.raw) throw new QaReadError(502, "incomplete_data");
+          diagnostics.push(...adapted.issues.map(issue => ({
+            code: issue.code, headerId: id, detailExternalId: item.id,
+            message: "Campo de detalle inválido: " + issue.field,
+          })));
+          return { ...adapted.raw, invalidFields: invalidOriginFields(item, adapted.issues.map(issue => issue.field)) };
+        });
+        const mapped = mapWarehouseT2SalesOrders([rawHeader], lines);
         const lineIds = new Set(mapped.orders[0].lines.map((line) => line.externalLineId));
-        const diagnostics: QaDiagnostic[] = mapped.issues.map((issue) => ({ ...issue, headerId: id }));
+        diagnostics.push(...mapped.issues.map((issue) => ({ ...issue, headerId: id })));
+        if (detailsForTitle.unmatched) {
+          // Nonliteral candidates can belong to orders outside the authorized pilot.
+          diagnostics.push({ code: "unaccredited_detail_association", headerId: id,
+            message: `Sin asociación acreditada. Graph devolvió ${detailsForTitle.unmatched} candidatos con Title distinto del literal autorizado.` });
+        }
         if (detailsForTitle.partial) {
           diagnostics.push({ code: "partial_detail_page", headerId: id, message: "Graph devolvió una continuación. Solo se muestra la primera página del detalle." });
         }
-        return { order: { ...order, lines: adapted.details.filter((line) => lineIds.has(line.externalLineId)) }, partial: detailsForTitle.partial, diagnostics };
+        return { order: { ...order, lines: lines.filter((line) => lineIds.has(line.externalLineId)) }, partial: detailsForTitle.partial || detailsForTitle.unmatched > 0, diagnostics };
       }));
 
       const orders = results.map(({ order }) => order);

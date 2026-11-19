@@ -16,7 +16,8 @@ await mkdir(evidence, { recursive: true });
 function serve(directory) {
   const server = createServer((req, res) => {
     const route = new URL(req.url, "http://localhost").pathname;
-    const path = resolve(directory, "." + (route.endsWith("/") ? route + "index.html" : route));
+    const asset = route.startsWith("/qa-sharepoint/assets/") ? route.slice("/qa-sharepoint".length) : route;
+    const path = resolve(directory, "." + (asset.endsWith("/") ? asset + "index.html" : asset));
     if (!path.startsWith(directory + sep)) return res.writeHead(404).end();
     // Only read files in this local, unauthenticated test fixture server.
     readFile(path).then(
@@ -161,7 +162,12 @@ try {
       status = liveStatus;
       body = status === 200 ? { snapshot: {
         source: "sharepoint", coverage: "complete", queriedAt: new Date().toISOString(), diagnostics: [],
-        orders: [{ externalId: "157", displayLabel: "Pedido de endpoint simulado", customerName: "Cliente de prueba", salesStatus: "Confirmado", lines: [] }],
+        orders: [{ externalId: "157", displayLabel: "Pedido de endpoint simulado", customerName: "Cliente de prueba", salesStatus: "Confirmado", lines: [{
+          externalLineId: "201", displayLabel: "Pedido de endpoint simulado", customerName: "Cliente de prueba",
+          productName: "Producto de prueba", birdType: null, supplierName: null, unit: "UND",
+          quantity: null, femaleQuantity: 0, maleQuantity: null, presaleQuantity: 7,
+          presaleFemaleQuantity: null, presaleMaleQuantity: null, invalidFields: { cantidad: '"0"' },
+        }] }],
       } } : { code: status === 504 ? "timeout" : "forbidden" };
     }
     await cdp("Fetch.fulfillRequest", {
@@ -210,7 +216,7 @@ try {
   await click("Restaurar original");
   assert.deepEqual(await values(".comparison"), []);
   await click("PV QA Title duplicado");
-  await waitText("no se asociarán detalles");
+  await waitText("Sin asociación acreditada");
   assert.deepEqual(await values("tbody tr:first-child"), []);
   await click("PV QA Confirmado");
   await click("Editar");
@@ -243,6 +249,8 @@ try {
   liveStatus = 200;
   await click("Consultar pedidos autorizados");
   await waitText("Pedido de endpoint simulado");
+  await waitText('Inválido · "0"');
+  assert.equal(await browser(() => document.querySelector(".line-actions button").disabled), true);
   assert.ok((await content()).includes("Autorizado por el servidor"));
   assert.deepEqual(await browser(async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length, document.cookie]), [0, 0, 0, ""]);
   await click("Cerrar sesión");

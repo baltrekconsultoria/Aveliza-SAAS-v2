@@ -67,3 +67,10 @@ El operador ejecutó `Get-NetTCPConnection -State Established` y filtró los ext
 **Interpretación:** dos sesiones TCP actuales por puerto (un cliente Java y otro Node). No se evidencian clientes remotos externos ni conexiones sobrantes en esta instantánea. No equivale a demostrar ausencia futura de fuga, ni que los listeners `::` estén protegidos por el firewall.
 
 **Siguiente control:** revisar perfil y reglas efectivas del firewall de Windows, en solo lectura, evitando cambios a Java, puertos, políticas o servicio. No ejecutar conexiones de prueba desde otro equipo sin autorización.
+
+## Resultado firewall ActiveStore (2026-11-19)
+- Red Ethernet en perfil Private. Perfil Private efectivo: `Enabled=False`, `DefaultInboundAction=Block`. La política Block no ofrece protección mientras este perfil esté deshabilitado.
+- Enumeración de reglas `Get-NetFirewallPortFilter -PolicyStore ActiveStore` devolvió `Windows System Error 5 / Acceso denegado` en PowerShell de usuario estándar. No es evidencia de corrupción ni ausencia de reglas.
+- Los listeners Java para 5003/5005/5013 continúan potencialmente expuestos a otras interfaces (`::`), aunque la auditoría solo observó clientes locales Java y Node. No se confirmó accesibilidad desde la LAN ni existencia de otro firewall de terceros.
+- Gate de seguridad con TI: usar sesión administrativa autorizada para inspeccionar reglas aplicables (incluidas reglas por aplicación y generales), política corporativa y dependencias de AnyDesk/Avicola5. Planificar modificaciones de firewall solo con operador presente, copia y rollback; NO habilitar perfil Private durante acceso remoto sin coordinación.
+- HW05-B de diagnósticos internos puede continuar aisladamente, sin modificar firewall ni habilitar capturas reales.

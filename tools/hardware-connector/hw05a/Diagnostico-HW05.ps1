@@ -101,8 +101,10 @@ if (Test-Path -LiteralPath $manifest -PathType Leaf) {
   } catch { Note ('No se pudo verificar manifiesto HW03: ' + $_.Exception.Message) }
 } else { Note 'No existe firmas.json de HW03.' }
 
-Write-Host '\n--- RESULTADOS (SIN VALORES DE PESO) ---' -ForegroundColor Cyan
+Write-Host ''
+Write-Host '--- RESULTADOS (SIN VALORES DE PESO) ---' -ForegroundColor Cyan
 foreach ($line in $results) { Write-Host $line }
-Write-Host ('\nADVERTENCIAS: ' + $issues.Count)
+Write-Host ''
+Write-Host ('ADVERTENCIAS: ' + $issues.Count)
 foreach ($i in $issues) { Write-Warning $i }
 Write-Host 'FIN: no se instalaron tareas, no se abrieron COM, no se modificaron firewall, archivos ni Avicola5.'

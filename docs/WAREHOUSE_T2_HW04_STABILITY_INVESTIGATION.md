@@ -92,3 +92,19 @@ El cliente remitió una captura de la web QA `/qa-hardware/` y una foto del indi
 **Incógnitas:** no se puede diferenciar con una imagen estática si el testigo inferior izquierdo está encendido o solo visible de fondo; falta imagen/video con peso oscilante y luego detenido, a la misma iluminación/ángulo. No se ha capturado la trama RS232 original.
 
 **Prueba siguiente con operador, no intrusiva:** solicitar grabación breve de la pantalla física mientras se coloca una carga de ensayo, oscila y se inmoviliza, sin pulsar botones, desconectar cables ni intervenir el software Java. Observar si aparece/desaparece el símbolo inferior izquierdo. Confirmar expresamente a qué BAL-0x corresponde el video. Contrastar en paralelo solo valores TCP; NO promover la lectura a `stable=true`.
+
+## 10. Video de oscilación de carga — 19 de noviembre de 2026
+
+Archivo aportado por el cliente: `WhatsApp Video 2026-11-19 at 2.25.50 PM.mp4` (duración 19.61 s, 848x478, 30 fps). Inspección visual con fotogramas distribuidos a lo largo del video.
+
+**Evidencia observada:**
+- El indicador muestra cambios considerables de carga en la misma grabación, con lecturas como 3.1, 30.2, 60.0, 47.0, 40.2, 19.4, 0.0 y 49.9 kg.
+- Se ve la leyenda `Gross` durante el video.
+- No se reconoce ningún testigo o etiqueta `ST`, `US` o cambio luminoso inequívoco que acompañe la variación y posterior detención. La zona izquierda del LCD tiene baja legibilidad, reflejos o marcas; por ello la **ausencia visible no es evidencia de inexistencia del testigo**.
+- Hacia los segundos 13–14 el display muestra valores cercanos a `0.0` durante un intervalo corto; posteriormente vuelve a variar. No contiene una referencia sostenida y simultánea de un peso fijo y su estado confirmado por el fabricante.
+
+**Conclusión:** video INCONCLUSO para determinar estado metrológico; el usuario también reporta no percibir cambio de indicador. No habilitar capturas basadas en estabilidad. La siguiente acción de mayor valor es solicitar ficha/manual exacto del fabricante y contrato de salida serial configurada. No repetir videos sin una hipótesis nueva ni acceso a documentación. El parser Java instalado fue comprobado por hash y elimina cualquier estado no numérico antes de TCP; no se puede resolver vía frontend.
+
+**Recomendación HW04:** definir un gate de decisión: (a) fabricante confirma ST/US y trama serial; evaluar revisión de arquitectura con técnico, ventana autorizada, compatibilidad Avicola5 y rollback; (b) no existe estado digital serial: diseñar procedimiento operacional alternativo sujeto a validación del cliente y responsable metrológico, sin elevar consistencia temporal a `stable=true`.
+
+**No se instalaron programas, no se abrieron puertos COM y no se alteró Avicola5.**

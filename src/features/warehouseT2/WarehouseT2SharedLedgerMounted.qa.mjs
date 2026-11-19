@@ -19,11 +19,23 @@ const click=async el=>act(async()=>el.dispatchEvent(new w.MouseEvent('click',{bu
 const field=async (label,value)=>{const el=document.querySelector(`[aria-label="${label}"]`);const proto=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
 const order = id => document.querySelector(`[data-board-drag-id="mock-order-00${id}"]`);
 const truck = id => document.querySelector(`[data-assignment-truck="mock-t2-${id}"]`);
-const full = (id, truckId) => button(`A T2-MOCK-${truckId}`, order(id));
+const drop = async (id, truckId) => {
+  const source = order(id).querySelector('[aria-label^="Arrastrar MOCK"]');
+  source.setPointerCapture = () => {};
+  source.hasPointerCapture = () => false;
+  document.elementFromPoint = () => truck(truckId);
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+    await act(async () => {
+      const event = new w.MouseEvent(type, { bubbles: true, button: 0, clientX: type === 'pointerdown' ? 10 : 500 });
+      Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+      source.dispatchEvent(event);
+    });
+  }
+};
 const edit = (id, truckId) => truck(truckId).querySelector(`[aria-label^="Ajustar MOCK-PED-00${id} en T2-MOCK-${truckId}"]`);
 
 try {
-  await click(full(1, '01'));
+  await drop(1, '01');
   assert.equal(ledger.allocations[0].quantity, 96);
   assert.match(truck('01').textContent, /12\.00 \/ 20\.00 jabas eq/);
   await click(edit(1, '01'));
@@ -34,7 +46,7 @@ try {
   assert.equal(ledger.allocations[0].quantity, 32);
   assert.match(order(1).textContent, /Pendiente 64 aves/);
   assert.match(truck('01').textContent, /4\.00 \/ 20\.00 jabas eq/);
-  await click(full(1, '02'));
+  await drop(1, '02');
   assert.match(truck('02').textContent, /MOCK-PED-001 · 64 aves/);
   assert.equal(order(1), null);
   assert(ledger.lines.every(line => !('assignedTruckId' in line)));
@@ -42,19 +54,19 @@ try {
   await click(button('Retirar', truck('02')));
   assert.match(order(1).textContent, /Pendiente 64 aves/);
   assert.match(truck('02').textContent, /Disponible: 24\.00/);
-  console.log('Shared ledger: full buttons, inline reduction, split and withdrawal PASS');
+  console.log('Shared ledger: full drag-and-drop, inline reduction, split and withdrawal PASS');
 
   const before = structuredClone(ledger);
-  await click(full(3, '02'));
+  await drop(3, '02');
   assert.deepEqual(ledger, before);
   await click(document.querySelector('[aria-label="Bajar zona Zona Norte"]'));
   await click(document.querySelector('[aria-label="Bajar pedido MOCK-PED-001"]'));
   assert.deepEqual(ledger, before);
   for (const [id, shouldFit] of [['01', false], ['02', true], ['03', false]]) {
     await act(async () => setLedger(createBoardLedger()));
-    await click(full(1, id));
+    await drop(1, id);
     const snapshot = structuredClone(ledger);
-    await click(full(2, id));
+    await drop(2, id);
     assert.equal(ledger.allocations.length, shouldFit ? 3 : 1);
     if (!shouldFit) assert.deepEqual(ledger, snapshot);
   }

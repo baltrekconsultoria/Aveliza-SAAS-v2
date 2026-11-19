@@ -1,10 +1,17 @@
-import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS } from './warehouseT2DispatchBoardModel';
+import { equivalentCrates, INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS } from './warehouseT2DispatchBoardModel';
 import { assignPartial, availableQuantity, truckAllocations, type PartialAllocation, type PartialLedger, type PartialLine } from './warehouseT2PartialDispatchModel';
 
 export const BOARD_PROJECTION_ID = 'qa-board-projection';
 export const BOARD_LINE_ID = 'confirmed-birds';
 
-export type BoardLine = PartialLine & { readonly supplier: string; readonly product: string };
+export type BoardInputUnit = 'aves' | 'jabas';
+type BoardBirdType = 'M' | 'H' | 'R' | 'D';
+export type BoardLine = PartialLine & {
+  readonly supplier: string;
+  readonly product: string;
+  readonly unit: BoardInputUnit;
+  readonly birdType: BoardBirdType | null;
+};
 export type BoardSource =
   | { kind: 'zone'; id: string }
   | { kind: 'order'; id: string }
@@ -15,12 +22,30 @@ export type BoardLedger = Omit<PartialLedger, 'lines'> & {
   readonly lastAssignment?: { readonly truckId: string; readonly allocationIds: readonly string[] };
 };
 
-// Synthetic QA identities. The two lines of MOCK-PED-002 preserve its R3 total and density.
+type BoardFixtureLine = Pick<BoardLine, 'lineId' | 'total' | 'supplier' | 'product' | 'unit' | 'birdType'>;
+
+// Explicit QA data. Type codes are supplied per line, never inferred from product names.
+// The two bird lines of MOCK-PED-002 retain their original totals and density.
+const fixtureLines: Readonly<Record<string, readonly Partial<BoardFixtureLine>[]>> = {
+  'mock-order-001': [{ birdType: 'M' }],
+  'mock-order-002': [
+    { birdType: 'H', total: 40 },
+    { birdType: 'M', total: 50, lineId: 'supplier-b-birds', supplier: 'Proveedor B QA', product: 'Pollo seleccionado QA' },
+  ],
+  'mock-order-004': [{ birdType: 'H' }],
+  'mock-order-005': [
+    { birdType: 'M' },
+    { birdType: 'R', total: 2, unit: 'jabas', lineId: 'hen-r', product: 'Gallinas QA' },
+    { birdType: 'D', total: 1, unit: 'jabas', lineId: 'hen-d', product: 'Gallinas QA' },
+  ],
+};
+
 export const boardLines: readonly BoardLine[] = INITIAL_DISPATCH_BOARD_ORDERS.flatMap(order => {
-  const base = { projectionId: BOARD_PROJECTION_ID, orderId: order.id, unit: 'aves', lineId: BOARD_LINE_ID, supplier: 'Proveedor A QA', product: 'Pollo QA' };
-  return order.id === 'mock-order-002'
-    ? [{ ...base, total: 40 }, { ...base, lineId: 'supplier-b-birds', supplier: 'Proveedor B QA', product: 'Pollo seleccionado QA', total: 50 }]
-    : [{ ...base, total: order.confirmedQuantity }];
+  const base: BoardLine = {
+    projectionId: BOARD_PROJECTION_ID, orderId: order.id, lineId: BOARD_LINE_ID,
+    unit: 'aves', supplier: 'Proveedor A QA', product: 'Pollo QA', birdType: null, total: order.confirmedQuantity,
+  };
+  return (fixtureLines[order.id] ?? [{}]).map(line => ({ ...base, ...line }));
 });
 
 export function createBoardLedger(): BoardLedger {
@@ -31,9 +56,9 @@ function boardOrder(orderId: string) {
   return INITIAL_DISPATCH_BOARD_ORDERS.find(order => order.id === orderId);
 }
 
-function densityFor(orderId: string) {
-  const density = boardOrder(orderId)?.birdsPerCrate;
-  return density && Number.isFinite(density) && density > 0 ? density : null;
+export function boardLineEquivalentCrates(line: BoardLine, quantity: number): number | null {
+  if (line.unit === 'jabas') return quantity;
+  return equivalentCrates({ confirmedQuantity: quantity, birdsPerCrate: boardOrder(line.orderId)?.birdsPerCrate });
 }
 
 function boardLine(state: BoardLedger, orderId: string, lineId: string) {
@@ -46,11 +71,12 @@ export function boardTruckLoad(state: BoardLedger, truckId: string): number | nu
   if (!INITIAL_DISPATCH_BOARD_TRUCKS.some(truck => truck.id === truckId)) return null;
   let load = 0;
   for (const allocation of truckAllocations(state, truckId)) {
-    const density = densityFor(allocation.orderId);
-    if (allocation.projectionId !== BOARD_PROJECTION_ID || !boardLine(state, allocation.orderId, allocation.lineId)
-      || allocation.unit !== 'aves' || allocation.dimension !== 'total' || !Number.isSafeInteger(allocation.quantity)
-      || allocation.quantity <= 0 || density === null) return null;
-    load += allocation.quantity / density;
+    const line = boardLine(state, allocation.orderId, allocation.lineId);
+    if (allocation.projectionId !== BOARD_PROJECTION_ID || !line || allocation.unit !== line.unit
+      || allocation.dimension !== 'total' || !Number.isSafeInteger(allocation.quantity) || allocation.quantity <= 0) return null;
+    const crates = boardLineEquivalentCrates(line, allocation.quantity);
+    if (crates === null) return null;
+    load += crates;
   }
   return Number.isFinite(load) ? load : null;
 }
@@ -58,10 +84,10 @@ export function boardTruckLoad(state: BoardLedger, truckId: string): number | nu
 export function assignBoardQuantity(state: BoardLedger, entry: PartialAllocation): BoardLedger {
   const line = boardLine(state, entry.orderId, entry.lineId);
   const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === entry.truckId);
-  const density = densityFor(entry.orderId);
   const load = boardTruckLoad(state, entry.truckId);
-  if (!line || !truck || density === null || load === null || entry.unit !== 'aves' || entry.dimension !== 'total'
-    || load + entry.quantity / density > truck.nominalCapacityEquivalentCrates) return state;
+  const crates = line ? boardLineEquivalentCrates(line, entry.quantity) : null;
+  if (!line || !truck || crates === null || load === null || entry.unit !== line.unit || entry.dimension !== 'total'
+    || load + crates > truck.nominalCapacityEquivalentCrates) return state;
   const next = assignPartial(state, line, entry);
   return next === state ? state : { ...state, allocations: next.allocations };
 }
@@ -86,27 +112,38 @@ export function boardPendingLines(state: BoardLedger, source: BoardSource) {
   });
 }
 
+export function boardCrateSummary(rows: readonly { line: BoardLine; quantity: number }[]) {
+  let crates = 0;
+  let incomplete = false;
+  for (const { line, quantity } of rows) {
+    if (!quantity) continue;
+    const equivalent = boardLineEquivalentCrates(line, quantity);
+    if (equivalent === null) incomplete = true;
+    else crates += equivalent;
+  }
+  return { crates, incomplete };
+}
+
 export function getAssignmentLimit(state: BoardLedger, line: BoardLine, truckId: string, pending: number) {
-  const density = densityFor(line.orderId);
+  const unitsPerCrate = line.unit === 'jabas' ? 1 : boardOrder(line.orderId)?.birdsPerCrate;
   const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === truckId);
   const load = boardTruckLoad(state, truckId);
-  if (!density || !truck || load === null) return 0;
-  // Preserve the R3 capacity check at the whole-bird boundary.
-  const limit = Math.min(pending, Math.ceil((truck.nominalCapacityEquivalentCrates - load) * density));
+  if (!unitsPerCrate || !truck || load === null) return 0;
+  // Validate both the rounded candidate and its predecessor at the source-unit boundary.
+  const limit = Math.min(pending, Math.ceil((truck.nominalCapacityEquivalentCrates - load) * unitsPerCrate));
   const fits = (quantity: number) => assignBoardQuantity(state, boardEntry(line, truckId, 'board-limit-probe', quantity)) !== state;
   if (limit < 1) return 0;
   if (fits(limit)) return limit;
   return limit > 1 && fits(limit - 1) ? limit - 1 : 0;
 }
 
-export type BoardInputUnit = 'aves' | 'jabas';
-
-export function boardInputBirds(line: BoardLine, unit: BoardInputUnit, quantity: number): number | null {
+export function boardInputQuantity(line: BoardLine, unit: BoardInputUnit, quantity: number): number | null {
   if (!Number.isSafeInteger(quantity) || quantity < 1) return null;
-  if (unit === 'aves') return quantity;
-  // QA only: exact inverse of the existing aves/jaba factor. Operational conversion is pending T1/T2 validation.
-  const density = densityFor(line.orderId);
-  if (density === null || !Number.isSafeInteger(density)) return null;
+  if (unit === line.unit) return quantity;
+  if (line.unit === 'jabas') return null;
+  // Only the existing fixture density can convert whole crates into birds.
+  const density = boardOrder(line.orderId)?.birdsPerCrate;
+  if (!density || !Number.isSafeInteger(density)) return null;
   const birds = quantity * density;
   return Number.isSafeInteger(birds) ? birds : null;
 }

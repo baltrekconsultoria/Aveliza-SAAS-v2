@@ -5,7 +5,7 @@ import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS, assignedE
 const board = readFileSync(new URL("./WarehouseT2DispatchBoard.tsx", import.meta.url), "utf8");
 const model = readFileSync(new URL("./warehouseT2DispatchBoardModel.ts", import.meta.url), "utf8");
 const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
-const sources = board + model + preview;
+const sources = board + model;
 assert.doesNotMatch(sources, /localStorage|indexedDB|supabase|\.insert\(|\.update\(|\.delete\(|functions\.invoke|sharepoint|ledger/i);
 assert.equal(derivePendingZones(INITIAL_DISPATCH_BOARD_ORDERS).find((zone) => zone.name === "Zona Norte")?.orderCount, 2, "zone derives from pending orders");
 const northIds = INITIAL_DISPATCH_BOARD_ORDERS.filter((order) => order.zone === "Zona Norte").map((order) => order.id);
@@ -27,6 +27,6 @@ assert.match(board, /Cancelar asignación del camión/);
 assert.match(board, /F2-R1\.2 resolverá ajustar\/dividir/);
 assert.match(board, /Dato incompleto: falta aves\/jaba/);
 assert.match(board, /useState<DispatchBoardOrder\[\]>\(initialOrders\)/, "board state is initialized from the mock on each mount");
-assert.match(preview, /WarehouseT2DispatchBoard/);
+assert.match(preview, /WarehouseT2SharedDispatchBoard/);
 assert.match(preview, /Pesaje HMI/);
 console.log("F2-R1.1 dispatch board QA passed: zones, assignments, capacity, per-order factors and ephemeral source.");

@@ -178,11 +178,17 @@ try {
   await cancel();
   console.log('R4-06 adjust, undo, repeated drop, capacity and absent density PASS');
 
-  await click(header(2)); // .click() reproduces the detail=0 activation from keyboard/AT.
-  const choices = order(2).querySelector('details[data-board-choices]');
-  assert(choices.open);
-  assert.equal(document.activeElement, button('A T2-MOCK-01', choices));
-  await click(button('A T2-MOCK-03', choices));
+  const press = (element, key, shiftKey = false) => act(async () => element.dispatchEvent(new w.KeyboardEvent('keydown', { key, shiftKey, bubbles: true })));
+  const details = document.querySelector('[aria-labelledby="dispatch-detail-title"]');
+  await click(header(2));
+  assert.match(details.textContent, /Bodega Miraflores.*Proveedor A QA.*H 40 aves.*Proveedor B QA.*M 50 aves/);
+  assert.equal(document.querySelector('[data-board-choices]'), null);
+  assert.doesNotMatch(document.body.textContent, /Elegir camión/);
+  await press(header(2), 'Enter', true);
+  assert.equal(document.activeElement, truck('01').querySelector('[data-dispatch-truck-select]'));
+  await press(document.activeElement, 'ArrowUp');
+  assert.equal(document.activeElement, truck('03').querySelector('[data-dispatch-truck-select]'));
+  await click(document.activeElement);
   assert.equal(form(), null);
   assert.equal(header(2), undefined);
   assert.match(truck('03').textContent, /MOCK-PED-002 · 10 aves/);
@@ -190,7 +196,7 @@ try {
   assert.match(dispatchZoneAccent('Zona Norte').stripe, /sky/);
   assert.match(dispatchZoneAccent('Zona Centro').stripe, /emerald/);
   assert.deepEqual(attempts, []);
-  console.log('R4-07 alternative activation, focus, sequence and isolation PASS');
+  console.log('R4-07 detail selection, keyboard drop, focus, sequence and isolation PASS');
 } finally {
   await act(async () => root.unmount());
   dom.window.close();

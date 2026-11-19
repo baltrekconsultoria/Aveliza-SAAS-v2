@@ -7,7 +7,7 @@ const preview = read("./WarehouseT2PreviewPage.tsx");
 const qaPage = read("./WarehouseT2QaPage.tsx");
 const router = read("../routing/AppRouter.tsx");
 const hmi = read("./WarehouseT2WeighingHmi.tsx");
-const board = read("./WarehouseT2DispatchBoard.tsx");
+const board = read("./WarehouseT2SharedDispatchBoard.tsx");
 const sheet = read("./WarehouseT2DispatchSheet.tsx");
 const salesOrders = read("./WarehouseT2SalesOrdersQaView.tsx");
 const movements = read("./WarehouseT2QaMovementsView.tsx");
@@ -15,7 +15,7 @@ const traceability = read("./WarehouseT2QaTraceabilityView.tsx");
 const cargaListModel = read("./warehouseT2CargaListQaModel.ts");
 
 const views = [
-  ["dispatch", "Tablero de despacho", "warehouse-t2-dispatch-view", "WarehouseT2DispatchBoard"],
+  ["dispatch", "Tablero de despacho", "warehouse-t2-dispatch-view", "WarehouseT2SharedDispatchBoard"],
   ["sheet", "Hoja de despacho QA", "warehouse-t2-sheet-view", "WarehouseT2DispatchSheet"],
   ["weighing", "Pesaje HMI", "warehouse-t2-weighing-view", "WarehouseT2WeighingHmi"],
   ["sales-orders", "Pedidos de Venta QA", "warehouse-t2-sales-orders-view", "WarehouseT2SalesOrdersQaView"],
@@ -136,7 +136,7 @@ assert.match(router, /path="\/almacen-t2-preview" element=\{<RoleGuard moduleId=
 assert.match(qaPage, /<WarehouseT2PreviewPage \/>/, "the QA shell hosts only the Preview page");
 assert.doesNotMatch(qaPage, /<App\b|useDriverOfflineSync|useNotifications|r2-upload|sharepoint-spike/i, "the QA shell does not mount product mutation systems");
 const crossViewSources = [
-  ["WarehouseT2PreviewPage.tsx", preview], ["WarehouseT2DispatchBoard.tsx", board], ["WarehouseT2DispatchSheet.tsx", sheet],
+  ["WarehouseT2PreviewPage.tsx", preview], ["WarehouseT2SharedDispatchBoard.tsx", board], ["WarehouseT2DispatchSheet.tsx", sheet],
   ["WarehouseT2WeighingHmi.tsx", hmi], ["WarehouseT2SalesOrdersQaView.tsx", salesOrders], ["WarehouseT2QaMovementsView.tsx", movements],
   ["WarehouseT2QaTraceabilityView.tsx", traceability],
 ] as const;
@@ -148,14 +148,14 @@ assert.equal(findExternalOperationCalls("api.delete(id);", "delete.tsx").length,
 assert.equal(findExternalOperationCalls("fetch('/qa');", "fetch.tsx").length, 1, "direct fetch must remain prohibited");
 assert.equal(findExternalOperationCalls("supabase.functions.invoke('qa');", "functions.tsx").length, 1, "functions.invoke must remain prohibited");
 
-assert.match(board, /useState<DispatchBoardOrder\[\]>\(initialOrders\)/, "dispatch fixtures are reconstructed as local state on mount");
+assert.match(preview, /const \[dispatchLedger, setDispatchLedger\] = useState\(createBoardLedger\)/, "the Preview creates a local dispatch ledger per mount");
 assert.match(sheet, /useState<DispatchSheetLine\[\]>\(\(\) => cloneDispatchSheetLines\(INITIAL_DISPATCH_SHEET_LINES\)\)/, "sheet deep-clones distribution fixtures into local state for each mount");
 assert.match(hmi, /const prototypeLists = Array\.from\(\{ length: 7 \}/, "seven HMI ticket positions remain available");
 assert.match(hmi, /warehouseT2QaTicketModel/, "ticket positions use their dedicated isolated model");
 assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "HMI captures remain in its independent QA tray");
 assert.match(preview, /selectedCrateTypeCode/, "crate selection remains owned by the isolated Preview session");
 assert.match(preview, /onSelectCrateType=\{selectCrateType\}/, "Preview connects the crate callback to the HMI");
-assert.doesNotMatch(preview + hmi + movements + traceability, /localStorage|sessionStorage|indexedDB/, "QA views add no browser persistence");
+assert.doesNotMatch(preview + board + hmi + movements + traceability, /localStorage|sessionStorage|indexedDB/, "QA views add no browser persistence");
 assert.match(salesOrders, /projectWarehouseT2SalesOrdersForQa/, "sales orders remain a local QA projection");
 
 assert.match(cargaListModel, /nineCargas: \{ cargas: Array\.from\(\{ length: 9 \}/, "the C.1 fixture retains nine cargas");

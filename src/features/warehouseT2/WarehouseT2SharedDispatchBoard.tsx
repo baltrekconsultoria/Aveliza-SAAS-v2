@@ -1,15 +1,14 @@
 import { WarehouseT2PartialDispatch } from './WarehouseT2PartialDispatch';
 import { WarehouseT2BoardPartial, WarehouseT2BoardReduction, boardButtonClass } from './WarehouseT2BoardPartial';
-import { assignBoardSource, boardEntry, boardInputBirds, boardPendingLines, boardTruckLoad, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_PROJECTION_ID, type BoardInputUnit, type BoardLedger, type BoardLine, type BoardSource } from './warehouseT2BoardLedger';
+import { assignBoardSource, boardEntry, boardCrateSummary, boardInputQuantity, boardLineEquivalentCrates, boardPendingLines, boardTruckLoad, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_PROJECTION_ID, type BoardInputUnit, type BoardLedger, type BoardLine, type BoardSource } from './warehouseT2BoardLedger';
 import { availableQuantity, reducePartial, removePartial, type PartialAllocation } from './warehouseT2PartialDispatchModel';
 import type { Dispatch, SetStateAction } from 'react';
 import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, ClipboardList, GripVertical, PackageCheck, RotateCcw, Truck } from "lucide-react";
-import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS, derivePendingZones, displayEquivalentCrates, equivalentCrates, type DispatchBoardOrder } from "./warehouseT2DispatchBoardModel";
+import { ArrowDown, ArrowUp, ClipboardList, GripVertical, MapPin, MoveVertical, Package, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS, displayEquivalentCrates, type DispatchBoardOrder } from "./warehouseT2DispatchBoardModel";
 import { dispatchZoneAccent, moveDispatchBoardOrderToDrop, moveDispatchBoardZoneToDrop, orderDispatchBoardOrders, orderDispatchBoardZoneNames, stepDispatchBoardOrder, stepDispatchBoardZone, type DispatchBoardSequence, type DispatchSequencePosition } from "./warehouseT2DispatchSequenceModel";
-
-
+import { DispatchDataWarning, DispatchLineQuantity, DispatchZoneBadge, WarehouseT2DispatchDetail, type DispatchDetailSelection } from './WarehouseT2DispatchDetail';
 
 type BoardEditor =
   | { kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; initialAmount: string; amount: string; unit: BoardInputUnit; error: string }
@@ -40,26 +39,24 @@ function dropKind(ledger: BoardLedger, source: BoardSource, truckId: string) {
 type BoardDrag = { kind: "zone" | "order"; id: string; zone: string; label: string; pointerId: number; targetId?: string; targetLabel?: string; position?: DispatchSequencePosition };
 const handleClass = "inline-flex min-h-11 min-w-11 touch-none shrink-0 cursor-grab items-center justify-center rounded border border-cyan-700 bg-cyan-50 text-cyan-950 outline-none hover:bg-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2";
 const stepClass = "inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-zinc-300 bg-white text-zinc-900 outline-none hover:border-cyan-700 hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
-const summaryClass = "w-fit cursor-pointer rounded py-1 font-semibold hover:text-cyan-900 focus-visible:outline-2 focus-visible:outline-cyan-700";
 const dropMark = (drag: BoardDrag | null, kind: BoardDrag["kind"], id: string) => drag?.kind === kind && drag.targetId === id ? drag.position === "before" ? "border-t-4 border-t-cyan-700" : "border-b-4 border-b-cyan-700" : "";
-function ZoneBadge({ zone }: { zone: string }) { return <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${dispatchZoneAccent(zone).badge}`}>{zone}</span>; }
-function IncompleteDataNotice() { return <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900"><AlertTriangle className="size-4" aria-hidden="true" /> Dato incompleto: falta aves/jaba</span>; }
 
 export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onRestoreSequence, session }: { sequence: DispatchBoardSequence; onSequenceChange(next: DispatchBoardSequence): void; onRestoreSequence(): void; session: { ledger: BoardLedger; setLedger: Dispatch<SetStateAction<BoardLedger>> } }) {
-  const [assignmentDrag, setAssignmentDrag] = useState<{ source: BoardSource; truckId: string | null } | null>(null);
+  const [assignmentDrag, setAssignmentDrag] = useState<{ source: BoardSource; truckId: string | null; mode: 'pointer' | 'keyboard' } | null>(null);
   const assignmentRef = useRef<{ source: BoardSource; pointerId: number; x: number; y: number } | null>(null);
   const [editor, setEditor] = useState<BoardEditor | null>(null);
   const focusSource = useRef<HTMLButtonElement | null>(null);
-  const truckTargets = useRef(new Map<string, HTMLElement>());
+  const truckTargets = useRef<Record<string, HTMLElement | null>>({});
   const [fixtureMode, setFixtureMode] = useState(false);
   const [truckOrder, setTruckOrder] = useState(() => INITIAL_DISPATCH_BOARD_TRUCKS.map(truck => truck.id));
   const moveTruck = (id: string, delta: number) => setTruckOrder(current => { const i = current.indexOf(id), j = i + delta; if (j < 0 || j >= current.length) return current; const next = [...current]; [next[i], next[j]] = [next[j], next[i]]; return next; });
   const allocationId = useRef(0);
 
-  const orders = useMemo(() => INITIAL_DISPATCH_BOARD_ORDERS.flatMap(order => {
-    const remaining = boardPendingLines(session.ledger, { kind: 'order', id: order.id }).reduce((total, row) => total + row.pending, 0);
-    return remaining ? [{ ...order, confirmedQuantity: remaining }] : [];
-  }), [session.ledger]);
+  const pendingByOrder = useMemo(() => new Map(INITIAL_DISPATCH_BOARD_ORDERS.map(order => [
+    order.id, boardPendingLines(session.ledger, { kind: 'order', id: order.id }),
+  ])), [session.ledger]);
+  const orders = INITIAL_DISPATCH_BOARD_ORDERS.filter(order => pendingByOrder.get(order.id)?.length);
+  const [detail, setDetail] = useState<DispatchDetailSelection | null>({ kind: 'order', id: INITIAL_DISPATCH_BOARD_ORDERS[0].id });
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
   const [drag, setDrag] = useState<BoardDrag | null>(null);
   const [notice, setNotice] = useState("");
@@ -75,7 +72,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   const closeEditor = (message: string, truckId?: string) => {
     setEditor(null);
     setNotice(message);
-    const fallback = truckId && truckTargets.current.get(truckId);
+    const fallback = truckId && truckTargets.current[truckId];
     if (fallback) fallback.focus({ preventScroll: true });
     else focusSource.current?.focus({ preventScroll: true });
   };
@@ -83,11 +80,12 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   const selectPartialLine = (source: BoardSource, line: BoardLine, truckId: string, pending: number) => {
     const limit = getAssignmentLimit(session.ledger, line, truckId, pending);
     const amount = limit ? String(limit) : '';
-    setEditor({ kind: 'assign', source, line, truckId, initialAmount: amount, amount, unit: 'aves', error: '' });
+    setEditor({ kind: 'assign', source, line, truckId, initialAmount: amount, amount, unit: line.unit, error: '' });
   };
 
   const assignToTruck = (source: BoardSource, truckId: string) => {
     if (keepDraft()) return;
+    setDetail({ kind: 'truck', id: truckId });
     const operationId = `r4-${Date.now()}-${++allocationId.current}`;
     const assign = (current: BoardLedger) => assignBoardSource(current, source, truckId, operationId);
     if (assign(session.ledger) !== session.ledger) {
@@ -102,11 +100,20 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     setNotice('');
   };
 
-  const chooseTruck = (button: HTMLButtonElement) => {
-    const choices = button.closest('[data-assignment-source]')?.querySelector<HTMLDetailsElement>('details[data-board-choices]');
-    if (!choices) return;
-    choices.open = true;
-    choices.querySelector('button')?.focus();
+  const selectSource = (source: BoardSource) => setDetail({
+    kind: source.kind === 'zone' ? 'zone' : 'order',
+    id: source.id,
+  });
+
+  const focusTruck = (truckId: string) => {
+    truckTargets.current[truckId]?.querySelector<HTMLButtonElement>('[data-dispatch-truck-select]')?.focus();
+  };
+
+  const selectTruck = (id: string) => {
+    if (assignmentDrag?.mode === 'keyboard') {
+      setAssignmentDrag(null);
+      assignToTruck(assignmentDrag.source, id);
+    } else setDetail({ kind: 'truck', id });
   };
 
   const truckAt = (element: Element | null) =>
@@ -119,7 +126,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     event.currentTarget.setPointerCapture(event.pointerId);
     focusSource.current = event.currentTarget;
     assignmentRef.current = { source, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    setAssignmentDrag({ source, truckId: null });
+    setAssignmentDrag({ source, truckId: null, mode: 'pointer' });
     setNotice(`Suelte ${sourceLabel(source)} sobre un camión.`);
   };
 
@@ -127,7 +134,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     const current = assignmentRef.current;
     if (!current || current.pointerId !== event.pointerId) return;
     const truckId = truckAt(document.elementFromPoint(event.clientX, event.clientY));
-    setAssignmentDrag(previous => previous?.truckId === truckId ? previous : { source: current.source, truckId });
+    setAssignmentDrag(previous => previous?.truckId === truckId ? previous : { source: current.source, truckId, mode: 'pointer' });
   };
 
   const endAssignment = (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
@@ -140,7 +147,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     const truckId = truckAt(target);
     if (truckId) assignToTruck(current.source, truckId);
     else if (!cancelled && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6 && event.currentTarget.contains(target)) {
-      chooseTruck(event.currentTarget);
+      selectSource(current.source);
       setNotice('');
     } else setNotice('Arrastre cancelado.');
   };
@@ -161,30 +168,33 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     onPointerUp: endAssignment,
     onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => endAssignment(event, true),
     onLostPointerCapture: (event: ReactPointerEvent<HTMLButtonElement>) => endAssignment(event, true),
-    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => { if (event.detail === 0) chooseTruck(event.currentTarget); },
-    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => { if (event.key === 'Escape') cancelAssignmentDrag(event.currentTarget); },
+    onClick: (event: ReactMouseEvent<HTMLButtonElement>) => { if (event.detail === 0) selectSource(source); },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === 'Escape') cancelAssignmentDrag(event.currentTarget);
+      if (event.key !== 'Enter' || !event.shiftKey || keepDraft()) return;
+      event.preventDefault();
+      focusSource.current = event.currentTarget;
+      setAssignmentDrag({ source, truckId: truckOrder[0], mode: 'keyboard' });
+      setNotice(`${sourceLabel(source)} · Use las flechas para recorrer los camiones y Enter para soltar.`);
+      focusTruck(truckOrder[0]);
+    },
   });
-
-  const assignByButton = (source: BoardSource, truckId: string, button: HTMLButtonElement) => {
-    focusSource.current = button;
-    assignToTruck(source, truckId);
-  };
 
   const confirmAssignment = () => {
     if (editor?.kind !== 'assign') return;
     const row = boardPendingLines(session.ledger, { kind: 'line', id: editor.line.orderId, lineId: editor.line.lineId })[0];
     const limit = row ? getAssignmentLimit(session.ledger, row.line, editor.truckId, row.pending) : 0;
-    const value = boardInputBirds(editor.line, editor.unit, Number(editor.amount));
+    const value = boardInputQuantity(editor.line, editor.unit, Number(editor.amount));
     if (!value || value > limit) {
       const error = editor.unit === 'jabas' && !value
         ? 'Ingrese un número entero positivo de jabas.'
-        : `La cantidad debe ser positiva y respetar el máximo de ${limit} aves.`;
+        : `La cantidad debe ser positiva y respetar el máximo de ${limit} ${editor.line.unit}.`;
       setEditor({ ...editor, error });
       return;
     }
     const entry = boardEntry(editor.line, editor.truckId, `r4-${Date.now()}-${++allocationId.current}`, value);
     session.setLedger(current => commitBoardEntries(current, [entry]));
-    closeEditor(`Asignación confirmada: ${value} aves.`, editor.truckId);
+    closeEditor(`Asignación confirmada: ${value} ${editor.line.unit}.`, editor.truckId);
   };
 
   const updateAllocation = (remove: boolean) => {
@@ -200,14 +210,21 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
       const next = remove ? removePartial(current, allocation.id) : reducePartial(current, allocation.id, quantity);
       return next === current ? current : { ...current, allocations: next.allocations };
     });
-    closeEditor(remove ? 'Asignación retirada. Las aves volvieron al saldo pendiente.' : `Asignación reducida a ${quantity} aves.`, editor.truckId);
+    closeEditor(remove ? 'Asignación retirada. Las cantidades volvieron al saldo pendiente.' : `Asignación reducida a ${quantity} ${allocation.unit}.`, editor.truckId);
   };
 
 
-  const zones = useMemo(() => { const derived = derivePendingZones(orders); return orderDispatchBoardZoneNames(derived.map((zone) => zone.name), sequence).map((name) => derived.find((zone) => zone.name === name)!); }, [orders, sequence]);
-  const pending = useMemo(() => orderDispatchBoardOrders(orders, sequence), [orders, sequence]);
+  const zoneNames = orderDispatchBoardZoneNames([...new Set(orders.map(order => order.zone))], sequence);
+  const zones = zoneNames.map(name => {
+    const zoneOrders = orders.filter(order => order.zone === name);
+    const rows = zoneOrders.flatMap(order => pendingByOrder.get(order.id) ?? []);
+    return {
+      name, customerCount: new Set(zoneOrders.map(order => order.customer)).size, orderCount: zoneOrders.length,
+      ...boardCrateSummary(rows.map(({ line, pending }) => ({ line, quantity: pending }))),
+    };
+  });
+  const pending = orderDispatchBoardOrders(orders, sequence);
   const visibleOrders = selectedZone ? pending.filter((order) => order.zone === selectedZone) : pending;
-  const zoneNames = zones.map((zone) => zone.name);
   const setDragState = (next: BoardDrag | null) => { dragRef.current = next; setDrag(next); };
   const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, next: Omit<BoardDrag, "pointerId">) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -226,128 +243,154 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   };
   const finishDrag = (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
     const current = dragRef.current; if (!current || current.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     setDragState(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     if (cancelled || !current.targetId || !current.position) { setNotice(`Arrastre cancelado: ${current.label} conserva su posición.`); return; }
     onSequenceChange(current.kind === "zone" ? moveDispatchBoardZoneToDrop(sequence, current.id, current.targetId, current.position) : moveDispatchBoardOrderToDrop(sequence, current.zone, current.zone, current.id, current.targetId, current.position));
     setNotice(`${current.label} reordenado ${current.position === "before" ? "antes" : "después"} de ${current.targetLabel}.`);
   };
   const dragHandlers = (next: Omit<BoardDrag, "pointerId">) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => beginDrag(event, next), onPointerMove: updateDrag,
-    onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event), onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event, true),
+    onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event),
+    onLostPointerCapture: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event, true), onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event, true),
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => { if (event.key === "Escape" && dragRef.current) { setDragState(null); setNotice(`Arrastre cancelado: ${next.label} conserva su posición.`); } },
   });
   const stepZone = (zone: string, direction: -1 | 1) => { onSequenceChange(stepDispatchBoardZone(sequence, zone, direction, zoneNames)); setNotice(`${zone} movida ${direction === -1 ? "hacia arriba" : "hacia abajo"}.`); };
   const stepOrder = (order: DispatchBoardOrder, direction: -1 | 1) => { onSequenceChange(stepDispatchBoardOrder(sequence, order.zone, order.id, direction, visibleOrders.filter((item) => item.zone === order.zone).map((item) => item.id))); setNotice(`${order.code} movido ${direction === -1 ? "hacia arriba" : "hacia abajo"} dentro de ${order.zone}.`); };
   const restoreSequence = () => { onRestoreSequence(); setNotice("Orden restaurado. Las asignaciones a camiones no cambian."); };
 
-
-  return <section className="flex min-w-0 flex-1 flex-col gap-3 text-zinc-950" aria-labelledby="dispatch-board-title">
-    <header className="rounded-xl border border-zinc-300 bg-white px-4 py-3">
+  return <section className="flex min-w-0 flex-1 flex-col gap-3 text-zinc-950" aria-labelledby="dispatch-board-title"
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || assignmentDrag?.mode !== 'keyboard') return;
+      setAssignmentDrag(null);
+      setNotice('Arrastre cancelado.');
+      focusSource.current?.focus({ preventScroll: true });
+    }}>
+    <header className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ClipboardList className="size-5 text-zinc-700" aria-hidden="true" />
-          <h2 id="dispatch-board-title" className="text-base font-bold">Tablero de despacho T2</h2>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-cyan-50 text-cyan-900"><ClipboardList className="size-5" aria-hidden="true" /></span>
+          <div>
+            <h2 id="dispatch-board-title" className="text-lg font-bold">Tablero de despacho T2</h2>
+            <p className="text-xs text-zinc-700">Arrastra una zona, pedido o línea a un camión. Toca una tarjeta para consultar su detalle.</p>
+            <p id="dispatch-keyboard-help" className="sr-only">Mayús más Enter inicia la asignación con teclado. Usa las flechas para recorrer los camiones y Enter para soltar.</p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={restoreSequence} className={boardButtonClass}><RotateCcw className="size-4" aria-hidden="true" /> Restaurar orden</button>
-        </div>
+        <button type="button" onClick={restoreSequence} className={boardButtonClass}><RotateCcw className="size-4" aria-hidden="true" /> Restaurar orden</button>
       </div>
-      <p className="mt-2 text-sm text-zinc-900">Arrastre una zona, pedido o línea a un camión. Si necesita ajustar cantidades, hágalo debajo de la carga.</p>
-      <p className="mt-1 text-xs text-zinc-700">QA · Las asignaciones se reinician al recargar.</p>
-      <p role="status" className="mt-1 min-h-4 text-xs font-semibold text-cyan-900">{notice}</p>
+      <p role="status" className="min-h-4 px-1 pt-0.5 text-xs font-semibold text-cyan-900">{notice}</p>
     </header>
-    <div className="grid min-w-0 items-start gap-2 sm:gap-3 grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] xl:grid-cols-[minmax(180px,0.7fr)_minmax(260px,1fr)_minmax(0,1.75fr)]">
-
-      <aside className="col-span-2 min-w-0 rounded-xl border border-zinc-300 bg-white p-3 xl:col-span-1" aria-labelledby="zones-title">
-        <h3 id="zones-title" className="text-sm font-bold text-zinc-950">Zonas pendientes</h3>
-        <div className="mt-2 grid grid-flow-col auto-cols-[minmax(12rem,65%)] gap-2 overflow-x-auto p-1 md:grid-flow-row md:grid-cols-3 md:overflow-visible xl:grid-cols-1">
-          {zones.map((zone, index) => <article key={zone.name} data-assignment-source="zone" data-board-drag-kind="zone" data-board-drag-id={zone.name} data-board-drag-label={zone.name}
-            className={`rounded-lg border border-l-4 p-2.5 ${dispatchZoneAccent(zone.name).stripe} ${selectedZone === zone.name ? 'border-cyan-700 bg-cyan-50' : 'border-zinc-300 bg-zinc-50'} ${drag?.kind === 'zone' && drag.id === zone.name ? 'opacity-60' : ''} ${dropMark(drag, 'zone', zone.name)}`}>
-            <div className="flex items-start gap-1.5">
-              <button type="button" aria-label={`Arrastrar zona ${zone.name}`} title="Reordenar zona"
-                {...dragHandlers({ kind: 'zone', id: zone.name, zone: zone.name, label: zone.name })} className={handleClass}><GripVertical className="size-5" aria-hidden="true" /></button>
-
-              <button type="button" aria-label={`Arrastrar encabezado de ${zone.name} a camión`} title="Arrastre la zona o pulse para elegir un camión"
-                {...assignmentHandlers({ kind: 'zone', id: zone.name })}
-                className={`min-h-11 min-w-0 flex-1 touch-none cursor-grab rounded px-1 text-left outline-none hover:bg-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-700 active:cursor-grabbing ${assignmentDrag?.source.kind === 'zone' && assignmentDrag.source.id === zone.name ? 'bg-cyan-100' : ''}`}>
-                <ZoneBadge zone={zone.name} />
-                <span className="mt-0.5 block text-xs text-zinc-700">{zone.customerCount} clientes · {zone.orderCount} pedidos</span>
-                <span className="mt-0.5 block text-xs font-semibold text-zinc-700">{displayEquivalentCrates(zone.pendingEquivalentCrates)} jabas eq. {zone.hasIncompleteData ? 'conocidas' : 'pendientes'}</span>
-                {zone.hasIncompleteData && <IncompleteDataNotice />}
+    <div className="dispatch-board-grid">
+      <section className="dispatch-board-lane" aria-labelledby="zones-title">
+        <header className="dispatch-board-lane-heading">
+          <h3 id="zones-title" className="flex items-center gap-2 text-base font-bold"><MapPin className="size-4 text-cyan-900" aria-hidden="true" />Zona</h3>
+          <span className="text-xs text-zinc-600">{zones.length} pendientes</span>
+        </header>
+        <div className="dispatch-board-lane-body">
+          {zones.map((zone, index) => {
+            const source = { kind: 'zone', id: zone.name } as const;
+            const selected = detail?.kind === 'zone' && detail.id === zone.name;
+            return <article key={zone.name} data-assignment-source="zone" data-board-drag-kind="zone" data-board-drag-id={zone.name} data-board-drag-label={zone.name}
+              className={`min-w-0 rounded-lg border border-l-4 p-2 ${dispatchZoneAccent(zone.name).stripe} ${selected ? 'border-cyan-600 bg-cyan-50' : 'border-zinc-300 bg-white'} ${dropMark(drag, 'zone', zone.name)}`}>
+              <button type="button" aria-label={`Arrastrar encabezado de ${zone.name} a camión`} aria-pressed={selected} aria-describedby="dispatch-keyboard-help"
+                {...assignmentHandlers(source)} className="flex min-h-11 w-full min-w-0 touch-none cursor-grab items-start gap-1.5 rounded px-1 py-1 text-left hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-700 active:cursor-grabbing">
+                <GripVertical className="mt-1 size-4 shrink-0 text-cyan-800" aria-hidden="true" />
+                <span className="min-w-0">
+                  <DispatchZoneBadge zone={zone.name} />
+                  <span className="mt-1 block text-xs text-zinc-700">{zone.customerCount} {zone.customerCount === 1 ? "cliente" : "clientes"} · {zone.orderCount} {zone.orderCount === 1 ? "pedido" : "pedidos"}</span>
+                  <span className="block text-xs font-semibold text-zinc-950">{displayEquivalentCrates(zone.crates)} jabas eq. {zone.incomplete ? 'conocidas' : 'pendientes'}</span>
+                  {zone.incomplete && <DispatchDataWarning>Dato incompleto: falta aves/jaba</DispatchDataWarning>}
+                </span>
               </button>
-              <div className="flex flex-col gap-1">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-zinc-200 pt-1.5">
+                <button type="button" aria-label={`Arrastrar zona ${zone.name}`} title="Reordenar zona"
+                  {...dragHandlers({ kind: 'zone', id: zone.name, zone: zone.name, label: zone.name })} className={handleClass}><MoveVertical className="size-4" aria-hidden="true" /></button>
                 <button type="button" aria-label={`Subir zona ${zone.name}`} disabled={index === 0} onClick={() => stepZone(zone.name, -1)} className={stepClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
                 <button type="button" aria-label={`Bajar zona ${zone.name}`} disabled={index === zones.length - 1} onClick={() => stepZone(zone.name, 1)} className={stepClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
+                <button type="button" aria-label={`Filtrar pedidos de ${zone.name}`} aria-pressed={selectedZone === zone.name}
+                  onClick={() => { setSelectedZone(current => current === zone.name ? null : zone.name); selectSource(source); }}
+                  className="min-h-11 rounded px-1 text-xs font-semibold text-cyan-900 underline hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-700">Filtrar</button>
               </div>
-            </div>
-
-            <button type="button" onClick={() => setSelectedZone(current => current === zone.name ? null : zone.name)} aria-pressed={selectedZone === zone.name} aria-label={`Filtrar pedidos de ${zone.name}`}
-              className="mt-1 min-h-9 rounded px-1 text-xs font-semibold text-cyan-900 underline hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-700">Filtrar pedidos de la zona</button>
-            <TruckChoices source={{ kind: 'zone', id: zone.name }} onAssign={assignByButton} />
-          </article>)}
-          {zones.length === 0 && <p className="py-4 text-sm text-zinc-700">No quedan zonas pendientes.</p>}
+            </article>;
+          })}
+          {zones.length === 0 && <p className="p-3 text-sm text-zinc-700">No quedan zonas pendientes.</p>}
         </div>
-      </aside>
-      <section className="min-w-0 rounded-xl border border-zinc-300 bg-white p-2 sm:p-3" aria-labelledby="customers-title">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 id="customers-title" className="text-sm font-bold text-zinc-900">Pedidos pendientes</h3>
-          {selectedZone && <button type="button" onClick={() => setSelectedZone(null)} className={boardButtonClass}>Ver todos</button>}
-        </div>
-        <div className="mt-2 space-y-2">
+      </section>
+      <section className="dispatch-board-lane" aria-labelledby="customers-title">
+        <header className="dispatch-board-lane-heading">
+          <h3 id="customers-title" className="flex items-center gap-2 text-base font-bold"><Package className="size-4 text-cyan-900" aria-hidden="true" />Pedido</h3>
+          {selectedZone
+            ? <button type="button" onClick={() => setSelectedZone(null)} className="min-h-11 rounded px-2 text-xs font-semibold text-cyan-900 underline focus-visible:outline-2 focus-visible:outline-cyan-700">Ver todos</button>
+            : <span className="text-xs text-zinc-600">{visibleOrders.length} pendientes</span>}
+        </header>
+        <div className="dispatch-board-lane-body">
           {visibleOrders.map(order => {
-            const equivalent = equivalentCrates(order);
+            const rows = pendingByOrder.get(order.id) ?? [];
+            const summary = boardCrateSummary(rows.map(({ line, pending }) => ({ line, quantity: pending })));
+            const quantities = (['aves', 'jabas'] as const).flatMap(unit => {
+              const quantity = rows.reduce((sum, row) => sum + (row.line.unit === unit ? row.pending : 0), 0);
+              return quantity ? [`${quantity} ${unit}`] : [];
+            });
             const siblings = visibleOrders.filter(item => item.zone === order.zone);
             const index = siblings.indexOf(order);
             const source = { kind: 'order', id: order.id } as const;
-            const selected = editor?.kind === 'assign' && editor.line.orderId === order.id;
+            const selected = detail?.kind === 'order' && order.id === detail.id;
             return <article key={order.id} data-assignment-source="order" data-board-drag-kind="order" data-board-drag-id={order.id} data-board-drag-zone={order.zone}
               data-board-drag-label={`${order.customer} (${order.code})`}
-              className={`rounded-lg border border-l-4 border-zinc-300 bg-white p-2 ${dispatchZoneAccent(order.zone).stripe} ${dropMark(drag, "order", order.id)}`}>
-              <button type="button" aria-label={`Arrastrar ${order.code} a camión`} title="Arrastre el pedido completo o pulse para elegir un camión"
-                {...assignmentHandlers(source)}
-                className={`flex w-full min-w-0 touch-none cursor-grab items-start gap-1.5 rounded-md border p-2 text-left outline-none hover:border-cyan-700 hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700 active:cursor-grabbing ${assignmentDrag?.source.kind === 'order' && assignmentDrag.source.id === order.id || selected ? 'border-cyan-700 bg-cyan-100' : 'border-zinc-300 bg-zinc-50'}`}>
-                <Truck className="mt-0.5 size-4 shrink-0 text-cyan-800" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-bold text-zinc-900">{order.customer}</span>
-                  <span className="block break-words text-xs text-zinc-700">{order.code} · {order.deliveryGroup} · {order.deliveryTime}</span>
-                  <span className="mt-1 block text-xs font-semibold text-cyan-900">Pendiente {order.confirmedQuantity} aves</span>
-                </span>
-              </button>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-1">
-                <ZoneBadge zone={order.zone} />
-                <span className="text-xs text-zinc-700">{equivalent === null ? <IncompleteDataNotice /> : `${order.birdsPerCrate} aves/jaba · ${displayEquivalentCrates(equivalent)} jabas eq.`}</span>
+              className={`min-w-0 rounded-lg border border-l-4 p-2 ${dispatchZoneAccent(order.zone).stripe} ${selected ? 'border-cyan-600 bg-cyan-50' : 'border-zinc-300 bg-white'} ${dropMark(drag, "order", order.id)}`}>
+              <div className="flex flex-wrap items-center gap-1">
+                <button type="button" aria-label={`Arrastrar ${order.code} a camión`} aria-pressed={selected} aria-describedby="dispatch-keyboard-help"
+                  {...assignmentHandlers(source)}
+                  className="flex min-h-11 min-w-28 flex-1 touch-none cursor-grab items-center gap-1.5 rounded-md px-1 text-left hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-700 active:cursor-grabbing">
+                  <GripVertical className="size-4 shrink-0 text-cyan-800" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <strong className="block text-sm leading-tight">{order.customer}</strong>
+                    <span className="block text-xs text-zinc-700">{order.code} · {order.deliveryTime}</span>
+                  </span>
+                </button>
+                <div className="flex gap-0.5">
+                  <button type="button" aria-label={`Arrastrar pedido ${order.code}`} title="Reordenar pedido dentro de su zona"
+                    {...dragHandlers({ kind: "order", id: order.id, zone: order.zone, label: order.code })} className={handleClass}><MoveVertical className="size-4" aria-hidden="true" /></button>
+                  <button type="button" aria-label={`Subir pedido ${order.code}`} disabled={index === 0} onClick={() => stepOrder(order, -1)} className={stepClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
+                  <button type="button" aria-label={`Bajar pedido ${order.code}`} disabled={index === siblings.length - 1} onClick={() => stepOrder(order, 1)} className={stepClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
+                </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1">
-                <button type="button" aria-label={`Arrastrar pedido ${order.code}`} title="Reordenar pedido dentro de su zona"
-                  {...dragHandlers({ kind: "order", id: order.id, zone: order.zone, label: order.code })} className={handleClass}><GripVertical className="size-4" aria-hidden="true" /></button>
-                <button type="button" aria-label={`Subir pedido ${order.code}`} disabled={index === 0} onClick={() => stepOrder(order, -1)} className={stepClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
-                <button type="button" aria-label={`Bajar pedido ${order.code}`} disabled={index === siblings.length - 1} onClick={() => stepOrder(order, 1)} className={stepClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+                <DispatchZoneBadge zone={order.zone} />
+                <span className="text-xs font-semibold text-zinc-800">Pendiente {quantities.join(' + ')}</span>
+                {summary.incomplete
+                  ? <DispatchDataWarning>Dato incompleto: falta aves/jaba</DispatchDataWarning>
+                  : <span className="ml-auto text-xs font-semibold tabular-nums text-zinc-700">{displayEquivalentCrates(summary.crates)} jabas eq.</span>}
               </div>
-
-              <TruckChoices source={source} onAssign={assignByButton} />
-              <ul className="mt-2 space-y-1 border-t border-zinc-200 pt-2" aria-label={`Líneas de ${order.code}`}>
-                {boardPendingLines(session.ledger, source).map(({ line, pending: remaining }) => {
+              <ul className="mt-1.5 space-y-1 border-t border-zinc-200 pt-1.5" aria-label={`Líneas de ${order.code}`}>
+                {rows.map(({ line, pending: remaining }) => {
                   const lineSource = { kind: 'line', id: order.id, lineId: line.lineId } as const;
-                  const selectedLine = (editor?.kind === 'assign' && editor.line.orderId === order.id && editor.line.lineId === line.lineId)
-                    || (assignmentDrag?.source.kind === 'line' && assignmentDrag.source.id === order.id && assignmentDrag.source.lineId === line.lineId);
-                  return <li key={line.lineId} data-assignment-source="line" className="rounded border border-zinc-200 bg-zinc-50 p-1">
-                    <button type="button" aria-label={`Arrastrar línea de ${line.supplier} en ${order.code}`} {...assignmentHandlers(lineSource)}
-                      className={`flex min-h-11 w-full touch-none cursor-grab items-start gap-1 rounded p-1 text-left text-xs outline-none hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700 active:cursor-grabbing ${selectedLine ? 'bg-cyan-100' : ''}`}>
-                      <GripVertical className="mt-0.5 size-3.5 shrink-0 text-cyan-800" aria-hidden="true" />
-                      <span className="min-w-0 break-words"><strong className="block">{line.supplier}</strong>{line.product} · {remaining} aves</span>
+                  const activeLine = editor?.kind === 'assign' && editor.line.orderId === order.id && editor.line.lineId === line.lineId;
+                  return <li key={line.lineId} data-assignment-source="line">
+                    <button type="button" aria-label={`Arrastrar línea de ${line.supplier} en ${order.code}${line.birdType ? ' · ' + line.birdType : ''}`}
+                      aria-describedby="dispatch-keyboard-help" {...assignmentHandlers(lineSource)}
+                      className={`flex min-h-11 w-full touch-none cursor-grab flex-wrap items-center gap-x-1.5 rounded-md border border-zinc-200 px-1.5 py-1 text-left hover:border-cyan-700 focus-visible:outline-2 focus-visible:outline-cyan-700 active:cursor-grabbing ${activeLine ? 'bg-cyan-100' : 'bg-zinc-50'}`}>
+                      <GripVertical className="size-3.5 shrink-0 text-cyan-800" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 text-xs">
+                        <strong className="block">{line.supplier}</strong>
+                        {line.birdType ? <span className="text-zinc-700">{line.product}</span> : <DispatchDataWarning>Tipo de ave sin informar</DispatchDataWarning>}
+                      </span>
+                      <DispatchLineQuantity line={line} quantity={remaining} />
                     </button>
-                    <TruckChoices source={lineSource} onAssign={assignByButton} />
                   </li>;
                 })}
               </ul>
             </article>;
           })}
-          {visibleOrders.length === 0 && <p className="py-4 text-sm text-zinc-700">No hay pedidos pendientes en esta vista.</p>}
+          {visibleOrders.length === 0 && <p className="p-3 text-sm text-zinc-700">No hay pedidos pendientes en esta vista.</p>}
         </div>
       </section>
-      <section className="sticky top-2 grid max-h-[calc(100dvh-1rem)] min-w-0 content-start gap-3 self-start overflow-y-auto p-1" aria-labelledby="trucks-title">
-        <h3 id="trucks-title" className="text-sm font-bold text-zinc-950">Camiones T2</h3>
+      <section className="dispatch-board-lane" aria-labelledby="trucks-title">
+        <header className="dispatch-board-lane-heading">
+          <h3 id="trucks-title" className="flex items-center gap-2 text-base font-bold"><Truck className="size-4 text-cyan-900" aria-hidden="true" />Camión</h3>
+          <span className="text-xs text-zinc-600">{truckOrder.length} unidades</span>
+        </header>
+        <div className="dispatch-board-lane-body">
         {truckOrder.map((id, index) => {
           const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === id)!;
           const allocations = session.ledger.allocations.filter(item => item.projectionId === BOARD_PROJECTION_ID && item.truckId === id);
@@ -364,29 +407,38 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
           const canUndo = session.ledger.lastAssignment?.truckId === id
             && allocations.some(entry => session.ledger.lastAssignment?.allocationIds.includes(entry.id));
           const isTarget = assignmentDrag?.truckId === id;
+          const isSelected = detail?.kind === 'truck' && detail.id === id;
           const targetClass = isTarget
             ? canDrop ? 'border-emerald-700 bg-emerald-50 ring-2 ring-emerald-700' : 'border-amber-700 bg-amber-50 ring-2 ring-amber-700'
-            : canDrop || active ? 'border-cyan-700 bg-white' : 'border-zinc-300 bg-white';
+            : canDrop || active || isSelected ? 'border-cyan-700 bg-white' : 'border-zinc-300 bg-white';
           return <article key={id} data-assignment-truck={id} tabIndex={-1}
-            ref={element => { if (element) truckTargets.current.set(id, element); else truckTargets.current.delete(id); }}
-            aria-label={truck.code} className={`min-w-0 scroll-m-3 rounded-xl border p-2 sm:p-3 outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 ${targetClass}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Truck className="size-5 text-zinc-700" aria-hidden="true" />
-                <h4 className="font-bold text-zinc-950">{truck.code}</h4>
-              </div>
+            ref={element => { truckTargets.current[id] = element; }}
+            aria-label={truck.code} className={`min-w-0 scroll-m-2 rounded-lg border p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 ${targetClass}`}>
+            <div className="flex items-start justify-between gap-1">
+              <button type="button" data-dispatch-truck-select aria-pressed={isSelected} onClick={() => selectTruck(id)}
+                onFocus={() => setAssignmentDrag(current => current?.mode === 'keyboard' && current.truckId !== id ? { ...current, truckId: id } : current)}
+                onKeyDown={event => {
+                  if (assignmentDrag?.mode !== 'keyboard' || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+                  event.preventDefault();
+                  focusTruck(truckOrder[(index + truckOrder.length + (event.key === 'ArrowDown' ? 1 : -1)) % truckOrder.length]);
+                }}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-700">
+                <Truck className="size-4 shrink-0 text-cyan-900" aria-hidden="true" />
+                <span><strong className="block text-sm">{truck.code}</strong>{truck.plate && <span className="block text-xs text-zinc-600">{truck.plate}</span>}</span>
+              </button>
               <div className="flex gap-1">
-                <button type="button" aria-label={`Subir ${truck.code}`} title="Subir camión" disabled={index === 0} onClick={() => moveTruck(id, -1)} className={boardButtonClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
-                <button type="button" aria-label={`Bajar ${truck.code}`} title="Bajar camión" disabled={index === truckOrder.length - 1} onClick={() => moveTruck(id, 1)} className={boardButtonClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
+                <button type="button" aria-label={`Subir ${truck.code}`} title="Subir camión" disabled={index === 0} onClick={() => moveTruck(id, -1)} className={stepClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
+                <button type="button" aria-label={`Bajar ${truck.code}`} title="Bajar camión" disabled={index === truckOrder.length - 1} onClick={() => moveTruck(id, 1)} className={stepClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
               </div>
             </div>
-            <p className={`mb-2 text-xs font-semibold ${isTarget && !canDrop ? 'text-amber-900' : 'text-cyan-900'}`}>
-              {assignmentDrag ? canDrop ? targetKind === 'complete' ? 'Soltar para asignar completo' : 'Soltar para asignar en parte' : 'Sin cantidad asignable' : 'Suelte un pedido aquí'}
+            <p className={`my-1 rounded-md border border-dashed px-2 py-1 text-xs font-semibold ${assignmentDrag && !canDrop ? 'border-amber-600 bg-amber-50 text-amber-950' : 'border-cyan-300 bg-cyan-50 text-cyan-950'}`}>
+              {assignmentDrag ? canDrop ? targetKind === 'complete' ? 'Soltar para asignar completo' : 'Soltar para asignar en parte' : 'Sin cantidad asignable' : 'Suelte aquí zona, pedido o línea'}
             </p>
             <TruckContents truck={truck} ledger={session.ledger} allocations={allocations}
               onEdit={(item, source) => {
                 if (keepDraft()) return;
                 focusSource.current = source;
+                setDetail({ kind: 'truck', id });
                 setNotice('');
                 const amount = String(item.quantity);
                 setEditor({ kind: 'reduce', allocationId: item.id, truckId: id, initialAmount: amount, amount, error: '' });
@@ -394,16 +446,16 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
               onCancel={() => {
                 if (keepDraft()) return;
                 session.setLedger(current => ({ ...current, allocations: current.allocations.filter(item => item.truckId !== id || item.projectionId !== BOARD_PROJECTION_ID) }));
-                if (active?.kind === 'reduce') closeEditor('Asignaciones del camión retiradas.', id);
+                if (active) closeEditor('Asignaciones del camión retiradas.', id);
               }} />
 
             {canUndo && <button type="button" className={`mt-2 ${boardButtonClass}`} onClick={() => {
               if (keepDraft()) return;
               session.setLedger(undoBoardAssignment);
-              closeEditor('Asignación deshecha. Las aves volvieron al saldo pendiente.', id);
+              closeEditor('Asignación deshecha. Las cantidades volvieron al saldo pendiente.', id);
             }}>Deshacer asignación</button>}
             {active?.kind === 'assign' && selectedOrder && <div key={`${active.line.orderId}-${active.line.lineId}`}><WarehouseT2BoardPartial
-              order={selectedOrder} line={active.line} pending={pendingQuantity}
+              order={selectedOrder} truckCode={truck.code} line={active.line} pending={pendingQuantity}
               limit={selectedRow ? getAssignmentLimit(session.ledger, active.line, id, selectedRow.pending) : 0}
               amount={active.amount} error={active.error} unit={active.unit} hasDraft={hasDraft}
               choices={active.source.kind === 'line' ? undefined : editorRows}
@@ -415,12 +467,21 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
               onAmount={amount => setEditor({ ...active, amount, error: '' })} onConfirm={confirmAssignment}
               onCancel={() => closeEditor('Asignación cancelada.')} /></div>}
             {active?.kind === 'reduce' && allocation && selectedOrder && editLine && <div key={allocation.id}><WarehouseT2BoardReduction
-              allocation={allocation} order={selectedOrder} line={editLine} pending={pendingQuantity} amount={active.amount} error={active.error}
+              allocation={allocation} order={selectedOrder} truckCode={truck.code} line={editLine} pending={pendingQuantity} amount={active.amount} error={active.error}
               onAmount={amount => setEditor({ ...active, amount, error: '' })} onReduce={() => updateAllocation(false)} onRemove={() => updateAllocation(true)}
               onCancel={() => closeEditor('Ajuste cancelado.')} /></div>}
           </article>;
         })}
+        </div>
       </section>
+      <aside className="dispatch-board-lane" aria-labelledby="dispatch-detail-title">
+        <header className="dispatch-board-lane-heading">
+          <h3 id="dispatch-detail-title" className="flex items-center gap-2 text-base font-bold"><ClipboardList className="size-4 text-cyan-900" aria-hidden="true" />Detalle</h3>
+        </header>
+        <div className="dispatch-board-lane-body" aria-live="polite">
+          <WarehouseT2DispatchDetail selection={detail} zones={zones} ledger={session.ledger} />
+        </div>
+      </aside>
     </div>
     <div className="space-y-2">
       <button type="button" aria-expanded={fixtureMode} aria-controls="partial-qa-fixture" title="Simulación independiente" onClick={() => setFixtureMode(current => !current)} className={boardButtonClass}>Asignación parcial QA</button>
@@ -428,21 +489,6 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     </div>
   </section>;
 }
-
-
-function TruckChoices({ source, onAssign }: {
-  source: BoardSource;
-  onAssign: (source: BoardSource, truckId: string, button: HTMLButtonElement) => void;
-}) {
-  return <details data-board-choices className="mt-2 text-xs text-zinc-700">
-    <summary className={summaryClass}>Elegir camión</summary>
-    <div className="mt-1 flex flex-wrap gap-1.5">
-      {INITIAL_DISPATCH_BOARD_TRUCKS.map(truck => <button key={truck.id} type="button" className={boardButtonClass}
-        onClick={event => onAssign(source, truck.id, event.currentTarget)}>A {truck.code}</button>)}
-    </div>
-  </details>;
-}
-
 
 function TruckContents({ truck, ledger, allocations, onCancel, onEdit }: {
   truck: (typeof INITIAL_DISPATCH_BOARD_TRUCKS)[number];
@@ -455,28 +501,29 @@ function TruckContents({ truck, ledger, allocations, onCancel, onEdit }: {
   const capacity = truck.nominalCapacityEquivalentCrates;
   const available = assigned === null ? null : capacity - assigned;
   return <>
-    <p className="text-xs font-semibold text-zinc-950">{assigned === null ? 'Carga sin acreditar' : `${displayEquivalentCrates(assigned)} / ${displayEquivalentCrates(capacity)} jabas eq.`}</p>
-    {assigned !== null && <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-zinc-200" role="meter" aria-label={`Capacidad ${truck.code}`}
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"><p className="text-xs font-semibold text-zinc-950">{assigned === null ? 'Carga sin acreditar' : `${displayEquivalentCrates(assigned)} / ${displayEquivalentCrates(capacity)} jabas eq.`}</p>
+      <p className="text-xs font-semibold text-zinc-700">Disponible: {available === null ? 'sin acreditar' : `${displayEquivalentCrates(available)} jabas eq.`}</p>
+    </div>
+    {assigned !== null && <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-200" role="meter" aria-label={`Capacidad ${truck.code}`}
       aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(assigned, capacity)}>
       <div className="h-full bg-cyan-700" style={{ width: `${Math.min(100, assigned / capacity * 100)}%` }} />
     </div>}
-    <p className="mt-1.5 text-xs font-semibold text-zinc-900">Disponible: {available === null ? 'sin acreditar' : `${displayEquivalentCrates(available)} jabas eq.`}</p>
-    <div className="mt-3 border-t border-zinc-300 pt-2">
+    {allocations.length === 0 ? <p className="mt-2 text-xs text-zinc-700">Sin pedidos asignados.</p> : <div className="mt-2 border-t border-zinc-300 pt-2">
       <p className="text-xs font-bold text-zinc-700">Pedidos en el camión</p>
-      {allocations.length === 0 ? <p className="mt-1 text-xs text-zinc-700">Sin pedidos asignados.</p> : <ul className="mt-1 divide-y divide-zinc-200">
+      <ul className="mt-1 divide-y divide-zinc-200">
         {allocations.map(allocation => {
           const order = INITIAL_DISPATCH_BOARD_ORDERS.find(item => item.id === allocation.orderId);
           const line = ledger.lines.find(item => item.orderId === allocation.orderId && item.lineId === allocation.lineId);
-          const crates = equivalentCrates({ confirmedQuantity: allocation.quantity, birdsPerCrate: order?.birdsPerCrate });
+          const crates = line ? boardLineEquivalentCrates(line, allocation.quantity) : null;
           return <li key={allocation.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
-            <div><p className="font-semibold text-zinc-950">{order?.customer}</p><p className="text-zinc-700">{order?.code} · {allocation.quantity} aves · {crates === null ? 'Dato incompleto' : `${displayEquivalentCrates(crates)} jabas eq.`}</p>
+            <div><p className="font-semibold text-zinc-950">{order?.customer}</p><p className="text-zinc-700">{order?.code} · {allocation.quantity} {allocation.unit} · {crates === null ? 'Dato incompleto' : `${displayEquivalentCrates(crates)} jabas eq.`}</p>
               {line && <p className="text-zinc-700">{line.supplier} · {line.product}</p>}</div>
-            <button type="button" aria-label={`Ajustar ${order?.code} en ${truck.code} · ${line?.supplier ?? allocation.lineId} · ${allocation.quantity} aves`}
+            <button type="button" aria-label={`Ajustar ${order?.code} en ${truck.code} · ${line?.supplier ?? allocation.lineId} · ${allocation.quantity} {allocation.unit}`}
               className={boardButtonClass} onClick={event => onEdit(allocation, event.currentTarget)}>Ajustar</button>
           </li>;
         })}
-      </ul>}
-    </div>
+      </ul>
+    </div>}
     {allocations.length > 0 && <button type="button" onClick={onCancel} className={`mt-2 ${boardButtonClass}`}><PackageCheck className="size-4" aria-hidden="true" /> Cancelar asignación del camión</button>}
   </>;
 }

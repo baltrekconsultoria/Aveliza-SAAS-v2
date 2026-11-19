@@ -2,7 +2,7 @@
  * UX assumption, not a product rule: retain precision for capacity math and round
  * only the displayed equivalent crates to two decimals. */
 export interface DispatchBoardOrder { readonly id: string; readonly code: string; readonly customer: string; readonly zone: string; readonly deliveryGroup: string; readonly deliveryTime: string; readonly confirmedQuantity: number; readonly birdsPerCrate?: number; readonly assignedTruckId?: string; }
-export interface DispatchBoardTruck { readonly id: string; readonly code: string; readonly nominalCapacityEquivalentCrates: number; }
+export interface DispatchBoardTruck { readonly id: string; readonly code: string; readonly plate?: string; readonly driver?: string; readonly nominalCapacityEquivalentCrates: number; }
 export interface DispatchBoardZone { readonly name: string; readonly customerCount: number; readonly orderCount: number; readonly pendingEquivalentCrates: number; readonly hasIncompleteData: boolean; }
 
 export const INITIAL_DISPATCH_BOARD_ORDERS: readonly DispatchBoardOrder[] = [
@@ -13,7 +13,7 @@ export const INITIAL_DISPATCH_BOARD_ORDERS: readonly DispatchBoardOrder[] = [
   { id: "mock-order-005", code: "MOCK-PED-005", customer: "Distribuidora Sur", zone: "Zona Sur", deliveryGroup: "Grupo C", deliveryTime: "10:00", confirmedQuantity: 88, birdsPerCrate: 8 },
 ] as const;
 export const INITIAL_DISPATCH_BOARD_TRUCKS: readonly DispatchBoardTruck[] = [
-  { id: "mock-t2-01", code: "T2-MOCK-01", nominalCapacityEquivalentCrates: 20 }, { id: "mock-t2-02", code: "T2-MOCK-02", nominalCapacityEquivalentCrates: 24 }, { id: "mock-t2-03", code: "T2-MOCK-03", nominalCapacityEquivalentCrates: 18 },
+  { id: "mock-t2-01", code: "T2-MOCK-01", plate: "QA-101", driver: "Chofer QA 01", nominalCapacityEquivalentCrates: 20 }, { id: "mock-t2-02", code: "T2-MOCK-02", plate: "QA-102", driver: "Chofer QA 02", nominalCapacityEquivalentCrates: 24 }, { id: "mock-t2-03", code: "T2-MOCK-03", nominalCapacityEquivalentCrates: 18 },
 ] as const;
 export function equivalentCrates(order: Pick<DispatchBoardOrder, "confirmedQuantity" | "birdsPerCrate">): number | null { return !order.birdsPerCrate || order.birdsPerCrate <= 0 ? null : order.confirmedQuantity / order.birdsPerCrate; }
 export function displayEquivalentCrates(value: number): string { return value.toFixed(2); }

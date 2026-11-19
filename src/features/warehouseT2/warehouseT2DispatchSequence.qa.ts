@@ -79,7 +79,7 @@ assert.doesNotMatch(board + model + blocksView, /localStorage|sessionStorage|ind
 
 // ---- Preview page: shared state ----
 assert.match(preview, /useState<DispatchBoardSequence>/); assert.match(preview, /deriveDispatchCustomerBlocks\(INITIAL_DISPATCH_BOARD_ORDERS, dispatchSequence\)/);
-assert.match(preview, /<WarehouseT2DispatchBoard sequence=\{dispatchSequence\} onSequenceChange=\{setDispatchSequence\}/);
+assert.match(preview, /<WarehouseT2SharedDispatchBoard [^>]*sequence=\{dispatchSequence\} onSequenceChange=\{setDispatchSequence\}/);
 assert.match(preview, /dispatchCustomerBlocks=\{dispatchCustomerBlocks\} selectedDispatchCustomerKey=\{selectedDispatchCustomerKey\}/, "HMI receives the shared sequence and the visual selection");
 assert.doesNotMatch(preview, /selectedDispatchCustomerKey[^;]*(setTickets|setCaptures|setSelectedContextId|setSelectedTicketId)/, "visual customer selection never drives operational state");
 

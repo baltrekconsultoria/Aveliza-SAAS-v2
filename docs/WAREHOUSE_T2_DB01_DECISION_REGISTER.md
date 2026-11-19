@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+
+> **ESTADO ACTUALIZADO DB-01.1 (2026-11-19):** [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md) registra decisiones posteriores: `DB01-01/02` **ID nuevo por cada salida** (la segunda salida sin liquidación es propuesta condicionada), `DB01-03/04` **pedido individual con pesada y entrega propias** aun en parada compartida (sin fusionar por dirección), `DB01-09` **variación negativa** en ejemplo 100→97 = −3 kg (−3 %), y `CONTROL` como **repesada de auditoría** sin afectar saldo/merma/liquidación/cobranza. **Auxiliar autoriza salida**; su rol DB no está asignado. Las celdas antiguas del registro son preguntas históricas del momento DB-01, no son el estado vigente si contradicen esta adenda. Todavía no existe GO para DDL productivo.
+
 **Estado:** PENDIENTE DE VALIDACIÓN FUNCIONAL. Este archivo es el registro trazable de bloqueos de esquema, no la lista de features aprobadas.
 **Referencia:** [WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md](WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md).
 

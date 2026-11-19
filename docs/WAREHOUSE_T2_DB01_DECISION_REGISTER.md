@@ -6,6 +6,9 @@
 **Seguimiento DB-01.1 (2026-11-19):** [WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md](WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md) contrasta siete decisiones P0 con las fuentes y plantea **cuatro preguntas de validación** (P1 carga/recarga, P2 PSD-101, P3 cross-dock, P4 merma). La evidencia ya fija invariantes de dominio, pero **ninguna de estas decisiones queda cerrada para SQL** sin respuestas del responsable. Esta tabla conserva la clasificación P0/P1/P2 original; consultar DB-01.1 para el estado granular y los ejemplos.
 
 
+
+**Evidencia adicional del cliente (2026-11-19):** [WAREHOUSE_T2_DB011_ROBERTO_FIELD_FEEDBACK_20261119.md](WAREHOUSE_T2_DB011_ROBERTO_FIELD_FEEDBACK_20261119.md) registra seis capturas de respuestas de Roberto. **DB01-03/04**: reafirma una pesada por movimiento y prohíbe repartir una pesada entre destinos físicos distintos; el vínculo de PSD-101 a dos pedidos en **mismo** destino aún se desconoce. **DB01-05**: cross-dock T1→T2 exige una pesada para ambos extremos; camino vía almacén exige una pesada al entrar y otra al salir, más control de auditoría por aclarar. **DB01-01/02**: mantener id_carga hasta liquidar y usar sesiones recibió apoyo **tentativo** (Roberto dijo «creo»/«pueden»); varias rutas siguen abiertas. **DB01-09**: la merma por puntos y mortandad distinguida se aclaran, pero el signo es inconsistente (`final-inicial` frente a `carga-entrega`) y el ejemplo CRG-03 sigue abierto. **No levantar P0 ni aplicar migraciones** basándose solamente en ese intercambio.
+
 ## 1. Convenciones
 
 - **P0:** impide cerrar cardinalidades/estados o convertir el modelo en DDL operativo.

@@ -75,6 +75,7 @@ try {
   const errors = [];
   const mockFailures = [];
   let liveStatus = 504;
+  let liveCoverage = "complete";
   let profileStatus = "active";
   let identity = "qa-test-only";
   let deferRead = false;
@@ -224,7 +225,10 @@ try {
         ? "Pedido de segunda identidad simulada" : "Pedido de endpoint simulado";
       status = liveStatus;
       body = status === 200 ? { snapshot: {
-        source: "sharepoint", coverage: "complete", queriedAt: new Date().toISOString(), diagnostics: [],
+        source: "sharepoint", coverage: liveCoverage, queriedAt: new Date().toISOString(),
+        diagnostics: liveCoverage === "partial" ? [{
+          code: "pilot_detail_limit", headerId: "157", message: "Lectura parcial. Límite de líneas del piloto.",
+        }] : [],
         orders: [{ externalId: "157", displayLabel: label, customerName: "Cliente de prueba", salesStatus: "Confirmado", lines: [{
           externalLineId: "201", displayLabel: label, customerName: "Cliente de prueba",
           productName: "Producto corregible", birdType: null, supplierName: null, unit: "UND",
@@ -236,7 +240,10 @@ try {
           quantity: null, femaleQuantity: 0, maleQuantity: null, presaleQuantity: 7,
           presaleFemaleQuantity: null, presaleMaleQuantity: null, invalidFields: { cantidad: '"0"' },
         }] }],
-      } } : { code: status === 504 ? "timeout" : "forbidden", internal: "private-upstream-diagnostic" };
+      } } : {
+        code: status === 504 ? "timeout" : status === 502 ? "graph_projection_violation" : "forbidden",
+        internal: "private-upstream-diagnostic",
+      };
     }
     await cdp("Fetch.fulfillRequest", {
       requestId, responseCode: status,
@@ -362,6 +369,7 @@ try {
   await click("Consultar pedidos autorizados");
   await waitText("Pedido de endpoint simulado");
   await waitText('Inválido · "0"');
+  await waitText("Completa dentro del alcance");
   assert.deepEqual(await browser(() => [...document.querySelectorAll(".line-actions button")].map(button => button.disabled)), [false, true]);
   assert.ok((await content()).includes("Autorizado por el servidor"));
   await screenshot("1920x1080-lectura-simulada", 1920, 1080);
@@ -374,6 +382,23 @@ try {
   await screenshot("1600x900-correccion-simulada", 1600, 900);
   await assertCleanStorage();
   assert.equal(requests.length, requestCount, "Editing must not send network traffic");
+
+  liveCoverage = "partial";
+  await click("Volver a consultar");
+  await waitText("Lectura parcial");
+  assert.doesNotMatch(await content(), /Completa dentro del alcance|CORRECCIÓN SIMULADA/);
+  await click("Diagnósticos");
+  await waitText("pilot_detail_limit");
+  assert.doesNotMatch(await content(), /Completa dentro del alcance/);
+
+  liveStatus = 502;
+  await click("Volver a consultar");
+  await waitText("Graph devolvió campos fuera de la proyección autorizada");
+  assert.doesNotMatch(await content(), /Pedido de endpoint simulado|private-upstream-diagnostic|Completa dentro del alcance/);
+  assert.equal(await browser(() => document.querySelector(".workspace") === null), true);
+
+  liveStatus = 200;
+  liveCoverage = "complete";
   await cdp("Page.reload", { ignoreCache: true });
   await assertLogin();
   await login();
@@ -446,7 +471,7 @@ try {
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(mockFailures, []);
-  console.log("Live browser with intercepted Auth and Edge: invalid login, profile gates, 401/403/504, authorized reads, expiry, logout, identity change, reload, no storage or correction traffic PASS");
+  console.log("Live browser with intercepted Auth and Edge: invalid login, profile gates, 401/403/504, honest partial coverage, projection rejection, expiry, logout, identity change, reload, no storage or correction traffic PASS");
 } finally {
   socket?.close();
   child.kill();

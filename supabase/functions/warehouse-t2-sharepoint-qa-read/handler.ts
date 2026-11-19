@@ -11,18 +11,25 @@ import {
   WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS,
 } from "../_shared/warehouseT2SharePointSpike.ts";
 
-const MAX_ORDERS = 3;
-const MAX_LINES_PER_ORDER = 20;
+const MAX_DETAIL_CANDIDATES = 20;
+const MAX_PILOT_LINES = 5;
 const MAX_TITLE_CANDIDATES = 2;
+const MAX_GRAPH_GETS = 6 + MAX_PILOT_LINES;
 const TOTAL_BUDGET_MS = 18_000;
 const HEADER_FIELDS = "Title,cliente,Estado_venta";
 const DETAIL_FIELDS = "Title,cliente,Producto0,Ave,Proveedor,unidades,cantidad,cantidadhembra,cantidadmacho,Cantidad_confirmada,Hembra_Confirmado,Macho_confirmado";
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ITEM_ID = /^[1-9]\d{0,9}$/;
+const ODATA_ITEM_KEYS = ["@odata.context", "@odata.etag", "eTag", "id"];
+const PROJECTED_ITEM_KEYS = [...ODATA_ITEM_KEYS, "fields", "fields@odata.context", "fields@odata.navigationLink"];
+const STRING_ANNOTATIONS = new Set([
+  "@odata.context", "@odata.etag", "@odata.nextLink", "eTag", "fields@odata.context", "fields@odata.navigationLink",
+]);
 
 type Env = (name: string) => string | undefined;
 type JsonRecord = Record<string, unknown>;
 type List = { id: string; titleColumnId: string };
+type GraphItem = Required<WarehouseT2GraphListItem> & { id: string };
 function invalidOriginFields(item: WarehouseT2GraphListItem, fields: readonly string[]) {
   return fields.length ? Object.fromEntries(fields.map(field => [field, JSON.stringify(item.fields?.[field])])) : undefined;
 }
@@ -32,6 +39,12 @@ type ReadOrder = { order: QaSalesOrder; diagnostics: QaDiagnostic[]; partial: bo
 class QaReadError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(code);
+  }
+}
+
+class GraphNotFound extends QaReadError {
+  constructor() {
+    super(502, "incomplete_data");
   }
 }
 
@@ -66,9 +79,28 @@ function makeList(env: Env, prefix: "HEADER" | "DETAIL"): List {
   };
 }
 
-function validItem(value: unknown): value is Required<WarehouseT2GraphListItem> & { id: string } {
+function validItem(value: unknown): value is GraphItem {
   const item = asRecord(value);
   return !!item && typeof item.id === "string" && ITEM_ID.test(item.id) && asRecord(item.fields) !== null;
+}
+
+function requireProjection(value: JsonRecord, allowed: readonly string[]) {
+  if (Object.entries(value).some(([key, entry]) =>
+    !allowed.includes(key) || (STRING_ANNOTATIONS.has(key) && typeof entry !== "string"))) {
+    throw new QaReadError(502, "graph_projection_violation");
+  }
+}
+
+function projectedItem(value: unknown, fields: string): GraphItem {
+  if (!validItem(value)) throw new QaReadError(502, "incomplete_data");
+  requireProjection(value, PROJECTED_ITEM_KEYS);
+  requireProjection(value.fields, [...ODATA_ITEM_KEYS, ...fields.split(",")]);
+  if (value.fields.id !== undefined && value.fields.id !== value.id) throw new QaReadError(502, "incomplete_data");
+  return value;
+}
+
+function itemProjection(fields: string) {
+  return { $select: "id", $expand: "fields(select=" + fields + ")" };
 }
 
 export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch) {
@@ -134,10 +166,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       }
       if (new URL(request.url).search) throw new QaReadError(400, "invalid_input");
 
-      const headerIds = listValues(requireValue(env, "WAREHOUSE_T2_QA_HEADER_ITEM_IDS"));
-      if (headerIds.length > MAX_ORDERS || !headerIds.every((id) => ITEM_ID.test(id)) || new Set(headerIds).size !== headerIds.length) {
-        throw new QaReadError(503, "configuration_error");
-      }
+      const headerId = requireValue(env, "WAREHOUSE_T2_QA_HEADER_ITEM_IDS", ITEM_ID);
       const header = makeList(env, "HEADER");
       const detail = makeList(env, "DETAIL");
       if (header.id === detail.id) throw new QaReadError(503, "configuration_error");
@@ -159,12 +188,15 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       const token = (await readJson(tokenResponse, "microsoft_unauthorized")).access_token;
       if (typeof token !== "string" || !token || /\s/.test(token)) throw new QaReadError(502, "microsoft_unauthorized");
 
+      let graphGets = 0;
       const graph = async (list: List, resource: string, parameters: Record<string, string>) => {
+        if (++graphGets > MAX_GRAPH_GETS) throw new QaReadError(502, "graph_request_budget_exceeded");
         const url = new URL("/v1.0/sites/" + encodeURIComponent(siteId) + "/lists/" + list.id + resource, WAREHOUSE_T2_GRAPH_ORIGIN);
         url.search = new URLSearchParams(parameters).toString();
         const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
         if (!response.ok) {
-          if (response.status === 400 || response.status === 404) throw new QaReadError(502, "incomplete_data");
+          if (response.status === 404) throw new GraphNotFound();
+          if (response.status === 400) throw new QaReadError(502, "incomplete_data");
           throw new QaReadError(503, classifyMicrosoftHttpStatus(response.status));
         }
         return readJson(response, "incomplete_data");
@@ -175,26 +207,37 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         if (column.name !== "Title" || column.indexed !== true) throw new QaReadError(503, "title_index_unverified");
       }
 
-      const queryTitle = async (list: List, title: string, fields: string, cap: number) => {
+      const queryTitle = async (list: List, title: string, cap: number) => {
         const result = await graph(list, "/items", {
+          ...itemProjection("Title"),
           $filter: "fields/Title eq '" + title.replaceAll("'", "''") + "'",
-          $expand: "fields($select=" + fields + ")",
           $top: String(cap),
         });
+        requireProjection(result, ["@odata.context", "@odata.nextLink", "value"]);
         const values = result.value;
         const continuation = result["@odata.nextLink"];
-        if (!Array.isArray(values) || values.length > cap || !values.every(validItem) ||
-          new Set(values.map((item) => item.id)).size !== values.length ||
+        if (!Array.isArray(values) ||
           (continuation !== undefined && (typeof continuation !== "string" || continuation.length === 0))) {
           throw new QaReadError(502, "incomplete_data");
         }
-        const exact = values.filter((item) => item.fields.Title === title);
+        if (values.length > cap) throw new QaReadError(502, "graph_candidate_limit_exceeded");
+        const candidates = values.map(value => projectedItem(value, "Title"));
+        if (new Set(candidates.map(item => item.id)).size !== candidates.length ||
+          candidates.some(item => item.fields.Title != null && typeof item.fields.Title !== "string")) {
+          throw new QaReadError(502, "incomplete_data");
+        }
+        const exact = candidates.filter((item) => item.fields.Title === title);
         return { exact, unmatched: values.length - exact.length, partial: continuation !== undefined };
       };
 
-      const results = await Promise.all(headerIds.map(async (id): Promise<ReadOrder> => {
-        const item = await graph(header, "/items/" + id, { $expand: "fields($select=" + HEADER_FIELDS + ")" });
-        if (!validItem(item) || item.id !== id) throw new QaReadError(502, "incomplete_data");
+      const getItem = async (list: List, id: string, fields: string) => {
+        const item = projectedItem(await graph(list, "/items/" + id, itemProjection(fields)), fields);
+        if (item.id !== id) throw new QaReadError(502, "incomplete_data");
+        return item;
+      };
+
+      const readOrder = async (id: string): Promise<ReadOrder> => {
+        const item = await getItem(header, id, HEADER_FIELDS);
         const status = item.fields.Estado_venta ?? null;
         const adaptedHeader = toWarehouseT2RawHeader(item);
         if (!adaptedHeader.raw) throw new QaReadError(502, "incomplete_data");
@@ -213,20 +256,67 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           return { order, partial: true, diagnostics: [...diagnostics, { code: "blank_header_title", headerId: id, message: "Sin asociación acreditada. Title vacío o inválido." }] };
         }
 
-        // Check competing headers across all statuses before associating literal matches.
-        const headersForTitle = await queryTitle(header, title, "Title", MAX_TITLE_CANDIDATES);
-        if (headersForTitle.exact.length > 1) {
-          return { order, partial: true, diagnostics: [...diagnostics, { code: "duplicate_header_title", headerId: id, message: "Sin asociación acreditada. Más de una cabecera tiene el mismo Title." }] };
-        }
-        if (headersForTitle.partial || headersForTitle.exact[0]?.id !== id) {
-          return { order, partial: true, diagnostics: [...diagnostics, { code: "unverified_header_title", headerId: id, message: "Sin asociación acreditada. La búsqueda acotada no pudo verificar una cabecera única." }] };
+        // Check competing headers across all statuses, both before reading lines and before returning them.
+        const checkHeader = async (): Promise<QaDiagnostic | null> => {
+          const result = await queryTitle(header, title, MAX_TITLE_CANDIDATES);
+          if (result.exact.length > 1) {
+            return { code: "duplicate_header_title", headerId: id, message: "Sin asociación acreditada. Más de una cabecera tiene el mismo Title." };
+          }
+          if (result.partial || result.exact[0]?.id !== id) {
+            return { code: "unverified_header_title", headerId: id, message: "Sin asociación acreditada. La búsqueda acotada no pudo verificar una cabecera única." };
+          }
+          return null;
+        };
+        const initialIssue = await checkHeader();
+        if (initialIssue) return { order, partial: true, diagnostics: [...diagnostics, initialIssue] };
+
+        const candidates = await queryTitle(detail, title, MAX_DETAIL_CANDIDATES);
+        const selected = candidates.exact.slice(0, MAX_PILOT_LINES);
+        const verifiedLines: GraphItem[] = [];
+        let changed = 0;
+        let missing = 0;
+        for (const candidate of selected) {
+          try {
+            const line = await getItem(detail, candidate.id, DETAIL_FIELDS);
+            if (line.fields.Title === title) verifiedLines.push(line);
+            else changed++;
+          } catch (error) {
+            if (!(error instanceof GraphNotFound)) throw error;
+            missing++;
+          }
         }
 
-        const detailsForTitle = await queryTitle(detail, title, DETAIL_FIELDS, MAX_LINES_PER_ORDER);
-        const lines = detailsForTitle.exact.map(item => {
+        if (candidates.unmatched) {
+          diagnostics.push({ code: "unaccredited_detail_association", headerId: id,
+            message: `Sin asociación acreditada. Graph devolvió ${candidates.unmatched} candidatos con Title distinto del literal autorizado.` });
+        }
+        if (candidates.partial) {
+          diagnostics.push({ code: "partial_detail_page", headerId: id,
+            message: "Graph devolvió una continuación. Solo se examina la primera página de candidatos." });
+        }
+        const truncated = candidates.exact.length > selected.length;
+        if (truncated) {
+          diagnostics.push({ code: "pilot_detail_limit", headerId: id,
+            message: `Lectura parcial. El piloto permite leer hasta ${MAX_PILOT_LINES} líneas acreditadas.` });
+        }
+        if (changed) {
+          diagnostics.push({ code: "detail_title_changed", headerId: id,
+            message: `Se omitieron ${changed} líneas cuyo Title no conservó la asociación literal en la lectura por ID.` });
+        }
+        if (missing) {
+          diagnostics.push({ code: "detail_disappeared", headerId: id,
+            message: `Se omitieron ${missing} líneas que Graph ya no encontraba en la lectura por ID.` });
+        }
+        if (verifiedLines.length) {
+          const finalIssue = await checkHeader();
+          if (finalIssue) return { order, partial: true, diagnostics: [...diagnostics, finalIssue] };
+        }
+
+        const detailDiagnostics: QaDiagnostic[] = [];
+        const lines = verifiedLines.map(item => {
           const adapted = toWarehouseT2RawLine(item);
           if (!adapted.raw) throw new QaReadError(502, "incomplete_data");
-          diagnostics.push(...adapted.issues.map(issue => ({
+          detailDiagnostics.push(...adapted.issues.map(issue => ({
             code: issue.code, headerId: id, detailExternalId: item.id,
             message: "Campo de detalle inválido: " + issue.field,
           })));
@@ -234,27 +324,21 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         });
         const mapped = mapWarehouseT2SalesOrders([rawHeader], lines);
         const lineIds = new Set(mapped.orders[0].lines.map((line) => line.externalLineId));
-        diagnostics.push(...mapped.issues.map((issue) => ({ ...issue, headerId: id })));
-        if (detailsForTitle.unmatched) {
-          // Nonliteral candidates can belong to orders outside the authorized pilot.
-          diagnostics.push({ code: "unaccredited_detail_association", headerId: id,
-            message: `Sin asociación acreditada. Graph devolvió ${detailsForTitle.unmatched} candidatos con Title distinto del literal autorizado.` });
-        }
-        if (detailsForTitle.partial) {
-          diagnostics.push({ code: "partial_detail_page", headerId: id, message: "Graph devolvió una continuación. Solo se muestra la primera página del detalle." });
-        }
-        return { order: { ...order, lines: lines.filter((line) => lineIds.has(line.externalLineId)) }, partial: detailsForTitle.partial || detailsForTitle.unmatched > 0, diagnostics };
-      }));
+        return {
+          order: { ...order, lines: lines.filter((line) => lineIds.has(line.externalLineId)) },
+          partial: candidates.partial || candidates.unmatched > 0 || truncated || changed > 0 || missing > 0,
+          diagnostics: [...detailDiagnostics, ...mapped.issues.map(issue => ({ ...issue, headerId: id })), ...diagnostics],
+        };
+      };
 
-      const orders = results.map(({ order }) => order);
-      const detailIds = orders.flatMap((order) => order.lines.map((line) => line.externalLineId));
-      if (new Set(detailIds).size !== detailIds.length) throw new QaReadError(502, "incomplete_data");
+      const { order, partial, diagnostics } = await readOrder(headerId);
+      if (performance.now() >= deadline) throw new DOMException("Read timeout.", "TimeoutError");
       const snapshot: QaSnapshot = {
         source: "sharepoint",
         queriedAt: new Date().toISOString(),
-        coverage: results.some(({ partial }) => partial) ? "partial" : "complete",
-        orders,
-        diagnostics: results.flatMap(({ diagnostics }) => diagnostics),
+        coverage: partial ? "partial" : "complete",
+        orders: [order],
+        diagnostics,
       };
       return reply(200, { snapshot });
     } catch (error) {

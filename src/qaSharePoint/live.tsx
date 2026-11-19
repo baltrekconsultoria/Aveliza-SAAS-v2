@@ -32,6 +32,8 @@ function readMessage(status: number, code: string) {
   if (code === "microsoft_forbidden" || code === "microsoft_unauthorized") return "Microsoft rechazó las credenciales o permisos de lectura.";
   if (code === "title_index_unverified") return "No se pudo confirmar el índice Title en ambas listas.";
   if (code === "incomplete_data") return "Graph devolvió datos incompletos o incompatibles con el contrato.";
+  if (code === "graph_projection_violation") return "Graph devolvió campos fuera de la proyección autorizada. Se interrumpió la consulta.";
+  if (code === "graph_candidate_limit_exceeded") return "Graph superó el límite de candidatos. Se interrumpió la consulta.";
   if (code === "configuration_error") return "El entorno de lectura QA aún no está configurado.";
   if (code === "authorization_unavailable") return "El servicio de autorización no está disponible.";
   if (code === "rate_limited") return "Microsoft limitó temporalmente la consulta.";

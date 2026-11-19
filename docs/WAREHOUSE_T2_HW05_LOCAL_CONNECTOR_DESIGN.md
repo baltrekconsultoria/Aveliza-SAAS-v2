@@ -6,9 +6,9 @@
 ## 0. Diagnóstico de la solución actual
 - Windows 11 Pro. Tarea `Aveliza-HW03-QA-Conector` con trigger de inicio de sesión e `IgnoreNew`, verificada por el cliente; arranque tras reinicio probado visualmente.
 - Java Avicola5 dueño de TCP 5003/5005/5013; nodo local HTTP en 127.0.0.1:18768.
-- Puente de Java puede retener clientes TCP tras desconexiones; reconexión ciega puede romper funcionamiento. HW03 espera Avicola5 solo al arranque, y no reintenta automáticamente.
+- La auditoría estática de las clases aportadas confirmó que `TCPBroadCastServer` agrega `PrintWriter` a una lista y no presenta ruta visible de eliminación tras desconexión. **Posible retención progresiva**; no hay evidencia de consumo real de recursos en planta. HW03 espera Avicola5 solo al arranque y evita reconexión automática. Ver `WAREHOUSE_T2_HW04_JAVA_BYTECODE_AUDIT.md`.
 - CORS y Host/Origin restringidos reducen exposición del navegador, pero **no son autenticación robusta** ante software local malicioso, DNS rebinding o compromisos del origen permitido.
-- El contrato actual informa `fresco` pero no certifica `ST`; persiste prohibición de captura operativa.
+- La clase Java `SerialEndpoint$1.extractNumeric` elimina explícitamente todo lo que no sea dígito o punto decimal, incluidos ST/US/OL, bruto/neto y **signo negativo**. El flujo numeric-only no conserva integridad semántica suficiente para registrar un peso operativo. El contrato actual informa `fresco`, no `ST`; capturas operativas prohibidas.
 - Evidencia UI: tras reiniciar Windows, las capturas visuales mostraban frontend rotulado HW01 en lugar de HW02, aunque la API del HW03 seguía funcionando. Antes de publicar se requiere versionado y control de cache/artefacto.
 
 ## 1. Objetivos y no-objetivos
@@ -38,12 +38,12 @@ La UI no debe poder emitir TARE/ZERO/PRINT ni detener el conector. No exponer TC
 Globales: `STARTING`, `WAITING_AVICOLA5`, `RUNNING`, `DEGRADED`, `OFFLINE`, `STOPPING`, `STOPPED`, `FAULTED`.
 Por canal: `WAITING`, `CONNECTING`, `STREAMING`, `STALE`, `DISCONNECTED`, `FAULTED`.
 - `STALE`: timestamp excede umbral; no presentar último peso como actual.
-- `FAULTED`: parser inválido, payload fuera de límites, duplicados anómalos, exceso de buffer.
+- `FAULTED`: parser inválido, payload fuera de límites, duplicados anómalos, exceso de buffer. Lecturas numericas actuales sin signo ni modo bruto/neto permanecen **NO CAPTURABLES**, aunque pasen el control de rango.
 - `OFFLINE`: Java no escucha o la API no puede consultarse.
 - Nunca migrar a modo Capturable por inferencia; estabilidad sigue `UNKNOWN`.
 
 ## 4. Seguridad por capas
-1. Bind exclusivo a `127.0.0.1` (y decidir explícitamente si soportar ::1); firewall sin inbound LAN. Verificar en arranque y con prueba externa.
+1. Bind Node exclusivo a `127.0.0.1` (decidir explícitamente si soportar ::1); firewall sin inbound LAN. **Separadamente**, auditar alcance de puertos Java 5003/5005/5013: en clases entregadas se usa `new ServerSocket(port)` sin bind explícito a loopback. Comprobar exposición real en Windows y restringir con TI si corresponde; no cambiar firewall sin aprobación. Verificar el listener Node y Java por separado.
 2. Lista estricta de `Origin` y `Host`; encabezados `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`; no reflejar CORS ni usar comodín. Revisar ataques DNS rebinding. No asumir que CORS = autorización.
 3. GET solamente para `/api/pesos`, `/health`, `/version` y diagnóstico mínimo. Rechazar POST, PUT, PATCH, DELETE, Query con comandos, rutas inesperadas y cuerpo de solicitudes.
 4. Evaluar emparejamiento interactivo mediante código local de un solo uso y una sesión de corta duración **NO empotrada en assets estáticos de Hostinger**. Considerar Windows ACL sobre secretos/token en `%LOCALAPPDATA%`. Diseñar estrategia segura para HTTPS web->HTTP loopback antes de implementar; si no es viable, mantener en QA sin credenciales.

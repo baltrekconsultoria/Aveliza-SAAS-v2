@@ -139,3 +139,16 @@ Para evitar que la redacción de una propuesta parezca aprobación de negocio:
 4. [WAREHOUSE_T2_WEIGHING_LISTS_CONTRACT.md](WAREHOUSE_T2_WEIGHING_LISTS_CONTRACT.md), siete listas, captura directa y anulaciones.
 5. [WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md](WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md) y [WAREHOUSE_T2_DB01_DECISION_REGISTER.md](WAREHOUSE_T2_DB01_DECISION_REGISTER.md).
 6. Supabase documentación actual: no hubo operaciones DDL; revisar implicancias del changelog de CLI v3 y requisitos de permisos de merge al planificar DB-02, sin afectar DB-01.1.
+
+## 8. Nueva evidencia del cliente — seis capturas, 2026-11-19
+
+**ACTUALIZACIÓN DE ESTADO, sin borrar esta fotografía documental anterior:** se recibieron respuestas de Roberto a las cuatro preguntas, recogidas y analizadas por orden de imagen en [WAREHOUSE_T2_DB011_ROBERTO_FIELD_FEEDBACK_20261119.md](WAREHOUSE_T2_DB011_ROBERTO_FIELD_FEEDBACK_20261119.md). Por lo tanto, la expresión «Sin respuesta nueva» en la matriz histórica de §5 corresponde al momento **anterior** a esas imágenes y no al estado más reciente.
+
+| Bloque | Lo aprendido | Estado vigente |
+|---|---|---|
+| P1 | Roberto cree conveniente mantener `id_carga` hasta liquidación y admite sesiones para diferenciar recargas; múltiples rutas no definidos. | **Hipótesis con respaldo funcional / falta ratificación y caso de 2 rutas** |
+| P2 | Reafirma **1 pesada ↔ 1 movimiento físico** y **no dividir una pesada entre destinos físicos distintos**. | **Regla física corroborada; PSD-101 con dos pedidos del mismo destino PENDIENTE** |
+| P3 | **T1→T2 directo:** una pesada para entrada+salida. **T1→almacén→T2:** una pesada al entrar y otra al salir. «Control» mencionado es auditoría, no segunda pesada. | **Flujo físico aclarado; aprobaciones, auditoría y efectos de saldo pendientes** |
+| P4 | Merma entre dos hitos, normalmente negativa según Roberto; menciona `final - inicial` **y** `carga - entrega`, que son signos opuestos para una pérdida. Aves muertas se reportan como **mortandad** diferenciada. | **PENDIENTE CRÍTICO de signo, puntos comparables, devoluciones, unidades y CRG-03** |
+
+**Nuevo gate:** resolver Q1–Q3 del documento de campo antes de fijar cardinalidades o fórmulas, y Q4–Q5 antes de autorizar auditoría/merma productivas. Cero DDL o escrituras realizadas.

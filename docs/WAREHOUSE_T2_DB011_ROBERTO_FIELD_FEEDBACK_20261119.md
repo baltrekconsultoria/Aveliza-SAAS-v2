@@ -1,5 +1,8 @@
 # DB-01.1 — Validación de campo mediante conversación con Roberto (6 capturas)
 
+
+> **ADENDA POSTERIOR — RESPUESTAS DEL PROYECTO (2026-11-19):** [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md) reemplaza la **hipótesis anterior** `id_carga` hasta liquidar por **un ID nuevo por cada salida**; confirma **una pesada y entrega por pedido** (aunque compartan dirección/parada), precisa que CONTROL **sí es una repesada de verificación** sin efectos operativos, y fija `-3 kg (-3 %)` para 100→97 kg. El traslado de saldo y la segunda salida sin liquidación son **propuestas**, no aprobaciones definitivas. Este registro histórico de seis capturas no se reescribe.
+
 **Fecha de recepción:** 2026-11-19. **Fuente:** seis imágenes secuenciales de un chat WhatsApp aportadas por el equipo del proyecto; **verde = interlocutor del proyecto; gris = Roberto (cliente/funcional)**. Los mensajes son texto de conversación, no acta firmada ni autorización productiva. Se ha preservado el orden y la distinción entre lo que Roberto confirma y lo que presenta con «creo», «pensaba» o «podrían». Las capturas no se agregan al repositorio por contener interfaz y datos de un chat; este registro consigna solo reglas funcionales relevantes.
 
 **Estado:** EVIDENCIA FUNCIONAL RECIBIDA; **avances parciales con decisiones pendientes**. **No ejecutar DDL, migraciones, escrituras Supabase, cambios HMI/HW o Hostinger.**

@@ -1,0 +1,40 @@
+# F2-HW-05-A — Línea base y diagnóstico no invasivo
+
+**Estado:** scripts preparados; prueba estática de no-mutación y prueba de contrato TCP con emisores simulados PASARON en ambiente aislado. **Pendiente:** ejecución diagnóstica real en Windows 11 del cliente.
+
+Base: `docs/phase2-hw04-research-hw05-design`, basada en HW03. No modifica HW03, HW02, R4, `development`, ni Supabase. La investigación de estabilidad queda en `WAREHOUSE_T2_HW04_BACKLOG.md`.
+
+## Alcance implementado
+`tools/hardware-connector/hw05a/Diagnostico-HW05.ps1`:
+- Lee tarea `Aveliza-HW03-QA-Conector`, estado, disparador y regla `IgnoreNew`; interpreta `267009 / 0x41301` correctamente como tarea en ejecución.
+- Consulta proceso Java y correlación de PIDs propietarios de TCP 5003, 5005, 5013. Cuenta conexiones `ESTABLISHED` sin abrir otras.
+- Detecta listeners wildcard `0.0.0.0` / `::` de Java, **sin concluir que el firewall permita tráfico LAN**.
+- Consulta solo `127.0.0.1:18768/health` y `/api/pesos`, muestra estado, frescura y edad; **NO imprime valores de peso**.
+- Verifica integridad de `bin/node.exe` y `lector_hw03.cjs` con hashes contra `firmas.json`.
+- No instala, reinicia, detiene, reconecta, cambia firewall, altera COM, abre puertos TCP Java ni registra pesos.
+
+## Evidencia de verificación
+- Inspección de código para evitar comandos mutadores comunes de Windows: PASS. Este control estático **no sustituye** validar el script con PowerShell 5.1 real.
+- En ambiente Linux/Node 22, se utilizaron 3 servidores TCP ficticios en localhost 5003/5005/5013, más una instancia aislada del `lector_hw03.cjs` original proveniente del paquete HW03 firmado (ZIP SHA256 `61468fbebae1c78bc5f1c21c2456e672a9331d897ebe6991fcfe190a51c836a1`):
+  - 3 valores recibidos en `/api/pesos`, todos con `estabilidadVerificada=false`: PASS.
+  - Permitir origen QA y rechazar origen externo: PASS.
+  - Rechazo de método POST: PASS.
+  - Rechazo de `Host` falso usando HTTP de bajo nivel: PASS.
+  - Segunda instancia no puede ocupar `18768` ni abrir clientes TCP adicionales: PASS.
+  - Señal `stop.request` libera la API HTTP: PASS.
+- Pruebas simuladas no acreditan firewall, identidad Java real, ACL Windows ni recuperación ante reinicio en la PC del cliente.
+
+## Despliegue/operación
+**NO sustituir conector actual** `%LOCALAPPDATA%\Aveliza\HW03\lector_hw03.cjs`. No modificar la tarea ya instalada. Extraer `Aveliza_HW05A_Diagnostico_SoloLectura.zip` en Descargas, en carpeta aparte. Desde PowerShell normal (usuario `USER`):
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Diagnostico-HW05.ps1"
+```
+`Bypass` se aplica **únicamente al proceso invocado**, sin alterar políticas persistentes; comprobar integridad del archivo y procedencia del paquete antes de ejecutarlo. El script consulta información local y realiza 2 GET a la API local existente; no consulta internet.
+
+## Interpretación y siguiente gate
+- Esperamos 3 listeners Java bajo un PID de Avicola5, 18768 ligado a 127.0.0.1, tarea HW03 configurada con `IgnoreNew`, hashes `OK`.
+- Listener Java en `::` o `0.0.0.0`: alerta de posible alcance LAN, revisar firewall con TI **sin tocarlo aún**.
+- Cuentas ESTABLISHED anormales: primero establecer línea base por intervalos en una futura prueba controlada; una fotografía no demuestra retención/fuga.
+- Solo tras revisar evidencia: HW05-B (estados, telemetría mínima, endpoints de versión y mejor recuperación), HW05-C (endurecimiento HTTP y autenticación local con consentimiento), HW05-D (actualización reversible). No reintentar conexiones Java automáticamente.
+
+**STOP:** Cualquier cambio real del conector exige ventana de mantenimiento y plan de rollback con el operador. Mantener `stable=false` y Capturar bloqueado.

@@ -3,6 +3,9 @@
 **Estado:** PENDIENTE DE VALIDACIÓN FUNCIONAL. Este archivo es el registro trazable de bloqueos de esquema, no la lista de features aprobadas.
 **Referencia:** [WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md](WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md).
 
+**Seguimiento DB-01.1 (2026-11-19):** [WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md](WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md) contrasta siete decisiones P0 con las fuentes y plantea **cuatro preguntas de validación** (P1 carga/recarga, P2 PSD-101, P3 cross-dock, P4 merma). La evidencia ya fija invariantes de dominio, pero **ninguna de estas decisiones queda cerrada para SQL** sin respuestas del responsable. Esta tabla conserva la clasificación P0/P1/P2 original; consultar DB-01.1 para el estado granular y los ejemplos.
+
+
 ## 1. Convenciones
 
 - **P0:** impide cerrar cardinalidades/estados o convertir el modelo en DDL operativo.

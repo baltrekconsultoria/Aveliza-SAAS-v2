@@ -1,0 +1,88 @@
+# DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
+
+**Estado:** PENDIENTE DE VALIDACIÓN FUNCIONAL. Este archivo es el registro trazable de bloqueos de esquema, no la lista de features aprobadas.
+**Referencia:** [WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md](WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md).
+
+## 1. Convenciones
+
+- **P0:** impide cerrar cardinalidades/estados o convertir el modelo en DDL operativo.
+- **P1:** impide liberar escrituras/capturas de negocio, aunque podría redactarse SQL experimental totalmente aislado.
+- **P2:** decisión de experiencia/reportes, no ignorar antes de desplegar.
+- **Sin respuesta registrada** = PENDIENTE. No interpretar recomendaciones técnicas como acuerdos del cliente.
+- Rol recomendado de aprobación: **Funcional T2**, **Operación/Logística**, **TI/Datos** o **Metrología**, según la materia.
+
+## 2. Matriz de decisiones pendientes
+
+| ID | Prioridad | Asunto | Pregunta concreta / contradicción | Propuesta para revisar (NO decisión) | Validador / evidencia esperada |
+|---|---|---|---|---|---|
+| DB01-01 | P0 | Grano de id_carga | ¿Identifica viaje, móvil durante ruta, carga abierta o almacén móvil hasta liquidación? ¿Puede reutilizarse en recarga? | Tratar id_carga como operación móvil única hasta cierre, con clave opaca estable | Funcional T2; caso real de dos viajes mismo camión |
+| DB01-02 | P0 | Ruta y sesión T2 | ¿Cómo distinguir ruta de despacho T2 de public.routes T1, y sesiones múltiples en la misma ruta? | Separar conceptualmente T2 route/session; NO reutilizar routes T1 como FK por defecto | Logística; diagrama de recarga |
+| DB01-03 | P0 | PSD-101 | Guía p.20 relaciona una pesada con pedidos A y B; P-A2 registra id_asignacion singular. ¿Es multi-asignación o registro a un pedido con posteriores distribuciones? | Conservar 1 evento físico; posponer asociación SQL hasta resolver | Funcional; decisión AMB-01 firmada |
+| DB01-04 | P0 | Captura a lista | Lista=CARGA, fila=ASIGNACION en guía; ¿puede una carga tener N pedidos y una pesada quedar contextualizada inequívocamente? | Captura contextual; no registros de pesaje sueltos productivos | Responsable de Pesaje; flujo completo desde panel |
+| DB01-05 | P0 | Cross-dock | ¿Una pesada genera un movimiento con dos efectos T1/T2, o evidencia única referenciada por dos asientos? ¿Quién aprueba esos efectos? | Una evidencia física única y un solo origen/destino; definir efectos más adelante | Operación+Datos; ejemplo T1→T2 sin doble suma |
+| DB01-06 | P0 | Estado y cierre | ¿Cuáles transiciones existen entre EN CARGA, salida, DEVOLUCIONES, recepción, liquidación y cierre? ¿Qué se bloquea después? | No crear enum/constraints definitivos sin transición firmada | Funcional+Logística; matriz estados/eventos |
+| DB01-07 | P0 | Pedido de Venta | ¿Cuál es la clave durable y versión de pedido y línea SharePoint? ¿Cuándo queda confirmado/congelado? | Sync server-side separado de T1; historial de modificaciones | Responsable comercial+TI; contrato SharePoint y ADR 0008 |
+| DB01-08 | P0 | Relación compra/venta | ¿Qué regla une Pedido Compra T1, Ruta/Trailer T1, Pedido Venta y Carga T2 cuando hay parciales y múltiples camiones? | Mantener referencias opcionales contextuales y validar explícitamente | Funcional; 3 casos reales de abastecimiento |
+| DB01-09 | P0 | Merma / liquidación | En CRG-03, merma firmado retornado - teórico produce -1, pero el cuadre exige +1. ¿Qué signo/ecuación y tolerancia son válidos? | No materializar merma sin regla firmada | Responsable negocio; cálculo corregido de ejemplo |
+| DB01-10 | P0 | Roles operativos | app_role solo tiene administrator/buyer/t1_programmer/driver/qa_viewer. ¿Quién puede pesar, cambiar carga, anular, autorizar salida/liquidación? | Matriz permiso x acción x estado, no usar rol genérico authenticated | Funcional+Seguridad; roles y excepciones aprobados |
+| DB01-11 | P1 | Correcciones / «Registrar igual» | ¿Qué anomalías bloquean y cuáles pueden autorizarse, con qué motivo? | Distinguir warning, bloqueo, override auditado | Supervisor+Funcional; tabla de reglas P25 |
+| DB01-12 | P1 | Anulación y repesada | ¿Quién autoriza antes/después de salida y tras recepción de peladero, y qué sucede con movimientos/stock? | Evento auditable y reemplazo distinto, sin UPDATE destructivo | Logística+Auditoría; secuencia de excepción |
+| DB01-13 | P1 | Devolución sin pesar | ¿Cuál es el dato mínimo de cantidad, motivo, condición y procedencia para retorno de cliente sin balanza? | Movimiento sin evidencia de peso; estatus de origen explícito | Logística; casos parcial/completa |
+| DB01-14 | P1 | Lote mixto/recolocación | ¿Qué procedencia se conserva cuando se mezcla producto y cómo se reprioriza/recoloca? | Nunca atribuir origen ficticio ni FIFO/LIFO por defecto | Funcional; ejemplo de mezcla |
+| DB01-15 | P1 | Producto/dimensión/javas/densidad | ¿Qué campos pueden editarse en Compras/Balance/Pesaje, de qué catálogo vienen y en qué momento quedan congelados? | Snapshots por operación; cambios documentados, no mutar T1 | Funcional; nombres T1 y permisos |
+| DB01-16 | P1 | Tara y modalidades | ¿Qué envases reales existen, cómo se cuenta javas y cómo se pesa sin envase (SE)? ¿Qué rango/redondeo se aplica? | Separar modo CRATED/UNITS_NO_CRATE como QA hasta validar | Pesaje+Funcional; 3 operaciones reales |
+| DB01-17 | P1 | Calidad de medición | ¿Cuándo registrar peso físico? Hoy Java descarta ST/US, signo y modo. | Mantener real hardware bloqueado; reabrir HW04 antes de captura real | Metrología+TI; protocolo / procedimiento validado |
+| DB01-18 | P1 | Idempotencia/concurrencia | ¿Qué define el mismo evento frente a segundo pesaje legítimo? ¿Puede capturarse simultáneamente en 3 balanzas? | UUID operación con hash y bloqueo server-side; validar ventana de rearmado | Técnica+Operación; casos doble click/reintento/segundo bulto |
+| DB01-19 | P2 | Siete listas | ¿Cuántas cargas simultáneas y cómo mostrar 8+? ¿Son 7 paneles visibles y no máximo? | Collection dinámica/paginación de QA; no CHECK máximo 7 en BD | Funcional UX; HMI con 7 y 9 cargas |
+| DB01-20 | P1 | Ambientes de prueba | ¿Qué staging aislado podremos usar sin costo inesperado ni afectar datos del proyecto real? | Base local o branch con costo aceptado explícitamente | TI/owner Supabase; gate de acceso/costo |
+
+## 3. Ejercicios de aceptación funcional sugeridos
+
+**E1. Cross-docking, una sola pesada:** colocar una carga física desde T1 hacia T2, asociar el evento a sus extremos y mostrar por qué T1 y T2 no contienen dos pesadas ficticias. Registrar en acta el modelo de efectos y autor.
+
+**E2. Pedido mixto PSD-101:** tomar el ejemplo original de pedidos A y B; demostrar quién elige carga/pedido, el sentido de id_asignacion, y si existe reparto posterior. Dejar una decisión de cardinalidad explícita con ejemplo numérico que cuadre sin duplicar kilos.
+
+**E3. Recarga y ciclo móvil:** el mismo camión hace primera carga, salida, retorno, segunda carga de misma ruta y, otro día, ruta distinta. Dibujar id_carga, sesión, ruta, placa y momento de liquidación para cada paso.
+
+**E4. Anulación/retorno:** pesar, asociar, anular, repesar, salir, recibir devolución sin báscula, recolocar y liquidar. Definir los eventos y autorizaciones en cada frontera.
+
+**E5. Control de seguridad:** ingreso de qa_viewer, administrator, buyer, t1_programmer y driver; quién puede ver contexto y quién puede mutar T2, distinguiendo roles actuales de nuevos roles funcionales.
+
+## 4. Requisitos de aprobación DB-01
+
+No se considera **DB-01 cerrado** solo por publicar los documentos. Se necesitan:
+
+1. Aprobación del funcional/operación de DB01-01 a DB01-09 (especialmente PSD-101, identidad y cross-dock).
+2. Matriz de permisos para DB01-10, -11, -12 con identidad y reglas de excepción.
+3. Fuentes de datos, definición y edición de javas/dimensiones/densidad/proveedores y contrato comercial.
+4. Estados, nombres de movimientos y campos mínimos de devoluciones/recolocaciones/liquidación.
+5. Revisión técnica de integridad e idempotencia sobre esquema **propuesto**; QA físico no autorizado por defecto.
+6. Estrategia staging aprobada antes de ejecutar DDL o pruebas con escrituras.
+
+**Salida permitida hoy:** comentar, corregir y aprobar documentación. **Salida NO permitida:** migración de tablas/RPC productivas, crear saldos o lotes a partir de suposiciones, persistir pesajes reales, ampliar funciones QA ni modificar datos T1.
+
+## 5. Plantilla mínima de decisión
+
+~~~text
+Decisión ID:
+Fecha y participantes:
+Escenario de operación confirmado:
+Regla aprobada (sin ambigüedad):
+Cardinalidad / estados / excepciones:
+Ejemplo con datos ficticios y resultado esperado:
+Actor autorizado:
+Impacto en DB-01 y DB-02:
+Pendientes remanentes:
+~~~
+
+## 6. Fuente y próximo paso
+
+- docs/WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md (REC-01 a REC-09; AMB-01 a AMB-05)
+- docs/WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md
+- docs/WAREHOUSE_T2_REBASELINE_V11.md
+- docs/WAREHOUSE_T2_WEIGHING_LISTS_CONTRACT.md
+- docs/WAREHOUSE_T2_SALES_ORDER_ELIGIBILITY.md
+- docs/WAREHOUSE_T2_SUPABASE_FOUNDATION_AUDIT.md
+- Schema Supabase y RPC T2 actuales verificados read-only el 2026-11-19.
+
+**Próxima revisión aconsejada:** mesa funcional concentrada en **DB01-01, DB01-03, DB01-05 y DB01-09**; esas decisiones destraban identidad, asignaciones, cross-dock y liquidación. La planificación de implementación puede continuar solo como diseño condicional mientras estén pendientes.

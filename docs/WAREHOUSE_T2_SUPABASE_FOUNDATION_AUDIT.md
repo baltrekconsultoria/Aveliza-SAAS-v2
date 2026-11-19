@@ -2,6 +2,8 @@
 
 **Estado: DISCOVERY completado, diseño preliminar; NO se ha escrito ninguna fila ni aplicado DDL a Supabase.**
 
+> **ACTUALIZACIÓN DB-01 (2026-11-19):** La propuesta preliminar de `warehouse_t2_receptions` como primer agregado **no es el modelo funcional ratificado**. El flujo de T2 se analiza desde `id_carga`, asignaciones, movimiento físico y evidencia de pesada. Las tablas aquí listadas son opciones de discovery, no recomendaciones para migrar. Consultar [WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md](WAREHOUSE_T2_DB01_FUNCTIONAL_DATA_MODEL.md) y [WAREHOUSE_T2_DB01_DECISION_REGISTER.md](WAREHOUSE_T2_DB01_DECISION_REGISTER.md) antes de cualquier DB-02. La revisión funcional continúa pendiente, sin autorización SQL ni cambios productivos.
+
 ## Contexto y pausa del hardware
 Se pausa temporalmente HW05-C/D para priorizar el contrato de datos de T2. El conector HW03 continúa en QA, solo lectura. HW04 — estabilidad metrológica y conservación de signo/modo bruto-neto — está en backlog y **debe reabrirse antes de registrar pesajes físicos productivos**. Coincidencia numérica de display no demuestra estabilidad ni integridad serial. Mantener `stable=false` y Capturar operativo deshabilitado.
 

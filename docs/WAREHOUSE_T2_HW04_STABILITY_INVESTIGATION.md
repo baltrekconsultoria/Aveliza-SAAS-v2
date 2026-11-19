@@ -1,0 +1,78 @@
+# F2-HW-04 | Investigación del estado de estabilidad de balanzas E. Accura 7510
+
+**Estado:** Investigación inicial documentada; pendiente evidencia del modelo/protocolo instalado. **NO AUTORIZA capturas reales.**
+**Base de trabajo:** HW03 `4dd3e68515be5cf7561579701a501ebb5f371030`.
+**Alcance:** solo documentación y técnicas de observación sin escritura. No se cambia Avicola5, COM, RS232, configuración C18/C19, calibración, Supabase, Hostinger ni el Programador de tareas.
+
+## 1. Hechos confirmados en planta
+- Windows 11 Pro, cuenta `USER`; Avicola5 Java `Avicola5_TouchScreen.jar`; conector `Aveliza-HW03-QA-Conector` inicia con el inicio de sesión.
+- COM5 / 5003 / BAL-01, COM3 / 5005 / BAL-02, COM13 / 5013 / BAL-03.
+- Indicador fotografiado: etiqueta trasera `Weighing Indicator Type: 7510`; el cliente lo identifica como E. Accura. Plataformas de 500 kg.
+- El puente TCP Avicola5 distribuye líneas numéricas; se observaron `93.4`, `93.8`, `25.0`, y lecturas dinámicas con las tres balanzas. No se observó `ST`, `US`, `OL` ni identificador de gross/net en el payload TCP entregado.
+- Proveedor actual `src/features/warehouseT2/LocalTcpReadonlyScaleProvider.ts` exige `estabilidadVerificada === false` y siempre mapea `stable: false`. HMI `WarehouseT2WeighingHmi.tsx` mantiene Capturar deshabilitado en modo hardware. HW02 usa observación de variación + confirmación humana únicamente para *ensayo efímero*, sin efecto metrológico.
+
+## 2. Hipótesis de protocolo (NO confirmado en equipos del cliente)
+Manuales publicados de indicadores **LP7510** describen formato serial con `S1=ST/US/OL`, `S2=GS/NT`, signo, peso y unidad, y diversos modos de salida. Fuentes:
+- Manual técnico LP7510: https://www.nbosen.cn/upload/file/2021050511172686429.pdf
+- Manual variante AWI LP7510: https://manualzz.com/doc/7237269/awi-lp7510-weighing-indicator-user-manual
+ATENCION: los manuales difieren en numeración/valores de `C18`. El indicador físico es **tipo 7510**, y la identidad exacta LP7510, firmware, fabricante y modalidad serial no están demostradas. Nunca deducir configuración real de esos manuales ni enviar comandos `T/Z/R/P`.
+
+## 3. Árbol de hipótesis
+H1: el 7510 emite un marco con estado y el Java `SerialEndpoint` elimina los campos antes de transmitir solo número.
+H2: el 7510 emite solo número por un modo de salida distinto, aunque soporta estados en otra configuración.
+H3: los tres equipos son una variante/firma diferente sin el protocolo de manual LP7510.
+H4: la estabilidad solo se muestra como LED en panel físico y no está disponible en la interfaz serial configurada.
+Ninguna está demostrada. No usar variación acotada como sustituto silencioso de `ST`.
+
+## 4. Plan de evidencia sin intervenir la planta
+**A. Identificación externa:** reunir fotos legibles de etiqueta de cada indicador (fabricante/modelo/revisión) y, sin acceder a parámetros, un video corto del display mientras el operador coloca y retira una carga de prueba. Confirmar si hay indicador luminoso o icono de estabilidad y cuál es su secuencia.
+**B. Documentación del proveedor:** pedir manual exacto del indicador instalado y especificación del protocolo configurado, formato de las tramas y señales de estado, incluyendo información de capacidad, división y calibración aplicable.
+**C. Análisis offline del puente existente:** obtener COPIA del código fuente o solo las clases de balanza autorizadas (`balanza/SerialEndpoint`, `balanza/SerialTcpBridge`, `balanza/TCPBroadCastServer`, si aplica `LecturaBalanzas.jar`). Leer sin ejecutar y determinar si `SerialEndpoint` recibe tramas crudas y qué partes retransmite; buscar referencias a `ST`, `US`, `OL`, regex, substring, split, ASCII, `setComPortParameters`, `readBytes`, `writeBytes`. No compartir configuraciones con contraseñas ni dumps de toda la app sin revisar.
+**D. Correlación de campo:** registrar hora, pantalla física, LED de estabilidad y valores recibidos en Aveliza con tres casos por balanza: vacío / carga constante / carga en movimiento. No enviar comandos, abrir COM en paralelo, desconectar equipos ni cambiar modo de salida.
+**E. Decisión técnica:** si se recupera estado explícito verificable en el flujo **sin afectar Avicola5**, diseñar el adaptador; si no, elevar elección funcional al cliente: piloto asistido sin validez metrológica vs. adaptación oficial de hardware/puente bajo ventana controlada y con técnico del fabricante.
+
+## 5. Matriz de evidencias necesaria
+| Evidencia | Origen | Estado | Acción |
+|---|---|---|---|
+| Identificación Type 7510 y RS232 | Fotos | Confirmada parcialmente | Confirmar marca/firmware exactos |
+| Trama TCP numeric-only | Pruebas locales reales | Confirmada | No implica trama RS232 original |
+| Firmware y C18 real | Fabricante o técnico | Desconocido | Consultar sin modificar |
+| ST/US/OL RS232 disponible | Manual variante LP7510 | Hipótesis | Demostrar coincidencia con equipo |
+| LED/símbolo estable en indicador | Operador | Pendiente | Video/test visual |
+| Transformación en Java a TCP | Clase Java offline | Pendiente | Auditar parsing |
+| Unidades, gross/net y overload reales | Trama cruda | Pendiente | No inferir |
+
+## 6. Contrato futuro (propuesta; no implementado)
+No sobrescribir `stable: boolean` sin origen confiable. Contrato candidato:
+```ts
+type ScaleStability = "STABLE" | "UNSTABLE" | "OVERLOAD" | "UNKNOWN";
+type StabilityEvidence = "INDICATOR_SERIAL" | "HUMAN_VISUAL" | "OBSERVED_VARIANCE" | "NONE";
+type HardwareReadingV2 = {
+  scaleId: "BAL-01" | "BAL-02" | "BAL-03";
+  weightKg: number | null;
+  readingSequence: number;
+  measuredAt: string;
+  receivedAt: string;
+  stability: ScaleStability;
+  stabilityEvidence: StabilityEvidence;
+  grossNet: "GROSS" | "NET" | "UNKNOWN";
+  unit: "kg";
+  connectionState: "ONLINE" | "STALE" | "OFFLINE";
+};
+```
+Para un `weightKg` numérico aislado: `stability=UNKNOWN`, `stabilityEvidence=NONE`, `grossNet=UNKNOWN`. Solo `ST` trazable y validado puede ofrecer evidencia `INDICATOR_SERIAL`, sujeto a validación metrológica y funcional. Una casilla humana no cambia el estado serial.
+
+## 7. Stop gates
+- NO usar lectura estable temporal para habilitar Capturar productivo.
+- NO hacer modificaciones a C18/C19, calibración, reloj, filtros, baudrate ni cableado.
+- NO acceder en paralelo a COM; Avicola5 tiene la conexión de serie vigente.
+- NO enviar comandos por RS232/TCP, incluidos `T`, `Z`, `P` y `R`.
+- NO registrar pesos operativos en Supabase.
+- No hay GO a HW06 hasta resolver estabilidad y requisitos de aceptación con el responsable funcional.
+
+## 8. Criterios de salida HW04
+1. Identidad del modelo/firmware confirmada con el fabricante o técnico.
+2. Especificación serial y evidencia del formato configurado documentadas.
+3. Se determina con evidencia si se puede recuperar estado ST/US/OL sin alterar Avicola5.
+4. Se aprueba por el cliente el origen válido de estabilidad y reglas de captura.
+5. Pruebas aisladas automatizadas para un futuro parser en base a tramas **reales, anonimizadas y autorizadas**; 0 escrituras al hardware.

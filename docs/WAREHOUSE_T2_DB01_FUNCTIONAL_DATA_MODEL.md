@@ -6,6 +6,9 @@
 **Supabase inspeccionado en solo lectura:** tvwjtuotawpamkgtiote (PostgreSQL 17.6).  
 **Rama:** docs/phase2-t2-db01-functional-contract.
 
+**Seguimiento DB-01.1:** las decisiones prioritarias se han revisado documentalmente; ver [WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md](WAREHOUSE_T2_DB011_PRIORITY_RESOLUTION.md). Las invariantes confirmadas no resuelven las cardinalidades de PSD-101 ni la fórmula de merma. **NO GO** para DDL operativo hasta recibir las validaciones funcionales y definir staging.
+
+
 > DB-01 no modifica ni define un esquema SQL final. Las entidades y campos que aparecen como CANDIDATO son hipótesis de modelado sometidas a aprobación, no tablas ni permisos implementados. No se ha escrito ninguna fila en Supabase.
 
 ## 1. Objetivo y decisiones de modelado del checkpoint

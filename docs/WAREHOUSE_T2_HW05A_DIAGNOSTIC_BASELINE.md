@@ -53,3 +53,17 @@ Se ejecutó `Diagnostico-HW05.ps1` como `DESPCH4-PRINCIP\\USER` sin errores de e
 **Estado:** HW05-A PASS con observación de red. No modifica Avicola5, no autoriza `stable=true` ni capturas operativas.
 
 **Siguiente gate — solo lectura:** identificar los extremos/propietarios de las conexiones existentes (Get-NetTCPConnection de puertos 5003/5005/5013), sin abrir conexiones TCP. Separadamente revisar políticas Firewall de Windows con TI antes de recomendar cambios. Mantener HW03 en ejecución sin reinstalarlo ni reiniciarlo durante diagnóstico.
+
+## Correlación de clientes TCP en Windows — 2026-11-19
+
+El operador ejecutó `Get-NetTCPConnection -State Established` y filtró los extremos asociados a 5003, 5005 y 5013. **Resultado:** para cada listener Java (PID 7348) existe exactamente una conexión cliente local del proceso Java consigo mismo, usando `192.168.1.231`, y una conexión cliente local Node.js (PID 12456) usando `127.0.0.1`. Las filas de servidor representan los extremos opuestos de esas mismas conexiones.
+
+| Puerto Java | Cliente Java propio | Cliente Node.js HW03 |
+|---|---|---|
+| 5003 | 192.168.1.231:55636 PID 7348 | 127.0.0.1:55657 PID 12456 |
+| 5005 | 192.168.1.231:55637 PID 7348 | 127.0.0.1:55658 PID 12456 |
+| 5013 | 192.168.1.231:55638 PID 7348 | 127.0.0.1:55659 PID 12456 |
+
+**Interpretación:** dos sesiones TCP actuales por puerto (un cliente Java y otro Node). No se evidencian clientes remotos externos ni conexiones sobrantes en esta instantánea. No equivale a demostrar ausencia futura de fuga, ni que los listeners `::` estén protegidos por el firewall.
+
+**Siguiente control:** revisar perfil y reglas efectivas del firewall de Windows, en solo lectura, evitando cambios a Java, puertos, políticas o servicio. No ejecutar conexiones de prueba desde otro equipo sin autorización.

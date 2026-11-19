@@ -53,3 +53,7 @@ Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada reg
 - Bundle de producción supera 500 kB tras minificación (advertencia de Vite en build) — candidato a code-splitting si el tamaño se vuelve un problema real de carga.
 - `docs/ROUTES_CLOUD_CONTRACT.md` (2412 líneas) sigue siendo la referencia técnica más profunda de Rutas, pero solo se corrigió quirúrgicamente (categoría de precio, tabla física, nota de vigencia) — no se reescribió íntegramente; puede seguir teniendo menciones narrativas puntuales a campos ya retirados (`estimated_to_farm_minutes` y similares) en secciones de ejemplo/prosa no corregidas una por una.
 - Varios documentos históricos de diseño pre-migración (`docs/CATALOG_*.md`, `docs/FLEET_CLOUD_DECISIONS.md`, `docs/PURCHASE_ORDERS_*.md`, `docs/SUPABASE_ARCHITECTURE.md`, `AI_CONTEXT.md`, `PROJECT_SPEC.md`) quedaron marcados como históricos con banner y enlace al canónico correspondiente, en vez de eliminados — es deuda documental aceptada, no un error.
+
+## Piloto QA de lectura SharePoint (2026-11-19)
+
+Entrada independiente con fixtures y correcciones efímeras. La lectura real queda pendiente de autorización, configuración y validación del entorno QA. Consulte [contrato y condiciones del piloto](WAREHOUSE_T2_SHAREPOINT_QA_READ.md).

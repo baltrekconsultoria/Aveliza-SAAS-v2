@@ -1,0 +1,245 @@
+import {
+  adaptWarehouseT2GraphPayload,
+  type WarehouseT2GraphListItem,
+} from "../../../src/features/warehouseT2/warehouseT2SalesRecordAdapter.ts";
+import { mapWarehouseT2SalesOrders } from "../../../src/features/warehouseT2/warehouseT2SalesOrderMapping.ts";
+import type { QaDiagnostic, QaSalesOrder, QaSnapshot } from "../../../src/qaSharePoint/snapshot.ts";
+import {
+  classifyMicrosoftHttpStatus,
+  classifyMicrosoftRequestFailure,
+  WAREHOUSE_T2_GRAPH_ORIGIN,
+  WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS,
+} from "../_shared/warehouseT2SharePointSpike.ts";
+
+const MAX_ORDERS = 3;
+const MAX_LINES_PER_ORDER = 20;
+const MAX_TITLE_CANDIDATES = 2;
+const TOTAL_BUDGET_MS = 18_000;
+const HEADER_FIELDS = "Title,cliente,Estado_venta";
+const DETAIL_FIELDS = "Title,cliente,Producto0,Ave,Proveedor,unidades,cantidad,cantidadhembra,cantidadmacho,Cantidad_confirmada,Hembra_Confirmado,Macho_confirmado";
+const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const ITEM_ID = /^[1-9]\d{0,9}$/;
+
+type Env = (name: string) => string | undefined;
+type JsonRecord = Record<string, unknown>;
+type List = { id: string; titleColumnId: string };
+type ReadOrder = { order: QaSalesOrder; diagnostics: QaDiagnostic[]; partial: boolean };
+
+class QaReadError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
+
+function asRecord(value: unknown): JsonRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : null;
+}
+
+async function readJson(response: Response, errorCode: string): Promise<JsonRecord> {
+  const parsed = await response.json().catch((error: unknown) => {
+    if (error instanceof Error && /^(AbortError|TimeoutError)$/.test(error.name)) throw error;
+    throw new QaReadError(502, errorCode);
+  });
+  const record = asRecord(parsed);
+  if (!record) throw new QaReadError(502, errorCode);
+  return record;
+}
+
+function requireValue(env: Env, name: string, pattern?: RegExp): string {
+  const value = env(name)?.trim();
+  if (!value || (pattern && !pattern.test(value))) throw new QaReadError(503, "configuration_error");
+  return value;
+}
+
+function listValues(value: string): string[] {
+  return value.split(",").map((entry) => entry.trim());
+}
+
+function makeList(env: Env, prefix: "HEADER" | "DETAIL"): List {
+  return {
+    id: requireValue(env, "WAREHOUSE_T2_QA_" + prefix + "_LIST_ID", UUID),
+    titleColumnId: requireValue(env, "WAREHOUSE_T2_QA_" + prefix + "_TITLE_COLUMN_ID", UUID),
+  };
+}
+
+function validItem(value: unknown): value is Required<WarehouseT2GraphListItem> & { id: string } {
+  const item = asRecord(value);
+  return !!item && typeof item.id === "string" && ITEM_ID.test(item.id) && asRecord(item.fields) !== null;
+}
+
+export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch) {
+  return async (request: Request): Promise<Response> => {
+    const allowedOrigin = env("WAREHOUSE_T2_QA_ALLOWED_ORIGIN")?.trim();
+    const origin = request.headers.get("Origin");
+    const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
+    if (origin && origin === allowedOrigin && /^https?:\/\/[^/?#]+$/i.test(origin) && origin !== "null") {
+      headers.set("Access-Control-Allow-Origin", origin);
+      headers.set("Access-Control-Allow-Headers", "authorization, apikey");
+      headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+    }
+    const reply = (status: number, body: JsonRecord) => new Response(JSON.stringify(body), {
+      status, headers: { ...Object.fromEntries(headers), "Content-Type": "application/json" },
+    });
+
+    if (origin && !headers.has("Access-Control-Allow-Origin")) return reply(403, { code: "origin_forbidden" });
+    if (request.method === "OPTIONS" && origin) return new Response(null, { status: 204, headers });
+    if (request.method !== "GET") {
+      headers.set("Allow", "GET, OPTIONS");
+      return reply(405, { code: "method_not_allowed" });
+    }
+    const authorization = request.headers.get("Authorization");
+    if (!authorization || !/^Bearer [^\s]+$/.test(authorization)) return reply(401, { code: "unauthorized" });
+    if (!origin) return reply(403, { code: "origin_forbidden" });
+
+    const deadline = performance.now() + TOTAL_BUDGET_MS;
+    const budgetedFetch = (url: string | URL, init: RequestInit) => {
+      const ms = Math.floor(Math.min(WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS, deadline - performance.now()));
+      if (ms <= 0) throw new DOMException("Read timeout.", "TimeoutError");
+      return requestFetch(url, {
+        ...init, redirect: "error", cache: "no-store",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(ms)]),
+      });
+    };
+
+    try {
+      const supabase = requireValue(env, "SUPABASE_URL").replace(/\/+$/, "");
+      const apikey = requireValue(env, "SUPABASE_ANON_KEY");
+      const authHeaders = { Authorization: authorization, apikey };
+      // Supabase Auth verifies the user token remotely, including JWT integrity, expiry and project.
+      const authResponse = await budgetedFetch(supabase + "/auth/v1/user", { method: "GET", headers: authHeaders });
+      if ([400, 401, 403].includes(authResponse.status)) throw new QaReadError(401, "unauthorized");
+      if (!authResponse.ok) throw new QaReadError(503, "authorization_unavailable");
+      const user = await readJson(authResponse, "authorization_unavailable");
+      if (typeof user.id !== "string" || !UUID.test(user.id) || user.role !== "authenticated" || user.is_anonymous === true) {
+        throw new QaReadError(401, "unauthorized");
+      }
+
+      const users = listValues(requireValue(env, "WAREHOUSE_T2_QA_ALLOWED_USER_IDS"));
+      if (!users.every((id) => UUID.test(id))) throw new QaReadError(503, "configuration_error");
+      if (!users.includes(user.id)) throw new QaReadError(403, "forbidden");
+      const profileUrl = new URL(supabase + "/rest/v1/profiles");
+      profileUrl.search = new URLSearchParams({ select: "role,is_active", id: "eq." + user.id, limit: "1" }).toString();
+      const profileResponse = await budgetedFetch(profileUrl, { method: "GET", headers: authHeaders });
+      if (profileResponse.status === 401) throw new QaReadError(401, "unauthorized");
+      if (profileResponse.status === 403) throw new QaReadError(403, "forbidden");
+      if (!profileResponse.ok) throw new QaReadError(503, "authorization_unavailable");
+      const profiles = await profileResponse.json();
+      if (!Array.isArray(profiles)) throw new QaReadError(502, "authorization_unavailable");
+      if (profiles.length !== 1 || profiles[0]?.role !== "administrator" || profiles[0]?.is_active !== true) {
+        throw new QaReadError(403, "forbidden");
+      }
+      if (new URL(request.url).search) throw new QaReadError(400, "invalid_input");
+
+      const headerIds = listValues(requireValue(env, "WAREHOUSE_T2_QA_HEADER_ITEM_IDS"));
+      if (headerIds.length > MAX_ORDERS || !headerIds.every((id) => ITEM_ID.test(id)) || new Set(headerIds).size !== headerIds.length) {
+        throw new QaReadError(503, "configuration_error");
+      }
+      const header = makeList(env, "HEADER");
+      const detail = makeList(env, "DETAIL");
+      if (header.id === detail.id) throw new QaReadError(503, "configuration_error");
+      const siteId = requireValue(env, "WAREHOUSE_T2_QA_MS_SITE_ID");
+      const tenant = requireValue(env, "WAREHOUSE_T2_QA_MS_TENANT_ID", UUID);
+      const client = requireValue(env, "WAREHOUSE_T2_QA_MS_CLIENT_ID", UUID);
+      const secret = requireValue(env, "WAREHOUSE_T2_QA_MS_CLIENT_SECRET");
+      const tokenResponse = await budgetedFetch("https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/token", {
+        method: "POST", // OAuth only. Every Microsoft Graph operation below is GET.
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "client_credentials", scope: WAREHOUSE_T2_GRAPH_ORIGIN + "/.default",
+          client_id: client, client_secret: secret,
+        }),
+      });
+      if (!tokenResponse.ok) {
+        throw new QaReadError(503, tokenResponse.status === 400 ? "microsoft_unauthorized" : classifyMicrosoftHttpStatus(tokenResponse.status));
+      }
+      const token = (await readJson(tokenResponse, "microsoft_unauthorized")).access_token;
+      if (typeof token !== "string" || !token || /\s/.test(token)) throw new QaReadError(502, "microsoft_unauthorized");
+
+      const graph = async (list: List, resource: string, parameters: Record<string, string>) => {
+        const url = new URL("/v1.0/sites/" + encodeURIComponent(siteId) + "/lists/" + list.id + resource, WAREHOUSE_T2_GRAPH_ORIGIN);
+        url.search = new URLSearchParams(parameters).toString();
+        const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
+        if (!response.ok) {
+          if (response.status === 400 || response.status === 404) throw new QaReadError(502, "incomplete_data");
+          throw new QaReadError(503, classifyMicrosoftHttpStatus(response.status));
+        }
+        return readJson(response, "incomplete_data");
+      };
+
+      for (const list of [header, detail]) {
+        const column = await graph(list, "/columns/" + list.titleColumnId, { $select: "name,indexed" });
+        if (column.name !== "Title" || column.indexed !== true) throw new QaReadError(503, "title_index_unverified");
+      }
+
+      const queryTitle = async (list: List, title: string, fields: string, cap: number) => {
+        const result = await graph(list, "/items", {
+          $filter: "fields/Title eq '" + title.replaceAll("'", "''") + "'",
+          $expand: "fields($select=" + fields + ")",
+          $top: String(cap),
+        });
+        const values = result.value;
+        const continuation = result["@odata.nextLink"];
+        if (!Array.isArray(values) || values.length > cap || !values.every(validItem) ||
+          new Set(values.map((item) => item.id)).size !== values.length ||
+          !values.every((item) => typeof item.fields.Title === "string") ||
+          (continuation !== undefined && (typeof continuation !== "string" || continuation.length === 0))) {
+          throw new QaReadError(502, "incomplete_data");
+        }
+        return { exact: values.filter((item) => item.fields.Title === title), partial: continuation !== undefined };
+      };
+
+      const results = await Promise.all(headerIds.map(async (id): Promise<ReadOrder> => {
+        const item = await graph(header, "/items/" + id, { $expand: "fields($select=" + HEADER_FIELDS + ")" });
+        if (!validItem(item) || item.id !== id) throw new QaReadError(502, "incomplete_data");
+        const status = item.fields.Estado_venta ?? null;
+        const adaptedHeader = adaptWarehouseT2GraphPayload([item], []);
+        if (adaptedHeader.adapterIssues.length || (status !== null && typeof status !== "string")) {
+          throw new QaReadError(502, "incomplete_data");
+        }
+        const rawHeader = adaptedHeader.headers[0];
+        const order: QaSalesOrder = { ...rawHeader, salesStatus: status as string | null, lines: [] };
+        const title = rawHeader.displayLabel;
+        if (title === null || title.trim().length === 0) {
+          return { order, partial: true, diagnostics: [{ code: "blank_header_title", headerId: id, message: "Title vacío. El detalle queda sin asociar." }] };
+        }
+
+        // Check competing headers across all statuses before associating literal matches.
+        const headersForTitle = await queryTitle(header, title, "Title", MAX_TITLE_CANDIDATES);
+        if (headersForTitle.exact.length > 1) {
+          return { order, partial: true, diagnostics: [{ code: "duplicate_header_title", headerId: id, message: "Más de una cabecera tiene el mismo Title. El detalle queda sin asociar." }] };
+        }
+        if (headersForTitle.partial || headersForTitle.exact[0]?.id !== id) {
+          return { order, partial: true, diagnostics: [{ code: "unverified_header_title", headerId: id, message: "La búsqueda acotada no pudo verificar una cabecera única. El detalle queda sin asociar." }] };
+        }
+
+        const detailsForTitle = await queryTitle(detail, title, DETAIL_FIELDS, MAX_LINES_PER_ORDER);
+        const adapted = adaptWarehouseT2GraphPayload([], detailsForTitle.exact);
+        if (adapted.adapterIssues.length) throw new QaReadError(502, "incomplete_data");
+        const mapped = mapWarehouseT2SalesOrders([rawHeader], adapted.details);
+        const lineIds = new Set(mapped.orders[0].lines.map((line) => line.externalLineId));
+        const diagnostics: QaDiagnostic[] = mapped.issues.map((issue) => ({ ...issue, headerId: id }));
+        if (detailsForTitle.partial) {
+          diagnostics.push({ code: "partial_detail_page", headerId: id, message: "Graph devolvió una continuación. Solo se muestra la primera página del detalle." });
+        }
+        return { order: { ...order, lines: adapted.details.filter((line) => lineIds.has(line.externalLineId)) }, partial: detailsForTitle.partial, diagnostics };
+      }));
+
+      const orders = results.map(({ order }) => order);
+      const detailIds = orders.flatMap((order) => order.lines.map((line) => line.externalLineId));
+      if (new Set(detailIds).size !== detailIds.length) throw new QaReadError(502, "incomplete_data");
+      const snapshot: QaSnapshot = {
+        source: "sharepoint",
+        queriedAt: new Date().toISOString(),
+        coverage: results.some(({ partial }) => partial) ? "partial" : "complete",
+        orders,
+        diagnostics: results.flatMap(({ diagnostics }) => diagnostics),
+      };
+      return reply(200, { snapshot });
+    } catch (error) {
+      // Neither upstream bodies nor business values are returned or logged on failure.
+      if (error instanceof QaReadError) return reply(error.status, { code: error.code });
+      const code = classifyMicrosoftRequestFailure(error);
+      return reply(code === "timeout" ? 504 : 503, { code });
+    }
+  };
+}

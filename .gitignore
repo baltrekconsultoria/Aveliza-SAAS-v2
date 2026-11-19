@@ -12,3 +12,8 @@ coverage/
 
 # Cloudflare Wrangler local state
 .wrangler/
+
+# SharePoint QA local build and browser evidence
+dist-qa-sharepoint*/
+.vite-qa-sharepoint/
+evidence-qa-sharepoint/

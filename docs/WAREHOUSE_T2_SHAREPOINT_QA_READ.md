@@ -1,6 +1,6 @@
 # Aveliza Fase 2 · Piloto QA de lectura SharePoint
 
-Base integrada `1680a3d1defdf1d5c2124f34563af1579baf12f0` en la rama `feat/phase2-sharepoint-live-read-ephemeral-qa`. La entrada `/qa-sharepoint/` tiene un build dedicado. El modo normal usa las fixtures sintéticas existentes. El modo `sharepoint-live` compila la entrada con inicio de sesión Supabase y exige una acción explícita de consulta. La integración sobre R7 conserva las entradas y configuraciones del funcional y HW01.
+La entrada `/qa-sharepoint/` tiene un build dedicado. El modo predeterminado compila el acceso Supabase y exige una acción explícita de consulta. `sharepoint-live` permite configurar el mismo acceso mediante un entorno de compilación dedicado. Las fixtures sintéticas requieren el modo explícito `sharepoint-fixtures`. [Preparación y dependencias del piloto R7](WAREHOUSE_T2_R7_SHAREPOINT_INTEGRATION_QA.md)
 
 ## Contrato de Pedidos de Venta
 
@@ -41,7 +41,7 @@ Para pedir autorización específica antes de una primera lectura real, completa
 | Protección | HTTPS, acceso privado al origen QA, lista explícita de usuarios, control de perfil activo, CORS exacto y `no-store`. Registrar solo resultado técnico y conteos de la prueba. |
 | Persistencia | Memoria del servidor durante la solicitud y React durante la sesión. Sin copia comercial estática ni almacenamiento en Supabase. |
 
-Una vez autorizado ese registro, solicitar autorización de despliegue y configuración del endpoint separado, probar el 401/403 sin lectura y efectuar un único GET positivo con la identidad aprobada. Hasta entonces el candidato funcional es el preview de fixtures.
+Una vez autorizado ese registro, solicitar autorización de despliegue y configuración del endpoint separado, probar el 401/403 sin lectura y efectuar un único GET positivo con la identidad aprobada. Durante la revisión local, el acceso protegido se prueba con Auth y Edge simulados. Las fixtures siguen disponibles como preview explícito.
 
 Configuración privada de la función, con valores aprovisionados por el propietario:
 
@@ -55,12 +55,16 @@ Configuración privada de la función, con valores aprovisionados por el propiet
 ## Desarrollo y pruebas
 
 ```text
-npm exec -- vite --config vite.sharepoint.config.ts
-npm exec -- vite build --config vite.sharepoint.config.ts
+npm exec -- vite --configLoader runner --config vite.sharepoint.config.ts
+npm exec -- vite build --configLoader runner --config vite.sharepoint.config.ts --mode sharepoint-fixtures
 node --experimental-transform-types --test supabase/functions/warehouse-t2-sharepoint-qa-read/handler.qa.ts
 deno check --config supabase/functions/warehouse-t2-sharepoint-qa-read/deno.json supabase/functions/warehouse-t2-sharepoint-qa-read/index.ts
 ```
 
-Abrir `http://127.0.0.1:4175/qa-sharepoint/`. Para repetir las pruebas de navegador, compilar el modo `sharepoint-live` con `VITE_SUPABASE_URL=https://qa-auth.example.test` y una clave publicable sintética. Ejecutar `npm exec -- vite build --config vite.sharepoint.config.ts --mode sharepoint-live` y luego `node scripts/qa/sharepoint-browser.qa.mjs`. El script utiliza Chrome instalado localmente (`QA_CHROME_PATH` permite indicar otro binario Chromium) e intercepta Auth y el endpoint en el dominio reservado de prueba. Las capturas se escriben en `evidence-qa-sharepoint/`.
+Abrir `http://127.0.0.1:4175/qa-sharepoint/`. Sin la configuración pública se muestra el acceso restringido. Para repetir las pruebas de navegador tras compilar las fixtures, usar el modo `sharepoint-live` con `VITE_SUPABASE_URL=https://qa-auth.example.test`, `VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_synthetic_only` y `VITE_AUTH_MODE=mock` para comprobar que la entrada protegida ignora el modo mock. Ejecutar `npm exec -- vite build --configLoader runner --config vite.sharepoint.config.ts --mode sharepoint-live` y luego `node scripts/qa/sharepoint-browser.qa.mjs`. El script usa Chrome local (`QA_CHROME_PATH` permite indicar otro binario Chromium), intercepta Supabase Auth, perfiles y Edge, y bloquea orígenes externos inesperados. Las capturas se escriben en `evidence-qa-sharepoint/`.
 
-Las verificaciones locales del 19/11/2026 pasaron TypeScript, Deno, los siete casos del handler con Graph/Auth simulados, Chromium a 1920 × 1080 y 1600 × 900, el build principal, las auditorías de aislamiento R6.1 y HW01, la prueba montada de R6.1, el proveedor TCP simulado de HW01 y las pruebas existentes de vista, adapter, mapper y spike. Los filtros de aislamiento existentes evalúan la ruta absoluta de cada módulo. Para esas auditorías se usó un worktree con un nombre neutro.
+Para comprobar también el acceso restringido, quitar ambas variables públicas del entorno y compilar con `npm exec -- vite build --configLoader runner --config vite.sharepoint.config.ts --outDir dist-qa-sharepoint-restricted`. Ejecutar el script de navegador con `--restricted`.
+
+Para el smoke integrado, compilar el funcional con `vite.qa.config.ts`, HW01 con `vite.hardware.config.ts` y la entrada protegida con los valores sintéticos anteriores. Iniciar el preview integrado e indicar su origen local en `QA_INTEGRATED_SMOKE_URL` antes de ejecutar el script. Se verifica el tablero sintético, HW01 offline con las capturas deshabilitadas y la entrada protegida del montaje SharePoint.
+
+Las auditorías del funcional, de HW01 y de SharePoint examinan los módulos incluidos en cada build. Los filtros de rutas del funcional y de HW01 usan la ruta relativa al worktree para que el nombre del directorio no altere el resultado. El handler se prueba con Auth y Graph simulados. El navegador cubre contraseña incorrecta, perfil ausente/inactivo, rol insuficiente, respuestas 401/403/504 y 200, vencimiento local, cierre, cambio de identidad, descarte al recargar y ausencia de almacenamiento y de tráfico al editar, a 1920 × 1080 y 1600 × 900.

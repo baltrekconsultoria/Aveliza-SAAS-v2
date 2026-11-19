@@ -1,6 +1,7 @@
 import type { Session, User } from "@supabase/supabase-js";
 import type { AppRole, AuthProfile, AuthUser } from "../../types";
 import type { AuthAdapter, AuthAdapterEvent, AuthSnapshot } from "./authTypes";
+import { readSupabaseProfile } from "./readSupabaseProfile";
 
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
@@ -30,11 +31,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
 
   private async resolveUser(user: User, session: Session): Promise<AuthSnapshot> {
     const supabase = await this.getClient();
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, display_name, role, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
+    const { data, error } = await readSupabaseProfile(supabase, user.id);
 
     if (error || !data) {
       return { session, user: null, profile: null, role: null, status: "provisioning_error" };

@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { renameSync, readFileSync } from "node:fs";
@@ -12,7 +12,10 @@ const hwIsolation: Plugin = {
   name: "aveliza-hardware-qa-isolation",
   generateBundle(_opts, bundle) {
     const modules = Object.values(bundle).flatMap(entry => entry.type === "chunk" ? Object.keys(entry.modules) : []);
-    const prohibited = modules.filter(id => /supabase|sharepoint|graph|AppRouter|AuthProvider|repository|analytics|posthog/i.test(id));
+    const root = normalizePath(process.cwd()) + "/";
+    const prohibited = modules.filter(id => /supabase|sharepoint|graph|AppRouter|AuthProvider|repository|analytics|posthog/i.test(
+      id.startsWith(root) ? id.slice(root.length) : id,
+    ));
     if (prohibited.length) this.error("Hardware QA imports forbidden operational modules: " + prohibited.join(", "));
     const unreviewed = modules.filter(id => id.includes("/node_modules/") &&
       !/\/node_modules\/(react|react-dom|scheduler|lucide-react)\//.test(id));

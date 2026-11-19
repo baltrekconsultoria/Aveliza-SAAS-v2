@@ -11,7 +11,7 @@ const queriedAt = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "America/Lima",
 });
 
-export function Frame({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function Frame({ children, action, restricted = false }: { children: ReactNode; action?: ReactNode; restricted?: boolean }) {
   return <>
     <header className="topbar">
       <div className="shell topbar-inner">
@@ -21,10 +21,10 @@ export function Frame({ children, action }: { children: ReactNode; action?: Reac
       </div>
     </header>
     <main className="shell">
-      <header className="hero">
+      {!restricted && <header className="hero">
         <div><h1>Pedidos de Venta</h1><p>Consulta el origen y compara correcciones de cantidades en esta sesión QA.</p></div>
         <span className="read-only"><ShieldCheck size={16} /> Origen de solo lectura</span>
-      </header>
+      </header>}
       {children}
     </main>
   </>;

@@ -29,6 +29,7 @@ main.shell { padding-bottom: 42px; }
 .topbar-section { padding-left: 22px; border-left: 1px solid #ffffff50; color: #fbe9f7; font-size: 13px; }
 .topbar-section span { margin-inline: 5px; color: #dfb5d3; }
 .topbar-action { margin-left: auto; }
+.access-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
 .hero { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding: 30px 0 23px; }
 .hero h1 { font-size: clamp(30px, 3vw, 42px); font-weight: 750; letter-spacing: -.04em; }
 .hero p { margin-top: 7px; color: var(--muted); font-size: 15px; }
@@ -115,6 +116,8 @@ main.shell { padding-bottom: 42px; }
 .diagnostics svg { flex: none; color: #956319; }
 .diagnostics small { display: block; margin-top: 3px; color: var(--muted); }
 .login { width: min(460px, 100%); padding: 20px; display: grid; gap: 12px; }
+.topbar + main > .login:first-child { margin-top: 30px; }
+.login h1 { font-size: 22px; }
 .login form { display: grid; gap: 10px; }
 .login label { display: grid; gap: 4px; }
 .login input { padding: 8px; }

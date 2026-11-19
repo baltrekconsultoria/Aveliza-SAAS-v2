@@ -26,7 +26,7 @@ const detailItem = { id: "201", fields: {
 
 function harness(options: {
   userStatus?: number; userId?: string; anonymous?: boolean;
-  active?: boolean; role?: string; indexed?: boolean; duplicate?: boolean; headerNext?: boolean; detailNext?: boolean;
+  active?: boolean; role?: string; missingProfile?: boolean; indexed?: boolean; duplicate?: boolean; headerNext?: boolean; detailNext?: boolean;
   detailStatus?: number; brokenEnvelope?: boolean; malformed?: boolean; timeout?: boolean; config?: Record<string, string>;
 } = {}) {
   const calls: { url: URL; init: RequestInit }[] = [];
@@ -44,7 +44,7 @@ function harness(options: {
           { status: options.userStatus ?? 200 });
       }
       assert.equal(url.searchParams.get("id"), "eq." + admin);
-      return Response.json([{ role: options.role ?? "administrator", is_active: options.active ?? true }]);
+      return Response.json(options.missingProfile ? [] : [{ role: options.role ?? "administrator", is_active: options.active ?? true }]);
     }
     if (url.hostname === "login.microsoftonline.com") {
       assert.equal(init.method, "POST");
@@ -100,10 +100,10 @@ test("CORS y métodos, sin ninguna llamada upstream", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("JWT inválido o anónimo y acceso denegado por identidad, rol o inactividad", async () => {
+test("JWT inválido, vencido o anónimo y acceso denegado por identidad, rol o perfil", async () => {
   for (const [options, status] of [
     [{ userStatus: 401 }, 401], [{ anonymous: true }, 401], [{ userId: detail }, 403],
-    [{ active: false }, 403], [{ role: "qa_viewer" }, 403],
+    [{ missingProfile: true }, 403], [{ active: false }, 403], [{ role: "qa_viewer" }, 403],
   ] as const) {
     const { request, calls } = harness(options);
     const response = await request();

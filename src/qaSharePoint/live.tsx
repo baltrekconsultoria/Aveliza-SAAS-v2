@@ -1,13 +1,29 @@
 import { createClient, type Session } from "@supabase/supabase-js";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { readSupabaseProfile } from "../features/auth/readSupabaseProfile";
+import type { Database } from "../types/database";
+import { isSharePointPublishableKey, sharePointProjectOrigin } from "./config";
 import { Frame, QaView } from "./QaView";
 import { freezeSnapshot, type QaSnapshot } from "./snapshot";
 
-const project = import.meta.env.VITE_SUPABASE_URL?.replace(/\/+$/, "");
+const project = sharePointProjectOrigin(import.meta.env.VITE_SUPABASE_URL);
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const client = project && /^https:\/\/[^/?#@]+$/i.test(project) && key
-  ? createClient(project, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+const client = project && isSharePointPublishableKey(key)
+  ? createClient<Database>(project, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      fetch: (input, init) => {
+        const timeout = AbortSignal.timeout(10_000);
+        const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+        return fetch(input, { ...init, signal, cache: "no-store", redirect: "error" });
+      },
+    },
+  })
   : null;
+
+const expiry = (session: Session) => (session.expires_at ?? 0) * 1000;
+const expired = (session: Session) => !(expiry(session) > Date.now());
+const expiredMessage = "La sesión ha vencido. Inicia sesión para continuar.";
 
 function readMessage(status: number, code: string) {
   if (status === 401) return "La sesión no está autorizada o ha vencido.";
@@ -27,33 +43,91 @@ export function LiveQa() {
   const [snapshot, setSnapshot] = useState<QaSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [authorization, setAuthorization] = useState("Sesión requerida");
+  const accepted = useRef<Session | null>(null);
+  const authToken = useRef<string | null>(null);
+  const readRequest = useRef<AbortController | null>(null);
+
+  const clearAccess = useCallback((message = "") => {
+    accepted.current = null;
+    readRequest.current?.abort();
+    readRequest.current = null;
+    setSession(null);
+    setSnapshot(null);
+    setBusy(false);
+    setError(message);
+  }, []);
+
+  const signOut = useCallback(async (message = "") => {
+    clearAccess(message);
+    setBusy(true);
+    try {
+      await client?.auth.signOut({ scope: "local" });
+    } catch {
+      // The in-memory client grant is already inaccessible to the QA view.
+    } finally {
+      setBusy(false);
+    }
+  }, [clearAccess]);
+
+  useEffect(() => {
+    if (!client) return;
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      authToken.current = next?.access_token ?? null;
+      const current = accepted.current;
+      if (current && (next?.user.id !== current.user.id || authToken.current !== current.access_token ||
+        event === "USER_UPDATED" || event === "PASSWORD_RECOVERY")) {
+        clearAccess("La sesión cambió. Inicia sesión para continuar.");
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+      authToken.current = null;
+      accepted.current = null;
+      readRequest.current?.abort();
+      readRequest.current = null;
+    };
+  }, [clearAccess]);
 
   useEffect(() => {
     if (!session) return;
-    const expire = () => {
-      setSession(null);
-      setSnapshot(null);
-      setAuthorization("Sesión requerida");
-      setError("La sesión ha vencido. Inicia sesión para continuar.");
-      void client?.auth.signOut({ scope: "local" });
+    const checkExpiry = () => {
+      if (accepted.current !== session || !expired(session)) return;
+      clearAccess(expiredMessage);
     };
-    const untilExpiry = (session.expires_at ?? 0) * 1000 - Date.now();
-    const timer = window.setTimeout(expire, Math.max(0, untilExpiry));
-    return () => window.clearTimeout(timer);
-  }, [session]);
+    const timer = window.setTimeout(() => {
+      if (accepted.current === session) clearAccess(expiredMessage);
+    }, Math.min(2_147_483_647, Math.max(0, expiry(session) - Date.now())));
+    window.addEventListener("focus", checkExpiry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", checkExpiry);
+    };
+  }, [session, clearAccess]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!client || busy) return;
-    const form = new FormData(event.currentTarget);
+    const fields = event.currentTarget;
+    const form = new FormData(fields);
+    fields.reset();
     setBusy(true);
     setError("");
     try {
       const result = await client.auth.signInWithPassword({ email: String(form.get("email")), password: String(form.get("password")) });
       if (result.error || !result.data.session) throw new Error();
-      setSession(result.data.session);
-      setAuthorization("Identidad autenticada · permiso por verificar");
+      const next = result.data.session;
+      const { data, error: profileError } = await readSupabaseProfile(client, next.user.id);
+      if (expired(next) || authToken.current !== next.access_token) {
+        clearAccess("La sesión no está disponible. Inicia sesión para continuar.");
+        return;
+      }
+      if (profileError || next.user.is_anonymous || data?.id !== next.user.id ||
+        data.is_active !== true || data.role !== "administrator") {
+        await signOut("Acceso denegado. Se requiere un perfil de administrador activo.");
+        return;
+      }
+      accepted.current = next;
+      setSession(next);
     } catch {
       setError("No se pudo iniciar sesión con la identidad ingresada.");
     } finally {
@@ -62,7 +136,15 @@ export function LiveQa() {
   }
 
   async function read() {
-    if (!session || busy) return;
+    const current = accepted.current;
+    if (!current || !project || !key || readRequest.current) return;
+    if (expired(current)) {
+      clearAccess(expiredMessage);
+      return;
+    }
+    const request = new AbortController();
+    readRequest.current = request;
+    const isCurrent = () => accepted.current === current && readRequest.current === request;
     setBusy(true);
     setSnapshot(null);
     setError("");
@@ -71,49 +153,47 @@ export function LiveQa() {
         method: "GET",
         cache: "no-store",
         redirect: "error",
-        headers: { Authorization: "Bearer " + session.access_token, apikey: key },
-        signal: AbortSignal.timeout(23_000),
+        headers: { Authorization: "Bearer " + current.access_token, apikey: key },
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(23_000)]),
       });
       const body = await response.json().catch(() => ({}));
+      if (!isCurrent()) return;
+      if (expired(current)) {
+        clearAccess(expiredMessage);
+        return;
+      }
       if (!response.ok) {
-        if (response.status === 401) {
-          setSession(null);
-          void client?.auth.signOut({ scope: "local" });
-        }
-        setAuthorization(response.status === 401 ? "Sesión requerida" : response.status === 403 ? "Acceso denegado" : "Lectura sin confirmar");
-        setError(readMessage(response.status, body.code));
+        const message = readMessage(response.status, body?.code);
+        if (response.status === 401 || response.status === 403) void signOut(message);
+        else setError(message);
         return;
       }
       if (body.snapshot?.source !== "sharepoint" || !Number.isFinite(Date.parse(body.snapshot.queriedAt)) ||
         !["complete", "partial"].includes(body.snapshot.coverage) || !Array.isArray(body.snapshot.orders) ||
         !Array.isArray(body.snapshot.diagnostics)) throw new Error();
-      if ((session.expires_at ?? 0) * 1000 <= Date.now()) return;
       setSnapshot(freezeSnapshot(body.snapshot));
     } catch {
-      setAuthorization("Lectura sin confirmar");
-      setError("No se pudo completar la conexión con el servicio de lectura.");
+      if (isCurrent()) setError("No se pudo completar la conexión con el servicio de lectura.");
     } finally {
-      setBusy(false);
+      if (isCurrent()) {
+        readRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
-  function signOut() {
-    setSnapshot(null);
-    setSession(null);
-    setAuthorization("Sesión requerida");
-    setError("");
-    void client?.auth.signOut({ scope: "local" });
-  }
-
-  return <Frame action={session && <button className="button" disabled={busy} onClick={signOut}>Cerrar sesión</button>}>
+  return <Frame restricted={!snapshot} action={session && <div className="access-actions">
+    {snapshot && <button className="button" onClick={() => void read()}>Volver a consultar</button>}
+    <button className="button" onClick={() => void signOut()}>Cerrar sesión</button>
+  </div>}>
     {snapshot && session ? <QaView snapshot={snapshot} /> : <section className="panel login">
-      <h2>Acceso QA a SharePoint</h2>
-      <p>Autorización · {authorization}</p>
+      <h1>Acceso QA a SharePoint</h1>
+      <p>{session ? "Perfil activo · permiso de lectura por verificar" : "Sesión requerida"}</p>
       {!client ? <p role="alert">El acceso SharePoint requiere la configuración del entorno QA protegido.</p> : session
         ? <button className="button primary" type="button" disabled={busy} onClick={() => void read()}>{busy ? "Consultando…" : "Consultar pedidos autorizados"}</button>
         : <form onSubmit={signIn}>
-          <label>Correo <input type="email" name="email" autoComplete="username" required /></label>
-          <label>Contraseña <input type="password" name="password" autoComplete="current-password" required /></label>
+          <label>Correo <input type="email" name="email" autoComplete="username" required disabled={busy} /></label>
+          <label>Contraseña <input type="password" name="password" autoComplete="current-password" required disabled={busy} /></label>
           <button className="button primary" disabled={busy}>{busy ? "Iniciando…" : "Iniciar sesión"}</button>
         </form>}
       {error && <p role="alert" className="error">{error}</p>}

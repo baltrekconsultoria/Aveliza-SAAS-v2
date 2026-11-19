@@ -1,0 +1,35 @@
+AVELIZA | F2-HW-05-A | DIAGNOSTICO SOLO LECTURA
+
+OBJETIVO
+Observar tarea Windows HW03, Avicola5, propiedad de puertos 5003/5005/5013,
+puerto web local 18768, salud y campos NO SENSIBLES de la API, e integridad de
+archivos instalados. NO imprime pesos.
+
+REQUISITOS
+Windows 11 Pro, PowerShell 5.1, usuario USER que tiene instalada la tarea HW03.
+Este paquete NO reemplaza HW03 ni cambia Hostinger, Java, Supabase o COM.
+
+INSTRUCCIONES (PowerShell normal, NO administrador)
+1. Extraer ZIP en carpeta propia (no dentro de la carpeta instalada HW03).
+2. Abrir PowerShell en esa carpeta.
+3. Ejecutar:
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Diagnostico-HW05.ps1"
+   Bypass aplica solo al proceso temporal, NO altera la politica permanente.
+4. Compartir el resultado textual. El informe puede mostrar PID y nombre de usuario;
+   eliminar esos datos si su politica interna los considera confidenciales.
+
+ESTADO INTERPRETACION
+- API 18768 DETENIDA si HW03 no esta en ejecucion: esperado fuera de pruebas.
+- 267009/0x41301: la tarea Windows esta ejecutandose, no es un fallo.
+- TCP 5003/5005/5013 escuchando en :: o 0.0.0.0: posible exposicion a LAN,
+  NO significa que el firewall permite ingreso. Solicitar revision a TI.
+- Conteo de clientes ESTABLISHED: fotografia de un momento; NO demuestra fuga.
+- Si un hash difiere, NO reinstalar ni sustituir nada automaticamente.
+
+ESTA PROHIBIDO
+- No detener Avicola5 ni apagar las balanzas para realizar este diagnostico.
+- No abrir COM en paralelo ni cambiar parametros del indicador.
+- No ejecutar lectores TCP adicionales ni modificar firewall.
+- No habilitar capturas operativas por tener lecturas numericas coincidentes.
+
+VERSION: F2-HW-05-A / diagnostico y linea base, no instalador.

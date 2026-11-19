@@ -1,6 +1,6 @@
 # F2-HW-04 | Investigación del estado de estabilidad de balanzas E. Accura 7510
 
-**Estado:** Investigación y auditoría estática de bytecode documentadas; pendiente evidencia del modelo/protocolo instalado. **NO AUTORIZA capturas reales.**
+**Estado:** Confirmado por SHA-256 que el JAR del disco del cliente contiene la misma clase de parser Java auditada; pendiente evidencia del modelo/protocolo RS-232 del indicador y confirmación del runtime en memoria. **NO AUTORIZA capturas reales.**
 **Base de trabajo:** HW03 `4dd3e68515be5cf7561579701a501ebb5f371030`.
 **Alcance:** solo documentación y técnicas de observación sin escritura. No se cambia Avicola5, COM, RS232, configuración C18/C19, calibración, Supabase, Hostinger ni el Programador de tareas.
 
@@ -39,7 +39,7 @@ El descarte de caracteres no numéricos en Java está confirmado mediante audito
 | Firmware y C18 real | Fabricante o técnico | Desconocido | Consultar sin modificar |
 | ST/US/OL RS232 disponible | Manual variante LP7510 | Hipótesis | Demostrar coincidencia con equipo |
 | LED/símbolo estable en indicador | Operador | Pendiente | Video/test visual |
-| Transformación en Java a TCP | Clases Java offline | Confirmada (clases entregadas) | Descarta estados y signo; correlacionar versión en ejecución |
+| Transformación en Java a TCP | Clases Java offline y JAR en PC | Confirmada por SHA-256 en el JAR del disco | Descarta estados y signo; runtime en memoria y señal RS-232 original no demostrados |
 | Unidades, gross/net y overload reales | Trama cruda | Pendiente | No inferir |
 
 ## 6. Contrato futuro (propuesta; no implementado)

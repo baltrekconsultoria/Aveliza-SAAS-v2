@@ -52,6 +52,43 @@ Configuración privada de la función, con valores aprovisionados por el propiet
 - `WAREHOUSE_T2_QA_MS_TENANT_ID`, `WAREHOUSE_T2_QA_MS_CLIENT_ID`, `WAREHOUSE_T2_QA_MS_CLIENT_SECRET`, `WAREHOUSE_T2_QA_MS_SITE_ID`.
 - `SUPABASE_URL` y `SUPABASE_ANON_KEY` provistos por el runtime. El navegador recibe solo `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para el modo live.
 
+## Habilitación controlada de un pedido
+
+### Preparación local
+
+El esquema conciliado tiene **GO de compatibilidad**. El lector comercial sigue en **NO-GO para despliegue** hasta aprobar el alcance de candidatos y completar la configuración y las autorizaciones del piloto. [Evidencia del esquema](WAREHOUSE_T2_R7_SHAREPOINT_INTEGRATION_QA.md#conciliación-del-inventario-real)
+
+| Control | Comportamiento del lector local |
+| --- | --- |
+| JWT, perfil y allowlist | Verifica el bearer contra `/auth/v1/user` de Supabase. Exige un usuario autenticado, UUID explícitamente permitido y perfil `administrator` activo consultado con el JWT del usuario. Los rechazos preceden a OAuth de Microsoft. CORS exige el origen exacto y todas las respuestas usan `no-store`. |
+| Cabecera y detalle | Obtiene una cabecera por cada ID fijado en el backend. El código admite hasta tres IDs. Para el primer piloto se configura y coteja exactamente uno. La consulta de unicidad pide hasta dos candidatos de cabecera con ID y `Title`. El detalle se limita a una página de hasta 20 candidatos. Con un ID, el presupuesto es de cinco GET a Graph y un POST de OAuth a Microsoft. |
+| Asociación | Exige ambos índices `Title` en runtime e igualdad literal y sensible a mayúsculas. Una cabecera ambigua, vacía o con unicidad indeterminada impide la lectura de detalle. Una continuación de detalle se marca parcial. Los IDs repetidos generan error, sin consolidación. |
+| Datos, memoria y logs | Conserva `null` frente a `0` y mantiene las cantidades de Confirmado y Preventa separadas. Solo usa GET contra Graph. El código carece de rutas de escritura, persistencia y logs de valores de pedidos. React mantiene el snapshot y las correcciones en memoria. Revisar por separado la configuración de captura de cuerpos y cabeceras del hosting, proxies y observabilidad. |
+
+**Límite de minimización.** La consulta de detalle pide los campos comerciales en la misma página que acredita el `Title` literal. Si Graph incluye candidatos de otros pedidos, el backend recibe sus campos antes de descartarlos. El navegador recibe el recuento de candidatos rechazados. El dueño de los datos y Alexis deben aprobar expresamente ese alcance dentro de los 20 candidatos. Si solo se autorizan campos comerciales de líneas ya acreditadas, el candidato actual queda bloqueado. La alternativa requiere una fase previa acotada con ID y `Title`, y una lectura comercial vinculada a esa evidencia. Su revisión debe contemplar cambios de `Title` entre solicitudes y un presupuesto nuevo. [Filtros y proyección de Graph](https://learn.microsoft.com/en-us/graph/api/listitem-list?view=graph-rest-1.0)
+
+1. Registrar en la ficha privada el proyecto `tvwjtuotawpamkgtiote`, la aprobación del ambiente y el origen HTTPS privado de `/qa-sharepoint/`. Usar el origen exacto en formato `https://host[:puerto]`, sin ruta ni barra final. Verificar el acceso privado al hosting y que el entorno excluya cuerpos y credenciales de su observabilidad.
+2. El propietario de Supabase coteja el UUID de la cuenta existente con `public.profiles.id`, `role = administrator` e `is_active = true`. Registrar solo ese UUID como valor de `WAREHOUSE_T2_QA_ALLOWED_USER_IDS` para el piloto. Confirmar que el usuario puede consultar su propio perfil con las políticas existentes.
+3. Obtener del dueño de los datos el `item.id` de una sola cabecera autorizada en `TBR_CLIENTES`. Cotejar la lista y el formato `^[1-9][0-9]{0,9}$`. El ID único va en `WAREHOUSE_T2_QA_HEADER_ITEM_IDS`, sin coma ni parámetros de consulta. Registrar por separado la autorización del alcance de candidatos.
+4. Cotejar IDs de sitio, listas y columnas `Title` con el inventario aprobado. El responsable de Microsoft confirma la vigencia y el alcance efectivo de la aplicación de lectura existente en ambas listas. El propietario comprueba la disponibilidad de todas las variables listadas arriba, incluidas `SUPABASE_URL` y `SUPABASE_ANON_KEY` del runtime. Los valores de backend se gestionan en Edge Functions Secrets del proyecto cuando se autorice la configuración. [Variables de Edge Functions](https://supabase.com/docs/guides/functions/secrets)
+5. Compilar el frontend con las variables públicas `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` del mismo proyecto, desde un entorno local autorizado. El artefacto sale en `dist-qa-sharepoint-live`. Su publicación pertenece a la fase remota.
+
+```powershell
+npm exec -- vite build --configLoader runner --config vite.sharepoint.config.ts --mode sharepoint-live
+```
+
+### Operaciones remotas después de autorización
+
+1. Obtener la aprobación del propietario para configurar y desplegar. Confirmar que el lector comercial conserva en `supabase/config.toml` la configuración `verify_jwt = false` del gateway. La validación de JWT, perfil y allowlist ocurre dentro del handler. Desde la raíz del worktree desplegar solo el lector revisado y verificar su versión en el Dashboard. La función de metadatos conserva su configuración. [Despliegue de Edge Functions](https://supabase.com/docs/guides/functions/deploy)
+
+```powershell
+& .\node_modules\.bin\supabase.cmd functions deploy warehouse-t2-sharepoint-qa-read --project-ref tvwjtuotawpamkgtiote
+& .\node_modules\.bin\supabase.cmd functions list --project-ref tvwjtuotawpamkgtiote
+```
+
+2. Publicar el artefacto protegido en el origen autorizado. Verificar CORS y `no-store`. Comprobar un GET sin bearer desde el origen aprobado para obtener 401 y un GET con origen ajeno para obtener 403. Si se autoriza una identidad existente fuera de la allowlist, comprobar su 403 desde el origen aprobado. Estos rechazos preceden a Graph. Registrar el estado HTTP y el control verificado.
+3. Con el pedido y los candidatos autorizados, la persona permitida inicia sesión en `/qa-sharepoint/` y pulsa **Consultar pedidos autorizados** una sola vez. Una sola ejecución es un control operativo del piloto. El endpoint aplica límites por solicitud. Revisar una cabecera como máximo y hasta 20 líneas, junto con procedencia, cobertura y **Diagnósticos**. Observar ambigüedades, continuaciones y tipos inválidos tal como se muestran. Las correcciones QA, si se prueban, quedan en memoria. Cerrar sesión al terminar. Registrar hora, versión, estado, cobertura y conteos, sin copiar datos del pedido ni credenciales. Ante 401/403, fallo del proveedor o resultado parcial, concluir esa ejecución con su diagnóstico.
+
 ## Desarrollo y pruebas
 
 ```text

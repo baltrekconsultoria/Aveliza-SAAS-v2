@@ -9,6 +9,7 @@ const header = "00000000-0000-0000-0000-000000000002";
 const detail = "00000000-0000-0000-0000-000000000003";
 const column = "00000000-0000-0000-0000-000000000004";
 const title = "PV O'Connor ";
+const unaccreditedCustomer = "Cliente sintético fuera del piloto";
 const env: Record<string, string> = {
   SUPABASE_URL: authOrigin, SUPABASE_ANON_KEY: "public-qa-key",
   WAREHOUSE_T2_QA_ALLOWED_ORIGIN: origin, WAREHOUSE_T2_QA_ALLOWED_USER_IDS: admin,
@@ -27,7 +28,8 @@ const detailItem = { id: "201", fields: {
 function harness(options: {
   userStatus?: number; userId?: string; anonymous?: boolean;
   active?: boolean; role?: string; missingProfile?: boolean; indexed?: boolean; duplicate?: boolean; headerNext?: boolean; detailNext?: boolean;
-  detailStatus?: number; brokenEnvelope?: boolean; malformed?: boolean; timeout?: boolean; config?: Record<string, string>;
+  detailStatus?: number; brokenEnvelope?: boolean; malformed?: boolean; timeout?: boolean;
+  detailCount?: number; duplicateDetail?: boolean; config?: Record<string, string>;
 } = {}) {
   const calls: { url: URL; init: RequestInit }[] = [];
   const transport: typeof fetch = async (input, init) => {
@@ -70,9 +72,15 @@ function harness(options: {
     if (options.timeout) throw new DOMException("private upstream detail", "TimeoutError");
     if (options.detailStatus) return Response.json({ upstream_private: "must not return" }, { status: options.detailStatus });
     if (options.brokenEnvelope) return Response.json({ value: [{ id: "201" }] });
+    if (options.duplicateDetail) return Response.json({ value: [detailItem, detailItem] });
+    if (options.detailCount !== undefined) {
+      return Response.json({ value: Array.from({ length: options.detailCount }, (_, index) => ({
+        ...detailItem, id: String(201 + index),
+      })) });
+    }
     const item = options.malformed ? { ...detailItem, fields: { ...detailItem.fields, cantidad: "0" } } : detailItem;
     return Response.json({
-      value: [item, { id: "202", fields: { ...detailItem.fields, Title: title.toLowerCase() } }],
+      value: [item, { id: "202", fields: { ...detailItem.fields, Title: title.toLowerCase(), cliente: unaccreditedCustomer } }],
       ...(options.detailNext && { "@odata.nextLink": "https://never-follow.example.test/private" }),
     });
   };
@@ -123,6 +131,7 @@ test("Lectura acotada con asociación literal y seis cantidades independientes",
   assert.equal(snapshot.coverage, "partial");
   assert.ok(snapshot.diagnostics.some(issue => issue.code === "unaccredited_detail_association"));
   assert.ok(!JSON.stringify(snapshot).includes('"202"'));
+  assert.ok(!JSON.stringify(snapshot).includes(unaccreditedCustomer));
   assert.equal(snapshot.orders.length, 1);
   const [order] = snapshot.orders;
   assert.equal(order.externalId, "157");
@@ -135,7 +144,23 @@ test("Lectura acotada con asociación literal y seis cantidades independientes",
     line.presaleQuantity, line.presaleFemaleQuantity, line.presaleMaleQuantity], [0, null, 11, 7, 2, 3]);
   assert.equal(snapshot.diagnostics[0].code, "customer_mismatch");
   assert.equal(calls.filter(({ url }) => url.hostname === "graph.microsoft.com").length, 5);
+  const detailQuery = calls.find(({ url }) => url.pathname.endsWith(detail + "/items"))?.url;
+  // The current projection requests commercial fields before the literal check.
+  assert.match(detailQuery?.searchParams.get("$expand") ?? "", /Title,cliente,Producto0/);
   assert.doesNotMatch(JSON.stringify(snapshot), /backend-token|test-secret|mock-token/);
+});
+
+test("Acepta 20 detalles y rechaza exceso o IDs repetidos sin deduplicar", async () => {
+  const fullPage = await harness({ detailCount: 20 }).request();
+  assert.equal(fullPage.status, 200);
+  assert.equal((await fullPage.json()).snapshot.orders[0].lines.length, 20);
+  for (const options of [{ detailCount: 21 }, { duplicateDetail: true }]) {
+    const { calls, request } = harness(options);
+    const response = await request();
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { code: "incomplete_data" });
+    assert.equal(calls.filter(({ url }) => url.pathname.endsWith(detail + "/items")).length, 1);
+  }
 });
 
 test("Diagnostica Title duplicado o unicidad incerta, sin consultar detalle", async () => {

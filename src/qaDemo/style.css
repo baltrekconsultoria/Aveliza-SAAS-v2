@@ -1,6 +1,7 @@
 /* QA theme: local tokens and scoped preview styles; no external fonts. */
 @import "tailwindcss";
 @import "../features/warehouseT2/WarehouseT2DispatchBoard.css";
+@import "../features/warehouseT2/WarehouseT2WeighingFocus.css";
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, sans-serif;

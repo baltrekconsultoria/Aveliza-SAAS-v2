@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleAlert, Scale, WifiOff } from "lucide-react";
+import { AlertTriangle, CircleAlert, Maximize2, Minimize2, Scale, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2QaCapturedProduct, WarehouseT2QaWeighingMode, WarehouseT2ReceptionContext, WarehouseT2ReceptionContextOption } from "./types";
 import { summarizeWarehouseT2QaSession } from "./weighingCalculations";
@@ -57,6 +57,7 @@ function NumberField({ label, value }: { label: string; value: number | string }
 }
 
 export function WarehouseT2WeighingHmi(props: Props) {
+  const [weighingFocus, setWeighingFocus] = useState(false);
   const [isCaptureTrayOpen, setIsCaptureTrayOpen] = useState(false);
   const [activeNumericField, setActiveNumericField] = useState<WarehouseT2NumericQaField | null>(null);
   const [numericEditBuffer, setNumericEditBuffer] = useState("");
@@ -81,6 +82,8 @@ export function WarehouseT2WeighingHmi(props: Props) {
   const [isOtherCratesOpen, setIsOtherCratesOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const restoreCaptureFocus = useRef(false);
+  const modeButtonRef = useRef<HTMLButtonElement>(null);
   const ticketDetailCloseRef = useRef<HTMLButtonElement>(null);
   const ticketDetailTriggerRef = useRef<HTMLButtonElement>(null);
   const numericEditReplacementPending = useRef(false);
@@ -105,13 +108,19 @@ export function WarehouseT2WeighingHmi(props: Props) {
 
   useEffect(() => {
     if (!isCaptureTrayOpen) return;
+    restoreCaptureFocus.current = true;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { if (preparedCaptureId) cancelQaRegistration(); else setIsCaptureTrayOpen(false); } };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isCaptureTrayOpen, preparedCaptureId]);
 
-  useEffect(() => { if (!isCaptureTrayOpen) triggerRef.current?.focus(); }, [isCaptureTrayOpen]);
+  useEffect(() => {
+    if (!isCaptureTrayOpen && restoreCaptureFocus.current) {
+      triggerRef.current?.focus({ preventScroll: true });
+      restoreCaptureFocus.current = false;
+    }
+  }, [isCaptureTrayOpen]);
 
   useEffect(() => {
     if (!ticketDetailId) return;
@@ -171,8 +180,8 @@ export function WarehouseT2WeighingHmi(props: Props) {
   useEffect(() => { if (ticketCloseError && ticketDetail && canCloseWarehouseT2QaTicket(ticketDetail)) setTicketCloseError(null); }, [ticketCloseError, ticketDetail]);
 
   useEffect(() => {
-    if (activeNumericField) numericEditorRef.current?.focus();
-  }, [activeNumericField]);
+    if (activeNumericField) numericEditorRef.current?.focus({ preventScroll: weighingFocus });
+  }, [activeNumericField, weighingFocus]);
 
   useEffect(() => {
     if (!activeNumericField || isCaptureTrayOpen || isShortcutConfigOpen) return;
@@ -192,14 +201,36 @@ export function WarehouseT2WeighingHmi(props: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeNumericField, activeNumericDescriptor?.allowsDecimal, isCaptureTrayOpen, isShortcutConfigOpen, numericEditBuffer]);
 
-  return <div className="relative min-h-[680px] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-700 bg-[#e7e7e7] p-2 text-slate-200 shadow-sm lg:h-[calc(100dvh-14.5rem)] lg:min-h-0">
-    <div className="flex min-w-0 flex-col gap-2">
+  return <div data-weighing-focus={weighingFocus ? "active" : undefined}
+    onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !weighingFocus || activeNumericField ||
+        isCaptureTrayOpen || ticketDetail || isClosedHistoryOpen || isShortcutConfigOpen || isOtherCratesOpen || reweighingCaptureId) return;
+      event.preventDefault();
+      setWeighingFocus(false);
+      modeButtonRef.current?.focus({ preventScroll: true });
+    }}
+    className="warehouse-weighing-hmi relative min-h-[680px] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-700 bg-[#e7e7e7] p-2 text-slate-200 shadow-sm lg:h-[calc(100dvh-14.5rem)] lg:min-h-0">
+    <div className="hmi-workstation flex min-w-0 flex-col gap-2">
+      <div className="hmi-focus-top flex shrink-0 flex-col gap-1">
+        <header className="hmi-mode-bar flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-300 bg-white px-3 py-1">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-sm font-bold text-zinc-950">{weighingFocus ? "Modo Pesaje" : "Pesaje HMI"}</h2>
+          <p className="text-xs font-semibold text-zinc-700">{props.hardwareReadOnly ? "Aveliza · Fase 2 · R7 QA · HW01 · SOLO LECTURA" : "Aveliza · Fase 2 · R7 QA · Datos sintéticos · Sin persistencia"}</p>
+        </div>
+        <button ref={modeButtonRef} type="button" aria-pressed={weighingFocus}
+          onClick={() => setWeighingFocus(!weighingFocus)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-cyan-800 bg-white px-3 text-xs font-bold text-cyan-950 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-700">
+          {weighingFocus ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
+          {weighingFocus ? "Salir del Modo Pesaje" : "Entrar en Modo Pesaje"}
+        </button>
+      </header>
       {props.hardwareReadOnly && <p role="status" className="shrink-0 rounded-sm border border-cyan-500 bg-[#123a48] px-3 py-2 text-xs font-semibold text-cyan-50">BALANZAS REALES / SOLO LECTURA — estabilidad no comprobada; botones Capturar deshabilitados. Las pesadas no se guardan.</p>}
       {!props.hardwareReadOnly && captureDiagnostic && <p role="status" className="shrink-0 rounded-sm border border-amber-500 bg-amber-950 px-3 py-2 text-xs font-semibold text-amber-100">{captureDiagnostic}</p>}
-      <div aria-label="Mesa de pesaje QA" className="grid min-w-0 shrink-0 gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-    <div className="min-w-0 space-y-2">
-      <section aria-label="Balanzas y datos rápidos" className="min-w-0 rounded-md border border-zinc-300 bg-zinc-50 p-2">
-        <div className="grid grid-cols-2 gap-2 min-[370px]:grid-cols-3">{props.readings.map((reading) => {
+      </div>
+      <div aria-label="Mesa de pesaje QA" className="hmi-workbench grid min-w-0 shrink-0 gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+    <div className="hmi-equipment min-w-0 space-y-2">
+      <section aria-label="Balanzas y datos rápidos" className="hmi-scales min-w-0 rounded-md border border-zinc-300 bg-zinc-50 p-2">
+        <div className="hmi-scale-cards grid grid-cols-2 gap-2 min-[370px]:grid-cols-3">{props.readings.map((reading) => {
             const readOnly = props.hardwareReadOnly || reading.source === "hardware";
             const canCapture = !readOnly && captureValidation(reading).ok;
             const anomaly = readOnly || !reading.online || !reading.stable;
@@ -207,13 +238,13 @@ export function WarehouseT2WeighingHmi(props: Props) {
               <div className="flex flex-wrap items-center justify-between gap-1"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{reading.scaleId}</span>{!reading.online ? <WifiOff className="size-3.5 text-red-500" aria-label="Offline" /> : anomaly ? <AlertTriangle className="size-3.5 text-amber-600" aria-label={readOnly ? "Estabilidad no comprobada" : "Inestable"} /> : <Scale className="size-3.5 text-slate-400" aria-label="Lectura disponible" />}</div>
               <p className="mt-2 rounded-sm border border-slate-600 bg-slate-950 px-2 py-2 text-right font-mono text-2xl font-bold leading-none text-slate-100">{readOnly && !reading.online ? "—" : reading.weightKg.toFixed(1)}</p>
               <p className="mt-1 text-[10px] text-slate-500">kg · {readOnly && !reading.online ? "—" : new Date(reading.capturedAt).toLocaleTimeString()}</p>
-              {anomaly ? <p className={`mt-1 flex items-center gap-1 text-[10px] font-bold ${!reading.online ? "text-red-500" : "text-amber-700"}`}>{!reading.online ? <><WifiOff className="size-3" /> OFFLINE</> : <><AlertTriangle className="size-3" /> {readOnly ? "ESTABILIDAD NO COMPROBADA" : "INESTABLE"}</>}</p> : <p className="mt-1 text-[10px] font-semibold text-emerald-500">LECTURA ESTABLE</p>}
+              {anomaly ? <p className={`mt-1 flex items-center gap-1 text-[10px] font-bold ${!reading.online ? "text-red-500" : "text-amber-700"}`}>{!reading.online ? <><WifiOff className="size-3" /> OFFLINE</> : <><AlertTriangle className="size-3" /> {readOnly ? "ONLINE · ESTABILIDAD NO COMPROBADA" : "INESTABLE"}</>}</p> : <p className="mt-1 text-[10px] font-semibold text-emerald-500">LECTURA ESTABLE</p>}
               <button type="button" disabled={!canCapture} onClick={() => { if (readOnly) return; const reason = props.onCapture(reading, Boolean(activeNumericField)); if (reason) setTicketNotice(reason); }} className="mt-2 min-h-11 w-full rounded-sm border border-[#334155] bg-[#111827] px-2 text-[11px] font-extrabold uppercase text-white outline-none enabled:hover:bg-[#1f2937] focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850 disabled:cursor-not-allowed disabled:border-[#9ca3af] disabled:bg-[#e5e7eb] disabled:text-[#4b5563] disabled:hover:bg-[#e5e7eb]">Capturar</button>
             </article>;
           })}</div>
 
-        <div className={`mt-2 grid items-start gap-2 ${activeNumericDescriptor ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,11.5rem)]" : ""}`}>
-          <div className="min-w-0 rounded-md border border-zinc-300 bg-white p-2">
+        <div className={`hmi-data-edit mt-2 grid items-start gap-2 ${activeNumericDescriptor ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,11.5rem)]" : ""}`}>
+          <div className="hmi-data-panel min-w-0 rounded-md border border-zinc-300 bg-white p-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-zinc-900">Datos de pesaje</h2>
               <div role="group" aria-label="Modalidad de pesaje" className="flex flex-wrap gap-1">
@@ -240,17 +271,17 @@ export function WarehouseT2WeighingHmi(props: Props) {
             </dl>
           </div>
         {activeNumericDescriptor && <section ref={numericEditorRef} tabIndex={-1} aria-label="Teclado táctil numérico QA"
-          className="self-start rounded-md border border-cyan-600 bg-white p-2 outline-none sm:max-xl:max-w-xs">
+          className="hmi-number-pad self-start rounded-md border border-cyan-600 bg-white p-2 outline-none sm:max-xl:max-w-xs">
           <header className="mb-2">
             <h2 className="text-xs font-bold text-cyan-950">Editar {activeNumericDescriptor.label}</h2>
             <output aria-live="polite" className="mt-1 block min-h-9 rounded border border-cyan-300 bg-cyan-50 px-2 py-1 text-right font-mono text-base font-bold text-zinc-900">{numericEditBuffer || "—"}</output>
           </header>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="hmi-number-pad-keys grid grid-cols-3 gap-1">
             {"123456789".split("").map((key) => <button key={key} type="button" className={`${numericKeyClass} text-sm`} onClick={() => appendNumericKey(key)}>{key}</button>)}
             <button type="button" className={`${numericKeyClass} text-sm ${activeNumericDescriptor.allowsDecimal ? "" : "col-span-2"}`} onClick={() => appendNumericKey("0")}>0</button>
             {activeNumericDescriptor.allowsDecimal && <button type="button" aria-label="Decimal" disabled={!activeNumericDescriptor?.allowsDecimal} className={`${numericKeyClass} text-sm`} onClick={() => appendNumericKey(".")}>.</button>}
             <button type="button" className={`${numericKeyClass} text-[11px]`} onClick={eraseNumericKey}>Borrar</button>
-            <div className="col-span-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1.08fr)] gap-1">
+            <div className="hmi-number-pad-actions col-span-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1.08fr)] gap-1">
               <button type="button" className={`${numericKeyClass} text-[11px]`} onClick={clearNumericEdit}>Limpiar</button>
               <button type="button" onClick={confirmNumericEdit} disabled={!isNumericEditValid} aria-describedby={numericEditErrorMessage ? "warehouse-t2-numeric-edit-error" : undefined}
                 className="min-h-11 rounded border border-emerald-800 bg-emerald-800 px-0.5 text-[11px] font-bold text-white outline-none hover:bg-emerald-900 focus-visible:ring-2 focus-visible:ring-cyan-700 disabled:border-zinc-400 disabled:bg-zinc-200 disabled:text-zinc-700">Confirmar</button>
@@ -263,7 +294,10 @@ export function WarehouseT2WeighingHmi(props: Props) {
 
         </div>
 
-        <section aria-label="Envases" className="mt-2 rounded-md border border-zinc-300 bg-white p-2">
+      </section>
+
+      <div className="hmi-tools min-w-0 space-y-2">
+      <section aria-label="Envases" className="hmi-crates rounded-md border border-zinc-300 bg-white p-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-zinc-900">Envases QA</h2>
             <p className="rounded border-2 border-[#0e7490] bg-[#ecfeff] px-2 py-1 text-right text-[12px] font-extrabold leading-tight text-[#0f172a]">{unitsMode ? "SIN JABAS · ENVASE SE · TARA: 0.0 kg" : props.selectedCrateTypeCode ? `ENVASE QA: ${props.selectedCrateTypeCode} · TARA: ${props.taraUnitaria.toFixed(1)} kg` : "Seleccione un envase QA"}</p>
@@ -284,10 +318,9 @@ export function WarehouseT2WeighingHmi(props: Props) {
             <button type="button" disabled={Boolean(activeNumericField) || unitsMode} onClick={() => setIsOtherCratesOpen(true)}
               className={`${choiceClass} shrink-0 px-2 text-xs`}>Otros envases QA</button>
           </div>
-        </section>
       </section>
 
-      <section aria-label="Comandos rápidos" className="min-w-0 rounded-md border border-zinc-300 bg-white p-2">
+      <section aria-label="Comandos rápidos" className="hmi-products min-w-0 rounded-md border border-zinc-300 bg-white p-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-zinc-900">Productos y atajos QA</h2>
           <button type="button" onClick={() => { resetShortcutForm(); setIsShortcutConfigOpen(true); }}
@@ -308,9 +341,10 @@ export function WarehouseT2WeighingHmi(props: Props) {
         {props.selectedShortcutId && <p className="mt-1 text-xs font-semibold text-cyan-900">ATAJO SELECCIONADO · {props.shortcuts.find((item) => item.id === props.selectedShortcutId)?.code} · {props.avesRealesManuallyCorrected ? `aves reales corregidas manualmente (${props.avesReales}; teóricas ${props.avesTeoricas})` : "aves reales propuestas automáticamente"}.</p>}
         <p className="mt-1 text-xs text-zinc-700">{unitsMode ? "Sin jabas: el atajo solo elige el producto. Ingrese las aves manualmente." : "Seleccionar no cambia tara, envase ni registra una captura."}</p>
       </section>
+      </div>
     </div>
 
-    <aside aria-label="Contexto operativo QA" className="min-w-0 space-y-2">
+    <aside aria-label="Contexto operativo QA" className="hmi-context min-w-0 space-y-2">
       <section aria-label="Proveedores módulos y contexto QA" className="min-w-0 rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
         <h2 className="text-sm font-bold">Proveedores · Módulos</h2>
         <p className="mt-0.5 text-xs text-zinc-700">Contexto T1 · solo lectura · pedidos de compra</p>
@@ -347,18 +381,21 @@ export function WarehouseT2WeighingHmi(props: Props) {
       </div>
 
       <section className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-sm border border-slate-600 bg-slate-850 px-3 py-1" aria-label="Resumen descriptivo de sesión QA"><dl className="flex flex-wrap items-end gap-x-5 gap-y-1 text-[10px]"><div><dt className="text-slate-500">Capturas QA</dt><dd className="font-bold text-slate-100">{summary.captureCount}</dd></div><div><dt className="text-slate-500">Registros QA</dt><dd className="font-bold text-slate-100">{props.qaRegistrations.length}</dd></div><div><dt className="text-slate-500">Capturas pendientes de registro QA</dt><dd className="font-bold text-slate-100">{pendingRegistrationCount}</dd></div><div><dt className="text-slate-500">Peso neto acumulado</dt><dd className="font-bold text-slate-100">{formatKg(summary.netWeightKg)}</dd></div><div><dt className="text-slate-500">Jabas capturadas</dt><dd className="font-bold text-slate-100">{summary.crateCount}</dd></div></dl><div className="flex gap-2"><button type="button" onClick={() => setIsClosedHistoryOpen(true)} className="min-h-10 rounded-sm border border-slate-600 px-3 text-[10px] font-extrabold text-slate-100">Historial cerrados ({closedTickets.length})</button><button ref={triggerRef} type="button" onClick={() => setIsCaptureTrayOpen(true)} className="min-h-10 rounded-sm border border-slate-600 bg-slate-200 px-3 text-[10px] font-extrabold text-slate-950 outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850">Revisar capturas QA ({summary.captureCount})</button></div></section>
+      <div className="hmi-ticket-notices flex shrink-0 flex-col gap-1">
       {props.pendingReweighingCaptureId && <div role="status" className="rounded border border-amber-400 bg-amber-950 p-2 text-xs font-bold text-amber-100">Repesaje pendiente en {props.pendingReweighingTicketCode} · {props.pendingReweighingCaptureId}. Complete este repesaje antes de iniciar otro. <button type="button" onClick={() => { props.onContinueReweighing(); setTicketDetailId(null); }} className="ml-2 min-h-10 rounded border border-amber-300 px-2">Continuar repesaje</button></div>}
       {props.selectedTicket && <p role="status" className="shrink-0 rounded-sm border border-cyan-300 bg-cyan-950 px-3 py-2 text-xs font-bold text-cyan-100">Ticket {props.selectedTicket.code} seleccionado · las nuevas capturas válidas se asociarán explícitamente a este ticket QA.</p>}
       {ticketNotice && <p role="status" className="shrink-0 rounded-sm border border-amber-400 bg-amber-950 px-3 py-2 text-xs font-bold text-amber-100">{ticketNotice}</p>}
-      {props.selectedTicket && props.captures.some((capture) => !isWarehouseT2QaCaptureAssociated(props.tickets, capture.id)) && <section aria-label="Asociar captura a ticket seleccionado" className="shrink-0 rounded-sm border border-cyan-500 bg-slate-900 p-2 text-xs"><b>Capturas sin ticket: </b>{props.captures.filter((capture) => !isWarehouseT2QaCaptureAssociated(props.tickets, capture.id)).map((capture) => <button key={capture.id} type="button" disabled={Boolean(activeNumericField)} onClick={() => assignCaptureToSelectedTicket(capture)} className="ml-2 min-h-10 rounded border border-cyan-600 px-2 font-bold disabled:opacity-50">Asociar {capture.id.slice(0, 8)} · {formatKg(capture.pesoNeto)}</button>)}</section>}
+      {props.selectedTicket && props.captures.some((capture) => !isWarehouseT2QaCaptureAssociated(props.tickets, capture.id)) && <section aria-label="Asociar captura a ticket seleccionado" className="hmi-unassigned-captures shrink-0 rounded-sm border border-cyan-500 bg-slate-900 p-2 text-xs"><b>Capturas sin ticket: </b>{props.captures.filter((capture) => !isWarehouseT2QaCaptureAssociated(props.tickets, capture.id)).map((capture) => <button key={capture.id} type="button" disabled={Boolean(activeNumericField)} onClick={() => assignCaptureToSelectedTicket(capture)} className="ml-2 min-h-10 rounded border border-cyan-600 px-2 font-bold disabled:opacity-50">Asociar {capture.id.slice(0, 8)} · {formatKg(capture.pesoNeto)}</button>)}</section>}
 
-      <div className="flex shrink-0 flex-col gap-2">
-        <section aria-label="Siete posiciones de tickets QA" className="min-w-0 overflow-x-auto pb-1 [scrollbar-gutter:stable]" tabIndex={0} aria-describedby="warehouse-t2-ticket-scroll-hint"><p id="warehouse-t2-ticket-scroll-hint" className="mb-1 text-[10px] font-semibold text-slate-600 xl:hidden">Deslice horizontalmente para ver todas las listas y sus acciones.</p><div className="grid min-w-[1100px] grid-cols-7 gap-1.5 xl:min-w-0">{prototypeLists.map((number) => {
+      </div>
+
+      <div className="hmi-ticket-band flex shrink-0 flex-col gap-2">
+        <section aria-label="Siete posiciones de tickets QA" className="hmi-ticket-positions min-w-0 overflow-x-auto pb-1 [scrollbar-gutter:stable]" tabIndex={0} aria-describedby="warehouse-t2-ticket-scroll-hint"><p id="warehouse-t2-ticket-scroll-hint" className="mb-1 text-[10px] font-semibold text-slate-600 xl:hidden">Deslice horizontalmente para ver todas las listas y sus acciones.</p><div className="hmi-ticket-grid grid min-w-[1100px] grid-cols-7 gap-1.5 xl:min-w-0">{prototypeLists.map((number) => {
           const highlight = "border-slate-600";
           const ticket = openTicketsByPosition.get(number); const totals = ticket ? calculateWarehouseT2QaTicketTotals(ticket) : null; const selected = ticket?.id === props.selectedTicketId;
-          return <article key={number} aria-label={`Lista ${number}: ${ticket ? `ticket ${ticket.code} abierto` : "libre"}`} className={`flex min-h-[236px] flex-col rounded-sm border bg-slate-900 ${highlight} ${selected ? "ring-2 ring-white" : ""}`}>
+          return <article key={number} aria-label={`Lista ${number}: ${ticket ? `ticket ${ticket.code} abierto` : "libre"}`} className={`hmi-ticket-card flex min-h-[236px] flex-col rounded-sm border bg-slate-900 ${highlight} ${selected ? "ring-2 ring-white" : ""}`}>
             <header className="border-b border-slate-600 bg-slate-800 px-1.5 py-1.5"><p className="text-[10px] font-extrabold uppercase tracking-tight text-slate-200">Lista {number}</p><p className="text-[9px] uppercase text-slate-500">{ticket ? "Abierto" : "Libre"}{selected ? " · Seleccionado" : ""}</p></header>
-            <div className="flex flex-1 flex-col p-1.5">{ticket && totals ? <><p className="font-mono text-xs font-extrabold text-white">{ticket.code}</p><dl className="mt-2 space-y-1 text-[9px]"><div>Pesadas: <b>{totals.weighingCount}</b></div><div>Jabas: <b>{totals.crateCount}</b></div><div>Aves reales: <b>{totals.actualBirds}</b></div><div>Kg netos: <b>{formatKg(totals.netWeightKg)}</b></div></dl><div className="mt-2 overflow-x-auto"><table className="min-w-full text-left text-[8px]"><thead className="text-slate-500"><tr><th>Producto</th><th>Neto</th><th>Jabas</th><th>Aves</th><th>Envase</th></tr></thead><tbody>{ticket.weighings.map(({ captureId, capturedSnapshot }) => <tr key={captureId} className="border-t border-slate-700"><td>{captureProductLabel(capturedSnapshot)}</td><td>{capturedSnapshot.pesoNeto.toFixed(2)}</td><td>{capturedSnapshot.cantidadJabas}</td><td>{capturedSnapshot.avesReales}</td><td>{capturedSnapshot.container.code ?? "Sin envase"}</td></tr>)}</tbody></table>{ticket.weighings.length === 0 && <p className="py-1 text-[8px] text-slate-500">Sin pesadas asociadas.</p>}</div><button ref={selected ? ticketDetailTriggerRef : undefined} type="button" disabled={Boolean(activeNumericField)} onClick={(event) => { ticketDetailTriggerRef.current = event.currentTarget; if (selected) selectTicket(ticket.id, true); else selectTicket(ticket.id); }} aria-pressed={selected} className="mt-auto min-h-11 rounded border border-cyan-500 bg-cyan-950 px-1 text-[10px] font-extrabold text-cyan-100 outline-none hover:bg-cyan-900 focus-visible:ring-2 focus-visible:ring-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-50">{selected ? "Ver detalles" : "Seleccionar lista"}</button></> : <><p className="flex flex-1 items-center text-center text-[10px] leading-tight text-slate-400">Estado Libre</p><button type="button" disabled={Boolean(activeNumericField)} onClick={() => props.onCreateTicket(number)} className="min-h-11 rounded border border-emerald-600 bg-emerald-950 px-1 text-[10px] font-extrabold text-emerald-100 outline-none hover:bg-emerald-900 focus-visible:ring-2 focus-visible:ring-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-50">Crear ticket</button></>}</div>
+            <div className="hmi-ticket-body flex flex-1 flex-col p-1.5">{ticket && totals ? <><p className="font-mono text-xs font-extrabold text-white">{ticket.code}</p><dl className="hmi-ticket-totals mt-2 space-y-1 text-[9px]"><div>Pesadas: <b>{totals.weighingCount}</b></div><div>Jabas: <b>{totals.crateCount}</b></div><div>Aves reales: <b>{totals.actualBirds}</b></div><div>Kg netos: <b>{formatKg(totals.netWeightKg)}</b></div></dl><div className="hmi-ticket-entries mt-2 overflow-x-auto" role="region" aria-label={`Pesadas de la lista ${number}`} tabIndex={0}><table className="min-w-full text-left text-[8px]"><thead className="text-slate-500"><tr><th>Producto</th><th>Neto</th><th>Jabas</th><th>Aves</th><th>Envase</th></tr></thead><tbody>{ticket.weighings.map(({ captureId, capturedSnapshot }) => <tr key={captureId} className="border-t border-slate-700"><td>{captureProductLabel(capturedSnapshot)}</td><td>{capturedSnapshot.pesoNeto.toFixed(2)}</td><td>{capturedSnapshot.cantidadJabas}</td><td>{capturedSnapshot.avesReales}</td><td>{capturedSnapshot.container.code ?? "Sin envase"}</td></tr>)}</tbody></table>{ticket.weighings.length === 0 && <p className="py-1 text-[8px] text-slate-500">Sin pesadas asociadas.</p>}</div><button ref={selected ? ticketDetailTriggerRef : undefined} type="button" disabled={Boolean(activeNumericField)} onClick={(event) => { ticketDetailTriggerRef.current = event.currentTarget; if (selected) selectTicket(ticket.id, true); else selectTicket(ticket.id); }} aria-pressed={selected} className="mt-auto min-h-11 rounded border border-cyan-500 bg-cyan-950 px-1 text-[10px] font-extrabold text-cyan-100 outline-none hover:bg-cyan-900 focus-visible:ring-2 focus-visible:ring-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-50">{selected ? "Ver detalles" : "Seleccionar lista"}</button></> : <><p className="flex flex-1 items-center text-center text-[10px] leading-tight text-slate-400">Estado Libre</p><button type="button" disabled={Boolean(activeNumericField)} onClick={() => props.onCreateTicket(number)} className="min-h-11 rounded border border-emerald-600 bg-emerald-950 px-1 text-[10px] font-extrabold text-emerald-100 outline-none hover:bg-emerald-900 focus-visible:ring-2 focus-visible:ring-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-50">Crear ticket</button></>}</div>
             <footer className="border-t border-slate-700 px-1.5 py-1 text-[9px] text-slate-500">QA · sin persistencia</footer>
           </article>;
         })}</div></section>

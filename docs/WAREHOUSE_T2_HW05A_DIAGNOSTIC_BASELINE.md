@@ -38,3 +38,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Diagnostico-HW05.ps1"
 - Solo tras revisar evidencia: HW05-B (estados, telemetría mínima, endpoints de versión y mejor recuperación), HW05-C (endurecimiento HTTP y autenticación local con consentimiento), HW05-D (actualización reversible). No reintentar conexiones Java automáticamente.
 
 **STOP:** Cualquier cambio real del conector exige ventana de mantenimiento y plan de rollback con el operador. Mantener `stable=false` y Capturar bloqueado.
+
+## Verificación en Windows 11 del cliente — 2026-11-19 14:35:51 (hora local reportada)
+Se ejecutó `Diagnostico-HW05.ps1` como `DESPCH4-PRINCIP\\USER` sin errores de ejecución y sin cambios al sistema.
+
+**Resultados confirmados:**
+- Tarea `Aveliza-HW03-QA-Conector`: `Running`, `MSFT_TaskLogonTrigger`, `IgnoreNew`, código `267009 (0x41301)` (tarea en ejecución).
+- `Avicola5`: PID `7348`. Los listeners TCP `5003`, `5005`, `5013` pertenecen a ese PID y aparecen vinculados a `::`. Cada uno tiene **2 conexiones ESTABLISHED** en la tabla (no hay evidencia suficiente para clasificar fuga o duplicación).
+- API HW03 en `127.0.0.1:18768`, PID `12456`; `/health` identifica `AVELIZA_HW03_QA`, modo `SOLO_LECTURA`.
+- BAL-01 COM5: conectado, fresco, 39 ms; BAL-02 COM3: conectado, fresco, 44 ms; BAL-03 COM13: conectado, fresco, 37 ms.
+- Integridad `bin\\node.exe`: OK; `lector_hw03.cjs`: OK.
+- **Tres advertencias:** escuchas Java `::` para 5003/5005/5013; existe potencial alcance de red, pero **no se ha demostrado accesibilidad desde LAN o internet**. Requiere auditoría del firewall y de las direcciones pares.
+
+**Estado:** HW05-A PASS con observación de red. No modifica Avicola5, no autoriza `stable=true` ni capturas operativas.
+
+**Siguiente gate — solo lectura:** identificar los extremos/propietarios de las conexiones existentes (Get-NetTCPConnection de puertos 5003/5005/5013), sin abrir conexiones TCP. Separadamente revisar políticas Firewall de Windows con TI antes de recomendar cambios. Mantener HW03 en ejecución sin reinstalarlo ni reiniciarlo durante diagnóstico.

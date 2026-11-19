@@ -1,5 +1,8 @@
 # DB-01 | Contrato funcional y modelo conceptual T2 para futura persistencia Supabase
 
+
+> **ADENDA DB-01.1 (2026-11-19):** [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md) establece **nueva carga/id_carga para cada salida**, **una pesada operativa y entrega por pedido**, merma firmada negativa `final−inicial` para puntos comparables (100→97 = −3 kg/−3 %), y **CONTROL como repesada separada sin movimiento ni impacto operativo**. La condición de permitir segunda salida con la primera sin liquidar (tras retorno y traslado de saldo) es **propuesta por ratificar**. Cualquier modelo anterior que trataba recarga como misma `id_carga` hasta liquidar, o aplicaba «toda lectura de balanza equivale a movimiento», queda superado por esta adenda. La máquina de estados y FKs siguen sin aprobar.
+
 **Fecha:** 2026-11-19  
 **Estado:** DISEÑO DOCUMENTADO / LISTO PARA REVISIÓN FUNCIONAL — **NO APROBADO PARA DB-02**  
 **Ámbito:** Fase 2, Despacho T2, almacén móvil, cargas, asignaciones, movimientos y evidencia de pesadas.  

@@ -168,7 +168,8 @@
         "Validar con TI herencia de Chofer C-001→C-002 en misma unidad: cambio de chofer, asignación real, idempotencia transaccional, vencimientos y revocación global.",
         "Revisar y aprobar con TI la propuesta de permisos por actor, acción y carga, bootstrap de Administradores gestores y mapeo de la función Auxiliar.",
         "Identificar fuente de facultades y revocación",
-        "Probar auth.uid + cuenta activa + pertenencia en staging"
+        "Probar auth.uid + cuenta activa + pertenencia en staging",
+        "Decisión formal TI/Funcional sobre revocación por carga y subárbol, autoasignación a Chofer sustituto y seguridad ante carreras revocación/herencia."
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
       "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md",
@@ -177,7 +178,15 @@
       "qa_mock_permissions": "tools/db02h/permissions-qa.cjs",
       "qa_status": "mock_automatic_inheritance_not_real_jwt_rls",
       "driver_grant_inheritance_confirmed_evidence": "docs/db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md",
-      "driver_grant_inheritance_policy": "AUTOMATIC_ACTIVE_DRIVER_GRANTS_ON_NEXT_LOAD_SAME_TRUCK"
+      "driver_grant_inheritance_policy": "AUTOMATIC_ACTIVE_DRIVER_GRANTS_ON_NEXT_LOAD_SAME_TRUCK",
+      "p06_ti_contract": "docs/db02j/DB02J_P06_PERMISSIONS_INHERITANCE_REVOCATION_TECH_CONTRACT.md",
+      "p06_staging_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md",
+      "p06_revocation_modes_proposed_not_approved": [
+        "LOAD_ONLY",
+        "SUBTREE"
+      ],
+      "p06_isolated_mock_test": "tools/db02h/permissions-qa.test.cjs",
+      "p06_ti_review_status": "PROPOSED_AWAITING_TI_FUNCTIONAL_SIGNOFF"
     },
     {
       "id": "P07",
@@ -186,7 +195,9 @@
       "status": "open",
       "owner": "TI/Data",
       "evidence": null,
-      "blocking_for": "staging"
+      "blocking_for": "staging",
+      "staging_observed": "ONLY_OPERATIVE_PROJECT_CONNECTED_NO_BRANCHES",
+      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md"
     },
     {
       "id": "P08",
@@ -195,7 +206,8 @@
       "status": "open",
       "owner": "TI/Data",
       "evidence": null,
-      "blocking_for": "staging"
+      "blocking_for": "staging",
+      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md"
     },
     {
       "id": "P09",

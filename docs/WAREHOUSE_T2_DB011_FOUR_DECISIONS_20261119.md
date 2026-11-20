@@ -1,5 +1,7 @@
 # DB-01.1 — Decisiones funcionales recibidas tras la consulta al cliente
 
+> **DECISIÓN RATIFICADA POSTERIORMENTE — 2026-11-20:** La propuesta DB01-01a de permitir segunda salida antes de liquidar **ahora está expresamente CONFIRMADA por el cliente** con una condición acumulativa: la carga anterior retornó, **todo** su saldo fue transferido y registrado en Fijo o nueva carga, y no existe duplicación de existencias. Ver [WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md). La mención «PROPUESTA» a continuación documenta el estado **histórico del 2026-11-19**, no el estado vigente. Permanecen pendientes método de pesada de traslados, autorización de éstos y semántica técnica de saldos/RLS.
+
 **Fecha:** 2026-11-19.  
 **Fuente:** cuatro respuestas textuales recibidas del interlocutor del proyecto en esta conversación, posteriores a la consulta realizada con Roberto. Las respuestas se tratan como **decisiones comunicadas por el proyecto**; la segunda salida sin liquidación se identifica expresamente como **propuesta** y no se eleva a regla definitiva.  
 **Estado:** REGLAS FUNCIONALES ACTUALIZADAS / DETALLES Y GATES PENDIENTES.  

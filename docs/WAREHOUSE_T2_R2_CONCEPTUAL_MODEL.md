@@ -1,5 +1,8 @@
 # Warehouse T2 — Modelo conceptual R2.1
 
+> **ADENDA DE CAMPO DB-01.3 (2026-11-20):** [WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md](WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md). Roberto confirma por mensaje: el chofer puede recolocar devoluciones entre **varios clientes**, retornando sin producto o descargando en sede; ejemplo 20 jabas devueltas → 10 + 5 a clientes, 5 a sede. El celular debe mostrar devoluciones disponibles. Una salida ordinaria para cliente definido no se divide; excepción de ruta provincial con cliente genérico pendiente de precisar. Estas declaraciones enriquecen el modelo conceptual sin habilitar schema, ledger, balanza o producción.
+
+
 **Estado:** consolidación funcional y arquitectónica documental. **No autoriza implementación productiva, SQL, migraciones ni cambios remotos.**
 
 **Referencia de línea base:** [WAREHOUSE_T2_REBASELINE_V11.md](WAREHOUSE_T2_REBASELINE_V11.md) y [WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md](WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md).

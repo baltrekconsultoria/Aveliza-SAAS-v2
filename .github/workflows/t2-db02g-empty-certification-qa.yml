@@ -1,4 +1,4 @@
-name: "DB-02-G empty truck client certification QA (proposal)"
+name: "DB-02-G confirmed digital recorder QA"
 
 on:
   push:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   isolated-certification-qa:
-    name: Synthetic attestation, recorder and departure gates (no databases)
+    name: Synthetic confirmed recorder and departure gates (no databases)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -38,14 +38,16 @@ jobs:
           const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
           const g=m.gates.find(x=>x.id==='P02');
           assert.equal(g.status,'open');
-          assert.equal(g.qa_proposal_status,'unconfirmed_recorder_functional_responsibility');
+          assert.equal(g.qa_proposal_status,'recorder_functional_choice_confirmed_technical_authorization_pending');
+          assert.equal(g.confirmed_recorder_choice,'AUXILIAR_O_CHOFER');
+          assert.equal(g.certification_recorder_confirmed_evidence,'docs/db02g/DB02G_P02_RECORDER_CONFIRMED_20261120.md');
           assert.equal(g.certification_recorder_proposal,'docs/db02g/DB02G_EMPTY_CERTIFICATION_P02_PROPOSAL.md');
           assert.equal(m.staging_created,false);
           assert.equal(m.production_ddl_applied,false);
           assert.equal(m.production_migrations_applied,false);
           assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
           assert.ok(Object.values(m.approvals).every(x=>x===null));
-          console.log('DB02G gate PASS; recorder decision still open; no production migration');
+          console.log('DB02G gate PASS; recorder responsibility confirmed, technical P02 open, no production migration');
           JS
       - name: Fail on any production or unauthorized file changes
         run: |

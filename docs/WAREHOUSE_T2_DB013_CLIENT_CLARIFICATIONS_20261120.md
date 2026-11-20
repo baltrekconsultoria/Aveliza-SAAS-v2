@@ -1,5 +1,8 @@
 # DB-01.3 — Respuestas del cliente: recolocaciones móviles, cliente genérico y saldo único
 
+> **CONFIRMACIÓN POSTERIOR DB-01.3 — 2026-11-20:** Ante la pregunta de transferencia **directa C-001→C-002**, el interlocutor confirma **«basta registrar las cantidades transferidas»**. **No hay pesada operativa nueva obligatoria** para ese caso. Ver [WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md](WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md). Con ello Q1 se resuelve **para T2→T2 directa**; Q2 sobre unidades de saldo continúa abierta. El texto histórico de Q1 queda subordinado a esta adenda. Se ha creado el [borrador lógico DB-01.4](WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md).
+
+
 **Fecha:** 2026-11-20 (Perú).  
 **Origen:** tres respuestas textuales del interlocutor del proyecto a las preguntas N2/N3, N1 y Q3 de [DB-01.3 — devoluciones](WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md) y [DB-01.3 — transferencias](WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md).  
 **Estado:** REGLAS FUNCIONALES CONFIRMADAS PARA ESTOS TRES CASOS; contrato técnico general todavía **EN REVISIÓN**. No autoriza SQL productivo ni cambiar Supabase, HMI o hardware.

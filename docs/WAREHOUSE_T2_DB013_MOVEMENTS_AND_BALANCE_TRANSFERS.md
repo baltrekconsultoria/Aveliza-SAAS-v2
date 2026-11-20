@@ -1,5 +1,8 @@
 # DB-01.3 | Contrato conceptual de movimientos y transferencias de saldo T2
 
+> **DECISIÓN FINAL Q1 PARA T2→T2 DIRECTO — 2026-11-20:** [WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md](WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md) confirma que basta registrar **cantidades** en el traspaso C-001→C-002, **sin nueva pesada obligatoria**. Al descargar en sede **sí se pesa**. No inventar kg ni usar CONTROL; conservar saldo de origen/destino y destino único. El siguiente borrador [DB-01.4](WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md) no crea tablas. Preguntas Q1/Q3 son históricas donde contradigan estas confirmaciones; **Q2 y roles/correcciones siguen pendientes**.
+
+
 > **ACTUALIZACIÓN DB-01.3 (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md) confirma que **todo el saldo final de una carga retornada va a UN destino exclusivo** (**Fijo o nueva carga**, no ambos); Q3 está **resuelta**. Al descargar remanente en sede **sí se pesa** (Q1 parcialmente resuelta), mientras las recolocaciones de devoluciones se registran por cantidades desde celular. Q1 permanece abierta para transferencia **directa T2→T2**, y Q2 requiere formalizar dimensiones de saldo y cómo verificar cero. La tabla histórica de Q1–Q7 debajo no representa el estado final cuando discrepa de esta nota.
 
 

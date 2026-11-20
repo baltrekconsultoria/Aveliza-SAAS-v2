@@ -1,5 +1,7 @@
 # DB-02-A | Diseño SQL de T2, relaciones, restricciones y RLS deny-by-default
 
+**Verificación de CI (2026-11-20):** GitHub Actions PostgreSQL 17 desechable [run #44781606878](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44781606878) concluyó **SUCCESS**: compilación del diseño, 11 tablas con RLS+FORCE, 0 policies/grants a roles de cliente y pruebas FK/CHECK/CONTROL. Esto **no prueba lógica de saldos, autorización ni despliegue Supabase real**.
+
 **Fecha:** 2026-11-20, Perú.  
 **Estado:** **DRAFT PROTEGIDO EN GITHUB — NO MIGRACIÓN — NO APLICADO A SUPABASE**.  
 **Base funcional:** [DB-01.4-C](../WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md), [DB-01.4-B](../WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md), [DB-01.3 transferencia directa](../WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md).  

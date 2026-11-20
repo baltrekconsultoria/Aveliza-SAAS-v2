@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-A — DRAFT ESTRUCTURAL (2026-11-20):** Nuevo [diseño SQL y restricciones RLS](db02a/DB02A_SCHEMA_AND_SECURITY_DESIGN.md), [SQL bloqueado](db02a/T2_SCHEMA_DRAFT_DO_NOT_APPLY.sql). PostgreSQL 17 **aislado** CI PASS, no implica DB02-B. **Pendientes invariables:** unidad/granularidad de saldo y procedencia, asignación del Auxiliar a cuenta/permisos actuales, anulación/compensación, liquidación y merma CRG-03, referencias de ventas SharePoint, entorno staging aprobado y HW04/HW05. Sin políticas permisivas ni migraciones Supabase.
+
+
 > **DECISIONES ACTUALIZADAS DB-01.4-C — 2026-11-20:** [WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md](WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md). El **cliente mismo verifica físicamente** que el camión esté vacío; conservar **solo los cinco roles Supabase existentes** por ahora, sin crear `auxiliar` como nuevo enum; **operación offline pasa al backlog** `DB-BL-OFFLINE-01` y el primer diseño es online. La autorización de salida sigue correspondiendo al Auxiliar funcional, pero su mapeo técnico a cuentas existentes **NO está aprobado**. La verificación humana no sustituye el traslado registrado ni la conciliación del remanente. Resto P0: granularidad de saldos, autorizaciones específicas, correcciones y SQL/staging.
 
 

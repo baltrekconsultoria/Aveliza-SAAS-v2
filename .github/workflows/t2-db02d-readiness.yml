@@ -1,0 +1,53 @@
+name: DB-02-D documentation readiness and NO-GO safety gate
+
+on:
+  push:
+    branches:
+      - docs/phase2-t2-db02d-staging-readiness-gates
+    paths:
+      - docs/db02d/**
+      - tools/db02d/**
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - docs/db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md
+      - .github/workflows/t2-db02d-readiness.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-documentation:
+    name: Contract evidence and change-scope gate (read only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Assert DB-02-A/B/C protected drafts remain guarded
+        run: |
+          node tools/db02a/verify-draft.cjs
+          node tools/db02b/verify-qa.cjs
+          node tools/db02c/verify-qa.cjs
+          node tools/db02c/commercial-contract.qa.cjs
+      - name: Validate DB-02-D decision manifest and required approvals
+        run: node tools/db02d/validate-readiness.cjs
+      - name: Ensure branch contains only DB-02-D documents and nonmutating lint
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02c-authorizations-corrections-qa
+          git diff --name-only origin/feat/phase2-t2-db02c-authorizations-corrections-qa HEAD > db02d-changed.txt
+          cat db02d-changed.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02d/*|tools/db02d/*|.github/workflows/t2-db02d-readiness.yml|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|docs/db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md)
+                ;;
+              *)
+                echo "FAIL: unauthorized DB02D change in $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02d-changed.txt
+          echo "DB02D scope PASS: documentation/lint only; no src, Supabase migrations or deployment changes"

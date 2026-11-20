@@ -1,5 +1,8 @@
 # DB-01.4-B | Reglas de saldos, estados y permisos de T2
 
+> **ACTUALIZACIÓN DB-01.4-C (2026-11-20):** [WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md](WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md) incorpora tres decisiones posteriores: **el cliente certifica manualmente el vacío del camión**, **no se amplían los cinco roles existentes** y **offline se difiere a backlog** (`DB-BL-OFFLINE-01`). Por tanto, `BSP-P0-02` queda respondida para el responsable de certificar (no para evidencia o cuenta digital), `BSP-P0-03` cierra alcance de roles pero NO mapeo de Auxiliar/autorizaciones y `BSP-P0-05` deja de ser bloqueante de diseño **online-only**. El resto de preguntas y tabla posterior se conserva históricamente; no reemplazar certificación física con saldo SQL ni abrir RLS general.
+
+
 **Fecha:** 2026-11-20 (Perú).  
 **Estado:** **CONTRATO CONCEPTUAL PROPUESTO / SUJETO A VALIDACIÓN FUNCIONAL Y DE TI**. No se ha aprobado SQL, ledger, migración, RLS, nuevas funciones o escrituras operativas.  
 **Predecesor:** [DB-01.4-A — modelo lógico preliminar](WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md).  

@@ -107,11 +107,18 @@
         "Cliente certifica físicamente vacío; Auxiliar autoriza salida, eventos distintos."
       ],
       "open_points": [
-        "Definir quién registra digitalmente certificación de vacío",
+        "Confirmar quién registra digitalmente el certificado del cliente: Auxiliar, Chofer o ambos (opción PT: ambos), sin suponer autorización de salida",
         "Asociar cuentas concretas y alcance sobre carga",
         "Definir responsables de operaciones restantes"
       ],
-      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md"
+      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
+      "certification_recorder_proposal": "docs/db02g/DB02G_EMPTY_CERTIFICATION_P02_PROPOSAL.md",
+      "proposed_recorder_choices": [
+        "AUXILIAR",
+        "CHOFER",
+        "AUXILIAR_O_CHOFER"
+      ],
+      "qa_proposal_status": "unconfirmed_recorder_functional_responsibility"
     },
     {
       "id": "P03",

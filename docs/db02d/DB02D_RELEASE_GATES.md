@@ -1,5 +1,7 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **SUBDECISIÓN DB-02-F (2026-11-20):** [Habilitación directa](../db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md): Auxiliar y Administrador pueden decidir por evaluación propia, sin inspección separada o segundo aprobador. La decisión **no cierra P01/P06 ni autoriza migración**: faltan catálogo de condiciones, identidad técnica, facultades reales y pruebas de RLS en staging.
+
 > **SUBDECISIÓN CONFIRMADA DB-02-F (2026-11-20):** [Auxiliar y Administrador revisan/habilitan devoluciones](../db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md) sin nuevos roles; toda devolución empieza pendiente. El gate P01 conserva pendientes de catálogo/comportamiento comercial y kg; P06 conserva implementación segura de cuentas, permisos y RLS. No cerrar gates ni alterar NO-GO por una facultad funcional confirmada.
 
 > **ACTUALIZACIÓN P01 — 2026-11-20:** [Confirmación cliente](../db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md): **cantidad de aves por producto**, además de jabas. Se cierra solamente ambigüedad de unidad. P01 permanece **OPEN** hasta catálogo de condición/disponibilidad, función de kg/merma y reconciliación productiva. P02/P06 continúan parcialmente resueltos. La autorización «continuemos y autorizo» permitió el siguiente ensayo aislado, **no** la creación de proyecto con costo ni SQL productivo. Estado NO-GO invariable.

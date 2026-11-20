@@ -1,5 +1,8 @@
 # DB-02-E | Validación funcional corta — P01, P02 y P06
 
+> **P01 — UNIDAD RESPONDIDA (2026-11-20):** Aclaración explícita [DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md](DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md): los saldos se controlan por **producto en jabas y aves**. La pregunta sobre qué representaba «cantidad» ya **no está abierta**; continúan catálogo de condiciones comerciales, kg/merma, captura digital de vacío y mapeo RLS de cuentas. SQL de QA separado no es migración real.
+
+
 > **RESPUESTAS RECIBIDAS (2026-11-20):** [DB02E_CLIENT_ANSWERS_20261120.md](DB02E_CLIENT_ANSWERS_20261120.md) confirma **jabas y cantidades por producto**, separación por **condición/procedencia relevante a disponibilidad comercial**, registro de transferencias por **Auxiliar o Chofer autorizado** y **Administrador existente asigna permisos sin roles nuevos**. Las preguntas de esta guía son históricas: quedan por definir unidad de «cantidades», estados comerciales mínimos, registrador digital del vacío y autorización técnica segura. **P01/P02/P06 siguen OPEN para migración**.
 
 

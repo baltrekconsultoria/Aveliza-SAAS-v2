@@ -164,13 +164,17 @@
         "La habilitación comercial de devolución se decide directamente por Auxiliar o Administrador facultado, sin flujo de segunda aprobación."
       ],
       "open_points": [
-        "Validar diseño de autorización por acción/usuario/carga con TI",
+        "Definir el procedimiento exacto de alta, revocación, vencimiento y reasignación C-001→C-002, sin herencia automática.",
+        "Revisar y aprobar con TI la propuesta de permisos por actor, acción y carga, bootstrap de Administradores gestores y mapeo de la función Auxiliar.",
         "Identificar fuente de facultades y revocación",
         "Probar auth.uid + cuenta activa + pertenencia en staging"
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
       "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md",
-      "direct_release_confirmation_evidence": "docs/db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md"
+      "direct_release_confirmation_evidence": "docs/db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md",
+      "permission_management_proposal": "docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md",
+      "qa_mock_permissions": "tools/db02h/permissions-qa.cjs",
+      "qa_status": "proposed_mock_not_real_jwt_rls"
     },
     {
       "id": "P07",

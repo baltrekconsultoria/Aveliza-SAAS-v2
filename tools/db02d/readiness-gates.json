@@ -79,13 +79,15 @@
         "La cantidad asociada a jabas corresponde a cantidad de aves por producto (confirmación explícita 2026-11-20)."
       ],
       "open_points": [
-        "Establecer condiciones comerciales y transición de devoluciones",
+        "Confirmar quién habilita/restringe disponibilidad de devoluciones, sin ampliar roles.",
+        "Validar si devoluciones deben permanecer pendientes de revisión antes de volver a venderse.",
+        "Aprobar catálogo real de condiciones y distinción física/comercial; no asumir nombres QA.",
         "Definir papel de kg medidos/históricos y validación de cero",
-        "Aprobar catálogo de condiciones comerciales y criterio de disponibilidad/reclasificación de devoluciones.",
         "Validar si aves sueltas, jabas vacías y mortandad requieren reglas específicas para conciliación."
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
-      "birds_confirmation_evidence": "docs/db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md"
+      "birds_confirmation_evidence": "docs/db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md",
+      "availability_proposal_evidence": "docs/db02f/DB02F_CONDITIONS_RETURNS_AVAILABILITY_PROPOSAL.md"
     },
     {
       "id": "P02",

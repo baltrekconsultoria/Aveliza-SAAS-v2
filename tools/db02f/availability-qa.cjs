@@ -13,6 +13,8 @@ const REVIEW_ACTIONS=Object.freeze({
   RELEASE:'STOCK_DISPOSITION_RELEASE',
   RESTRICT:'STOCK_DISPOSITION_RESTRICT'
 });
+// QA-only functional capacities (NOT new public.app_role enum values).
+const RELEASE_CAPACITIES=Object.freeze(['AUXILIAR','ADMINISTRADOR']);
 
 function ensure(condition, message) {
   if(!condition) throw new Error(message);
@@ -90,7 +92,8 @@ class QADispositionLedger {
     const lot=this.#lots.get(lotId);
     ensure(lot,'unknown lot');
     ensure(grant && grant.actorId===actorId && grant.loadId===lot.loadId &&
-      grant.action===action && grant.active===true,
+      grant.action===action && grant.active===true &&
+      (action!==REVIEW_ACTIONS.RELEASE || RELEASE_CAPACITIES.includes(grant.functionalCapacity)),
       'permission denied or wrong load');
     ensure(lot.version===expectedVersion,'stale review version');
 
@@ -139,4 +142,4 @@ class QADispositionLedger {
   }
 }
 
-module.exports={QADispositionLedger,DISPOSITION,REVIEW_ACTIONS};
+module.exports={QADispositionLedger,DISPOSITION,REVIEW_ACTIONS,RELEASE_CAPACITIES};

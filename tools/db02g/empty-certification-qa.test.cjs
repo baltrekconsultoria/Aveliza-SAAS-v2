@@ -19,7 +19,7 @@ const decision=(more={})=>({
   ...more
 });
 
-test('two candidate policies are simulated, not decided: Auxiliary-only and Chofer-only',()=>{
+test('historical rejected alternatives are simulated: Auxiliary-only and Chofer-only',()=>{
   const aux=make(['AUXILIAR']);
   const driver=make(['CHOFER']);
   assert.throws(()=>aux.record(record()),/not authorized/);
@@ -104,4 +104,47 @@ test('a certification record itself has no authorization or weighing side effect
  assert.equal('weighingId' in r,false);
  assert.equal('stockAdjustment' in r,false);
  assert.equal(e.events().filter(x=>x.event==='DEPARTURE_APPROVED'||x.event==='PHYSICAL_TRANSFER'||x.event==='WEIGHING').length,0);
+});
+
+
+test('P02 CONFIRMED default policy: either Auxiliary or Driver records client certificate on their load',()=>{
+ const driverRecorder=new QACustomerEmptyAttestation();
+ const auxRecorder=new QACustomerEmptyAttestation();
+ const d=driverRecorder.record(record({requestKey:'QA-DRIVER-CONFIRMED'}));
+ const a=auxRecorder.record(record({
+   requestKey:'QA-AUX-CONFIRMED',
+   sourceLoadId:'C-002',recordedBy:'fake-auxiliary',capacity:'AUXILIAR',
+   grant:grant('AUXILIAR',true,'fake-auxiliary','C-002')
+ }));
+ assert.equal(d.recordedBy,'fake-driver');
+ assert.equal(a.recordedBy,'fake-auxiliary');
+ assert.equal(d.certifierLabel,'Fictitious customer representative');
+ assert.equal(a.certifierLabel,'Fictitious customer representative');
+ // Neither receipt by itself grants Auxiliar departure permission.
+ assert.deepEqual(driverRecorder.departureReadiness(decision({
+   auxiliaryApproval:null
+ })).reasons,['auxiliary_approval_missing']);
+ assert.deepEqual(driverRecorder.departureReadiness(decision({
+   sourceBalanceLines:[{productId:'P',condition:'QA_COND_A',provenance:'QA_ORIGIN_1',crates:1,birds:0}]
+ })).reasons,['source_has_unresolved_balance']);
+ assert.equal(driverRecorder.events().length,1);
+ assert.equal(auxRecorder.events().length,1);
+});
+
+test('P02 CONFIRMED: no universal Driver or Auxiliary grant outside their source load',()=>{
+ const qa=new QACustomerEmptyAttestation();
+ assert.throws(()=>qa.record(record({
+   requestKey:'QA-WRONG-LOAD',
+   grant:grant('CHOFER',true,'fake-driver','C-002')
+ })),/permission denied/);
+ assert.throws(()=>qa.record(record({
+   requestKey:'QA-INACTIVE',
+   grant:grant('CHOFER',false,'fake-driver','C-001')
+ })),/permission denied/);
+ assert.throws(()=>qa.record(record({
+   requestKey:'QA-FORGED-ADMIN',
+   capacity:'ADMINISTRADOR',
+   grant:grant('ADMINISTRADOR',true,'fake-driver','C-001')
+ })),/not authorized/);
+ assert.equal(qa.events().length,0);
 });

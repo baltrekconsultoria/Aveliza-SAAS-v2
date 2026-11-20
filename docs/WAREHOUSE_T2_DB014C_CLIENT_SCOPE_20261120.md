@@ -1,5 +1,8 @@
 # DB-01.4-C | Confirmaciones operativas: camión vacío, roles actuales y conectividad
 
+> **DB-02-C (2026-11-20):** [Simulacro de permisos y correcciones](db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md) verifica en PostgreSQL descartable que usuario/carga/acción deben coincidir, que un actor distinto aprueba la corrección y que una aprobación de salida no equivale a despacho físico. **Cinco roles actuales permanecen intactos**; los usuarios del test son falsos y las capacidades `TRANSFER_RECORD/CORRECTION_*/DEPARTURE_APPROVE` son **únicamente fixtures QA**. Offline sigue en backlog. No se eligió el usuario real que representa al Auxiliar.
+
+
 > **DB-02-B POSTERIOR (2026-11-20):** [QA de transferencias y saldos](db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md) superó pruebas de concurrencia e idempotencia en PostgreSQL desechable. Se respeta cliente certifica vacío, no nuevos roles y offline en backlog. El chequeo de elegibilidad de salida es **solo diagnóstico**, no una autorización del Auxiliar ni un permiso real de Supabase. Persisten los gates DB-02-C.
 
 

@@ -1,0 +1,122 @@
+name: DB-02-B isolated movements idempotency and reconciliation
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02b-transactions-isolated
+    paths:
+      - docs/db02a/**
+      - docs/db02b/**
+      - tools/db02a/**
+      - tools/db02b/**
+      - .github/workflows/t2-db02b-isolated.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qa-disposable-postgres:
+    name: Transaction and concurrent QA in PostgreSQL 17 disposable service
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: qa_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Static safety checks
+        run: |
+          node tools/db02a/verify-draft.cjs
+          node tools/db02b/verify-qa.cjs
+      - name: Unfuse QA copies ONLY in ephemeral CI workspace
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for which in ("a","b"):
+              path = (Path("docs/db02a/T2_SCHEMA_DRAFT_DO_NOT_APPLY.sql")
+                      if which == "a" else
+                      Path("docs/db02b/DB02B_QA_TRANSACTIONS_DO_NOT_APPLY.sql"))
+              text = path.read_text(encoding="utf-8")
+              fuse = re.compile(
+                  r"DO \$db02" + which + r"_no_execute\$\s*BEGIN\s*"
+                  r"RAISE EXCEPTION[\s\S]*?END;\s*\$db02" + which + r"_no_execute\$;"
+              )
+              assert len(fuse.findall(text)) == 1, "Expected one intentional abort guard"
+              assert text.count("\nROLLBACK;\n") == 1
+              executable = fuse.sub("",text,count=1).replace("\nROLLBACK;\n","\nCOMMIT;\n")
+              assert "DO $db02" + which + "_no_execute$" not in executable
+              Path(".db02" + which + "-disposable.sql").write_text(executable,encoding="utf-8")
+          PY
+      - name: Create dummy references in isolated PG (no real users/data)
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE TABLE public.fleet_units(id uuid PRIMARY KEY); CREATE TABLE public.products(id uuid PRIMARY KEY); CREATE TABLE public.profiles(id uuid PRIMARY KEY);"
+      - name: Compile DB-02-A and DB-02-B QA schemas in isolated PG
+        run: |
+          for file in .db02a-disposable.sql .db02b-disposable.sql; do
+            docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/work:ro" postgres:17 \
+              psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "/work/$file"
+          done
+      - name: Verify deny-all permissions including QA functions
+        run: |
+          cat <<'SQL' | docker run --rm -i --network host -e PGPASSWORD=qa_only postgres:17 \
+              psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1
+          DO $security$
+          BEGIN
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='t2' AND c.relkind='r' AND c.relrowsecurity
+                  AND c.relforcerowsecurity) <> 11 THEN
+              RAISE EXCEPTION 'DB02A deny-all tables missing';
+            END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='t2_qa' AND c.relkind='r' AND c.relrowsecurity
+                  AND c.relforcerowsecurity) <> 2 THEN
+              RAISE EXCEPTION 'DB02B QA deny-all tables missing';
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname IN ('t2','t2_qa')) THEN
+              RAISE EXCEPTION 'Unexpected policies';
+            END IF;
+            IF has_schema_privilege('anon','t2','USAGE')
+              OR has_schema_privilege('authenticated','t2','USAGE')
+              OR has_schema_privilege('anon','t2_qa','USAGE')
+              OR has_schema_privilege('authenticated','t2_qa','USAGE') THEN
+              RAISE EXCEPTION 'Exposed schema permissions';
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='t2_qa' AND
+                  (has_function_privilege('anon',p.oid,'EXECUTE')
+                   OR has_function_privilege('authenticated',p.oid,'EXECUTE'))) THEN
+              RAISE EXCEPTION 'Exposed QA function EXECUTE';
+            END IF;
+            RAISE NOTICE 'DB02B private QA permissions PASS';
+          END;
+          $security$;
+          SQL
+      - name: Seed entirely fictitious loads/products/quantities
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/work:ro" postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /work/tools/db02b/disposable-fixture.sql
+      - name: Validate serial transfer, reconciliation and replay
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/work:ro" postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /work/tools/db02b/serial-acceptance.sql
+      - name: Validate concurrent different-key conflicts and same-key replay
+        run: bash tools/db02b/concurrent-acceptance.sh

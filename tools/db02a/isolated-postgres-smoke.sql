@@ -68,5 +68,5 @@ BEGIN
     RAISE EXCEPTION 'DB02A smoke failed: CONTROL created a movement';
   END IF;
   RAISE NOTICE 'DB02A isolated PostgreSQL smoke PASS';
-END
+END;
 $db02a_smoke$;

@@ -68,21 +68,24 @@
     {
       "id": "P01",
       "category": "business_contract",
-      "title": "Saldo por producto: jabas + cantidades; separado por condición/procedencia relevante (unidad y kg por validar)",
+      "title": "Saldo por producto en cantidad de jabas y aves; separar condición/procedencia (catálogo y kg pendientes)",
       "status": "open",
       "owner": "Funcional y operaciones",
       "evidence": null,
       "blocking_for": "migration",
       "confirmed_subdecisions": [
         "Se controla saldo por producto mediante jabas y cantidades asociadas.",
-        "Se mantiene separado mismo producto por condición/procedencia que impacta disponibilidad comercial; simplificar presentación sin perder origen."
+        "Se mantiene separado mismo producto por condición/procedencia que impacta disponibilidad comercial; simplificar presentación sin perder origen.",
+        "La cantidad asociada a jabas corresponde a cantidad de aves por producto (confirmación explícita 2026-11-20)."
       ],
       "open_points": [
-        "Definir qué representa exactamente 'cantidades' (aves u otras unidades) por producto",
         "Establecer condiciones comerciales y transición de devoluciones",
-        "Definir papel de kg medidos/históricos y validación de cero"
+        "Definir papel de kg medidos/históricos y validación de cero",
+        "Aprobar catálogo de condiciones comerciales y criterio de disponibilidad/reclasificación de devoluciones.",
+        "Validar si aves sueltas, jabas vacías y mortandad requieren reglas específicas para conciliación."
       ],
-      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md"
+      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
+      "birds_confirmation_evidence": "docs/db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md"
     },
     {
       "id": "P02",

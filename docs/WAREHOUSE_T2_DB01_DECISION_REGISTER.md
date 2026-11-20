@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-D — PREFLIGHT DE STAGING, NO-GO (2026-11-20):** [Cierre de contratos y discrepancias](db02d/DB02D_CONTRACT_CLOSURE.md), [runbook staging/rollback](db02d/DB02D_STAGING_RUNBOOK.md), [gates de liberación](db02d/DB02D_RELEASE_GATES.md). 18 gates con evidencias en [manifiesto JSON](../tools/db02d/readiness-gates.json); pendientes P01 saldos, P02/P06 Auxiliar/permisos reales, P03/P04 correcciones con descendientes/cierre, P05 pedidos SharePoint/provincia, P07/P08 autorización y existencia de staging y QA real P09-P11/P13. **No existe staging de T2 aprobado** ni branch Supabase de desarrollo en proyecto inspeccionado. Supabase operativo sigue intacto; SQL DB02-A/B/C permanece protegido e inejecutable para producción. CI de este incremento solo revisa documentación y límites de alcance, no implementa migraciones.
+
+
 > **DB-02-C — QA AISLADA DE AUTORIZACIONES Y CORRECCIONES (2026-11-20):** [Contrato DB-02-C](db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md) y [frontera SharePoint](db02c/DB02C_SHAREPOINT_INTEGRATION_BOUNDARY.md) documentan permisos ficticios **por actor+carga** sin nuevos valores `app_role`, corrección compensatoria con motivo, solicitud y aprobación separadas, y elegibilidad de salida distinta de `Estado_venta=Confirmado`. [CI #44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895) **PASS** en PostgreSQL 17 desechable con datos sintéticos. **Pendientes:** identificar cuenta real del Auxiliar, responsables de transferir/corregir, reglas para descendientes/cierre, granularidad de saldo y contrato comercial de integración. **No hubo SQL ni grants/RLS productivos.**
 
 

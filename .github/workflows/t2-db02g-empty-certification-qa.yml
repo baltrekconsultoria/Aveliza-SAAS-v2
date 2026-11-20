@@ -7,6 +7,7 @@ on:
     paths:
       - docs/db02g/**
       - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - docs/db02d/DB02D_RELEASE_GATES.md
       - tools/db02g/**
       - tools/db02d/readiness-gates.json
       - .github/workflows/t2-db02g-empty-certification-qa.yml
@@ -56,7 +57,7 @@ jobs:
           cat db02g-diff.txt
           while IFS= read -r file; do
             case "$file" in
-              docs/db02g/*|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02g/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02g-empty-certification-qa.yml)
+              docs/db02g/*|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|docs/db02d/DB02D_RELEASE_GATES.md|tools/db02g/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02g-empty-certification-qa.yml)
                 ;;
               *)
                 echo "DB02G forbidden file change $file" >&2

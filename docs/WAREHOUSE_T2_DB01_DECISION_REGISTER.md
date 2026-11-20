@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-E — NUEVAS RESPUESTAS FUNCIONALES (2026-11-20):** [DB02E_CLIENT_ANSWERS_20261120.md](db02e/DB02E_CLIENT_ANSWERS_20261120.md): saldo por **producto con jabas y cantidades**; mantener separadas condiciones/procedencias que afectan **disponibilidad comercial** (priorizando simplicidad); **Auxiliar o Chofer** puede registrar cantidades de traspaso con permiso asignado; **Administrador existente** administra permisos, sin agregar roles. No se transforma registro en autorización de salida: continúa a cargo del Auxiliar. Pendientes: unidad exacta de «cantidad» y papel kg, catálogo/estado de disponibilidad, registrador digital del vacío y aplicación real por cuenta/acción/carga. P01/P02/P06 continúan parcialmente resueltos, **OPEN**, y se mantiene NO-GO SQL.
+
+
 > **DB-02-D — PREFLIGHT DE STAGING, NO-GO (2026-11-20):** [Cierre de contratos y discrepancias](db02d/DB02D_CONTRACT_CLOSURE.md), [runbook staging/rollback](db02d/DB02D_STAGING_RUNBOOK.md), [gates de liberación](db02d/DB02D_RELEASE_GATES.md). 18 gates con evidencias en [manifiesto JSON](../tools/db02d/readiness-gates.json); pendientes P01 saldos, P02/P06 Auxiliar/permisos reales, P03/P04 correcciones con descendientes/cierre, P05 pedidos SharePoint/provincia, P07/P08 autorización y existencia de staging y QA real P09-P11/P13. **No existe staging de T2 aprobado** ni branch Supabase de desarrollo en proyecto inspeccionado. Supabase operativo sigue intacto; SQL DB02-A/B/C permanece protegido e inejecutable para producción. CI de este incremento solo revisa documentación y límites de alcance, no implementa migraciones.
 
 

@@ -1,5 +1,7 @@
 # DB-02-H | P06 — Administración de permisos Almacén T2 (contrato propuesto)
 
+> **DECISIÓN POSTERIOR DB-02-I (2026-11-20):** [Herencia automática de permisos del Chofer C-001→C-002](../db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md) confirmada para cargas consecutivas del mismo camión, con facultades vigentes y Chofer asignado. Esta decisión **reemplaza la prohibición histórica de herencia del prototipo DB-02-H**; no concede salida ni roles nuevos. P06 sigue OPEN por autenticación, TI y staging.
+
 **Fecha:** 2026-11-20 (Perú).  
 **Estado:** **DISEÑO TÉCNICO PROPUESTO + QA FICTICIA**, NO permisos productivos ni cierre de P06.  
 **Base funcional ya aprobada:** [responsables de devoluciones DB02F](../db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md), [habilitación directa DB02F](../db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md), [registro del camión vacío DB02G](../db02g/DB02G_P02_RECORDER_CONFIRMED_20261120.md), [P01/P02/P06 DB02E](../db02e/DB02E_CLIENT_ANSWERS_20261120.md), [NO-GO DB02D](../db02d/DB02D_RELEASE_GATES.md).
@@ -46,11 +48,11 @@ t2_permission_audit( event_id, grant_id, change, actor_id, occurred_at,
 
 No publicar correos, nombres ni UUID de clientes/operadores en documentación/QA. La relación cuenta-vigencia-carga debe resolverse en la base segura, no por un parámetro `actorId` editable.
 
-**Alta:** Administrador autorizado busca cuenta existente activa, selecciona acción y carga, confirma y se audita; se rechaza asignar `departure.approve` a quien NO está aprobado como Auxiliar. No dar facultades sobre otras cargas automáticamente.
+**Alta:** Administrador autorizado busca cuenta existente activa, selecciona acción y carga, confirma y se audita; se rechaza asignar `departure.approve` a quien NO está aprobado como Auxiliar. **Excepción funcional confirmada:** al crear C-002 sucesora del mismo camión, copiar automáticamente al Chofer asignado las facultades de Chofer vigentes de C-001 con trazabilidad y sin ampliar vencimiento. No copiar facultades de Auxiliar/Administrador ni permisos a cargas ajenas.
 
 **Revocación:** Administrador autorizado revoca la facultad; deja historial auditable, no borra el evento previo. Las **nuevas** acciones ya deben fallar inmediatamente al consultar permisos vigentes en servidor (no asumir que `auth.jwt()` se refresca al instante).
 
-**Cambio de carga:** C-001 a C-002 exige permiso explícito para C-002; manejar herencia/traspaso de asignaciones solo si negocio aprueba una regla futura. Restringir modificaciones de permisos sobre una carga cerrada, salvo proceso de soporte aprobado (PT pendiente).
+**Cambio de carga:** **Confirmado en DB-02-I**: al generar C-002 del mismo camión, se emiten automáticamente permisos equivalentes de Chofer desde C-001 sobre el **nuevo id_carga**, sin nueva concesión manual del Administrador. Se verifica asignación vigente del Chofer, misma unidad y permiso no revocado/expirado. No se heredan permisos de Auxiliar/Administrador. La revocación global en cargas descendientes y cambios excepcionales siguen pendientes de TI.
 
 **Frontend propuesto:** sección dentro del panel actual de Administración → **Permisos Almacén T2**; filtros cuenta/carga/facultad, tabla de asignaciones vigentes, botón Conceder/Revocar y consulta de historial. No implementar pantalla todavía ni inventar UI sobre un backend sin Auth/RLS.
 
@@ -76,7 +78,7 @@ Los archivos `tools/db02h/permissions-qa.cjs` y `tools/db02h/permissions-qa.test
 - Chofer o Auxiliar con `transfer.record` y `empty.record` pueden operar solo su carga; un permiso no sustituye al otro.
 - Auxiliar con `departure.approve` sobre C-002 puede autorizar salida **solo como permiso**; still needs business gates independent (returns/ledger/client certificate).
 - Auxiliar o Administrador con `return.release` puede habilitar devoluciones; Chofer o `qa_viewer` no.
-- Grant sobre C-001 no se hereda a C-002, aunque se utilice el mismo camión.
+- **Confirmación posterior DB-02-I:** los grants vigentes del **Chofer** sobre C-001 **SÍ se heredan automáticamente** a C-002 sucesora del mismo camión; ninguna otra facultad se hereda por defecto. Ver [decisión DB02-I](../db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md).
 - Inhabilitar cuenta, revocar grant o vencerse plazo bloquea nuevas acciones; se preserva historial.
 - Reintentos idénticos de concesión/revocación no duplican eventos; un mismo request key con payload cambiado falla.
 - Ni `administrator` por rol ni `driver` por rol autorizan operaciones automáticamente.
@@ -88,7 +90,7 @@ Los archivos `tools/db02h/permissions-qa.cjs` y `tools/db02h/permissions-qa.test
 
 1. **TI/funcional:** identificar la equivalencia exacta de **Auxiliar** a **cuentas existentes**, sin cambiar `app_role`. No subir nombres/IDs personales a GitHub; aprobación privada fuera del repo.
 2. **TI/owner:** quiénes son los **Administradores gestores T2** autorizados a otorgar/revocar; decidir bootstrap, posibilidad de autoasignación y alcance de cargas, dejando evidencia formal.
-3. **TI/funcional:** decidir si un permiso puede tener vigencia indefinida y cómo se asignan nuevas cargas/choferes sin heredar permisos indebidos; el simulador opta por carga explícita.
+3. **TI/funcional:** la **herencia automática del Chofer C-001→C-002 quedó confirmada**; validar misma unidad, asignación vigente, cambio de Chofer, vigencia original, idempotencia y revocación global. Otras cargas/permisos no se heredan por defecto.
 4. **TI:** aprobar catálogo de acciones, estructura segura y auditoría, incluyendo correcciones futuras no cubiertas.
 5. **TI/Data:** aprobar y crear staging aislado (P07/P08), después JWT real/RLS/403/denegaciones y revocación (P10), sin migrar producción.
 

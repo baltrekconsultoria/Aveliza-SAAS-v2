@@ -1,6 +1,6 @@
 'use strict';
 // DB02G: synthetic domain QA, NOT Supabase authorization or a production API.
-// Allowed recorder capacities configurable: P02 business choice is OPEN.
+// P02 confirmed: Auxiliary or Driver may capture if permitted on source load.
 // Real identity and permissions must be verified server-side from auth.uid().
 const ALLOWED_CANDIDATES=Object.freeze(['AUXILIAR','CHOFER']);
 const hasText=(x)=>typeof x==='string'&&x.trim().length>0&&x===x.trim();
@@ -11,7 +11,7 @@ class QACustomerEmptyAttestation {
   #byLoad=new Map();
   #byKey=new Map();
   #events=[];
-  constructor({allowedRecorderCapacities}={}) {
+  constructor({allowedRecorderCapacities=ALLOWED_CANDIDATES}={}) {
     ensure(Array.isArray(allowedRecorderCapacities) &&
       allowedRecorderCapacities.length>0,'explicit QA recorder policy required');
     ensure(allowedRecorderCapacities.every(x=>ALLOWED_CANDIDATES.includes(x)),

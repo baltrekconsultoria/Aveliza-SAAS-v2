@@ -184,6 +184,71 @@ class QAT2PermissionManager {
   return clone(result);
  }
 
+
+ // QA-only proposed subtree revocation. Whether to expose this option and
+ // defaults require TI and functional sign-off, not established client policy.
+ // This is synchronous in-memory simulation, NOT concurrent database locking.
+ revokeInheritedSubtree({verifiedManagerId,rootGrantId,reason,requestKey,at}){
+  this.#manager(verifiedManagerId);
+  requireValid(isText(rootGrantId)&&isText(requestKey)&&isText(reason)&&
+    reason.length>=6,'invalid subtree revocation');
+  const when=millis(at);
+  const signature=JSON.stringify({
+    kind:'revoke-subtree',verifiedManagerId,rootGrantId,reason,at
+  });
+  const previous=this.#requestResult(requestKey,signature);
+  if(previous)return previous;
+  const root=this.#grants.get(rootGrantId);
+  requireValid(root,'unknown ancestor grant');
+  requireValid(root.revokedAt===null,'ancestor already revoked');
+  requireValid(when>=millis(root.grantedAt),'retroactive revocation forbidden');
+  const affected=[];
+  const visited=new Set();
+  const queue=[root.id];
+  while(queue.length){
+   const id=queue.shift();
+   if(visited.has(id))continue;
+   visited.add(id);
+   const parent=this.#grants.get(id);
+   if(!parent)continue;
+   if(parent.subjectId!==root.subjectId||parent.action!==root.action){
+    throw Error('inherited grant lineage corrupted');
+   }
+   affected.push(parent);
+   for(const g of this.#grants.values()){
+    if(g.inheritedFromGrantId===id)queue.push(g.id);
+   }
+  }
+  for(const grant of affected){
+   if(grant.revokedAt!==null)continue;
+   grant.revokedAt=at;
+   grant.revokedBy=verifiedManagerId;
+   this.#log({
+    type:'REVOKED_SUBTREE',
+    grantId:grant.id,rootGrantId,subjectId:grant.subjectId,
+    action:grant.action,loadId:grant.loadId,
+    actorId:verifiedManagerId,occurredAt:at,reason,requestKey
+   });
+  }
+  const result=affected.map(g=>clone(g));
+  this.#storeRequest(requestKey,signature,result);
+  return clone(result);
+ }
+
+ // Trusted fixture hook only. It represents server-observed assignment
+ // revocation and must NEVER be wired to a public endpoint.
+ simulateTrustedDriverAssignmentForQA(subjectId,fleetUnitId,active){
+  requireValid(isText(subjectId)&&isText(fleetUnitId)&&typeof active==='boolean',
+    'invalid QA driver assignment');
+  let found=false;
+  for(const x of this.#driverFleetAssignments){
+   if(x.subjectId===subjectId&&x.fleetUnitId===fleetUnitId){
+    x.active=active;found=true;
+   }
+  }
+  requireValid(found,'QA driver assignment missing');
+ }
+
  revoke({verifiedManagerId,grantId,reason,requestKey,at}){
   this.#manager(verifiedManagerId);
   requireValid(isText(grantId)&&isText(requestKey)&&isText(reason)&&reason.length>=6,
@@ -213,9 +278,21 @@ class QAT2PermissionManager {
    return {allowed:false,reason:'inactive or unknown account'};
   if(!this.#isDutyEligible(user,action))
    return {allowed:false,reason:'function not allowed'};
-  const ok=[...this.#grants.values()].some(g=>g.subjectId===verifiedActorId&&
-    g.action===action&&g.loadId===loadId&&g.revokedAt===null&&
-    millis(g.grantedAt)<=when&&(g.validUntil===null||millis(g.validUntil)>when));
+  const ok=[...this.#grants.values()].some(g=>{
+    if(!(g.subjectId===verifiedActorId&&g.action===action&&g.loadId===loadId&&
+      g.revokedAt===null&&millis(g.grantedAt)<=when&&
+      (g.validUntil===null||millis(g.validUntil)>when)))return false;
+    // Additional eligibility verification for AUTO-INHERITED grants:
+    // the driver must still be assigned to that next-load vehicle.
+    if(g.inheritedFromGrantId){
+      const transition=this.#loadTransitions.get(loadId);
+      if(!transition)return false;
+      if(!this.#driverFleetAssignments.some(x=>
+        x.active&&x.subjectId===verifiedActorId&&
+        x.fleetUnitId===transition.targetFleetUnitId))return false;
+    }
+    return true;
+  });
   return {allowed:ok,reason:ok?'granted':'no active scoped grant'};
  }
 

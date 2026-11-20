@@ -337,3 +337,122 @@ test('inheritance does not require a manual Administrator grant per next load',(
  a.equal(q.audit().filter(e=>e.type==='INHERITED').length,1);
  a.equal(q.audit().find(e=>e.type==='INHERITED').actorId,'QA_SYSTEM_NEXT_LOAD');
 });
+
+
+// DB02J: these two revocation scopes are TI DESIGN CANDIDATES, not confirmed
+// business rules. All data and load links below are synthetic.
+const qaThree=()=>new QAT2PermissionManager({
+ users:baseUsers,
+ loads:['C-001','C-002','C-003'],
+ loadTransitions:[
+  {sourceLoadId:'C-001',targetLoadId:'C-002',sourceFleetUnitId:'TRUCK-1',targetFleetUnitId:'TRUCK-1'},
+  {sourceLoadId:'C-002',targetLoadId:'C-003',sourceFleetUnitId:'TRUCK-1',targetFleetUnitId:'TRUCK-1'}
+ ],
+ driverFleetAssignments:[{subjectId:'driver-qa',fleetUnitId:'TRUCK-1',active:true}]
+});
+const chain=(q)=>{
+ const root=q.grant(grant('driver-qa','transfer.record'));
+ const to2=q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-001',targetLoadId:'C-002',requestKey:'new-c002',at:LATER
+ })[0];
+ const to3=q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-002',targetLoadId:'C-003',requestKey:'new-c003',at:NEXT
+ })[0];
+ return {root,to2,to3};
+};
+const AFTER='2026-11-20T17:00:00Z';
+const POST='2026-11-20T18:00:00Z';
+const subtree=(rootGrantId,more={})=>({
+ verifiedManagerId:'admin-t2',rootGrantId,
+ requestKey:'revoke-branch-'+rootGrantId,
+ reason:'QA proposed global security revocation',
+ at:AFTER,...more
+});
+
+test('DB02J proposed subtree revocation blocks a 3-load driver grant lineage',()=>{
+ const q=qaThree(),c=chain(q);
+ a.equal(can(q,'driver-qa','transfer.record','C-003',AFTER).allowed,true);
+ const affected=q.revokeInheritedSubtree(subtree(c.root.id));
+ a.equal(affected.length,3);
+ a.deepEqual(affected.map(g=>g.loadId),['C-001','C-002','C-003']);
+ for(const loadId of ['C-001','C-002','C-003']){
+  a.equal(can(q,'driver-qa','transfer.record',loadId,POST).allowed,false);
+ }
+ a.equal(q.audit().filter(e=>e.type==='REVOKED_SUBTREE').length,3);
+ a.deepEqual(new Set(q.audit().filter(e=>e.type==='REVOKED_SUBTREE').map(e=>e.rootGrantId)),
+   new Set([c.root.id]));
+});
+
+test('DB02J proposed scoped revocation removes only C-002 grant, leaving C-001/C-003 history separate',()=>{
+ const q=qaThree(),c=chain(q);
+ q.revoke(revoke(c.to2.id,{at:AFTER}));
+ a.equal(can(q,'driver-qa','transfer.record','C-001',POST).allowed,true);
+ a.equal(can(q,'driver-qa','transfer.record','C-002',POST).allowed,false);
+ a.equal(can(q,'driver-qa','transfer.record','C-003',POST).allowed,true);
+ a.deepEqual(q.audit().filter(e=>e.type==='REVOKED').map(e=>e.grantId),[c.to2.id]);
+});
+
+test('DB02J ancestor global revoke leaves unrelated manually granted action untouched',()=>{
+ const q=qaThree(),c=chain(q);
+ q.grant(grant('driver-qa','empty.record','C-003'));
+ q.revokeInheritedSubtree(subtree(c.root.id));
+ a.equal(can(q,'driver-qa','transfer.record','C-003',POST).allowed,false);
+ a.equal(can(q,'driver-qa','empty.record','C-003',POST).allowed,true);
+});
+
+test('DB02J revocation replay is idempotent, payload change rejected and non-manager denied',()=>{
+ const q=qaThree(),c=chain(q);
+ a.throws(()=>q.revokeInheritedSubtree(subtree(c.root.id,{
+  verifiedManagerId:'driver-qa'
+ })),/management permission denied/);
+ const first=q.revokeInheritedSubtree(subtree(c.root.id));
+ const second=q.revokeInheritedSubtree(subtree(c.root.id));
+ a.deepEqual(first,second);
+ a.equal(q.audit().filter(e=>e.type==='REVOKED_SUBTREE').length,3);
+ a.throws(()=>q.revokeInheritedSubtree(subtree(c.root.id,{
+  reason:'Different global revocation'
+ })),/idempotency request has different payload/);
+ a.throws(()=>q.revokeInheritedSubtree(subtree(c.root.id,{
+  requestKey:'different-event-key'
+ })),/ancestor already revoked/);
+});
+
+test('DB02J driver loses inherited C-002 access when verified fleet assignment is withdrawn',()=>{
+ const q=qaThree();
+ q.grant(grant('driver-qa','empty.record'));
+ q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-001',targetLoadId:'C-002',requestKey:'new-c002',at:LATER
+ });
+ a.equal(can(q,'driver-qa','empty.record','C-002',NEXT).allowed,true);
+ q.simulateTrustedDriverAssignmentForQA('driver-qa','TRUCK-1',false);
+ a.equal(can(q,'driver-qa','empty.record','C-002',NEXT).allowed,false);
+ a.equal(can(q,'driver-qa','empty.record','C-001',NEXT).allowed,true);
+});
+
+test('DB02J global revocation does not allow inherited grant from revoked C-002 into C-003',()=>{
+ const q=qaThree();
+ const root=q.grant(grant('driver-qa','empty.record'));
+ q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-001',targetLoadId:'C-002',requestKey:'new-c002',at:LATER
+ });
+ q.revokeInheritedSubtree(subtree(root.id,{
+  at:'2026-11-20T15:30:00Z'
+ }));
+ const inherited=q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-002',targetLoadId:'C-003',requestKey:'new-c003',at:NEXT
+ });
+ a.deepEqual(inherited,[]);
+ a.equal(can(q,'driver-qa','empty.record','C-003',POST).allowed,false);
+});
+
+test('DB02J no manual manager grant is needed when legitimate next load is created',()=>{
+ const q=qaThree();
+ q.grant(grant('driver-qa','transfer.record'));
+ const grantsBefore=q.audit().filter(e=>e.type==='GRANTED').length;
+ const r=q.inheritDriverGrantsOnNextLoad({
+  sourceLoadId:'C-001',targetLoadId:'C-002',requestKey:'new-c002',at:LATER
+ });
+ a.equal(r.length,1);
+ a.equal(q.audit().filter(e=>e.type==='GRANTED').length,grantsBefore);
+ a.equal(q.audit().filter(e=>e.type==='INHERITED').length,1);
+});

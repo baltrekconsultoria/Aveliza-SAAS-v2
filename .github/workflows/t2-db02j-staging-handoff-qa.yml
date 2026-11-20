@@ -1,0 +1,74 @@
+name: "DB-02-J P06 TI permissions contract and staging authorization QA"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02j-permissions-revocation-staging-handoff
+    paths:
+      - docs/db02j/**
+      - docs/db02d/DB02D_RELEASE_GATES.md
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - tools/db02h/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02j-staging-handoff-qa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-t2-revocation-contract:
+    name: Isolated lineage and revocation QA; release stays blocked
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify simulated grant inheritance, scoped revocation and descendant revocation
+        run: node --test tools/db02h/permissions-qa.test.cjs
+      - name: Confirm TI signoff and Supabase staging are NOT assumed
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          const p06=m.gates.find(g=>g.id==='P06');
+          assert.equal(p06.status,'open');
+          assert.equal(p06.p06_ti_review_status,'PROPOSED_AWAITING_TI_FUNCTIONAL_SIGNOFF');
+          assert.equal(p06.p06_ti_contract,'docs/db02j/DB02J_P06_PERMISSIONS_INHERITANCE_REVOCATION_TECH_CONTRACT.md');
+          assert.deepEqual(p06.p06_revocation_modes_proposed_not_approved,['LOAD_ONLY','SUBTREE']);
+          assert.equal(m.gates.find(g=>g.id==='P07').status,'open');
+          assert.equal(m.gates.find(g=>g.id==='P08').status,'open');
+          assert.equal(m.gates.find(g=>g.id==='P10').status,'open');
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.deepEqual(m.existing_app_roles,['administrator','buyer','t1_programmer','driver','qa_viewer']);
+          assert.ok(Object.values(m.approvals).every(v=>v===null));
+          const doc=fs.readFileSync('docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md','utf8');
+          assert.match(doc,/NINGUNO/);
+          assert.match(doc,/NO DESPLEGADO/);
+          console.log('DB02J GO/NO-GO PASS; technical contract available without deployment or approval claims.');
+          JS
+      - name: Check changeset is ONLY technical review, isolated QA and no production source
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02i-driver-permission-inheritance-qa
+          git diff --name-only origin/feat/phase2-t2-db02i-driver-permission-inheritance-qa HEAD > db02j-diff.txt
+          cat db02j-diff.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02j/*|docs/db02d/DB02D_RELEASE_GATES.md|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02h/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02j-staging-handoff-qa.yml)
+                ;;
+              *)
+                echo "DB02J refused unexpected production change $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02j-diff.txt
+          echo "DB02J isolated scope PASS; no Supabase SQL migration or frontend changes."

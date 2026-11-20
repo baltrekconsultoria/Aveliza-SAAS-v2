@@ -1,5 +1,7 @@
 # DB-02-F | Facultades para revisar y habilitar devoluciones
 
+> **DECISIÓN POSTERIOR CONFIRMADA (2026-11-20):** [Habilitación directa según evaluación](DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md). Auxiliar o Administrador autorizado **decide y habilita en una sola acción**, sin inspección/control independiente previo ni segunda firma. Esta confirmación reemplaza únicamente la duda histórica sobre evidencia previa obligatoria; el catálogo de condiciones y los detalles JWT/RLS siguen sin aprobar.
+
 **Fecha:** 2026-11-20 (Perú).  
 **Decisión confirmada por interlocutor del proyecto:** «De momento el auxiliar y el administrador pueden hacerlo».  
 **Estatus:** **CONFIRMADO funcionalmente**: ambos pueden **revisar y habilitar** devoluciones para venta. Carácter provisional («de momento»), revisable mediante nueva decisión.  

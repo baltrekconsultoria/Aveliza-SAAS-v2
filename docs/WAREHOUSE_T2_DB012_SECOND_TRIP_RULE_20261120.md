@@ -1,5 +1,8 @@
 # DB-01.2 | Segunda salida antes de liquidar: regla funcional ratificada
 
+> **PRECISIÓN FUNCIONAL (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md) define que el **saldo final de C-001 retornada elige un único destino**, Fijo **o** C-002; no se divide entre los dos. El pesaje de descarga en sede está confirmado; la transferencia directa T2→T2 continúa sin protocolo de pesaje confirmado. La regla de segunda salida después del retorno, traslado completo y sin duplicación sigue vigente.
+
+
 > **SIGUIENTE INCREMENTO DB-01.3 — 2026-11-20:** [WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md](WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md) detalla movimientos conceptuales, eventos, trazabilidad e invariantes de traslado de saldo. La regla de segundo viaje está confirmada; pesaje obligatorio T2→Fijo/T2, granularidad del saldo y división entre destinos siguen **pendientes de validar**. No tratar los campos/eventos propuestos como SQL o ledger aprobado.
 
 **Fecha de confirmación:** 2026-11-20 (hora Perú).  

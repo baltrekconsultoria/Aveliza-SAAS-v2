@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-B — PRUEBA TRANSACCIONAL AISLADA (2026-11-20):** [documento de QA](db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md) y [CI #44784108122](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44784108122) **PASS** con datos ficticios: débito/crédito atómico, respuesta idempotente, bloqueo de saldo insuficiente, un solo destino y conciliación de diferencias; CONTROL sin movimientos. No se ejecutó SQL contra Supabase. **Aún PV:** granularidad definitiva de saldo, permisos/cuenta del Auxiliar, compensaciones/anulaciones, clientes/pedidos SharePoint, liquidación y staging aprobado. El resultado no autoriza escrituras de T2.
+
+
 > **DB-02-A — DRAFT ESTRUCTURAL (2026-11-20):** Nuevo [diseño SQL y restricciones RLS](db02a/DB02A_SCHEMA_AND_SECURITY_DESIGN.md), [SQL bloqueado](db02a/T2_SCHEMA_DRAFT_DO_NOT_APPLY.sql). PostgreSQL 17 **aislado** CI PASS, no implica DB02-B. **Pendientes invariables:** unidad/granularidad de saldo y procedencia, asignación del Auxiliar a cuenta/permisos actuales, anulación/compensación, liquidación y merma CRG-03, referencias de ventas SharePoint, entorno staging aprobado y HW04/HW05. Sin políticas permisivas ni migraciones Supabase.
 
 

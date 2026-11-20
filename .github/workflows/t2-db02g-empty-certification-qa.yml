@@ -1,0 +1,65 @@
+name: "DB-02-G empty truck client certification QA (proposal)"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02g-empty-certification-qa
+    paths:
+      - docs/db02g/**
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - tools/db02g/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02g-empty-certification-qa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-certification-qa:
+    name: Synthetic attestation, recorder and departure gates (no databases)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test P02 roles separately and customer physical attestation
+        run: node --test tools/db02g/empty-certification-qa.test.cjs
+      - name: Verify no business approval or production release is implied
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs'), assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          const g=m.gates.find(x=>x.id==='P02');
+          assert.equal(g.status,'open');
+          assert.equal(g.qa_proposal_status,'unconfirmed_recorder_functional_responsibility');
+          assert.equal(g.certification_recorder_proposal,'docs/db02g/DB02G_EMPTY_CERTIFICATION_P02_PROPOSAL.md');
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.ok(Object.values(m.approvals).every(x=>x===null));
+          console.log('DB02G gate PASS; recorder decision still open; no production migration');
+          JS
+      - name: Fail on any production or unauthorized file changes
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02f-commercial-condition-returns-qa
+          git diff --name-only origin/feat/phase2-t2-db02f-commercial-condition-returns-qa HEAD > db02g-diff.txt
+          cat db02g-diff.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02g/*|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02g/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02g-empty-certification-qa.yml)
+                ;;
+              *)
+                echo "DB02G forbidden file change $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02g-diff.txt
+          echo "DB02G file scope PASS: no migrations, backend, frontend, deployments or secrets"

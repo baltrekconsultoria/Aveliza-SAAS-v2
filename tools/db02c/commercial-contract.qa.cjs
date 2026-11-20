@@ -17,8 +17,9 @@ function validate(header, detail) {
   }
   const names=['cantidad','cantidadhembra','cantidadmacho',
     'Cantidad_confirmada','Hembra_Confirmado','Macho_confirmado'];
-  if (!names.every(name=>Number.isFinite(detail.fields[name]) &&
-      detail.fields[name]>=0)) {
+  if (!names.every(name=>detail.fields[name] === null ||
+      detail.fields[name] === undefined ||
+      (typeof detail.fields[name] === 'number' && Number.isFinite(detail.fields[name])))) {
     return {accepted:false,reason:'quantity_invalid_or_missing'};
   }
   return {accepted:true,technicalHeaderId:header.id,technicalDetailId:detail.id,
@@ -29,7 +30,7 @@ function validate(header, detail) {
       presaleQuantity:detail.fields.Cantidad_confirmada,
       presaleFemale:detail.fields.Hembra_Confirmado,
       presaleMale:detail.fields.Macho_confirmado,
-    },departureAuthorized:false};
+    },quantityReadyForWeighing:typeof detail.fields.cantidad==='number' && Number.isFinite(detail.fields.cantidad),departureAuthorized:false};
 }
 function mapUniqueHeaders(headers, details) {
   const index=new Map();const duplicate=new Set();
@@ -61,7 +62,8 @@ assert.equal(normalized.quantities.confirmedQuantity,8);
 assert.equal(normalized.quantities.presaleQuantity,15);
 assert.equal(normalized.departureAuthorized,false);
 assert.equal(validate({...header,fields:{...header.fields,Estado_venta:'Pre-venta'}},detail).accepted,false);
-assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:undefined}}).accepted,false);
+assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:undefined}}).accepted,true);
+assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:undefined}}).quantityReadyForWeighing,false);
 assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:'8'}}).accepted,false);
 const duplicated=mapUniqueHeaders([header,{...header,id:'8999'}],[detail]);
 assert.equal(duplicated[0].reason,'duplicate_header_title');

@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DECISIONES DB-01.3 RATIFICADAS (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md): chofer registra **cantidades de recolocaciones desde celular**; el **remanente descargado en sede se pesa**; el flujo provincial con cliente genérico **descuenta de la carga asociada a ese cliente**; y el saldo remanente de C-001 retornada **se envía íntegramente a Fijo O C-002, sin división entre ambos**. Persisten: evidencia/medición de transferencia directa T2→T2, composición real de saldos, identificación/regularización de comprador provincial y controles de seguridad; **sin DDL productivo**.
+
+
 > **NUEVO HALLAZGO DB-01.3 — 2026-11-20:** [WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md](WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md) confirma recolocación múltiple de productos **devueltos** (20 jabas → 10 cliente 1 + 5 cliente 2 + 5 retorno sede) y dos maneras de retornar con saldo cero; exige listado móvil de devoluciones al chofer. Salida ordinaria para destino definido **no se divide**; hay excepción de provincia con **cliente genérico** aún sin protocolo de venta/regularización. Esto amplía DB01-13/14 y DB01-07/08, pero no resuelve Q1 ni Q3 de transferencias T2→Fijo/nueva carga, ni define peso obligatorio. Sin SQL.
 
 

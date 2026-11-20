@@ -1,0 +1,155 @@
+'use strict';
+// DB02-H SYNTHETIC QA ONLY. This module has no Supabase, JWT, network, DB,
+// transaction, API, frontend or persistent security boundary.
+// Actor records and "verifiedActorId" are injected by trusted TEST FIXTURES.
+// Never accept identity, duty, canManageT2 or grants from a browser in production.
+const ROLES=Object.freeze(['administrator','buyer','t1_programmer','driver','qa_viewer']);
+const ACTIONS=Object.freeze([
+ 'transfer.record','empty.record','return.release','departure.approve'
+]);
+const DUTIES=Object.freeze(['AUXILIAR','CHOFER','ADMINISTRADOR']);
+const isText=(x)=>typeof x==='string'&&x.length>0&&x.trim()===x&&x!=='*';
+const requireValid=(x,msg)=>{if(!x)throw Error(msg);};
+const millis=(value)=>{
+ requireValid(isText(value)&&!Number.isNaN(Date.parse(value)),'valid timestamp required');
+ return Date.parse(value);
+};
+const clone=(x)=>JSON.parse(JSON.stringify(x));
+
+class QAT2PermissionManager {
+ #users=new Map();
+ #loads=new Set();
+ #grants=new Map();
+ #requests=new Map();
+ #audit=[];
+ #sequence=0;
+
+ constructor({users,loads}={}){
+  requireValid(Array.isArray(users)&&Array.isArray(loads),'QA users and loads required');
+  for(const u of users){
+   requireValid(u&&isText(u.id)&&ROLES.includes(u.appRole)&&typeof u.active==='boolean','invalid QA profile');
+   requireValid(Array.isArray(u.duties)&&u.duties.every(d=>DUTIES.includes(d)),'invalid QA duty');
+   requireValid(typeof u.canManageT2==='boolean','explicit QA manager bootstrap field required');
+   requireValid(!this.#users.has(u.id),'duplicate QA actor');
+   this.#users.set(u.id,clone(u));
+  }
+  for(const id of loads){requireValid(isText(id),'invalid QA load');this.#loads.add(id);}
+  requireValid(this.#loads.size===loads.length,'duplicate QA load');
+ }
+
+ #profile(id){return this.#users.get(id);}
+ #isDutyEligible(user,action){
+  if(!user||!user.active)return false;
+  const auxiliary=user.duties.includes('AUXILIAR');
+  const driver=user.appRole==='driver'&&user.duties.includes('CHOFER');
+  const administrator=user.appRole==='administrator'&&user.duties.includes('ADMINISTRADOR');
+  switch(action){
+   case 'transfer.record':return auxiliary||driver;
+   case 'empty.record':return auxiliary||driver;
+   case 'return.release':return auxiliary||administrator;
+   case 'departure.approve':return auxiliary;
+   default:return false;
+  }
+ }
+ #manager(id){
+  const u=this.#profile(id);
+  requireValid(u&&u.active&&u.appRole==='administrator'&&u.canManageT2===true,
+    'management permission denied');
+  return u;
+ }
+ #requestResult(requestKey,signature){
+  const old=this.#requests.get(requestKey);
+  if(!old)return null;
+  requireValid(old.signature===signature,'idempotency request has different payload');
+  return clone(old.result);
+ }
+ #storeRequest(requestKey,signature,result){
+  this.#requests.set(requestKey,{signature,result:clone(result)});
+ }
+ #log(event){
+  this.#audit.push(Object.freeze({...event}));
+ }
+
+ grant({verifiedManagerId,subjectId,action,loadId,reason,requestKey,
+   at,validUntil=null}){
+  this.#manager(verifiedManagerId);
+  requireValid(isText(requestKey)&&isText(subjectId)&&isText(loadId)&&
+     isText(reason)&&reason.length>=6,'invalid assignment fields');
+  requireValid(ACTIONS.includes(action),'unknown/privileged T2 action');
+  requireValid(this.#loads.has(loadId),'load does not exist');
+  const when=millis(at);
+  if(validUntil!==null)requireValid(millis(validUntil)>when,'expiry must be after grant');
+  const payload={kind:'grant',verifiedManagerId,subjectId,action,loadId,reason,
+    at,validUntil};
+  const sig=JSON.stringify(payload);
+  const repeated=this.#requestResult(requestKey,sig);
+  if(repeated)return repeated;
+  const sub=this.#profile(subjectId);
+  requireValid(this.#isDutyEligible(sub,action),
+    'subject lacks eligible verified function for action');
+  for(const grant of this.#grants.values()){
+   if(grant.subjectId===subjectId&&grant.action===action&&grant.loadId===loadId&&
+      grant.revokedAt===null&&(grant.validUntil===null||millis(grant.validUntil)>when)){
+    throw Error('active duplicate grant for subject, action and load');
+   }
+  }
+  const id='qa-grant-'+(++this.#sequence);
+  const obj={id,subjectId,action,loadId,grantedAt:at,validUntil,
+    managerId:verifiedManagerId,reason,revokedAt:null,revokedBy:null};
+  this.#grants.set(id,obj);
+  this.#log({type:'GRANTED',grantId:id,subjectId,action,loadId,actorId:verifiedManagerId,
+    occurredAt:at,reason,requestKey});
+  this.#storeRequest(requestKey,sig,obj);
+  return clone(obj);
+ }
+
+ revoke({verifiedManagerId,grantId,reason,requestKey,at}){
+  this.#manager(verifiedManagerId);
+  requireValid(isText(grantId)&&isText(requestKey)&&isText(reason)&&reason.length>=6,
+    'invalid revocation request');
+  millis(at);
+  const sig=JSON.stringify({kind:'revoke',verifiedManagerId,grantId,reason,at});
+  const repeated=this.#requestResult(requestKey,sig);
+  if(repeated)return repeated;
+  const grant=this.#grants.get(grantId);
+  requireValid(grant,'unknown grant');
+  requireValid(grant.revokedAt===null,'grant already revoked');
+  requireValid(millis(at)>=millis(grant.grantedAt),'revocation before grant');
+  grant.revokedAt=at;
+  grant.revokedBy=verifiedManagerId;
+  this.#log({type:'REVOKED',grantId,subjectId:grant.subjectId,action:grant.action,
+    loadId:grant.loadId,actorId:verifiedManagerId,occurredAt:at,reason,requestKey});
+  this.#storeRequest(requestKey,sig,grant);
+  return clone(grant);
+ }
+
+ authorize({verifiedActorId,action,loadId,at}){
+  const when=millis(at);
+  if(!ACTIONS.includes(action)||!isText(loadId)||!this.#loads.has(loadId))
+   return {allowed:false,reason:'unknown action or load'};
+  const user=this.#profile(verifiedActorId);
+  if(!user||!user.active)
+   return {allowed:false,reason:'inactive or unknown account'};
+  if(!this.#isDutyEligible(user,action))
+   return {allowed:false,reason:'function not allowed'};
+  const ok=[...this.#grants.values()].some(g=>g.subjectId===verifiedActorId&&
+    g.action===action&&g.loadId===loadId&&g.revokedAt===null&&
+    millis(g.grantedAt)<=when&&(g.validUntil===null||millis(g.validUntil)>when));
+  return {allowed:ok,reason:ok?'granted':'no active scoped grant'};
+ }
+
+ // FOR TESTS ONLY: simulate server-trusted profile change. Not an API!
+ simulateTrustedProfileStateForQA(id,{active,duties,appRole}){
+  const u=this.#profile(id);
+  requireValid(u,'unknown QA profile');
+  if(active!==undefined){requireValid(typeof active==='boolean','bad active');u.active=active;}
+  if(duties!==undefined){requireValid(Array.isArray(duties)&&duties.every(x=>DUTIES.includes(x)),'bad duties');u.duties=duties.slice();}
+  if(appRole!==undefined){requireValid(ROLES.includes(appRole),'bad existing role');u.appRole=appRole;}
+ }
+
+ listGrants(){return [...this.#grants.values()].map(clone);}
+ audit(){return this.#audit.map(clone);}
+ listExistingRoles(){return ROLES.slice();}
+}
+
+module.exports={QAT2PermissionManager,ACTIONS,ROLES,DUTIES};

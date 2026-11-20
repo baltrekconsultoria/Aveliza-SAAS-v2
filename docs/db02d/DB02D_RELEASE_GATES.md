@@ -1,5 +1,8 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **AVANCE FUNCIONAL DB-02-E (2026-11-20):** [Respuestas del interlocutor](../db02e/DB02E_CLIENT_ANSWERS_20261120.md): saldos por **producto + jabas y cantidades**, separar **condición/procedencia** con efecto en disponibilidad comercial; traspasos registrables por **Auxiliar o Chofer** si facultados; **Administrador** gestiona permisos con roles existentes, sin roles nuevos. P01/P02/P06 contienen subdecisiones confirmadas en el manifiesto pero siguen **OPEN** por unidad de cantidad, verificación comercial de condición, registrador digital de vacío, y autorizaciones servidor/carga. El NO-GO se mantiene; la tabla histórica debajo debe leerse junto con esta adenda.
+
+
 > **VALIDACIÓN FUNCIONAL CORTA ABIERTA — DB-02-E (2026-11-20):** [P01/P02/P06 — 4 decisiones concretas](../db02e/DB02E_P01_P02_P06_VALIDATION.md) pregunta por unidades del saldo, mezcla/procedencia, actor que registra traslado y certificación, y permisos por cuenta/acción/carga **sin añadir roles**. Estas preguntas **NO cierran** los gates P01/P02/P06 ni autorizan staging, migraciones o RLS operativo; `readiness-gates.json` conserva estado NO-GO.
 
 **Fecha:** 2026-11-20. **Veredicto inicial:** **NO-GO** para crear staging, aplicar migraciones, activar escrituras o capturar pesadas reales. El trabajo de **documentación/preflight** sí puede continuar.  

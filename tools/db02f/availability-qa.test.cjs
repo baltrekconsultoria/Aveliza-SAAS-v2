@@ -158,3 +158,35 @@ test('CONFIRMED: driver or viewer functional capacity cannot commercially releas
  assert.equal(ledger.viewLot('return-protected').version,1);
  assert.equal(ledger.events().filter(x=>x.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,0);
 });
+
+
+test('CONFIRMED: direct release requires no separate inspection or second approval',()=>{
+ const ledger=new QADispositionLedger();
+ const one={...pReturn,id:'direct-aux-return'};
+ const two={...pReturn,id:'direct-admin-return',provenance:'QA_OTHER_RETURN'};
+ ledger.register(one);ledger.register(two);
+ const priorEvents=ledger.events();
+ assert.equal(priorEvents.length,2);
+ assert.ok(priorEvents.every(e=>e.event==='LOT_RECORDED'));
+ // Exactly one review() call performs evaluation and release; no
+ // inspection-id, control record, external authorizer or second signature.
+ const aux=review('direct-aux-return',REVIEW_ACTIONS.RELEASE,1,'direct-aux','qa-aux');
+ const admin=review('direct-admin-return',REVIEW_ACTIONS.RELEASE,1,'direct-admin','qa-admin');
+ admin.grant=grant('qa-admin','C-001-QA',REVIEW_ACTIONS.RELEASE,true,'ADMINISTRADOR');
+ assert.ok(!('inspectionId' in aux));
+ assert.ok(!('secondApprover' in admin));
+ assert.equal(ledger.review(aux).disposition,DISPOSITION.AVAILABLE);
+ assert.equal(ledger.review(admin).disposition,DISPOSITION.AVAILABLE);
+ const releases=ledger.events().filter(e=>e.event==='COMMERCIAL_DISPOSITION_REVIEWED');
+ assert.equal(releases.length,2);
+ assert.deepEqual(new Set(releases.map(e=>e.actorId)),new Set(['qa-aux','qa-admin']));
+ assert.ok(releases.every(e=>e.from===DISPOSITION.PENDING));
+ assert.ok(releases.every(e=>e.to===DISPOSITION.AVAILABLE));
+ assert.ok(releases.every(e=>e.reason.length>=8));
+ assert.ok(!ledger.events().some(e=>['INSPECTION','WEIGHING','CONTROL','DEPARTURE_APPROVED','PHYSICAL_TRANSFER'].includes(e.event)));
+ assert.deepEqual(ledger.totals('C-001-QA','P').total,{crates:10,birds:160});
+ assert.deepEqual(ledger.totals('C-001-QA','P').available,{crates:10,birds:160});
+ const replay=ledger.review(aux);
+ assert.equal(replay.version,2);
+ assert.equal(ledger.events().filter(e=>e.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,2);
+});

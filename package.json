@@ -30,6 +30,7 @@
     "qa:warehouse-t2-sales-order-qa-projection": "tsx src/features/warehouseT2/warehouseT2SalesOrderQaProjection.qa.ts",
     "qa:warehouse-t2-dispatch-projection": "tsx src/features/warehouseT2/warehouseT2DispatchProjection.qa.ts",
     "qa:warehouse-t2-shared-availability-ledger": "tsx src/features/warehouseT2/warehouseT2SharedAvailabilityLedger.qa.ts",
+    "qa:warehouse-t2-dispatch-experiment": "tsx src/qaDemo/dispatchExperiment.qa.ts",
     "qa:warehouse-t2-sales-orders-view": "tsx src/features/warehouseT2/WarehouseT2SalesOrdersQaView.qa.ts",
     "qa:warehouse-t2-sharepoint-sales-order-adapter": "tsx src/features/warehouseT2/warehouseT2SharePointSalesOrderAdapter.qa.ts",
     "qa:warehouse-t2-sharepoint-spike": "tsx supabase/functions/warehouse-t2-sharepoint-spike/warehouseT2SharePointSpike.qa.ts",

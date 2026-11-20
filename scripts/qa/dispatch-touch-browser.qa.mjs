@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { runB3BBrowser } from './dispatch-b3b-browser-steps.mjs';
 
 const build = resolve(process.env.QA_BOARD_BUILD || 'dist-qa-standalone');
 const evidence = resolve(process.env.QA_BOARD_EVIDENCE || 'dist/dispatch-touch-evidence');
@@ -213,6 +214,8 @@ try {
   await cdp('Network.enable');
   await cdp('Page.navigate', { url: origin });
   await inScope('#dispatch-board-title', 'Tablero de despacho');
+  await runB3BBrowser({ cdp, evaluate, click, inScope, point, screenshot, view, isMissing,
+    experimental: process.env.QA_DISPATCH_EXPERIMENT === '1' });
   await evaluate(() => {
     window.dispatchQaPointerEvents = [];
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -361,6 +364,135 @@ try {
   await click(buttons(truck('01'), 'Deshacer asignación'));
   await inScope(truck('01'), '12.00 / 20.00');
   await inScope(line, '50 aves');
+  const experimentToggle = buttons('#dispatch-b3-control', 'Asignación parcial experimental · MOCK');
+  const hasExperiment = await evaluate(label => [...document.querySelectorAll('#dispatch-b3-control button')]
+    .some(button => button.textContent.trim() === label), experimentToggle.label);
+  assert.equal(hasExperiment, process.env.QA_DISPATCH_EXPERIMENT === '1');
+  if (hasExperiment) {
+    const experiment = '#dispatch-b3-experiment';
+    const experimentalForm = experiment + ' form';
+    const input = '[aria-label="Cantidad experimental solicitada"]';
+    const reservations = '[aria-label="Reservas experimentales activas"]';
+    const confirmMock = buttons(experimentalForm, 'Confirmar reserva MOCK');
+    const cancelMock = buttons(experimentalForm, 'Cancelar borrador');
+    const choose = (index, id) => evaluate((scope, index, value) => {
+      const select = document.querySelectorAll(scope + ' select')[index];
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, experiment, index, id);
+    const blocked = () => evaluate(scope => document.querySelector(scope + ' button[type="submit"]').disabled, experimentalForm);
+    const amount = () => evaluate(selector => document.querySelector(selector).value, input);
+    const acceptMock = { scope: experimentalForm, control: 'label', label: 'Acepto la sobrecarga experimental' };
+    const captureExperiment = async name => {
+      await evaluate(scope => document.querySelector(scope).scrollIntoView({ block: 'center' }), experiment);
+      await screenshot(name);
+    };
+    await view(1920, 1080, false);
+    const stageA = await evaluate(() => ({
+      orders: document.querySelector('[aria-labelledby="customers-title"]').innerText,
+      trucks: document.querySelector('[aria-labelledby="trucks-title"]').innerText,
+    }));
+    await click(experimentToggle, false);
+    await inScope(experiment, 'Total: 6 · Hembra: 6');
+    await inScope(experiment, '1 componente acreditado');
+    await click(buttons(experimentalForm, '4'), false);
+    await inScope(experiment, 'Saldo suficiente');
+    await inScope(experimentalForm, 'Sobrecarga de 1.00 jabas eq.');
+    assert.equal(await blocked(), true);
+    await captureExperiment('b3-a-escritorio-sobrecarga');
+    await click(acceptMock, false);
+    await click(confirmMock, false);
+    assert.equal(await blocked(), true);
+    await inScope(experiment, 'Pendiente del pedido 2 JABAS');
+    await inScope(reservations, 'B3-MOCK-01 · 4 JABAS');
+    assert.equal(await evaluate(scope => document.querySelectorAll(scope + ' li').length, reservations), 1);
+    await choose(0, 'B3-MOCK-02');
+    await click(buttons(experimentalForm, '4'), false);
+    await inScope(experiment, 'Disponibilidad simulada 2 JABAS · Saldo insuficiente');
+    assert.equal(await amount(), '4');
+    assert.equal(await blocked(), true);
+    await captureExperiment('b3-a-escritorio-saldo-insuficiente');
+    await click(buttons(reservations, 'Deshacer reserva'), false);
+    await inScope(experiment, 'Disponibilidad simulada 6 JABAS');
+    await inScope(experiment, 'Cambió la versión del saldo');
+    assert.equal(await amount(), '4');
+    await click(buttons(experiment, 'Revisar saldos'), false);
+    assert.equal(await amount(), '4');
+    await click(buttons(experiment, 'Simular reserva de otro pedido'), false);
+    await inScope(experiment, 'Disponibilidad simulada 5 JABAS');
+    await inScope(experiment, 'Cambió la versión del saldo');
+    assert.equal(await blocked(), true);
+    await captureExperiment('b3-a-escritorio-version-cambiada');
+    await click(cancelMock, false);
+    assert.equal(await amount(), '');
+    await inScope(experiment, 'Disponibilidad simulada 5 JABAS');
+    await click(buttons(reservations, 'Deshacer reserva'), false);
+    await inScope(experiment, 'Disponibilidad simulada 6 JABAS');
+    for (const [id, expected] of [
+      ['04', 'Saldo desconocido'], ['05', 'Hay más de una correspondencia para el proveedor'],
+      ['06', 'Hay más de una correspondencia para el producto'], ['07', 'Equivalencia sin acreditar'], ['08', 'Saldo cero'],
+    ]) {
+      await choose(0, 'B3-MOCK-' + id);
+      await click(buttons(experimentalForm, '1'), false);
+      await inScope(experiment, expected);
+      assert.equal(await blocked(), true);
+      if (id === '04') await captureExperiment('b3-a-escritorio-saldo-desconocido');
+    }
+    await choose(0, 'B3-MOCK-03');
+    await inScope(experiment, '2 componentes acreditados');
+    await choose(1, 'B3-LÍNEA-03/maleQuantity');
+    await inScope(experiment, 'Pendiente del pedido 5 UND');
+    await choose(1, 'B3-LÍNEA-03/femaleQuantity');
+    await inScope(experiment, 'Pendiente del pedido 4 UND');
+    await choose(2, 'B3-CAMIÓN-02');
+    await inScope(experimentalForm, 'Carga actual 0.00 / 8.00');
+    await view(1600, 900, true);
+    await click(buttons(experimentalForm, '2'));
+    await captureExperiment('b3-a-tactil-particion-hembra');
+    await click(confirmMock);
+    await inScope(experiment, 'Pendiente del pedido 2 UND');
+    await inScope(reservations, 'B3-MOCK-03 · 2 UND · B3-CAMIÓN-02');
+    await click(buttons(reservations, 'Deshacer reserva'));
+    await inScope(experiment, 'Pendiente del pedido 4 UND');
+    assert.equal(await isMissing(reservations), true);
+    assert.deepEqual(await evaluate(() => ({
+      orders: document.querySelector('[aria-labelledby="customers-title"]').innerText,
+      trucks: document.querySelector('[aria-labelledby="trucks-title"]').innerText,
+    })), stageA);
+    console.log('PASS Chrome B3-A: desktop and touch, atomic reserve/undo, insufficient/unknown/zero, ambiguity, stale version, partitions and stage A isolation');
+
+    await choose(0, 'B3-MOCK-01');
+    await click(buttons(experimentalForm, '1'));
+    await click(confirmMock);
+    await inScope(reservations, 'B3-MOCK-01 · 1 JABAS');
+    assert.deepEqual(await evaluate(async () => ({
+      local: Object.keys(localStorage),
+      session: Object.keys(sessionStorage),
+      databases: (await indexedDB.databases()).map(database => database.name),
+      caches: await caches.keys(),
+      workers: (await navigator.serviceWorker.getRegistrations()).map(worker => worker.scope),
+      cookies: document.cookie,
+    })), { local: [], session: [], databases: [], caches: [], workers: [], cookies: '' });
+
+    await click('[role="tab"][aria-controls="warehouse-t2-sheet-view"]');
+    assert.equal(await isMissing('#dispatch-b3-control'), true);
+    await click('[role="tab"][aria-controls="warehouse-t2-dispatch-view"]');
+    await click(experimentToggle);
+    await inScope(experiment, 'Disponibilidad simulada 6 JABAS');
+    assert.equal(await isMissing(reservations), true);
+    await inScope(truck('01'), '12.00 / 20.00');
+    await click(buttons(experimentalForm, '1'));
+    await click(confirmMock);
+    await inScope(reservations, 'B3-MOCK-01 · 1 JABAS');
+    await cdp('Page.reload');
+    await inScope('#dispatch-board-title', 'Tablero de despacho');
+    await waitFor(() => isMissing(experiment), 'Experimental editor did not close on reload');
+    await click(experimentToggle);
+    await inScope(experiment, 'Disponibilidad simulada 6 JABAS');
+    assert.equal(await isMissing(reservations), true);
+    await captureExperiment('b3-a-reinicio-mock');
+    console.log('PASS Chrome B3-A: no persistent storage, tab reset preserves stage A and reload restores fixtures');
+  }
   assert.deepEqual(errors, []);
   assert.ok(network.every(request => request.url.startsWith(origin + '/') && request.method === 'GET'));
   console.log('PASS Chrome touch 1600 × 900: tap detail, R/D, touch cancel, native crates, order/line drag, keypad, capacity and undo');

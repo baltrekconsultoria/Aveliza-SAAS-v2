@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createDispatchExperiment } from "../../qaDemo/dispatchExperimentModel";
 import {
   projectMockDispatchLoadGroup, type DispatchLoadProduct, type DispatchMockLoadGroupRequest, type DispatchMockLoadLine,
 } from "./warehouseT2DispatchLoadConversion";
@@ -191,4 +192,14 @@ test("Gallina Roja, Doble, Pollo Hembra, Macho y otro producto conservan identid
   assert.deepEqual(inputs.map(row => calculated([row]).crates), [3, 3, 3, 3, 3]);
   for (const row of inputs.slice(1)) expectIssue([inputs[0], row], "group_incompatible");
   expectIssue([line("1", 25, { product: { state: "ambiguous", value: null } })], "product_ambiguous");
+});
+
+test("calcular deja intactos tanto la entrada como el ledger de disponibilidad y reservas", () => {
+  const session = createDispatchExperiment();
+  const before = structuredClone(session.ledger);
+  const input = Object.freeze(line("1", 25));
+  const inputBefore = structuredClone(input);
+  assert.equal(calculated([input]).crates, 3);
+  assert.deepEqual(input, inputBefore);
+  assert.deepEqual(session.ledger, before);
 });

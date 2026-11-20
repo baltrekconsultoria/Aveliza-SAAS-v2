@@ -1,5 +1,7 @@
 # DB-01 | Contrato funcional y modelo conceptual T2 para futura persistencia Supabase
 
+> **DB-01.4-B — MATRIZ DE SALDOS/ESTADOS/PERMISOS (2026-11-20):** Nuevo [contrato propuesto DB-01.4-B](WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md): 18 casos de aceptación, saldos separados por cantidades y pesos reales, estados de retorno/transferencia/liquidación modelados independientemente y permisos por acción/carga. Se verificaron metadatos reales de roles Supabase y flota/choferes en solo lectura; **no existe cargo Auxiliar en `app_role`**. Requiere aprobación P0 de granularidad, cero, actores, correcciones y sincronización antes de SQL operativo.
+
 > **MODELO LÓGICO CANDIDATO DB-01.4 (2026-11-20):** [WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md](WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md) propone cargas por salida, movimientos físicos con cantidades tipadas, evidencia de peso solo cuando existe pesada real, CONTROL segregado, devoluciones, referencias comerciales y auditoría. La transferencia directa de remanente T2→T2 usa **cantidades registradas sin pesada obligatoria** según [decisión DB-01.3](WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md). Es un documento conceptual, sin tablas, saldos/ledger implementados ni aprobación de migraciones.
 
 

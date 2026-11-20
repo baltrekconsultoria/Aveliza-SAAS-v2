@@ -57,3 +57,13 @@ Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada reg
 ## Piloto QA de lectura SharePoint (2026-11-19)
 
 Entrada independiente con fixtures y correcciones efímeras. La lectura real queda pendiente de autorización, configuración y validación del entorno QA. Consulte [contrato y condiciones del piloto](WAREHOUSE_T2_SHAREPOINT_QA_READ.md).
+
+## Tablero de despacho F2 · QA local (2026-11-20)
+
+- Seleccionar una zona en el tablero filtra los pedidos pendientes y actualiza el contador. El filtro se puede quitar con «Ver todos» o con el botón «Filtrar» de la zona activa.
+- La etapa A del tablero MOCK conserva la asignación directa de pedidos que caben, agrega «Asignar parte» y permite confirmar de forma explícita una sobrecarga calculada. El [inventario T1 y propuesta F2](WAREHOUSE_T2_F2_ASSIGNMENT_FOLLOWUP.md) registra el alcance y las decisiones pendientes.
+- F2 B1 incorpora una proyección pura de demanda con correspondencias explícitas por versión de origen y cobertura MOCK. Los saldos operativos y la conexión al tablero se mantienen pendientes. [Contrato B1](WAREHOUSE_T2_F2_ASSIGNMENT_FOLLOWUP.md#b1--proyección-de-demanda-qa)
+- F2 B2 incorpora un ledger puro MOCK para pendiente y disponibilidad compartida, con confirmación atómica, versiones por saldo, idempotencia y reversión. [Contrato B2](WAREHOUSE_T2_F2_ASSIGNMENT_FOLLOWUP.md#b2--ledger-mock-de-disponibilidad-compartida)
+- F2 B3-A incorpora un editor experimental de reservas B1+B2 en una compilación standalone optativa. La etapa A conserva su editor y sus datos. [Alcance B3-A](WAREHOUSE_T2_F2_ASSIGNMENT_FOLLOWUP.md#b3-a--editor-experimental-mock)
+- El ZIP estático Hostinger QA B3-B del 20/11/2026 fue verificado con datos MOCK en raíz y subcarpeta. La revisión técnica manual fue favorable según el operador. La aprobación del funcional y la publicación siguen pendientes. [Guion de revisión](WAREHOUSE_T2_F2_B3B_E2E_MOCK.md)
+- Quedan por acreditar el permiso operativo de salida, la corrección entre autorización y partida, la evidencia de recepción y la elegibilidad del temporal. [Máquina de estados MOCK](WAREHOUSE_T2_F2_B3B_DISPATCH_CYCLE_MOCK.md)

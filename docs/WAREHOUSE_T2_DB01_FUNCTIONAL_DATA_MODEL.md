@@ -1,5 +1,7 @@
 # DB-01 | Contrato funcional y modelo conceptual T2 para futura persistencia Supabase
 
+> **REGLA CONFIRMADA DB-01.2 (2026-11-20):** Permitida una nueva carga/salida **sin liquidar la anterior**, **solo** si el viaje anterior retornó y su saldo fue transferido y registrado por completo en Fijo o en la nueva carga sin duplicarlo. Cada salida conserva su **propio** `id_carga`; el Auxiliar aprueba la nueva salida según respuesta del proyecto. Ver [WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md). La definición de estados, evidencia/pesaje de la transferencia, autorización de traslado y saldo contable sigue en diseño; esta confirmación no permite migraciones productivas.
+
 
 > **ADENDA DB-01.1 (2026-11-19):** [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md) establece **nueva carga/id_carga para cada salida**, **una pesada operativa y entrega por pedido**, merma firmada negativa `final−inicial` para puntos comparables (100→97 = −3 kg/−3 %), y **CONTROL como repesada separada sin movimiento ni impacto operativo**. La condición de permitir segunda salida con la primera sin liquidar (tras retorno y traslado de saldo) es **propuesta por ratificar**. Cualquier modelo anterior que trataba recarga como misma `id_carga` hasta liquidar, o aplicaba «toda lectura de balanza equivale a movimiento», queda superado por esta adenda. La máquina de estados y FKs siguen sin aprobar.
 

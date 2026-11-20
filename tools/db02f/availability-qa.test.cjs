@@ -108,3 +108,21 @@ test('commercial review cannot make returned origin disappear, falsify kilograms
 });
 
 console.log('DB02F tests load: all fixtures and conditions are synthetic; no physical stock or production writes.');
+
+
+test('CONFIRMED: a return cannot inherit availability even from the same product and condition',()=>{
+ const ledger=new QADispositionLedger();
+ const initial={...pA,id:'initial-approved',condition:'QA_SAME'};
+ const returned={...pReturn,id:'returned-same-condition',condition:'QA_SAME'};
+ ledger.register(initial);
+ ledger.review(review('initial-approved',REVIEW_ACTIONS.RELEASE,1,'review-initial'));
+ ledger.register(returned);
+ const totals=ledger.totals('C-001-QA','P');
+ assert.deepEqual(totals.total,{crates:15,birds:260});
+ assert.deepEqual(totals.available,{crates:10,birds:180});
+ assert.deepEqual(totals.pending,{crates:5,birds:80});
+ assert.equal(ledger.viewLot('returned-same-condition').disposition,DISPOSITION.PENDING);
+ assert.equal(ledger.viewLot('returned-same-condition').sourceType,'RETURN');
+ assert.equal(ledger.viewLot('returned-same-condition').provenance,'QA_CUSTOMER_RETURN');
+ assert.equal(ledger.events().filter(x=>x.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,1);
+});

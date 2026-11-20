@@ -1,5 +1,8 @@
 # DB-01.3 — Evidencia nueva de Roberto: devoluciones, recolocaciones y destino comercial (2026-11-20)
 
+> **ACTUALIZACIÓN FUNCIONAL (2026-11-20):** Se recibieron respuestas posteriores del proyecto: recolocaciones de devoluciones se registran como **cantidades desde el celular**, la mercancía **sí se pesa al descargar en sede**, y las ventas de provincia se **descuentan de la carga asociada al cliente genérico**. Ver [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md). La sección de preguntas de este archivo es **histórica** para N1/N2/N3 y no representa su estado vigente. La identidad final del comprador y el registro comercial permanecen abiertos.
+
+
 **Fuente:** captura de conversación WhatsApp aportada por el equipo del proyecto; mensajes grises de Roberto (cliente/funcional), mensajes verdes del interlocutor. Horas visibles en screenshot: aproximadamente 10:27–11:25 a. m., 2026-11-20. No se incorpora la imagen en el repositorio por privacidad; solo se documentan las reglas de negocio pertinentes.
 
 **Estado:** NUEVA EVIDENCIA FUNCIONAL PARA DB-01.3; no implica aprobación de contrato técnico para SQL, ledger, capturas reales o permisos de producción.

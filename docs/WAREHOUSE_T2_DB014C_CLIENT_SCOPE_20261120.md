@@ -1,5 +1,8 @@
 # DB-01.4-C | Confirmaciones operativas: camión vacío, roles actuales y conectividad
 
+> **SIGUIENTE INCREMENTO DB-02-A (2026-11-20):** [Diseño SQL protegido y RLS deny-all](db02a/DB02A_SCHEMA_AND_SECURITY_DESIGN.md), [borrador no aplicable](db02a/T2_SCHEMA_DRAFT_DO_NOT_APPLY.sql) y [pruebas aisladas](db02a/DB02A_TEST_PLAN.md). Se modelan 11 tablas candidatas en esquema `t2` privado, sin permisos ni políticas para usuarios, sin roles nuevos, sin saldos/merma ni escritura de DB. CI PostgreSQL 17 aislado **PASS**: https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44781461358 . No se aplicó migración real ni se modifica la decisión de mantener offline en backlog.
+
+
 **Fecha:** 2026-11-20, Perú.  
 **Fuente:** respuesta explícita del equipo del proyecto: «Sí el cliente mismo certifica qiue el camion este vacio descuida. No hay necesidad de ampliar msa roles de momento de los que ya existen, eltema de desconexión mantengamoslo en backlog». La cita se preserva en su sentido original; no presupone quién es la persona física, si tiene usuario Aveliza, ni qué rol técnico representa.
 

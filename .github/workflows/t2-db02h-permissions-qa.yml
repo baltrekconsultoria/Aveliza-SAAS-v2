@@ -1,0 +1,70 @@
+name: "DB-02-H P06 T2 permission management isolated QA"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02h-p06-permissions-admin-qa
+    paths:
+      - docs/db02h/**
+      - docs/db02d/DB02D_RELEASE_GATES.md
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - tools/db02h/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02h-permissions-qa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-p06-permissions:
+    name: Mock-only authorization and no-production-scope guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run fully synthetic permission management regression
+        run: node --test tools/db02h/permissions-qa.test.cjs
+      - name: Preserve P02 choice, existing roles and release NO-GO
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          const g=m.gates.find(x=>x.id==='P06');
+          assert.equal(g.status,'open');
+          assert.equal(g.qa_status,'proposed_mock_not_real_jwt_rls');
+          assert.equal(g.permission_management_proposal,'docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md');
+          assert.equal(m.gates.find(x=>x.id==='P02').confirmed_recorder_choice,'AUXILIAR_O_CHOFER');
+          assert.deepEqual(m.existing_app_roles,['administrator','buyer','t1_programmer','driver','qa_viewer']);
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.ok(Object.values(m.approvals).every(x=>x===null));
+          const contract=fs.readFileSync('docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md','utf8');
+          assert.match(contract,/NO SQL migrable|NO SQL|NO permisos productivos/i);
+          console.log('DB02H PASS: P06 remains open, P02 unchanged, app_role frozen, NO-GO for staging and production');
+          JS
+      - name: Only allow P06 documentation and isolated QA, no production code
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02g-empty-certification-qa
+          git diff --name-only origin/feat/phase2-t2-db02g-empty-certification-qa HEAD > db02h-files.txt
+          cat db02h-files.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02h/*|docs/db02d/DB02D_RELEASE_GATES.md|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02h/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02h-permissions-qa.yml)
+                ;;
+              *)
+                echo "DB02H FAIL: unauthorized production or prior-increment change: $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02h-files.txt
+          echo "DB02H safe changeset PASS"

@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **CIERRE PARCIAL FUNCIONAL DB-01.3 / AVANCE DB-01.4 — 2026-11-20:** La última regla fue confirmada: **T2(C-001)→T2(C-002) directa por cantidades, sin pesar nuevamente**, con saldo íntegro y un solo destino. La **descarga en sede requiere pesada** y CONTROL no contabiliza. Ver [decisión de transferencia](WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md) y [modelo lógico candidato](WAREHOUSE_T2_DB014_LOGICAL_DATA_MODEL_DRAFT.md). Pendientes: magnitudes de saldo, procedencia, roles, eventos de anulación, comercial SharePoint/provincia, merma y entorno staging; no autorización DDL productivo.
+
+
 > **DECISIONES DB-01.3 RATIFICADAS (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md): chofer registra **cantidades de recolocaciones desde celular**; el **remanente descargado en sede se pesa**; el flujo provincial con cliente genérico **descuenta de la carga asociada a ese cliente**; y el saldo remanente de C-001 retornada **se envía íntegramente a Fijo O C-002, sin división entre ambos**. Persisten: evidencia/medición de transferencia directa T2→T2, composición real de saldos, identificación/regularización de comprador provincial y controles de seguridad; **sin DDL productivo**.
 
 

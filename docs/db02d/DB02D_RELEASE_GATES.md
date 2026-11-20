@@ -1,5 +1,7 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **VALIDACIÓN FUNCIONAL CORTA ABIERTA — DB-02-E (2026-11-20):** [P01/P02/P06 — 4 decisiones concretas](../db02e/DB02E_P01_P02_P06_VALIDATION.md) pregunta por unidades del saldo, mezcla/procedencia, actor que registra traslado y certificación, y permisos por cuenta/acción/carga **sin añadir roles**. Estas preguntas **NO cierran** los gates P01/P02/P06 ni autorizan staging, migraciones o RLS operativo; `readiness-gates.json` conserva estado NO-GO.
+
 **Fecha:** 2026-11-20. **Veredicto inicial:** **NO-GO** para crear staging, aplicar migraciones, activar escrituras o capturar pesadas reales. El trabajo de **documentación/preflight** sí puede continuar.  
 **Fuente ejecutable de estado:** [`tools/db02d/readiness-gates.json`](../../tools/db02d/readiness-gates.json). Este documento explica la clasificación; modificar textos aquí **no aprueba gates**.
 

@@ -1,7 +1,7 @@
 {
   "schema_version": "db02d.readiness.v1",
   "as_of": "2026-11-20",
-  "environment": "Aveliza T2 (no production writes)",
+  "environment": "Aveliza T2 shared connected Supabase — private QA schema only; no production module enablement",
   "supabase_project_ref_checked": "tvwjtuotawpamkgtiote",
   "supabase_staging_branch_count_observed": 0,
   "mode": "documentation_only",
@@ -186,28 +186,40 @@
         "SUBTREE"
       ],
       "p06_isolated_mock_test": "tools/db02h/permissions-qa.test.cjs",
-      "p06_ti_review_status": "PROPOSED_AWAITING_TI_FUNCTIONAL_SIGNOFF"
+      "p06_ti_review_status": "PROPOSED_AWAITING_TI_FUNCTIONAL_SIGNOFF",
+      "shared_private_qa_status": "private_schema_sql_and_synthetic_rollback_tests_passed_real_auth_jwt_rls_unverified",
+      "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md"
     },
     {
       "id": "P07",
       "category": "staging",
-      "title": "Elegir entorno aislado, aprobación TI/Data, coste y responsable",
+      "title": "Aprobar estrategia de pruebas y cambios sobre base compartida sin proyecto staging separado",
       "status": "open",
       "owner": "TI/Data",
       "evidence": null,
       "blocking_for": "staging",
       "staging_observed": "ONLY_OPERATIVE_PROJECT_CONNECTED_NO_BRANCHES",
-      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md"
+      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md",
+      "open_points": [
+        "TI valida riesgos de ambiente compartido, estrategia de backup, ventanas de cambios y rollback antes de migración operativa"
+      ],
+      "user_decision": "NO_NEW_SUPABASE_PROJECT_OR_BRANCH_USE_CONNECTED_PROJECT",
+      "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md"
     },
     {
       "id": "P08",
       "category": "staging",
-      "title": "Crear y verificar staging verdaderamente independiente y sin datos cliente",
+      "title": "Validar aislamiento lógico del esquema QA compartido y plan de despliegue controlado",
       "status": "open",
       "owner": "TI/Data",
       "evidence": null,
       "blocking_for": "staging",
-      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md"
+      "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md",
+      "user_decision": "INDEPENDENT_STAGING_REJECTED_SHARED_PRIVATE_QA_IN_USE",
+      "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md",
+      "open_points": [
+        "Evaluación TI de separación lógica, respaldo y rollback y no exposición de nuevos objetos a aplicaciones operativas"
+      ]
     },
     {
       "id": "P09",
@@ -262,5 +274,11 @@
     "migration_deploy_approval": null,
     "physical_weighing_approval": null
   },
-  "decision": "NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL"
+  "decision": "NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL",
+  "shared_project_private_qa_schema": "t2_p06_qa",
+  "shared_project_private_qa_created": true,
+  "shared_project_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md",
+  "shared_project_user_decision": "USE_CONNECTED_PROJECT_NO_ADDITIONAL_SUPABASE_PROJECT_OR_BRANCH_20261120",
+  "shared_project_not_independent_staging": true,
+  "shared_project_qa_no_business_data_persisted": true
 }

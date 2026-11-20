@@ -42,6 +42,11 @@ jobs:
           node-version: "22"
       - name: Original DB02-H-J grants and revocation unit tests
         run: node --test tools/db02h/permissions-qa.test.cjs
+      - name: Seed only Supabase-like database roles in disposable CI Postgres
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;"
       - name: Apply only QA private schema to disposable PostgreSQL 17
         run: |
           docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/work:ro" postgres:17 \
@@ -49,7 +54,7 @@ jobs:
             -f /work/docs/db02k/DB02K_PRIVATE_SCHEMA_QA_SQL_REVIEW_FIRST.sql
       - name: Verify 5 tables and FORCE RLS with no policies or app grants
         run: |
-          docker run --rm --network host -e PGPASSWORD=qa_only postgres:17 \
+          docker run -i --rm --network host -e PGPASSWORD=qa_only postgres:17 \
             psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $verify$
           DECLARE n integer;
@@ -76,7 +81,7 @@ jobs:
             -f /work/tools/db02k/verify-private-p06-schema.sql
       - name: Confirm fixture rows never persisted and real tables untouched
         run: |
-          docker run --rm --network host -e PGPASSWORD=qa_only postgres:17 \
+          docker run -i --rm --network host -e PGPASSWORD=qa_only postgres:17 \
             psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $empty$
           BEGIN

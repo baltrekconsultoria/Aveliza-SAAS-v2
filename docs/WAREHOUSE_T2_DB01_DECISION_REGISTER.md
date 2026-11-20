@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-E — CANTIDAD DE AVES CONFIRMADA (2026-11-20):** [Regla jabas + aves por producto](db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md) deriva de confirmación expresa; condición y procedencia siguen separadas cuando afecten disponibilidad comercial. El prototipo [DB02E_DUAL_STOCK_QA_DO_NOT_APPLY.sql](db02e/DB02E_DUAL_STOCK_QA_DO_NOT_APPLY.sql) valida ambas magnitudes sin crear lectura de báscula ni modificar migraciones productivas. P01 sigue OPEN por estados comerciales, kg/merma y casos especiales. Auxiliar/Chofer y Administrador mantienen sus facultades funcionales, pero no RLS real.
+
+
 > **DB-02-E — NUEVAS RESPUESTAS FUNCIONALES (2026-11-20):** [DB02E_CLIENT_ANSWERS_20261120.md](db02e/DB02E_CLIENT_ANSWERS_20261120.md): saldo por **producto con jabas y cantidades**; mantener separadas condiciones/procedencias que afectan **disponibilidad comercial** (priorizando simplicidad); **Auxiliar o Chofer** puede registrar cantidades de traspaso con permiso asignado; **Administrador existente** administra permisos, sin agregar roles. No se transforma registro en autorización de salida: continúa a cargo del Auxiliar. Pendientes: unidad exacta de «cantidad» y papel kg, catálogo/estado de disponibilidad, registrador digital del vacío y aplicación real por cuenta/acción/carga. P01/P02/P06 continúan parcialmente resueltos, **OPEN**, y se mantiene NO-GO SQL.
 
 

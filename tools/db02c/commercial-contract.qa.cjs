@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 function validate(header, detail) {
   if (!header || !detail) return {accepted:false, reason:'missing_records'};
-  if (!Number.isInteger(header.id) || !Number.isInteger(detail.id)) {
+  if (typeof header.id !== 'string' || typeof detail.id !== 'string') {
     return {accepted:false,reason:'invalid_external_id'};
   }
   if (!header.fields || !detail.fields) return {accepted:false,reason:'invalid_fields'};
@@ -49,27 +49,27 @@ function mapUniqueHeaders(headers, details) {
   });
 }
 
-const header={id:8123,fields:{Title:'ORD-SINT-01',Estado_venta:'Confirmado',cliente:'Cliente A'}};
-const detail={id:9911,fields:{Title:'ORD-SINT-01',
+const header={id:'8123',fields:{Title:'ORD-SINT-01',Estado_venta:'Confirmado',cliente:'Cliente A'}};
+const detail={id:'9911',fields:{Title:'ORD-SINT-01',
   cantidad:8,cantidadhembra:5,cantidadmacho:3,
   Cantidad_confirmada:15,Hembra_Confirmado:9,Macho_confirmado:6}};
 const normalized=validate(header,detail);
 assert.equal(normalized.accepted,true);
-assert.equal(normalized.technicalHeaderId,8123);
-assert.equal(normalized.technicalDetailId,9911);
+assert.equal(normalized.technicalHeaderId,'8123');
+assert.equal(normalized.technicalDetailId,'9911');
 assert.equal(normalized.quantities.confirmedQuantity,8);
 assert.equal(normalized.quantities.presaleQuantity,15);
 assert.equal(normalized.departureAuthorized,false);
 assert.equal(validate({...header,fields:{...header.fields,Estado_venta:'Pre-venta'}},detail).accepted,false);
 assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:undefined}}).accepted,false);
 assert.equal(validate(header,{...detail,fields:{...detail.fields,cantidad:'8'}}).accepted,false);
-const duplicated=mapUniqueHeaders([header,{...header,id:8999}],[detail]);
+const duplicated=mapUniqueHeaders([header,{...header,id:'8999'}],[detail]);
 assert.equal(duplicated[0].reason,'duplicate_header_title');
-const orphan=mapUniqueHeaders([header],[{...detail,id:9999,fields:{...detail.fields,Title:'OTHER'}}]);
+const orphan=mapUniqueHeaders([header],[{...detail,id:'9999',fields:{...detail.fields,Title:'OTHER'}}]);
 assert.equal(orphan[0].reason,'orphan_detail_title');
 const sameAddressDifferentOrders=mapUniqueHeaders([
-  header,{id:8124,fields:{...header.fields,Title:'ORD-SINT-02',cliente:'Cliente B'}}
-],[detail,{...detail,id:9912,fields:{...detail.fields,Title:'ORD-SINT-02'}}]);
+  header,{id:'8124',fields:{...header.fields,Title:'ORD-SINT-02',cliente:'Cliente B'}}
+],[detail,{...detail,id:'9912',fields:{...detail.fields,Title:'ORD-SINT-02'}}]);
 assert.equal(sameAddressDifferentOrders.length,2);
 assert.equal(new Set(sameAddressDifferentOrders.map(x=>x.technicalHeaderId)).size,2);
 assert.equal(new Set(sameAddressDifferentOrders.map(x=>x.technicalDetailId)).size,2);

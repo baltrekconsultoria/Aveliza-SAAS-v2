@@ -1,0 +1,73 @@
+name: "DB-02-I P06 automatic Driver grant inheritance QA"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02i-driver-permission-inheritance-qa
+    paths:
+      - docs/db02i/**
+      - docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md
+      - docs/db02d/DB02D_RELEASE_GATES.md
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - tools/db02h/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02i-driver-inheritance-qa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-auto-inheritance:
+    name: Synthetic next-load Driver inheritance and no-production scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test original P06 grants and automatic Driver inheritance
+        run: node --test tools/db02h/permissions-qa.test.cjs
+      - name: Check confirmed inheritance, existing roles and unchanged NO-GO
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          const g=m.gates.find(x=>x.id==='P06');
+          assert.equal(g.status,'open');
+          assert.equal(g.driver_grant_inheritance_policy,'AUTOMATIC_ACTIVE_DRIVER_GRANTS_ON_NEXT_LOAD_SAME_TRUCK');
+          assert.equal(g.driver_grant_inheritance_confirmed_evidence,'docs/db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md');
+          assert.equal(g.qa_status,'mock_automatic_inheritance_not_real_jwt_rls');
+          assert.equal(m.gates.find(x=>x.id==='P02').confirmed_recorder_choice,'AUXILIAR_O_CHOFER');
+          assert.deepEqual(m.existing_app_roles,['administrator','buyer','t1_programmer','driver','qa_viewer']);
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.ok(Object.values(m.approvals).every(x=>x===null));
+          const doc=fs.readFileSync('docs/db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md','utf8');
+          assert.match(doc,/autom[aá]ticament(e|e)/i);
+          assert.match(doc,/Chofer/);
+          console.log('DB02I PASS: business driver inheritance confirmed, technical P06 open, production NO-GO.');
+          JS
+      - name: Reject any production code or unauthorized file changes
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02h-p06-permissions-admin-qa
+          git diff --name-only origin/feat/phase2-t2-db02h-p06-permissions-admin-qa HEAD > db02i-files.txt
+          cat db02i-files.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02i/*|docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md|docs/db02d/DB02D_RELEASE_GATES.md|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02h/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02i-driver-inheritance-qa.yml)
+                ;;
+              *)
+                echo "DB02I FAIL: unauthorized file change $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02i-files.txt
+          echo "DB02I SAFE: no migrations, Supabase, frontend, backend or deploy changes"

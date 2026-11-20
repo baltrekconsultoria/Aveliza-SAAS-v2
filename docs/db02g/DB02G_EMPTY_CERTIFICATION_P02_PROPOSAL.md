@@ -1,5 +1,7 @@
 # DB-02-G | P02 — Constancia digital de camión físicamente vacío
 
+> **RESPUESTA FUNCIONAL RECIBIDA — 2026-11-20:** [Opción C confirmada](DB02G_P02_RECORDER_CONFIRMED_20261120.md): el **Auxiliar o el Chofer** puede registrar en Aveliza la certificación física del cliente, **si tiene permiso sobre la carga**. Esta respuesta sustituye la pregunta histórica de la sección 6; quedan pendientes identidad real, RLS y tratamiento técnico de corrección/duplicados. **No** concede autorización de salida ni exige nuevos roles.
+
 **Fecha:** 2026-11-20, Perú.  
 **Estado:** PROPUESTA TÉCNICA Y QA AISLADA; **P02 NO CERRADO**.  
 **Origen funcional:** [DB-01.4-C: el propio cliente verifica físicamente que el camión quedó vacío](../WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md), [DB-02-E: Auxiliar o Chofer registra transferencias con permisos](../db02e/DB02E_CLIENT_ANSWERS_20261120.md), [DB-02-D: gates de liberación](../db02d/DB02D_RELEASE_GATES.md).

@@ -1,5 +1,7 @@
 # DB-02-F | Decisión confirmada: devolución inicialmente pendiente de revisión
 
+> **ACTUALIZACIÓN FUNCIONAL POSTERIOR (2026-11-20):** [Auxiliar y Administrador podrán revisar y habilitar devoluciones](DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md) de momento, manteniendo permiso explícito por cuenta/ámbito y sin crear nuevos roles. Las frases históricas de esta página que dicen «responsable no confirmado» quedaron **resueltas solo para la acción revisar/habilitar**; restricciones, evidencia exigida y aplicación real JWT/RLS permanecen pendientes. La devolución continúa inicialmente «Pendiente de revisión».
+
 **Fecha:** 2026-11-20 (Perú).  
 **Fuente:** respuesta del interlocutor del proyecto: «Debería quedar inicialmente como pendiente de revisión».  
 **Estado:** **CONFIRMADO FUNCIONALMENTE PARA DEVOLUCIONES**, sin aprobación de categorías comerciales restantes ni autorización de despliegue.

@@ -1,5 +1,7 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **DB-02-G — SUBDECISIÓN P02 CONFIRMADA (2026-11-20):** [Registrador digital Auxiliar o Chofer](../db02g/DB02G_P02_RECORDER_CONFIRMED_20261120.md), siempre con permiso por carga; cliente certifica físicamente, Auxiliar aprueba segunda salida por separado. No cerrar P02/P06 para implementación: faltan asignación de cuentas reales, fuente de facultades y RLS/JWT en staging. El estado sigue **NO-GO** para migraciones.
+
 > **SUBDECISIÓN DB-02-F (2026-11-20):** [Habilitación directa](../db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md): Auxiliar y Administrador pueden decidir por evaluación propia, sin inspección separada o segundo aprobador. La decisión **no cierra P01/P06 ni autoriza migración**: faltan catálogo de condiciones, identidad técnica, facultades reales y pruebas de RLS en staging.
 
 > **SUBDECISIÓN CONFIRMADA DB-02-F (2026-11-20):** [Auxiliar y Administrador revisan/habilitan devoluciones](../db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md) sin nuevos roles; toda devolución empieza pendiente. El gate P01 conserva pendientes de catálogo/comportamiento comercial y kg; P06 conserva implementación segura de cuentas, permisos y RLS. No cerrar gates ni alterar NO-GO por una facultad funcional confirmada.

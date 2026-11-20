@@ -1,5 +1,7 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **DB-02-H — P06 MODELO TÉCNICO PROPUESTO (2026-11-20):** [Administración de permisos T2](../db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md) propone acciones por cuenta+carga (`transfer.record`, `empty.record`, `return.release`, `departure.approve`) y concesión/revocación por Administrador, con la función Auxiliar mapeada a una cuenta existente. CI ficticia comprueba separación, alcance y revocación. **P06 NO se marca cerrado** sin decisión TI sobre asignaciones reales, gestión/bootstrapping, RLS/JWT y entorno staging; P02 mantiene elección funcional confirmada, NO-GO sin cambios.
+
 > **DB-02-G — SUBDECISIÓN P02 CONFIRMADA (2026-11-20):** [Registrador digital Auxiliar o Chofer](../db02g/DB02G_P02_RECORDER_CONFIRMED_20261120.md), siempre con permiso por carga; cliente certifica físicamente, Auxiliar aprueba segunda salida por separado. No cerrar P02/P06 para implementación: faltan asignación de cuentas reales, fuente de facultades y RLS/JWT en staging. El estado sigue **NO-GO** para migraciones.
 
 > **SUBDECISIÓN DB-02-F (2026-11-20):** [Habilitación directa](../db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md): Auxiliar y Administrador pueden decidir por evaluación propia, sin inspección separada o segundo aprobador. La decisión **no cierra P01/P06 ni autoriza migración**: faltan catálogo de condiciones, identidad técnica, facultades reales y pruebas de RLS en staging.

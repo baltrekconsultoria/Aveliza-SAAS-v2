@@ -1,5 +1,7 @@
 # DB-02-F — Condiciones comerciales y devoluciones: contrato mínimo propuesto
 
+> **RESPONSABLE FUNCIONAL CONFIRMADO (2026-11-20):** [Auxiliar o Administrador pueden revisar y habilitar devoluciones](DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md). Esto responde la **pregunta 3** de la sección 5 (que queda como histórico). «Auxiliar» no es un nuevo `app_role`: se mapeará a una cuenta actual con facultad controlada. La decisión no identifica responsables de **restricción** ni autoriza desplegar permisos. Las pruebas QA verifican ambas capacidades con grants ficticios.
+
 > **DECISIÓN FUNCIONAL CONFIRMADA (2026-11-20):** [Toda devolución inicia «Pendiente de revisión»](DB02F_RETURN_PENDING_REVIEW_CONFIRMED_20261120.md), sin venta automática. La distinción «se espera revisión explícita para volver a vender» deja de ser mera propuesta para **devoluciones**; el catálogo real de condiciones, el responsable autorizado para liberarla y el tratamiento de stock inicial siguen pendientes. La pregunta n.º 2 en la sección 5 queda respondida; se conserva abajo como histórico.
 
 > **Verificación QA aislada (2026-11-20):** [GitHub Actions #44823125175](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44823125175) terminó **SUCCESS**: pruebas sintéticas de devoluciones pendientes, revisión de disponibilidad, permisos por carga, invariancia de jabas/aves, versión/idempotencia y protección del alcance documental. Sin Supabase real, SQL, migraciones ni frontend.

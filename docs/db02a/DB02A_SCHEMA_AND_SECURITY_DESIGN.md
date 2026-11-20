@@ -1,5 +1,8 @@
 # DB-02-A | Diseño SQL de T2, relaciones, restricciones y RLS deny-by-default
 
+> **CONTINUIDAD DB-02-B (2026-11-20):** [transacciones QA aisladas](../db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md) añade pruebas con aperturas y saldos **ficticios**, función transaccional de transferencia, idempotencia por request y conciliación por producto+unidad (grano **solo de QA**). GitHub Actions [run #44784108122](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44784108122) **SUCCESS** en PostgreSQL 17 aislado. No se habilitaron GRANT/policies, roles, RPC productivas o migraciones Supabase. **No** confundir el prototipo con stock real ni autorización del Auxiliar.
+
+
 **Verificación de CI (2026-11-20):** GitHub Actions PostgreSQL 17 desechable [run #44781606878](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44781606878) concluyó **SUCCESS**: compilación del diseño, 11 tablas con RLS+FORCE, 0 policies/grants a roles de cliente y pruebas FK/CHECK/CONTROL. Esto **no prueba lógica de saldos, autorización ni despliegue Supabase real**.
 
 **Fecha:** 2026-11-20, Perú.  

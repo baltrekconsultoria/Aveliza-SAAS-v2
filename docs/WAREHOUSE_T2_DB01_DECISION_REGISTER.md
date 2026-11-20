@@ -1,5 +1,8 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-02-C — QA AISLADA DE AUTORIZACIONES Y CORRECCIONES (2026-11-20):** [Contrato DB-02-C](db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md) y [frontera SharePoint](db02c/DB02C_SHAREPOINT_INTEGRATION_BOUNDARY.md) documentan permisos ficticios **por actor+carga** sin nuevos valores `app_role`, corrección compensatoria con motivo, solicitud y aprobación separadas, y elegibilidad de salida distinta de `Estado_venta=Confirmado`. [CI #44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895) **PASS** en PostgreSQL 17 desechable con datos sintéticos. **Pendientes:** identificar cuenta real del Auxiliar, responsables de transferir/corregir, reglas para descendientes/cierre, granularidad de saldo y contrato comercial de integración. **No hubo SQL ni grants/RLS productivos.**
+
+
 > **DB-02-B — PRUEBA TRANSACCIONAL AISLADA (2026-11-20):** [documento de QA](db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md) y [CI #44784108122](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44784108122) **PASS** con datos ficticios: débito/crédito atómico, respuesta idempotente, bloqueo de saldo insuficiente, un solo destino y conciliación de diferencias; CONTROL sin movimientos. No se ejecutó SQL contra Supabase. **Aún PV:** granularidad definitiva de saldo, permisos/cuenta del Auxiliar, compensaciones/anulaciones, clientes/pedidos SharePoint, liquidación y staging aprobado. El resultado no autoriza escrituras de T2.
 
 

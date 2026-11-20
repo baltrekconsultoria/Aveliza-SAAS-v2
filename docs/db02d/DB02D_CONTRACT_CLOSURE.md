@@ -1,5 +1,8 @@
 # DB-02-D | Cierre de contratos y condiciones de avance T2
 
+> **ADENDA FUNCIONAL DB-02-E (2026-11-20):** [Respuestas y límites P01/P02/P06](../db02e/DB02E_CLIENT_ANSWERS_20261120.md) ratifican control **jabas y cantidades por producto**, saldos separados por condición/procedencia cuando afecten disponibilidad comercial y **Auxiliar o Chofer** como registrador posible de transferencias. El **Administrador existente** asignará permisos, sin nuevo `app_role`. **No** se ha definido de forma inequívoca que «cantidades» = aves para todos los productos, ni la política de kg, catálogo de condición, registrador del certificado digital o RLS operativa. Gates siguen OPEN y staging/migración NO-GO.
+
+
 **Fecha:** 2026-11-20, Perú.  
 **Estado:** **CONTRATOS RECONCILIADOS Y GATES DOCUMENTADOS; NO-GO PARA MIGRACIÓN/INTEGRACIÓN PRODUCTIVA**. «Cierre» designa el cierre del *análisis de lo conocido*, no la ratificación de las reglas pendientes.  
 **Alcance:** T2 Aveliza. Sin operaciones SQL, datos productivos, nuevas políticas RLS, roles, hardware, SharePoint ni despliegues.

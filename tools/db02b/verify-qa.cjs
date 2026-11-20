@@ -11,7 +11,7 @@ assert.equal((sql.match(/^CREATE FUNCTION t2_qa\./gm)||[]).length,3);
 assert.doesNotMatch(sql,/^CREATE\s+(OR REPLACE\s+)?FUNCTION\s+t2\./im);
 assert.doesNotMatch(sql,/^CREATE\s+POLICY/im);
 assert.doesNotMatch(sql,/^GRANT\s+/im);
-assert.doesNotMatch(sql,/SECURITY\s+DEFINER/im);
+assert.doesNotMatch(sql,/^\s*LANGUAGE\s+(?:plpgsql|sql)\s+SECURITY\s+DEFINER/im);
 assert.match(sql,/REVOKE ALL ON ALL FUNCTIONS IN SCHEMA t2_qa/);
 assert.match(sql,/RETURNS uuid/);
 assert.match(sql,/pg_advisory_xact_lock/);

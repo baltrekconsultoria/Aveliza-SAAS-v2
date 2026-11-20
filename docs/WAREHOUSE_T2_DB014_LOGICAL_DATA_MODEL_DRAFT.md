@@ -1,5 +1,8 @@
 # DB-01.4 | Modelo lógico preliminar de Supabase para cargas, movimientos y saldos T2
 
+> **DB-02-B QA AISLADA (2026-11-20):** [contrato y pruebas](db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md) comprobaron movimientos T2→T2 por cantidades, saldos por **producto+unidad de QA**, idempotencia y concurrencia en PostgreSQL descartable ([CI PASS](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44784108122)). La granularidad de stock elegida es solo un **artificio de prueba**, no un contrato definitivo. No se implementó ni autorizó persistencia productiva, roles RLS, liquidación ni integración con pesos reales.
+
+
 > **LÍMITES DB-01.4-C (2026-11-20):** [WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md](WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md) establece que vacío del camión es **certificación humana por el cliente**, los roles `app_role` actuales se **conservan** y la versión inicial de movimientos móviles se diseña **online-only**. Offline pasa a backlog; ni `t2.*` ni nuevos roles son permisos existentes. La conciliación de saldo y mapeo Auxiliar siguen por resolver antes de escribir SQL operativo.
 
 

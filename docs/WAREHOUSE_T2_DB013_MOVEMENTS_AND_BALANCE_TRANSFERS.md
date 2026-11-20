@@ -1,5 +1,8 @@
 # DB-01.3 | Contrato conceptual de movimientos y transferencias de saldo T2
 
+> **ACTUALIZACIÓN DB-01.3 (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md) confirma que **todo el saldo final de una carga retornada va a UN destino exclusivo** (**Fijo o nueva carga**, no ambos); Q3 está **resuelta**. Al descargar remanente en sede **sí se pesa** (Q1 parcialmente resuelta), mientras las recolocaciones de devoluciones se registran por cantidades desde celular. Q1 permanece abierta para transferencia **directa T2→T2**, y Q2 requiere formalizar dimensiones de saldo y cómo verificar cero. La tabla histórica de Q1–Q7 debajo no representa el estado final cuando discrepa de esta nota.
+
+
 > **EVIDENCIA FUNCIONAL NUEVA (2026-11-20):** [WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md](WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md) documenta que una **devolución** puede recolocarse entre varios clientes y retornar parcialmente a sede (20 jabas: 10 + 5 + 5), que el camión puede quedar en cero por recolocación total o descarga, y la excepción provincial de **cliente genérico**. Una salida ordinaria a cliente definido **no se divide**. **No** interpretar esta excepción como permiso de repartir una pesada entre destinos distintos. Las preguntas de este contrato **Q1** (pesada T2→Fijo/T2), **Q2** (magnitudes del saldo) y **Q3** (división del saldo previo entre Fijo/C-002) permanecen sin resolución completa; Q2 solo tiene evidencia parcial en jabas.
 
 

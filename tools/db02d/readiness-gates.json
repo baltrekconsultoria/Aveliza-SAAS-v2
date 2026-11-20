@@ -68,20 +68,40 @@
     {
       "id": "P01",
       "category": "business_contract",
-      "title": "Granularidad saldo por producto/condición/origen/unidad/kg/aves/jabas",
+      "title": "Saldo por producto: jabas + cantidades; separado por condición/procedencia relevante (unidad y kg por validar)",
       "status": "open",
       "owner": "Funcional y operaciones",
       "evidence": null,
-      "blocking_for": "migration"
+      "blocking_for": "migration",
+      "confirmed_subdecisions": [
+        "Se controla saldo por producto mediante jabas y cantidades asociadas.",
+        "Se mantiene separado mismo producto por condición/procedencia que impacta disponibilidad comercial; simplificar presentación sin perder origen."
+      ],
+      "open_points": [
+        "Definir qué representa exactamente 'cantidades' (aves u otras unidades) por producto",
+        "Establecer condiciones comerciales y transición de devoluciones",
+        "Definir papel de kg medidos/históricos y validación de cero"
+      ],
+      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md"
     },
     {
       "id": "P02",
       "category": "identity_authorization",
-      "title": "Mapeo del Auxiliar y responsables a cuentas existentes, permiso por carga",
+      "title": "Auxiliar o chofer puede registrar transferencias con permiso; falta mapeo y constancia digital de vacío",
       "status": "open",
       "owner": "Cliente y TI",
       "evidence": null,
-      "blocking_for": "migration"
+      "blocking_for": "migration",
+      "confirmed_subdecisions": [
+        "La transferencia de cantidades C-001->C-002 puede registrarla Auxiliar o Chofer autorizado.",
+        "Cliente certifica físicamente vacío; Auxiliar autoriza salida, eventos distintos."
+      ],
+      "open_points": [
+        "Definir quién registra digitalmente certificación de vacío",
+        "Asociar cuentas concretas y alcance sobre carga",
+        "Definir responsables de operaciones restantes"
+      ],
+      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md"
     },
     {
       "id": "P03",
@@ -113,11 +133,21 @@
     {
       "id": "P06",
       "category": "authorization",
-      "title": "Fuente de permisos servidor y verificación real de identidad activa",
+      "title": "Administrador existente gestiona asignación de permisos sin crear roles; falta origen y aplicación segura",
       "status": "open",
       "owner": "TI",
       "evidence": null,
-      "blocking_for": "migration"
+      "blocking_for": "migration",
+      "confirmed_subdecisions": [
+        "No se crean valores nuevos del enum app_role.",
+        "Administrador existente administra permisos y roles actuales."
+      ],
+      "open_points": [
+        "Validar diseño de autorización por acción/usuario/carga con TI",
+        "Identificar fuente de facultades y revocación",
+        "Probar auth.uid + cuenta activa + pertenencia en staging"
+      ],
+      "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md"
     },
     {
       "id": "P07",

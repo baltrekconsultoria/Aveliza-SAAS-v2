@@ -1,5 +1,8 @@
 # DB-02-E | Validación funcional corta — P01, P02 y P06
 
+> **RESPUESTAS RECIBIDAS (2026-11-20):** [DB02E_CLIENT_ANSWERS_20261120.md](DB02E_CLIENT_ANSWERS_20261120.md) confirma **jabas y cantidades por producto**, separación por **condición/procedencia relevante a disponibilidad comercial**, registro de transferencias por **Auxiliar o Chofer autorizado** y **Administrador existente asigna permisos sin roles nuevos**. Las preguntas de esta guía son históricas: quedan por definir unidad de «cantidades», estados comerciales mínimos, registrador digital del vacío y autorización técnica segura. **P01/P02/P06 siguen OPEN para migración**.
+
+
 **Fecha:** 2026-11-20 (Perú).  
 **Estado:** **PROPUESTA DE VALIDACIÓN / PREGUNTAS ABIERTAS**, no equivale a aprobación ni a implementación.  
 **Alcance:** saldos por producto/cantidad/condición, responsables de transferencia y aprobación, autorización mediante los cinco roles existentes. **No** P03/P04/P05 ni creación de staging.  

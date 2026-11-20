@@ -1,5 +1,7 @@
 # DB-01 | Contrato funcional y modelo conceptual T2 para futura persistencia Supabase
 
+> **DB-01.3 — MOVIMIENTOS Y SALDOS (2026-11-20):** Ver [WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md](WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md). Se separan retorno físico, traslado de saldo, conciliación, autorización del Auxiliar, salida de carga distinta y liquidación independiente; CONTROL es repesada sin movimiento. El contrato es **conceptual candidato**: no hay tablas, ledger ni saldos T2 aprobados y su migración continúa bloqueada por decisiones funcionales y seguridad.
+
 > **REGLA CONFIRMADA DB-01.2 (2026-11-20):** Permitida una nueva carga/salida **sin liquidar la anterior**, **solo** si el viaje anterior retornó y su saldo fue transferido y registrado por completo en Fijo o en la nueva carga sin duplicarlo. Cada salida conserva su **propio** `id_carga`; el Auxiliar aprueba la nueva salida según respuesta del proyecto. Ver [WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md). La definición de estados, evidencia/pesaje de la transferencia, autorización de traslado y saldo contable sigue en diseño; esta confirmación no permite migraciones productivas.
 
 

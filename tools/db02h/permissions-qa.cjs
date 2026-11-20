@@ -23,8 +23,10 @@ class QAT2PermissionManager {
  #requests=new Map();
  #audit=[];
  #sequence=0;
+ #loadTransitions=new Map();
+ #driverFleetAssignments=[];
 
- constructor({users,loads}={}){
+ constructor({users,loads,loadTransitions=[],driverFleetAssignments=[]}={}){
   requireValid(Array.isArray(users)&&Array.isArray(loads),'QA users and loads required');
   for(const u of users){
    requireValid(u&&isText(u.id)&&ROLES.includes(u.appRole)&&typeof u.active==='boolean','invalid QA profile');
@@ -35,6 +37,24 @@ class QAT2PermissionManager {
   }
   for(const id of loads){requireValid(isText(id),'invalid QA load');this.#loads.add(id);}
   requireValid(this.#loads.size===loads.length,'duplicate QA load');
+  // Trusted fixture facts about the NEXT load and driver/fleet assignment.
+  // In production the server must derive both from authoritative tables
+  // within the same transaction that creates C-002; never trust browser input.
+  requireValid(Array.isArray(loadTransitions)&&Array.isArray(driverFleetAssignments),
+    'transition and assignment fixtures must be arrays');
+  for(const t of loadTransitions){
+   requireValid(t&&isText(t.sourceLoadId)&&isText(t.targetLoadId)&&
+      t.sourceLoadId!==t.targetLoadId&&this.#loads.has(t.sourceLoadId)&&
+      this.#loads.has(t.targetLoadId)&&isText(t.sourceFleetUnitId)&&
+      isText(t.targetFleetUnitId),'invalid QA next-load relation');
+   requireValid(!this.#loadTransitions.has(t.targetLoadId),'duplicate target relation');
+   this.#loadTransitions.set(t.targetLoadId,clone(t));
+  }
+  for(const a of driverFleetAssignments){
+   requireValid(a&&isText(a.subjectId)&&isText(a.fleetUnitId)&&
+     typeof a.active==='boolean','invalid QA fleet assignment');
+   this.#driverFleetAssignments.push(clone(a));
+  }
  }
 
  #profile(id){return this.#users.get(id);}
@@ -101,6 +121,67 @@ class QAT2PermissionManager {
     occurredAt:at,reason,requestKey});
   this.#storeRequest(requestKey,sig,obj);
   return clone(obj);
+ }
+
+ // QA simulation of a trusted, automatic next-load creation event.
+ // These relation and fleet assignment fixtures are NOT client-provided proof.
+ // Production must create C-002 and its inherited grants atomically in server
+ // code, validate FK/driver assignment, and deduplicate with unique constraints.
+ inheritDriverGrantsOnNextLoad({sourceLoadId,targetLoadId,requestKey,at}){
+  requireValid(isText(sourceLoadId)&&isText(targetLoadId)&&
+    sourceLoadId!==targetLoadId&&isText(requestKey),'invalid next-load request');
+  const when=millis(at);
+  const signature=JSON.stringify({kind:'inherit-driver',sourceLoadId,targetLoadId,at});
+  const old=this.#requestResult(requestKey,signature);
+  if(old)return old;
+  const transition=this.#loadTransitions.get(targetLoadId);
+  requireValid(transition&&transition.sourceLoadId===sourceLoadId,
+    'unverified next-load relationship');
+  requireValid(transition.sourceFleetUnitId===transition.targetFleetUnitId,
+    'truck changed between loads');
+  const result=[];
+  const candidates=[...this.#grants.values()].filter(g=>
+    g.loadId===sourceLoadId&&g.revokedAt===null&&
+    millis(g.grantedAt)<=when&&
+    (g.validUntil===null||millis(g.validUntil)>when));
+  for(const sourceGrant of candidates){
+   const user=this.#profile(sourceGrant.subjectId);
+   if(!user||!user.active||user.appRole!=='driver'||
+     !user.duties.includes('CHOFER'))continue;
+   if(!['transfer.record','empty.record'].includes(sourceGrant.action))continue;
+   const assigned=this.#driverFleetAssignments.some(a=>a.active&&
+     a.subjectId===sourceGrant.subjectId&&
+     a.fleetUnitId===transition.targetFleetUnitId);
+   if(!assigned)continue;
+   if(!this.#isDutyEligible(user,sourceGrant.action))continue;
+   const duplicate=[...this.#grants.values()].some(g=>
+      g.subjectId===sourceGrant.subjectId&&g.action===sourceGrant.action&&
+      g.loadId===targetLoadId&&g.revokedAt===null&&
+      (g.validUntil===null||millis(g.validUntil)>when));
+   if(duplicate)continue;
+   const id='qa-grant-'+(++this.#sequence);
+   const inherited={
+    id,subjectId:sourceGrant.subjectId,action:sourceGrant.action,
+    loadId:targetLoadId,grantedAt:at,
+    validUntil:sourceGrant.validUntil,
+    managerId:'QA_SYSTEM_NEXT_LOAD',
+    reason:'Automatic inheritance from previous load for assigned driver',
+    revokedAt:null,revokedBy:null,
+    inheritedFromGrantId:sourceGrant.id,
+    inheritedFromLoadId:sourceLoadId
+   };
+   this.#grants.set(id,inherited);
+   this.#log({
+    type:'INHERITED',grantId:id,fromGrantId:sourceGrant.id,
+    fromLoadId:sourceLoadId,subjectId:sourceGrant.subjectId,
+    action:sourceGrant.action,loadId:targetLoadId,
+    actorId:'QA_SYSTEM_NEXT_LOAD',occurredAt:at,
+    reason:inherited.reason,requestKey
+   });
+   result.push(clone(inherited));
+  }
+  this.#storeRequest(requestKey,signature,result);
+  return clone(result);
  }
 
  revoke({verifiedManagerId,grantId,reason,requestKey,at}){

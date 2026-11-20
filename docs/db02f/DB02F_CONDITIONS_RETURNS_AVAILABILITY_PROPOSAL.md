@@ -1,5 +1,7 @@
 # DB-02-F — Condiciones comerciales y devoluciones: contrato mínimo propuesto
 
+> **Verificación QA aislada (2026-11-20):** [GitHub Actions #44823125175](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44823125175) terminó **SUCCESS**: pruebas sintéticas de devoluciones pendientes, revisión de disponibilidad, permisos por carga, invariancia de jabas/aves, versión/idempotencia y protección del alcance documental. Sin Supabase real, SQL, migraciones ni frontend.
+
 **Fecha:** 2026-11-20 (Perú).  
 **Estado:** **DISEÑO FUNCIONAL PROPUESTO + PRUEBAS SINTÉTICAS**, NO decisión final del cliente, NO migración.  
 **Fuentes ya confirmadas:** [DB-02-E — jabas y aves por producto](../db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md); [DB-02-E — respuestas sobre condición/procedencia y roles](../db02e/DB02E_CLIENT_ANSWERS_20261120.md); [DB-01.4-B saldos](../WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md); [DB-01.3 devoluciones](../WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md); [DB-02-D gates](../db02d/DB02D_RELEASE_GATES.md).

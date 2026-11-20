@@ -1,0 +1,194 @@
+{
+  "schema_version": "db02d.readiness.v1",
+  "as_of": "2026-11-20",
+  "environment": "Aveliza T2 (no production writes)",
+  "supabase_project_ref_checked": "tvwjtuotawpamkgtiote",
+  "supabase_staging_branch_count_observed": 0,
+  "mode": "documentation_only",
+  "staging_created": false,
+  "production_ddl_applied": false,
+  "production_migrations_applied": false,
+  "existing_app_roles": [
+    "administrator",
+    "buyer",
+    "t1_programmer",
+    "driver",
+    "qa_viewer"
+  ],
+  "allowed_data_sources_in_test": [
+    "fabricated"
+  ],
+  "no_offline_scope": true,
+  "gates": [
+    {
+      "id": "G01",
+      "category": "confirmed_business",
+      "title": "Nueva carga por salida, retorno, saldo completo a un solo destino",
+      "status": "confirmed",
+      "owner": "Funcional",
+      "evidence": "docs/WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md",
+      "blocking_for": "release"
+    },
+    {
+      "id": "G02",
+      "category": "confirmed_business",
+      "title": "Transferencia directa T2-T2 por cantidades sin pesada nueva",
+      "status": "confirmed",
+      "owner": "Funcional",
+      "evidence": "docs/WAREHOUSE_T2_DB013_DIRECT_T2_TRANSFER_DECISION_20261120.md",
+      "blocking_for": "release"
+    },
+    {
+      "id": "G03",
+      "category": "confirmed_business",
+      "title": "Camión vacío certificado físicamente por el cliente",
+      "status": "confirmed",
+      "owner": "Funcional",
+      "evidence": "docs/WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md",
+      "blocking_for": "release"
+    },
+    {
+      "id": "G04",
+      "category": "confirmed_business",
+      "title": "No crear roles nuevos; offline en backlog",
+      "status": "confirmed",
+      "owner": "Funcional",
+      "evidence": "docs/WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md",
+      "blocking_for": "release"
+    },
+    {
+      "id": "G05",
+      "category": "engineering_evidence",
+      "title": "Pruebas A B C con datos ficticios",
+      "status": "verified_isolated",
+      "owner": "Tecnología",
+      "evidence": "https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895",
+      "blocking_for": "staging"
+    },
+    {
+      "id": "P01",
+      "category": "business_contract",
+      "title": "Granularidad saldo por producto/condición/origen/unidad/kg/aves/jabas",
+      "status": "open",
+      "owner": "Funcional y operaciones",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P02",
+      "category": "identity_authorization",
+      "title": "Mapeo del Auxiliar y responsables a cuentas existentes, permiso por carga",
+      "status": "open",
+      "owner": "Cliente y TI",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P03",
+      "category": "business_contract",
+      "title": "Corrección de valores e identidad, descendientes, autorizaciones y día cerrado",
+      "status": "partially_documented",
+      "owner": "Funcional y supervisión",
+      "evidence": "docs/F2_MOVEMENTS_01C_FUNCTIONAL_ALIGNMENT.md",
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P04",
+      "category": "business_contract",
+      "title": "Corrección de transferencia solo cantidades y efectos posteriores a salida",
+      "status": "open",
+      "owner": "Funcional y operaciones",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P05",
+      "category": "commercial_contract",
+      "title": "Snapshot SharePoint, pedidos editables, cliente genérico provincia y claves",
+      "status": "partially_documented",
+      "owner": "Comercial y Data",
+      "evidence": "docs/db02c/DB02C_SHAREPOINT_INTEGRATION_BOUNDARY.md",
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P06",
+      "category": "authorization",
+      "title": "Fuente de permisos servidor y verificación real de identidad activa",
+      "status": "open",
+      "owner": "TI",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P07",
+      "category": "staging",
+      "title": "Elegir entorno aislado, aprobación TI/Data, coste y responsable",
+      "status": "open",
+      "owner": "TI/Data",
+      "evidence": null,
+      "blocking_for": "staging"
+    },
+    {
+      "id": "P08",
+      "category": "staging",
+      "title": "Crear y verificar staging verdaderamente independiente y sin datos cliente",
+      "status": "open",
+      "owner": "TI/Data",
+      "evidence": null,
+      "blocking_for": "staging"
+    },
+    {
+      "id": "P09",
+      "category": "staging",
+      "title": "Diseño de migración limpia CLI v3, ownership y RLS cerrado",
+      "status": "draft",
+      "owner": "Desarrollo",
+      "evidence": "docs/db02a/DB02A_SCHEMA_AND_SECURITY_DESIGN.md",
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P10",
+      "category": "security",
+      "title": "Pruebas con roles autenticados QA, RLS, RPC, revocación de permiso",
+      "status": "open",
+      "owner": "TI/QA",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P11",
+      "category": "recovery",
+      "title": "Prueba de rollback, backup/restore y continuidad sin borrar histórico",
+      "status": "open",
+      "owner": "TI/QA",
+      "evidence": null,
+      "blocking_for": "migration"
+    },
+    {
+      "id": "P12",
+      "category": "hardware",
+      "title": "HW04/HW05 fiabilidad antes de captura física productiva",
+      "status": "backlog_gate_for_weighing",
+      "owner": "Hardware/Operaciones",
+      "evidence": "docs/WAREHOUSE_T2_SUPABASE_FOUNDATION_AUDIT.md",
+      "blocking_for": "real_weighing"
+    },
+    {
+      "id": "P13",
+      "category": "operations",
+      "title": "QA de trazabilidad por carga y retención de eventos/auditoría",
+      "status": "open",
+      "owner": "Operaciones y TI",
+      "evidence": null,
+      "blocking_for": "migration"
+    }
+  ],
+  "approvals": {
+    "technical_staging_approval": null,
+    "functional_business_contract_approval": null,
+    "security_auth_mapping_approval": null,
+    "migration_deploy_approval": null,
+    "physical_weighing_approval": null
+  },
+  "decision": "NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL"
+}

@@ -97,17 +97,17 @@
     {
       "id": "P02",
       "category": "identity_authorization",
-      "title": "Auxiliar o chofer puede registrar transferencias con permiso; falta mapeo y constancia digital de vacío",
+      "title": "Auxiliar o Chofer registra transferencias y certificación digital de vacío con permiso por carga; mapping/seguridad pendientes",
       "status": "open",
       "owner": "Cliente y TI",
       "evidence": null,
       "blocking_for": "migration",
       "confirmed_subdecisions": [
         "La transferencia de cantidades C-001->C-002 puede registrarla Auxiliar o Chofer autorizado.",
-        "Cliente certifica físicamente vacío; Auxiliar autoriza salida, eventos distintos."
+        "Cliente certifica físicamente vacío; Auxiliar autoriza salida, eventos distintos.",
+        "El Auxiliar o Chofer puede registrar en Aveliza el certificado físico de camión vacío del cliente, siempre con permiso vigente sobre la carga (confirmado 2026-11-20)."
       ],
       "open_points": [
-        "Confirmar quién registra digitalmente el certificado del cliente: Auxiliar, Chofer o ambos (opción PT: ambos), sin suponer autorización de salida",
         "Asociar cuentas concretas y alcance sobre carga",
         "Definir responsables de operaciones restantes"
       ],
@@ -118,7 +118,9 @@
         "CHOFER",
         "AUXILIAR_O_CHOFER"
       ],
-      "qa_proposal_status": "unconfirmed_recorder_functional_responsibility"
+      "qa_proposal_status": "recorder_functional_choice_confirmed_technical_authorization_pending",
+      "confirmed_recorder_choice": "AUXILIAR_O_CHOFER",
+      "certification_recorder_confirmed_evidence": "docs/db02g/DB02G_P02_RECORDER_CONFIRMED_20261120.md"
     },
     {
       "id": "P03",

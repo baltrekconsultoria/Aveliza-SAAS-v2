@@ -1,0 +1,64 @@
+name: "DB-02-F isolated commercial availability and returns QA"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02f-commercial-condition-returns-qa
+    paths:
+      - docs/db02f/**
+      - tools/db02f/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02f-conditions-qa.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-proposal:
+    name: Pure Node tests and strict documentation only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run fully synthetic availability and return QA
+        run: node --test tools/db02f/availability-qa.test.cjs
+      - name: Enforce prior DB02-D/E NO-GO and unchanged roles
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.gates.find(g=>g.id==='P01').status,'open');
+          assert.equal(m.gates.find(g=>g.id==='P02').status,'open');
+          assert.equal(m.gates.find(g=>g.id==='P06').status,'open');
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.match(fs.readFileSync('docs/db02f/DB02F_CONDITIONS_RETURNS_AVAILABILITY_PROPOSAL.md','utf8'),/NO migraci[oó]n/i);
+          console.log('DB02F contractual NO-GO PASS');
+          JS
+      - name: Reject changes outside QA prototype, documented proposal or gate manifest
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02e-birds-crates-stock-qa
+          git diff --name-only origin/feat/phase2-t2-db02e-birds-crates-stock-qa HEAD > db02f-files.txt
+          cat db02f-files.txt
+          while IFS= read -r path; do
+            case "$path" in
+              docs/db02f/*|tools/db02f/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02f-conditions-qa.yml)
+                ;;
+              *)
+                echo "DB02F refused: unexpected production or prior-code change $path" >&2
+                exit 1
+                ;;
+            esac
+          done < db02f-files.txt
+          echo "DB02F diff boundary PASS; no Supabase migrations or production code"

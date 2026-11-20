@@ -1,5 +1,7 @@
 # DB-02-C | Contrato de autorizaciones, correcciones e integración (QA aislado)
 
+> **QA aislada verificada (2026-11-20):** [GitHub Actions #44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895) **SUCCESS**. PostgreSQL 17 descartable ejecutó DB-02-A/B/C, permisos cerrados, saldos/idempotencia DB02B, denegaciones por actor y carga, aprobación simulada del Auxiliar, corrección compensatoria y preservación histórica. Esta ejecución **NO** demuestra autenticación Supabase real, permisos RLS productivos ni corrección general tras salida/cierre.
+
 **Fecha:** 2026-11-20 (Perú).  
 **Estado:** **IMPLEMENTACIÓN QA EXPERIMENTAL — NO APROBACIÓN PRODUCTIVA**.  
 **Base:** [DB-02-B](../db02b/DB02B_TRANSACTIONS_RECONCILIATION_IDEMPOTENCY.md), [DB-01.4-C](../WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md), [R2.1](../WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md), [conciliación de movimientos 01C](../F2_MOVEMENTS_01C_FUNCTIONAL_ALIGNMENT.md).

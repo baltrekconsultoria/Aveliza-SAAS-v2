@@ -7,7 +7,7 @@ const standard={loadId:'C-001-QA',productId:'P',sourceType:'INITIAL'};
 const pA={...standard,id:'lot-a',condition:'QA_CONDITION_A',provenance:'QA_ORIGIN_1',crates:10,birds:180};
 const pReturn={...standard,id:'lot-return',sourceType:'RETURN',condition:'QA_CONDITION_B',provenance:'QA_CUSTOMER_RETURN',crates:5,birds:80};
 const qA={...standard,id:'lot-q',productId:'Q',condition:'QA_CONDITION_A',provenance:'QA_ORIGIN_2',crates:2,birds:40};
-const grant=(actorId,loadId,action,active=true)=>({actorId,loadId,action,active});
+const grant=(actorId,loadId,action,active=true,functionalCapacity='AUXILIAR')=>({actorId,loadId,action,active,functionalCapacity});
 const review=(lotId,action,version,requestKey,actorId='qa-reviewer',permissionLoad='C-001-QA')=>({
   lotId,action,expectedVersion:version,requestKey,actorId,
   reason:'QA documented review '+requestKey,
@@ -125,4 +125,36 @@ test('CONFIRMED: a return cannot inherit availability even from the same product
  assert.equal(ledger.viewLot('returned-same-condition').sourceType,'RETURN');
  assert.equal(ledger.viewLot('returned-same-condition').provenance,'QA_CUSTOMER_RETURN');
  assert.equal(ledger.events().filter(x=>x.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,1);
+});
+
+
+test('CONFIRMED: Auxiliary and Administrator may each release a returned lot with scoped authorization',()=>{
+ const ledger=new QADispositionLedger();
+ const auxLot={...pReturn,id:'return-auxiliary'};
+ const adminLot={...pReturn,id:'return-administrator',provenance:'QA_RETURN_ADMIN'};
+ ledger.register(auxLot);ledger.register(adminLot);
+ const auxArgs=review('return-auxiliary',REVIEW_ACTIONS.RELEASE,1,'aux-release','qa-auxiliary');
+ const adminArgs=review('return-administrator',REVIEW_ACTIONS.RELEASE,1,'admin-release','qa-administrator');
+ adminArgs.grant=grant('qa-administrator','C-001-QA',REVIEW_ACTIONS.RELEASE,true,'ADMINISTRADOR');
+ assert.equal(ledger.review(auxArgs).disposition,DISPOSITION.AVAILABLE);
+ assert.equal(ledger.review(adminArgs).disposition,DISPOSITION.AVAILABLE);
+ assert.deepEqual(ledger.totals('C-001-QA','P').available,{crates:10,birds:160});
+ assert.equal(ledger.events().filter(x=>x.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,2);
+ assert.equal(ledger.events().some(x=>x.event==='PHYSICAL_TRANSFER'||x.event==='WEIGHING'),false);
+});
+
+test('CONFIRMED: driver or viewer functional capacity cannot commercially release returned stock',()=>{
+ const ledger=new QADispositionLedger();
+ ledger.register({...pReturn,id:'return-protected'});
+ const base=review('return-protected',REVIEW_ACTIONS.RELEASE,1,'driver-release','qa-driver');
+ for(const [name,capacity] of [['driver','CHOFER'],['viewer','QA_VIEWER'],['unknown','UNKNOWN']]){
+  assert.throws(()=>ledger.review({
+   ...base,requestKey:'attempt-'+name,actorId:'qa-'+name,
+   grant:grant('qa-'+name,'C-001-QA',REVIEW_ACTIONS.RELEASE,true,capacity)
+  }),/permission denied/);
+ }
+ assert.deepEqual(ledger.totals('C-001-QA','P').available,{crates:0,birds:0});
+ assert.equal(ledger.viewLot('return-protected').disposition,DISPOSITION.PENDING);
+ assert.equal(ledger.viewLot('return-protected').version,1);
+ assert.equal(ledger.events().filter(x=>x.event==='COMMERCIAL_DISPOSITION_REVIEWED').length,0);
 });

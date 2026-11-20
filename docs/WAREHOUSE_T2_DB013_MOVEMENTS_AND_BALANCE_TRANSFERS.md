@@ -1,5 +1,8 @@
 # DB-01.3 | Contrato conceptual de movimientos y transferencias de saldo T2
 
+> **EVIDENCIA FUNCIONAL NUEVA (2026-11-20):** [WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md](WAREHOUSE_T2_DB013_RETURNS_REALLOCATION_20261120.md) documenta que una **devolución** puede recolocarse entre varios clientes y retornar parcialmente a sede (20 jabas: 10 + 5 + 5), que el camión puede quedar en cero por recolocación total o descarga, y la excepción provincial de **cliente genérico**. Una salida ordinaria a cliente definido **no se divide**. **No** interpretar esta excepción como permiso de repartir una pesada entre destinos distintos. Las preguntas de este contrato **Q1** (pesada T2→Fijo/T2), **Q2** (magnitudes del saldo) y **Q3** (división del saldo previo entre Fijo/C-002) permanecen sin resolución completa; Q2 solo tiene evidencia parcial en jabas.
+
+
 **Fecha:** 2026-11-20.  
 **Estado:** DISEÑO CONCEPTUAL CANDIDATO — **VALIDACIÓN FUNCIONAL DE TRANSFERENCIAS PENDIENTE**.  
 **Fuente prioritaria:** [DB-01.2 — segunda salida aprobada](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md), [respuestas directas sobre carga/pedido/C​​ONTROL](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md), [reconciliación funcional](WAREHOUSE_T2_20261027_FUNCTIONAL_RECONCILIATION.md) y [modelo R2](WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md).  

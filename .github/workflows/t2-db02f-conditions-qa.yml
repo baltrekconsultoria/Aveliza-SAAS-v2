@@ -6,6 +6,7 @@ on:
       - feat/phase2-t2-db02f-commercial-condition-returns-qa
     paths:
       - docs/db02f/**
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
       - tools/db02f/**
       - tools/db02d/readiness-gates.json
       - .github/workflows/t2-db02f-conditions-qa.yml
@@ -53,7 +54,7 @@ jobs:
           cat db02f-files.txt
           while IFS= read -r path; do
             case "$path" in
-              docs/db02f/*|tools/db02f/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02f-conditions-qa.yml)
+              docs/db02f/*|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02f/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02f-conditions-qa.yml)
                 ;;
               *)
                 echo "DB02F refused: unexpected production or prior-code change $path" >&2

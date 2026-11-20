@@ -72,7 +72,7 @@ test('Chofer cannot be granted release or departure, nor QA viewer any T2 operat
  a.equal(q.audit().length,0);
 });
 
-test('Auxiliar approves a NEW load C-002, not by inherited C-001 capture permission',()=>{
+test('without a trusted next-load event, C-001 permissions never silently affect C-002',()=>{
  const q=qa();
  q.grant(grant('aux-qa','departure.approve','C-002'));
  q.grant(grant('driver-qa','empty.record','C-001'));
@@ -198,4 +198,142 @@ test('audit/results are copies and cannot be mutated to grant new access',()=>{
  a.equal(q.audit()[0].actorId,'admin-t2');
  a.equal(q.listGrants()[0].subjectId,'aux-qa');
  a.equal(can(q,'viewer-qa','empty.record').allowed,false);
+});
+
+
+// NEW 2026-11-20 CLIENT DECISION: a legitimate same-truck next load
+// automatically carries forward the active, driver-eligible T2 permissions.
+// The source/target and fleet assignment below are TEST FIXTURES. No JWT/RLS.
+const qaTransition=(changes={})=>new QAT2PermissionManager({
+ users:baseUsers,loads:['C-001','C-002','C-003'],
+ loadTransitions:[{
+  sourceLoadId:'C-001',targetLoadId:'C-002',
+  sourceFleetUnitId:'TRUCK-1',targetFleetUnitId:'TRUCK-1',
+  ...(changes.transition||{})
+ }],
+ driverFleetAssignments:[
+  {subjectId:'driver-qa',fleetUnitId:'TRUCK-1',active:true},
+  {subjectId:'driver-other',fleetUnitId:'TRUCK-2',active:true},
+  ...(changes.assignments||[])
+ ]
+});
+const inherit=(q,more={})=>q.inheritDriverGrantsOnNextLoad({
+ sourceLoadId:'C-001',targetLoadId:'C-002',requestKey:'create-c002',
+ at:LATER,...more
+});
+
+test('P06 CONFIRMED: assigned driver automatically inherits BOTH active permissions for C-002',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record'));
+ q.grant(grant('driver-qa','empty.record'));
+ const result=inherit(q);
+ a.deepEqual(result.map(g=>g.action).sort(),['empty.record','transfer.record']);
+ a.ok(result.every(g=>g.inheritedFromLoadId==='C-001'&&g.loadId==='C-002'));
+ a.ok(result.every(g=>g.managerId==='QA_SYSTEM_NEXT_LOAD'));
+ a.equal(can(q,'driver-qa','transfer.record','C-001').allowed,true);
+ a.equal(can(q,'driver-qa','empty.record','C-002').allowed,true);
+ a.equal(can(q,'driver-qa','transfer.record','C-002').allowed,true);
+ a.equal(can(q,'driver-qa','departure.approve','C-002').allowed,false);
+ a.equal(can(q,'driver-qa','return.release','C-002').allowed,false);
+ a.equal(q.audit().filter(e=>e.type==='INHERITED').length,2);
+ a.equal(q.audit().filter(e=>e.type==='GRANTED').length,2);
+});
+
+test('automatic inheritance requires a verified next load on the SAME TRUCK',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record'));
+ a.throws(()=>inherit(q,{targetLoadId:'C-003'}),/unverified next-load relationship/);
+ a.throws(()=>inherit(q,{sourceLoadId:'C-003'}),/unverified next-load relationship/);
+ const wrongTruck=qaTransition({transition:{targetFleetUnitId:'TRUCK-9'}});
+ wrongTruck.grant(grant('driver-qa','transfer.record'));
+ a.throws(()=>inherit(wrongTruck),/truck changed between loads/);
+ a.equal(can(wrongTruck,'driver-qa','transfer.record','C-002').allowed,false);
+});
+
+test('only active driver assigned to source/target truck gets inherited access',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','empty.record'));
+ q.grant(grant('driver-other','empty.record'));
+ q.grant(grant('aux-qa','departure.approve'));
+ q.grant(grant('admin-t2','return.release'));
+ const created=inherit(q);
+ a.deepEqual(created.map(g=>g.subjectId),['driver-qa']);
+ a.equal(can(q,'driver-qa','empty.record','C-002').allowed,true);
+ a.equal(can(q,'driver-other','empty.record','C-002').allowed,false);
+ a.equal(can(q,'aux-qa','departure.approve','C-002').allowed,false);
+ a.equal(can(q,'admin-t2','return.release','C-002').allowed,false);
+});
+
+test('pre-revoked or expired source permissions are not inherited',()=>{
+ const q=qaTransition();
+ const g=q.grant(grant('driver-qa','empty.record'));
+ q.revoke(revoke(g.id,{at:'2026-11-20T14:30:00Z'}));
+ q.grant(grant('driver-qa','transfer.record','C-001',{
+  validUntil:'2026-11-20T14:30:00Z'
+ }));
+ a.deepEqual(inherit(q),[]);
+ a.equal(can(q,'driver-qa','empty.record','C-002').allowed,false);
+ a.equal(can(q,'driver-qa','transfer.record','C-002').allowed,false);
+ a.equal(q.audit().filter(e=>e.type==='INHERITED').length,0);
+});
+
+test('inherited permissions preserve original expiry, they never reset the clock',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record','C-001',{validUntil:NEXT}));
+ const inherited=inherit(q);
+ a.equal(inherited.length,1);
+ a.equal(inherited[0].validUntil,NEXT);
+ a.equal(can(q,'driver-qa','transfer.record','C-002',LATER).allowed,true);
+ a.equal(can(q,'driver-qa','transfer.record','C-002',NEXT).allowed,false);
+});
+
+test('an inactive or unassigned driver gains no permissions on the next load',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record'));
+ q.simulateTrustedProfileStateForQA('driver-qa',{active:false});
+ a.deepEqual(inherit(q),[]);
+ const q2=new QAT2PermissionManager({
+  users:baseUsers,loads:['C-001','C-002'],
+  loadTransitions:[{
+   sourceLoadId:'C-001',targetLoadId:'C-002',
+   sourceFleetUnitId:'TRUCK-1',targetFleetUnitId:'TRUCK-1'
+  }],
+  driverFleetAssignments:[] // driver was unassigned
+ });
+ q2.grant(grant('driver-qa','empty.record'));
+ a.deepEqual(inherit(q2),[]);
+});
+
+test('retries, including a different request key, never duplicate inherited grants',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','empty.record'));
+ const first=inherit(q);
+ const second=inherit(q);
+ a.deepEqual(second,first);
+ a.throws(()=>inherit(q,{sourceLoadId:'C-999'}),/idempotency request has different payload/);
+ const third=inherit(q,{requestKey:'other-next-load-delivery'});
+ a.deepEqual(third,[]);
+ a.equal(q.listGrants().filter(g=>g.loadId==='C-002'&&g.action==='empty.record').length,1);
+ a.equal(q.audit().filter(e=>e.type==='INHERITED').length,1);
+});
+
+test('revocation of inherited target grant blocks C-002 without rewriting C-001 historical grant',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record'));
+ const copy=inherit(q)[0];
+ q.revoke(revoke(copy.id));
+ a.equal(can(q,'driver-qa','transfer.record','C-002').allowed,false);
+ a.equal(can(q,'driver-qa','transfer.record','C-001').allowed,true);
+ a.deepEqual(q.audit().map(x=>x.type),['GRANTED','INHERITED','REVOKED']);
+});
+
+test('inheritance does not require a manual Administrator grant per next load',()=>{
+ const q=qaTransition();
+ q.grant(grant('driver-qa','transfer.record'));
+ const grantsBefore=q.audit().filter(e=>e.type==='GRANTED').length;
+ const copy=inherit(q);
+ a.equal(copy.length,1);
+ a.equal(q.audit().filter(e=>e.type==='GRANTED').length,grantsBefore);
+ a.equal(q.audit().filter(e=>e.type==='INHERITED').length,1);
+ a.equal(q.audit().find(e=>e.type==='INHERITED').actorId,'QA_SYSTEM_NEXT_LOAD');
 });

@@ -1,5 +1,8 @@
 # DB-02-E | Respuestas funcionales: P01, P02 y P06 — 20/11/2026
 
+> **CONFIRMACIÓN POSTERIOR — 2026-11-20:** El interlocutor aclaró explícitamente que «cantidades» significa **cantidad de aves por producto**; por tanto el saldo controla **jabas y aves**, sin inferir conversiones kg. Ver [DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md](DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md). Las frases históricas de esta página que señalan unidad pendiente son **supersedidas solo en ese punto**. Siguen abiertos catálogo comercial de condición, papel de kg y detalles de permisos. No hay nuevo DDL productivo.
+
+
 **Estado:** **DECISIONES PARCIALES CONFIRMADAS / GATES P01, P02 Y P06 AÚN ABIERTOS** hasta resolver los detalles expresamente indicados.  
 **Origen:** respuestas del interlocutor del proyecto recibidas en conversación, registradas sin atribuir autorizaciones o implementaciones adicionales.  
 **Documento base:** [DB02E_P01_P02_P06_VALIDATION.md](DB02E_P01_P02_P06_VALIDATION.md).

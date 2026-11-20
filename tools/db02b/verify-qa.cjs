@@ -1,0 +1,23 @@
+'use strict';
+// DB02B: no network/DB access. Only checks source safety invariants.
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const sql=fs.readFileSync(path.resolve(__dirname,'../../docs/db02b/DB02B_QA_TRANSACTIONS_DO_NOT_APPLY.sql'),'utf8');
+assert.match(sql,/^BEGIN;\s*DO \$db02b_no_execute\$[\s\S]*RAISE EXCEPTION[\s\S]*\$db02b_no_execute\$;/m);
+assert.match(sql,/\nROLLBACK;\s*$/);
+assert.equal((sql.match(/^CREATE TABLE t2_qa\./gm)||[]).length,2);
+assert.equal((sql.match(/^CREATE FUNCTION t2_qa\./gm)||[]).length,3);
+assert.doesNotMatch(sql,/^CREATE\s+(OR REPLACE\s+)?FUNCTION\s+t2\./im);
+assert.doesNotMatch(sql,/^CREATE\s+POLICY/im);
+assert.doesNotMatch(sql,/^GRANT\s+/im);
+assert.doesNotMatch(sql,/SECURITY\s+DEFINER/im);
+assert.match(sql,/REVOKE ALL ON ALL FUNCTIONS IN SCHEMA t2_qa/);
+assert.match(sql,/RETURNS uuid/);
+assert.match(sql,/pg_advisory_xact_lock/);
+assert.match(sql,/FOR UPDATE OF l/);
+assert.match(sql,/v_existing_hash <> v_request_hash/);
+assert.match(sql,/t2_qa\.reconciliation_differences/);
+assert.match(sql,/t2_qa\.second_departure_evidence_ready/);
+assert.match(sql,/NOT EXISTS\s*\(\s*SELECT 1 FROM t2_qa\.reconciliation_differences/);
+console.log('DB02B static PASS: abort guard, QA-only functions, atomic locks, RLS deny-all, no exposed grants.');

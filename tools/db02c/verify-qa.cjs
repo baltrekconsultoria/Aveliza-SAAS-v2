@@ -1,0 +1,22 @@
+'use strict';
+// Zero database/network access; reject unsafe QA-only SQL modifications.
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const sql=fs.readFileSync(path.resolve(__dirname,'../../docs/db02c/DB02C_QA_AUTH_CORRECTIONS_DO_NOT_APPLY.sql'),'utf8');
+assert.match(sql,/^BEGIN;\s*DO \$db02c_no_execute\$[\s\S]*RAISE EXCEPTION[\s\S]*\$db02c_no_execute\$;/m);
+assert.match(sql,/\nROLLBACK;\s*$/);
+assert.equal((sql.match(/^CREATE TABLE t2_qa\./gm)||[]).length,4);
+assert.equal((sql.match(/^CREATE FUNCTION t2_qa\./gm)||[]).length,6);
+assert.equal((sql.match(/^ALTER TABLE t2_qa\.[\w]+ ENABLE ROW LEVEL SECURITY;/gm)||[]).length,4);
+assert.equal((sql.match(/^ALTER TABLE t2_qa\.[\w]+ FORCE ROW LEVEL SECURITY;/gm)||[]).length,4);
+assert.doesNotMatch(sql,/^GRANT\s+/im);
+assert.doesNotMatch(sql,/^CREATE\s+POLICY/im);
+assert.doesNotMatch(sql,/^CREATE TABLE public\./im);
+assert.doesNotMatch(sql,/^\s*LANGUAGE\s+(?:plpgsql|sql)\s+.*SECURITY\s+DEFINER/im);
+assert.match(sql,/^REVOKE ALL ON ALL FUNCTIONS IN SCHEMA t2_qa FROM PUBLIC, anon, authenticated;$/m);
+assert.match(sql,/mock_can/);
+assert.match(sql,/mock_approve_departure/);
+assert.match(sql,/correction_applications/);
+assert.match(sql,/reconciliation_differences_c/);
+console.log('DB02C static PASS: QA-only guard, no client grants, four RLS tables, six SECURITY INVOKER mock functions.');

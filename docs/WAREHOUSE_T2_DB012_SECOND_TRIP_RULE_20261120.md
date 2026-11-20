@@ -1,5 +1,8 @@
 # DB-01.2 | Segunda salida antes de liquidar: regla funcional ratificada
 
+> **CERTIFICACIÓN DEL CERO (2026-11-20):** [WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md](WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md) aclara que el propio cliente **certifica físicamente que el camión quedó vacío**. Debe distinguirse de la reconciliación de saldo y de la aprobación de salida del Auxiliar. Se mantienen retorno, traslado completo a único destino Fijo o nueva carga, no duplicación y `id_carga` nuevo por salida. No se agregan roles ni se habilita modo offline en este incremento.
+
+
 > **PRECISIÓN FUNCIONAL (2026-11-20):** [WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md](WAREHOUSE_T2_DB013_CLIENT_CLARIFICATIONS_20261120.md) define que el **saldo final de C-001 retornada elige un único destino**, Fijo **o** C-002; no se divide entre los dos. El pesaje de descarga en sede está confirmado; la transferencia directa T2→T2 continúa sin protocolo de pesaje confirmado. La regla de segunda salida después del retorno, traslado completo y sin duplicación sigue vigente.
 
 

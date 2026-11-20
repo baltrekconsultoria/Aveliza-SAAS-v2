@@ -1,5 +1,7 @@
 # DB-01 | Registro de decisiones, ambigüedades y criterios de aceptación
 
+> **DB-01.3 — CONTRATO CANDIDATO (2026-11-20):** [WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md](WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md) organiza saldo, origen/destino, repesada CONTROL, autorización de salida y traslados a Fijo o carga nueva. **CF** de DB-01.2: C-001 retornada, remanente completamente trasladado y registrado, sin doble existencia; Auxiliar aprueba C-002. **P0 de DB-01.3:** si T2→Fijo/T2 exige pesada operativa, magnitudes que componen el saldo completo y posibilidad de dividirlo entre Fijo y C-002. Las filas originales siguen históricas, no autorizan SQL productivo.
+
 > **RATIFICACIÓN DB-01.2 — 2026-11-20:** La regla de **segunda salida con primera carga sin liquidar** es ahora **CONFIRMADA por el cliente**: `id_carga` nuevo por salida; primer viaje retornado; saldo restante transferido y registrado **completamente** en Fijo o nueva carga; no duplicar existencias. La autorización de salida es del Auxiliar conforme a la respuesta previa. La política de **permisión funcional** deja de estar pendiente, pero los estados, saldo por producto, puntos de pesada, movimiento de transferencia, autorización y modelos SQL continúan abiertos. Ver [WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md). Las celdas de la matriz original y adendas anteriores permanecen como registros históricos, no estado vigente si discrepan.
 
 

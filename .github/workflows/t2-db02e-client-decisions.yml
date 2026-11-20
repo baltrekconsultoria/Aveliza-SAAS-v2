@@ -1,0 +1,51 @@
+name: DB-02-E client stock and permissions decisions (documentation only)
+
+on:
+  push:
+    branches:
+      - docs/phase2-t2-db02e-client-answers-stock-permissions
+    paths:
+      - docs/db02e/**
+      - docs/db02d/DB02D_CONTRACT_CLOSURE.md
+      - docs/db02d/DB02D_RELEASE_GATES.md
+      - docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md
+      - tools/db02d/readiness-gates.json
+      - tools/db02e/**
+      - .github/workflows/t2-db02e-client-decisions.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-client-answers:
+    name: Confirmed answers remain partial and release is NO-GO
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate existing gate manifest without closing approvals
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+      - name: Check this branch only touches documentation and static checks
+        run: |
+          git fetch --no-tags origin docs/phase2-t2-db02e-p01-p02-p06-validation
+          git diff --name-only origin/docs/phase2-t2-db02e-p01-p02-p06-validation HEAD > db02e-diff.txt
+          cat db02e-diff.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02e/*|docs/db02d/DB02D_CONTRACT_CLOSURE.md|docs/db02d/DB02D_RELEASE_GATES.md|docs/WAREHOUSE_T2_DB01_DECISION_REGISTER.md|tools/db02d/readiness-gates.json|tools/db02e/*|.github/workflows/t2-db02e-client-decisions.yml)
+                ;;
+              *)
+                echo "FAIL: unauthorized DB02E code or deployment change $file" >&2
+                exit 1
+                ;;
+            esac
+          done < db02e-diff.txt
+          echo "DB02E static scope PASS"

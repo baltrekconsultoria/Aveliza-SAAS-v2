@@ -1,4 +1,4 @@
-name: DB-02-E isolated double stock quantities: crates and birds per product
+name: "DB-02-E isolated double stock quantities: crates and birds per product"
 
 on:
   push:

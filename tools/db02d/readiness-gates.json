@@ -161,10 +161,11 @@
         "No se crean valores nuevos del enum app_role.",
         "Administrador existente administra permisos y roles actuales.",
         "La facultad funcional de revisar y habilitar comercialmente devoluciones corresponde provisionalmente a Auxiliar y Administrador; no se agregan nuevos roles.",
-        "La habilitación comercial de devolución se decide directamente por Auxiliar o Administrador facultado, sin flujo de segunda aprobación."
+        "La habilitación comercial de devolución se decide directamente por Auxiliar o Administrador facultado, sin flujo de segunda aprobación.",
+        "Cuando se genera C-002 como siguiente carga del mismo camión, los permisos operativos vigentes del Chofer en C-001 se asignan automáticamente a C-002; no requiere concesión manual por carga (confirmado 2026-11-20)."
       ],
       "open_points": [
-        "Definir el procedimiento exacto de alta, revocación, vencimiento y reasignación C-001→C-002, sin herencia automática.",
+        "Validar con TI herencia de Chofer C-001→C-002 en misma unidad: cambio de chofer, asignación real, idempotencia transaccional, vencimientos y revocación global.",
         "Revisar y aprobar con TI la propuesta de permisos por actor, acción y carga, bootstrap de Administradores gestores y mapeo de la función Auxiliar.",
         "Identificar fuente de facultades y revocación",
         "Probar auth.uid + cuenta activa + pertenencia en staging"
@@ -174,7 +175,9 @@
       "direct_release_confirmation_evidence": "docs/db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md",
       "permission_management_proposal": "docs/db02h/DB02H_T2_PERMISSIONS_ADMIN_CONTRACT.md",
       "qa_mock_permissions": "tools/db02h/permissions-qa.cjs",
-      "qa_status": "proposed_mock_not_real_jwt_rls"
+      "qa_status": "mock_automatic_inheritance_not_real_jwt_rls",
+      "driver_grant_inheritance_confirmed_evidence": "docs/db02i/DB02I_DRIVER_GRANT_INHERITANCE_CONFIRMED_20261120.md",
+      "driver_grant_inheritance_policy": "AUTOMATIC_ACTIVE_DRIVER_GRANTS_ON_NEXT_LOAD_SAME_TRUCK"
     },
     {
       "id": "P07",

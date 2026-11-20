@@ -1,5 +1,8 @@
 # DB-02-D | Registro de gates, firmas y criterios de aceptación
 
+> **ACTUALIZACIÓN P01 — 2026-11-20:** [Confirmación cliente](../db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md): **cantidad de aves por producto**, además de jabas. Se cierra solamente ambigüedad de unidad. P01 permanece **OPEN** hasta catálogo de condición/disponibilidad, función de kg/merma y reconciliación productiva. P02/P06 continúan parcialmente resueltos. La autorización «continuemos y autorizo» permitió el siguiente ensayo aislado, **no** la creación de proyecto con costo ni SQL productivo. Estado NO-GO invariable.
+
+
 > **AVANCE FUNCIONAL DB-02-E (2026-11-20):** [Respuestas del interlocutor](../db02e/DB02E_CLIENT_ANSWERS_20261120.md): saldos por **producto + jabas y cantidades**, separar **condición/procedencia** con efecto en disponibilidad comercial; traspasos registrables por **Auxiliar o Chofer** si facultados; **Administrador** gestiona permisos con roles existentes, sin roles nuevos. P01/P02/P06 contienen subdecisiones confirmadas en el manifiesto pero siguen **OPEN** por unidad de cantidad, verificación comercial de condición, registrador digital de vacío, y autorizaciones servidor/carga. El NO-GO se mantiene; la tabla histórica debajo debe leerse junto con esta adenda.
 
 

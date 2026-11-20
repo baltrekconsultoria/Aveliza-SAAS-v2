@@ -1,5 +1,8 @@
 # DB-02-B | Transacciones, conciliación e idempotencia — QA aislado
 
+> **CONTINUIDAD DB-02-C (2026-11-20):** [QA de autorización/corrección](../db02c/DB02C_AUTHORIZATION_CORRECTIONS_QA.md) añade permisos ficticios por carga, aprobación simulada y compensación contable separada de movimientos físicos, con [CI aislado PASS #44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895). La reconciliación original `reconciliation_differences()` de DB-02-B **no incorpora compensaciones**; DB-02-C incluye `reconciliation_differences_c()` solo para sus escenarios QA. No reutilizar ambas como un ledger operativo ni inferir autenticación Supabase real.
+
+
 > **CI AISLADO VERIFICADO — 2026-11-20:** [GitHub Actions run #44784108122](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44784108122) terminó **SUCCESS**. PostgreSQL 17 descartable pasó validación de DDL QA, permisos denegados, casos seriales, reintentos y **dos sesiones concurrentes**: claves distintas con saldo insuficiente y misma clave con un único efecto. **Esto no equivale a permisos, RLS operativo, liquidación, trazabilidad comercial ni ejecución sobre Supabase real.**
 
 **Fecha:** 2026-11-20 (Perú).  

@@ -81,15 +81,15 @@ export function boardTruckLoad(state: BoardLedger, truckId: string): number | nu
   return Number.isFinite(load) ? load : null;
 }
 
-export function assignBoardQuantity(state: BoardLedger, entry: PartialAllocation): BoardLedger {
+function appendBoardQuantity(state: BoardLedger, entry: PartialAllocation): BoardLedger {
   const line = boardLine(state, entry.orderId, entry.lineId);
-  const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === entry.truckId);
-  const load = boardTruckLoad(state, entry.truckId);
-  const crates = line ? boardLineEquivalentCrates(line, entry.quantity) : null;
-  if (!line || !truck || crates === null || load === null || entry.unit !== line.unit || entry.dimension !== 'total'
-    || load + crates > truck.nominalCapacityEquivalentCrates) return state;
+  if (!line || entry.dimension !== 'total') return state;
   const next = assignPartial(state, line, entry);
   return next === state ? state : { ...state, allocations: next.allocations };
+}
+
+export function assignBoardQuantity(state: BoardLedger, entry: PartialAllocation): BoardLedger {
+  return applyBoardEntries(state, [entry]);
 }
 
 export function assignBoardPending(state: BoardLedger, entry: Omit<PartialAllocation, 'quantity'>): BoardLedger {
@@ -124,6 +124,33 @@ export function boardCrateSummary(rows: readonly { line: BoardLine; quantity: nu
   return { crates, incomplete };
 }
 
+export type BoardCapacityPreview = {
+  readonly truckId: string;
+  readonly capacity: number;
+  readonly currentLoad: number;
+  readonly projectedLoad: number;
+  readonly excess: number;
+};
+
+export function boardCapacityExcess(load: number, capacity: number) {
+  const difference = load - capacity;
+  return difference > Number.EPSILON * Math.max(capacity, load) * 4 ? difference : 0;
+}
+
+export function boardCapacityPreview(state: BoardLedger, truckId: string, rows: readonly { line: BoardLine; quantity: number }[]): BoardCapacityPreview | null {
+  const capacity = INITIAL_DISPATCH_BOARD_TRUCKS.find(truck => truck.id === truckId)?.nominalCapacityEquivalentCrates;
+  const currentLoad = boardTruckLoad(state, truckId);
+  const { crates, incomplete } = boardCrateSummary(rows);
+  if (!rows.length || capacity === undefined || currentLoad === null || incomplete) return null;
+  const projectedLoad = currentLoad + crates;
+  return { truckId, capacity, currentLoad, projectedLoad, excess: boardCapacityExcess(projectedLoad, capacity) };
+}
+
+export function boardOverloadAcknowledged(preview: BoardCapacityPreview, acknowledged: BoardCapacityPreview | null | undefined) {
+  return acknowledged?.truckId === preview.truckId && acknowledged.capacity === preview.capacity && acknowledged.currentLoad === preview.currentLoad
+    && acknowledged.projectedLoad === preview.projectedLoad;
+}
+
 export function getAssignmentLimit(state: BoardLedger, line: BoardLine, truckId: string, pending: number) {
   const unitsPerCrate = line.unit === 'jabas' ? 1 : boardOrder(line.orderId)?.birdsPerCrate;
   const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === truckId);
@@ -148,21 +175,39 @@ export function boardInputQuantity(line: BoardLine, unit: BoardInputUnit, quanti
   return Number.isSafeInteger(birds) ? birds : null;
 }
 
-export function commitBoardEntries(state: BoardLedger, entries: readonly PartialAllocation[]): BoardLedger {
-  if (!entries.length) return state;
+function applyBoardEntries(state: BoardLedger, entries: readonly PartialAllocation[], acknowledged?: BoardCapacityPreview): BoardLedger {
+  const truckId = entries[0]?.truckId;
+  if (!truckId) return state;
+  const rows = entries.flatMap(entry => {
+    const line = boardLine(state, entry.orderId, entry.lineId);
+    return line && entry.truckId === truckId ? [{ line, quantity: entry.quantity }] : [];
+  });
+  if (rows.length !== entries.length) return state;
+  const preview = boardCapacityPreview(state, truckId, rows);
+  if (!preview || (preview.excess > 0 && !boardOverloadAcknowledged(preview, acknowledged))) return state;
   let next = state;
   for (const entry of entries) {
-    const result = assignBoardQuantity(next, entry);
+    const result = appendBoardQuantity(next, entry);
     if (result === next) return state;
     next = result;
   }
+  return next;
+}
+
+export function commitBoardEntries(state: BoardLedger, entries: readonly PartialAllocation[], acknowledged?: BoardCapacityPreview): BoardLedger {
+  const next = applyBoardEntries(state, entries, acknowledged);
+  if (next === state) return state;
   return { ...next, lastAssignment: { truckId: entries[0].truckId, allocationIds: entries.map(entry => entry.id) } };
+}
+
+export function boardSourceEntries(state: BoardLedger, source: BoardSource, truckId: string, operationId: string) {
+  return boardPendingLines(state, source).map(({ line, pending }, index) =>
+    boardEntry(line, truckId, `${operationId}-${index}`, pending));
 }
 
 export function assignBoardSource(state: BoardLedger, source: BoardSource, truckId: string, operationId: string): BoardLedger {
   if (source.kind === 'line') return state;
-  return commitBoardEntries(state, boardPendingLines(state, source).map(({ line, pending }, index) =>
-    boardEntry(line, truckId, `${operationId}-${index}`, pending)));
+  return commitBoardEntries(state, boardSourceEntries(state, source, truckId, operationId));
 }
 
 export function undoBoardAssignment(state: BoardLedger): BoardLedger {

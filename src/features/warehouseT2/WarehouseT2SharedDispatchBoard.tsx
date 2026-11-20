@@ -1,17 +1,21 @@
 import { WarehouseT2PartialDispatch } from './WarehouseT2PartialDispatch';
 import { WarehouseT2BoardPartial, WarehouseT2BoardReduction, boardButtonClass } from './WarehouseT2BoardPartial';
-import { assignBoardSource, boardEntry, boardCrateSummary, boardInputQuantity, boardLineEquivalentCrates, boardPendingLines, boardTruckLoad, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_PROJECTION_ID, type BoardInputUnit, type BoardLedger, type BoardLine, type BoardSource } from './warehouseT2BoardLedger';
+import { boardCapacityExcess, boardCapacityPreview, boardEntry, boardCrateSummary, boardInputQuantity, boardLineEquivalentCrates, boardOverloadAcknowledged, boardPendingLines, boardSourceEntries, boardTruckLoad, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_PROJECTION_ID, type BoardCapacityPreview, type BoardInputUnit, type BoardLedger, type BoardLine, type BoardSource } from './warehouseT2BoardLedger';
 import { availableQuantity, reducePartial, removePartial, type PartialAllocation } from './warehouseT2PartialDispatchModel';
 import type { Dispatch, SetStateAction } from 'react';
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, ClipboardList, GripVertical, MapPin, MoveVertical, Package, PackageCheck, RotateCcw, Truck } from "lucide-react";
 import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS, displayEquivalentCrates, type DispatchBoardOrder } from "./warehouseT2DispatchBoardModel";
 import { dispatchZoneAccent, moveDispatchBoardOrderToDrop, moveDispatchBoardZoneToDrop, orderDispatchBoardOrders, orderDispatchBoardZoneNames, stepDispatchBoardOrder, stepDispatchBoardZone, type DispatchBoardSequence, type DispatchSequencePosition } from "./warehouseT2DispatchSequenceModel";
 import { DispatchDataWarning, DispatchLineQuantity, DispatchZoneBadge, WarehouseT2DispatchDetail, type DispatchDetailSelection } from './WarehouseT2DispatchDetail';
 
+type AssignmentEditor = {
+  kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; initialAmount: string; amount: string;
+  unit: BoardInputUnit; error: string; operationId: string; fullOrder?: boolean; acknowledged: BoardCapacityPreview | null;
+};
 type BoardEditor =
-  | { kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; initialAmount: string; amount: string; unit: BoardInputUnit; error: string }
+  | AssignmentEditor
   | { kind: 'reduce'; allocationId: string; truckId: string; initialAmount: string; amount: string; error: string };
 
 
@@ -32,8 +36,10 @@ function sourceLabel(source: BoardSource) {
 }
 
 function dropKind(ledger: BoardLedger, source: BoardSource, truckId: string) {
-  if (assignBoardSource(ledger, source, truckId, 'board-drop-probe') !== ledger) return 'complete';
-  return boardPendingLines(ledger, source).some(({ line, pending }) => getAssignmentLimit(ledger, line, truckId, pending) > 0) ? 'partial' : 'blocked';
+  const rows = boardPendingLines(ledger, source).map(({ line, pending }) => ({ line, quantity: pending }));
+  const preview = boardCapacityPreview(ledger, truckId, rows);
+  if (preview) return source.kind !== 'line' && preview.excess === 0 ? 'complete' : 'partial';
+  return rows.some(row => boardCapacityPreview(ledger, truckId, [row])) ? 'partial' : 'incomplete';
 }
 
 type BoardDrag = { kind: "zone" | "order"; id: string; zone: string; label: string; pointerId: number; targetId?: string; targetLabel?: string; position?: DispatchSequencePosition };
@@ -45,6 +51,8 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   const [assignmentDrag, setAssignmentDrag] = useState<{ source: BoardSource; truckId: string | null; mode: 'pointer' | 'keyboard' } | null>(null);
   const assignmentRef = useRef<{ source: BoardSource; pointerId: number; x: number; y: number } | null>(null);
   const [editor, setEditor] = useState<BoardEditor | null>(null);
+  const [partialOrder, setPartialOrder] = useState<string | null>(null);
+  const [submission, setSubmission] = useState<{ firstId: string; truckId: string; message: string } | null>(null);
   const focusSource = useRef<HTMLButtonElement | null>(null);
   const truckTargets = useRef<Record<string, HTMLElement | null>>({});
   const [fixtureMode, setFixtureMode] = useState(false);
@@ -63,10 +71,39 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   const dragRef = useRef<BoardDrag | null>(null);
 
 
-  const hasDraft = Boolean(editor && editor.amount !== '' && editor.amount !== editor.initialAmount);
+  const assignment = editor?.kind === 'assign' ? editor : null;
+  const editorRows = assignment ? boardPendingLines(session.ledger, assignment.source) : [];
+  const linePending = editorRows.find(({ line }) => line === assignment?.line)?.pending ?? 0;
+  const draftQuantity = assignment ? boardInputQuantity(assignment.line, assignment.unit, Number(assignment.amount)) : null;
+  const proposedRows = assignment?.fullOrder
+    ? editorRows.map(({ line, pending }) => ({ line, quantity: pending }))
+    : assignment && draftQuantity !== null && draftQuantity <= linePending ? [{ line: assignment.line, quantity: draftQuantity }] : [];
+  const capacityPreview = assignment ? boardCapacityPreview(session.ledger, assignment.truckId, proposedRows) : null;
+  const acknowledgesOverload = !!capacityPreview && boardOverloadAcknowledged(capacityPreview, assignment?.acknowledged);
+  const hasDraft = Boolean(editor && (editor.amount !== '' && editor.amount !== editor.initialAmount || acknowledgesOverload));
   const keepDraft = () => {
     if (hasDraft) setNotice('Confirme, limpie o cancele el borrador antes de cambiar de asignación.');
     return hasDraft;
+  };
+
+  useEffect(() => {
+    if (!submission) return;
+    setSubmission(null);
+    if (session.ledger.allocations.some(entry => entry.id === submission.firstId)) {
+      setEditor(null);
+      setNotice(submission.message);
+      truckTargets.current[submission.truckId]?.focus({ preventScroll: true });
+    } else {
+      const message = 'Cambió el saldo o la carga del camión. Revise la asignación y vuelva a confirmar.';
+      setNotice(message);
+      setEditor(current => current?.kind === 'assign' ? { ...current, acknowledged: null, error: message } : current);
+    }
+  }, [session.ledger, submission]);
+
+  const queueAssignment = (entries: readonly PartialAllocation[], message: string, acknowledged?: BoardCapacityPreview) => {
+    if (submission || !entries.length) return;
+    setSubmission({ firstId: entries[0].id, truckId: entries[0].truckId, message });
+    session.setLedger(current => commitBoardEntries(current, entries, acknowledged));
   };
 
   const closeEditor = (message: string, truckId?: string) => {
@@ -77,33 +114,38 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     else focusSource.current?.focus({ preventScroll: true });
   };
 
-  const selectPartialLine = (source: BoardSource, line: BoardLine, truckId: string, pending: number) => {
-    const limit = getAssignmentLimit(session.ledger, line, truckId, pending);
+  const selectPartialLine = (next: AssignmentEditor, line: BoardLine, pending: number, suggest = true) => {
+    const { truckId } = next;
+    const limit = suggest ? getAssignmentLimit(session.ledger, line, truckId, pending) : 0;
     const amount = limit ? String(limit) : '';
-    setEditor({ kind: 'assign', source, line, truckId, initialAmount: amount, amount, unit: line.unit, error: '' });
+    setEditor({ ...next, line, initialAmount: amount, amount, unit: line.unit, acknowledged: null, error: '' });
   };
 
-  const assignToTruck = (source: BoardSource, truckId: string) => {
-    if (keepDraft()) return;
+  const assignToTruck = (source: BoardSource, truckId: string, partialOnly = false) => {
+    if (submission || keepDraft()) return;
+    setPartialOrder(null);
     setDetail({ kind: 'truck', id: truckId });
-    const operationId = `r4-${Date.now()}-${++allocationId.current}`;
-    const assign = (current: BoardLedger) => assignBoardSource(current, source, truckId, operationId);
-    if (assign(session.ledger) !== session.ledger) {
-      session.setLedger(assign);
-      closeEditor(`${sourceLabel(source)} · asignación completa.`, truckId);
+    const operationId = `board-${Date.now()}-${++allocationId.current}`;
+    const rows = boardPendingLines(session.ledger, source);
+    const fullPreview = boardCapacityPreview(session.ledger, truckId, rows.map(({ line, pending }) => ({ line, quantity: pending })));
+    if (!partialOnly && source.kind !== 'line' && fullPreview && fullPreview.excess === 0) {
+      queueAssignment(boardSourceEntries(session.ledger, source, truckId, operationId), `${sourceLabel(source)} · asignación completa.`);
       return;
     }
-    const rows = boardPendingLines(session.ledger, source);
-    const selected = rows.find(({ line, pending }) => getAssignmentLimit(session.ledger, line, truckId, pending) > 0) ?? rows[0];
+    const selected = rows.find(({ line, pending }) => boardCapacityPreview(session.ledger, truckId, [{ line, quantity: pending }])) ?? rows[0];
     if (!selected) { closeEditor('No quedan cantidades pendientes para asignar.'); return; }
-    selectPartialLine(source, selected.line, truckId, selected.pending);
+    const fullOrder = !partialOnly && source.kind === 'order' && fullPreview && fullPreview.excess > 0 ? true : undefined;
+    selectPartialLine({
+      kind: 'assign', source, truckId, line: selected.line, unit: selected.line.unit, operationId,
+      fullOrder, acknowledged: null, initialAmount: '', amount: '', error: '',
+    }, selected.line, selected.pending, !partialOnly);
     setNotice('');
   };
 
-  const selectSource = (source: BoardSource) => setDetail({
-    kind: source.kind === 'zone' ? 'zone' : 'order',
-    id: source.id,
-  });
+  const selectSource = (source: BoardSource) => {
+    if (source.kind === 'zone') setSelectedZone(source.id);
+    setDetail({ kind: source.kind === 'zone' ? 'zone' : 'order', id: source.id });
+  };
 
   const focusTruck = (truckId: string) => {
     truckTargets.current[truckId]?.querySelector<HTMLButtonElement>('[data-dispatch-truck-select]')?.focus();
@@ -121,6 +163,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
 
   const startAssignment = (event: ReactPointerEvent<HTMLButtonElement>, source: BoardSource) => {
     if (assignmentRef.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    setPartialOrder(null);
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -181,20 +224,24 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
   });
 
   const confirmAssignment = () => {
-    if (editor?.kind !== 'assign') return;
-    const row = boardPendingLines(session.ledger, { kind: 'line', id: editor.line.orderId, lineId: editor.line.lineId })[0];
-    const limit = row ? getAssignmentLimit(session.ledger, row.line, editor.truckId, row.pending) : 0;
-    const value = boardInputQuantity(editor.line, editor.unit, Number(editor.amount));
-    if (!value || value > limit) {
-      const error = editor.unit === 'jabas' && !value
-        ? 'Ingrese un número entero positivo de jabas.'
-        : `La cantidad debe ser positiva y respetar el máximo de ${limit} ${editor.line.unit}.`;
-      setEditor({ ...editor, error });
+    if (!assignment || submission) return;
+    if (!proposedRows.length || !capacityPreview) {
+      const error = assignment.fullOrder ? 'El saldo completo ya no se puede asignar. Revise las líneas pendientes.'
+        : draftQuantity === null ? `Ingrese un número entero positivo de ${assignment.unit}.`
+          : draftQuantity > linePending ? `La cantidad supera el saldo pendiente de ${linePending} ${assignment.line.unit}.`
+            : 'Faltan datos para calcular la carga de esta línea.';
+      setEditor({ ...assignment, error });
       return;
     }
-    const entry = boardEntry(editor.line, editor.truckId, `r4-${Date.now()}-${++allocationId.current}`, value);
-    session.setLedger(current => commitBoardEntries(current, [entry]));
-    closeEditor(`Asignación confirmada: ${value} ${editor.line.unit}.`, editor.truckId);
+    if (capacityPreview.excess > 0 && !acknowledgesOverload) {
+      setEditor({ ...assignment, error: 'Confirme que acepta la sobrecarga para continuar.' });
+      return;
+    }
+    const entries = proposedRows.map(({ line, quantity }, index) =>
+      boardEntry(line, assignment.truckId, `${assignment.operationId}-${index}`, quantity));
+    const message = assignment.fullOrder ? `${sourceLabel(assignment.source)} · asignación completa.`
+      : `Asignación confirmada: ${draftQuantity} ${assignment.line.unit}.`;
+    queueAssignment(entries, message, assignment.acknowledged ?? undefined);
   };
 
   const updateAllocation = (remove: boolean) => {
@@ -289,7 +336,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
         <div className="dispatch-board-lane-body">
           {zones.map((zone, index) => {
             const source = { kind: 'zone', id: zone.name } as const;
-            const selected = detail?.kind === 'zone' && detail.id === zone.name;
+            const selected = selectedZone === zone.name;
             return <article key={zone.name} data-assignment-source="zone" data-board-drag-kind="zone" data-board-drag-id={zone.name} data-board-drag-label={zone.name}
               className={`min-w-0 rounded-lg border border-l-4 p-2 ${dispatchZoneAccent(zone.name).stripe} ${selected ? 'border-cyan-600 bg-cyan-50' : 'border-zinc-300 bg-white'} ${dropMark(drag, 'zone', zone.name)}`}>
               <button type="button" aria-label={`Arrastrar encabezado de ${zone.name} a camión`} aria-pressed={selected} aria-describedby="dispatch-keyboard-help"
@@ -307,8 +354,8 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
                   {...dragHandlers({ kind: 'zone', id: zone.name, zone: zone.name, label: zone.name })} className={handleClass}><MoveVertical className="size-4" aria-hidden="true" /></button>
                 <button type="button" aria-label={`Subir zona ${zone.name}`} disabled={index === 0} onClick={() => stepZone(zone.name, -1)} className={stepClass}><ArrowUp className="size-4" aria-hidden="true" /></button>
                 <button type="button" aria-label={`Bajar zona ${zone.name}`} disabled={index === zones.length - 1} onClick={() => stepZone(zone.name, 1)} className={stepClass}><ArrowDown className="size-4" aria-hidden="true" /></button>
-                <button type="button" aria-label={`Filtrar pedidos de ${zone.name}`} aria-pressed={selectedZone === zone.name}
-                  onClick={() => { setSelectedZone(current => current === zone.name ? null : zone.name); selectSource(source); }}
+                <button type="button" aria-label={`Filtrar pedidos de ${zone.name}`} aria-pressed={selected}
+                  onClick={() => selected ? setSelectedZone(null) : selectSource(source)}
                   className="min-h-11 rounded px-1 text-xs font-semibold text-cyan-900 underline hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-cyan-700">Filtrar</button>
               </div>
             </article>;
@@ -319,9 +366,8 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
       <section className="dispatch-board-lane" aria-labelledby="customers-title">
         <header className="dispatch-board-lane-heading">
           <h3 id="customers-title" className="flex items-center gap-2 text-base font-bold"><Package className="size-4 text-cyan-900" aria-hidden="true" />Pedido</h3>
-          {selectedZone
-            ? <button type="button" onClick={() => setSelectedZone(null)} className="min-h-11 rounded px-2 text-xs font-semibold text-cyan-900 underline focus-visible:outline-2 focus-visible:outline-cyan-700">Ver todos</button>
-            : <span className="text-xs text-zinc-600">{visibleOrders.length} pendientes</span>}
+          <span className="text-xs text-zinc-600" aria-live="polite">{selectedZone && `${selectedZone} · `}{visibleOrders.length} {visibleOrders.length === 1 ? 'pendiente' : 'pendientes'}</span>
+          {selectedZone && <button type="button" onClick={() => setSelectedZone(null)} className="min-h-11 rounded px-2 text-xs font-semibold text-cyan-900 underline focus-visible:outline-2 focus-visible:outline-cyan-700">Ver todos</button>}
         </header>
         <div className="dispatch-board-lane-body">
           {visibleOrders.map(order => {
@@ -362,10 +408,30 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
                   ? <DispatchDataWarning>Dato incompleto: falta aves/jaba</DispatchDataWarning>
                   : <span className="ml-auto text-xs font-semibold tabular-nums text-zinc-700">{displayEquivalentCrates(summary.crates)} jabas eq.</span>}
               </div>
+              <button type="button" aria-label={`Asignar parte de ${order.code}`} aria-expanded={partialOrder === order.id}
+                className={`mt-1 ${boardButtonClass}`} onClick={event => {
+                  if (keepDraft()) return;
+                  focusSource.current = event.currentTarget;
+                  setPartialOrder(current => current === order.id ? null : order.id);
+                }}>Asignar parte</button>
+              {partialOrder === order.id && <fieldset className="mt-2 flex flex-wrap gap-1 rounded-md border border-cyan-700 p-2"
+                onKeyDown={event => {
+                  if (event.key !== 'Escape') return;
+                  setPartialOrder(null);
+                  focusSource.current?.focus({ preventScroll: true });
+                }}>
+                <legend className="px-1 text-xs font-semibold">Asignación parcial · elegir camión</legend>
+                {truckOrder.map((id, truckIndex) => <button key={id} type="button" autoFocus={truckIndex === 0} className={boardButtonClass}
+                  onClick={() => assignToTruck(source, id, true)}>{INITIAL_DISPATCH_BOARD_TRUCKS.find(truck => truck.id === id)?.code}</button>)}
+                <button type="button" className={boardButtonClass} onClick={() => {
+                  setPartialOrder(null);
+                  focusSource.current?.focus({ preventScroll: true });
+                }}>Cancelar elección</button>
+              </fieldset>}
               <ul className="mt-1.5 space-y-1 border-t border-zinc-200 pt-1.5" aria-label={`Líneas de ${order.code}`}>
                 {rows.map(({ line, pending: remaining }) => {
                   const lineSource = { kind: 'line', id: order.id, lineId: line.lineId } as const;
-                  const activeLine = editor?.kind === 'assign' && editor.line.orderId === order.id && editor.line.lineId === line.lineId;
+                  const activeLine = editor?.kind === 'assign' && !editor.fullOrder && editor.line.orderId === order.id && editor.line.lineId === line.lineId;
                   return <li key={line.lineId} data-assignment-source="line">
                     <button type="button" aria-label={`Arrastrar línea de ${line.supplier} en ${order.code}${line.birdType ? ' · ' + line.birdType : ''}`}
                       aria-describedby="dispatch-keyboard-help" {...assignmentHandlers(lineSource)}
@@ -397,8 +463,6 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
           const active = editor?.truckId === id ? editor : null;
           const allocation = active?.kind === 'reduce' ? allocations.find(item => item.id === active.allocationId) : undefined;
 
-          const editorRows = active?.kind === 'assign' ? boardPendingLines(session.ledger, active.source) : [];
-          const selectedRow = active?.kind === 'assign' && editorRows.find(({ line }) => line === active.line);
           const editLine = active?.kind === 'assign' ? active.line : allocation && session.ledger.lines.find(line => line.orderId === allocation.orderId && line.lineId === allocation.lineId);
           const selectedOrder = INITIAL_DISPATCH_BOARD_ORDERS.find(order => order.id === editLine?.orderId);
           const pendingQuantity = editLine ? availableQuantity(session.ledger, editLine, 'total') ?? 0 : 0;
@@ -455,16 +519,19 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
               closeEditor('Asignación deshecha. Las cantidades volvieron al saldo pendiente.', id);
             }}>Deshacer asignación</button>}
             {active?.kind === 'assign' && selectedOrder && <div key={`${active.line.orderId}-${active.line.lineId}`}><WarehouseT2BoardPartial
-              order={selectedOrder} truckCode={truck.code} line={active.line} pending={pendingQuantity}
-              limit={selectedRow ? getAssignmentLimit(session.ledger, active.line, id, selectedRow.pending) : 0}
+              order={selectedOrder} truckCode={truck.code} line={active.line} pending={linePending}
+              canAssignLine={linePending > 0 && boardCapacityPreview(session.ledger, id, [{ line: active.line, quantity: 1 }]) !== null}
+              capacity={capacityPreview} acknowledged={acknowledgesOverload} fullOrder={active.fullOrder}
               amount={active.amount} error={active.error} unit={active.unit} hasDraft={hasDraft}
               choices={active.source.kind === 'line' ? undefined : editorRows}
               onChooseLine={index => {
                 const row = editorRows[index];
-                if (row) selectPartialLine(active.source, row.line, id, row.pending);
+                if (row) selectPartialLine(active, row.line, row.pending);
               }}
-              onUnit={unit => setEditor({ ...active, unit, initialAmount: '', amount: '', error: '' })}
-              onAmount={amount => setEditor({ ...active, amount, error: '' })} onConfirm={confirmAssignment}
+              onFullOrder={fullOrder => setEditor({ ...active, fullOrder, acknowledged: null, error: '' })}
+              onAcknowledge={checked => setEditor({ ...active, acknowledged: checked ? capacityPreview : null, error: '' })}
+              onUnit={unit => setEditor({ ...active, unit, initialAmount: '', amount: '', acknowledged: null, error: '' })}
+              onAmount={amount => setEditor({ ...active, amount, acknowledged: null, error: '' })} onConfirm={confirmAssignment}
               onCancel={() => closeEditor('Asignación cancelada.')} /></div>}
             {active?.kind === 'reduce' && allocation && selectedOrder && editLine && <div key={allocation.id}><WarehouseT2BoardReduction
               allocation={allocation} order={selectedOrder} truckCode={truck.code} line={editLine} pending={pendingQuantity} amount={active.amount} error={active.error}
@@ -499,14 +566,17 @@ function TruckContents({ truck, ledger, allocations, onCancel, onEdit }: {
 }) {
   const assigned = boardTruckLoad(ledger, truck.id);
   const capacity = truck.nominalCapacityEquivalentCrates;
-  const available = assigned === null ? null : capacity - assigned;
+  const available = assigned === null ? null : Math.max(0, capacity - assigned);
+  const excess = assigned === null ? 0 : boardCapacityExcess(assigned, capacity);
   return <>
     <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"><p className="text-xs font-semibold text-zinc-950">{assigned === null ? 'Carga sin acreditar' : `${displayEquivalentCrates(assigned)} / ${displayEquivalentCrates(capacity)} jabas eq.`}</p>
-      <p className="text-xs font-semibold text-zinc-700">Disponible: {available === null ? 'sin acreditar' : `${displayEquivalentCrates(available)} jabas eq.`}</p>
+      <p className={`text-xs font-semibold ${excess > 0 ? 'text-amber-900' : 'text-zinc-700'}`}>
+        {available === null ? 'Disponible: sin acreditar' : excess > 0 ? `Sobrecarga: ${displayEquivalentCrates(excess)} jabas eq.` : `Disponible: ${displayEquivalentCrates(available)} jabas eq.`}
+      </p>
     </div>
     {assigned !== null && <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-200" role="meter" aria-label={`Capacidad ${truck.code}`}
       aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(assigned, capacity)}>
-      <div className="h-full bg-cyan-700" style={{ width: `${Math.min(100, assigned / capacity * 100)}%` }} />
+      <div className={`h-full ${excess > 0 ? 'bg-amber-600' : 'bg-cyan-700'}`} style={{ width: `${Math.min(100, assigned / capacity * 100)}%` }} />
     </div>}
     {allocations.length === 0 ? <p className="mt-2 text-xs text-zinc-700">Sin pedidos asignados.</p> : <div className="mt-2 border-t border-zinc-300 pt-2">
       <p className="text-xs font-bold text-zinc-700">Pedidos en el camión</p>

@@ -33,9 +33,45 @@ const drop = async (id, truckId) => {
   }
 };
 const edit = (id, truckId) => truck(truckId).querySelector(`[aria-label^="Ajustar MOCK-PED-00${id} en T2-MOCK-${truckId}"]`);
+const zoneHeader = name => document.querySelector(`[aria-label="Arrastrar encabezado de Zona ${name} a camión"]`);
+const filter = name => document.querySelector(`[aria-label="Filtrar pedidos de Zona ${name}"]`);
+const ordersLane = document.querySelector('[aria-labelledby="customers-title"]');
+const visibleIds = () => [...ordersLane.querySelectorAll('[data-board-drag-kind="order"]')].map(row => row.dataset.boardDragId);
+const assertFilter = (name, ids) => {
+  assert.deepEqual(visibleIds(), ids.map(id => `mock-order-00${id}`));
+  assert.equal(ordersLane.querySelector('header [aria-live="polite"]').textContent, `${name ? `Zona ${name} · ` : ''}${ids.length} ${ids.length === 1 ? 'pendiente' : 'pendientes'}`);
+  for (const zone of ['Norte', 'Centro', 'Sur']) {
+    assert.equal(zoneHeader(zone).getAttribute('aria-pressed'), String(name === zone));
+    assert.equal(filter(zone).getAttribute('aria-pressed'), String(name === zone));
+  }
+};
 
 try {
+  const trucksBeforeFiltering = document.querySelector('[aria-labelledby="trucks-title"]').textContent;
+  const ledgerBeforeFiltering = ledger;
+  await click(zoneHeader('Sur'));
+  assertFilter('Sur', [5]);
+  await click(zoneHeader('Norte'));
+  assertFilter('Norte', [1, 2]);
+  await click(order(2).querySelector('[aria-label^="Arrastrar MOCK"]'));
+  assertFilter('Norte', [1, 2]);
+  await click(filter('Centro'));
+  assertFilter('Centro', [3, 4]);
+  await click(filter('Centro'));
+  assertFilter(null, [1, 2, 3, 4, 5]);
+  await click(zoneHeader('Sur'));
+  await click(button('Ver todos', ordersLane));
+  assertFilter(null, [1, 2, 3, 4, 5]);
+  assert.equal(document.querySelector('[aria-labelledby="trucks-title"]').textContent, trucksBeforeFiltering);
+  assert.equal(ledger, ledgerBeforeFiltering);
+  console.log('Zone filter: selection, switching, counts, detail selection, clear and ledger isolation PASS');
+
+  await click(zoneHeader('Norte'));
   await drop(1, '01');
+  assert.equal(ledger.allocations[0].quantity, 96);
+  assertFilter('Norte', [2]);
+  await click(button('Ver todos', ordersLane));
+  assertFilter(null, [2, 3, 4, 5]);
   assert.equal(ledger.allocations[0].quantity, 96);
   assert.match(truck('01').textContent, /12\.00 \/ 20\.00 jabas eq/);
   await click(edit(1, '01'));

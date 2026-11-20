@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { assignBoardPending, assignBoardQuantity, assignBoardSource, boardEntry, boardInputQuantity, boardLineEquivalentCrates, getAssignmentLimit, undoBoardAssignment, BOARD_LINE_ID, BOARD_PROJECTION_ID, boardTruckLoad, createBoardLedger } from './warehouseT2BoardLedger';
+import { assignBoardPending, assignBoardQuantity, assignBoardSource, boardCapacityPreview, boardEntry, boardInputQuantity, boardLineEquivalentCrates, boardPendingLines, boardSourceEntries, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_LINE_ID, BOARD_PROJECTION_ID, boardTruckLoad, createBoardLedger } from './warehouseT2BoardLedger';
 import { availableQuantity } from './warehouseT2PartialDispatchModel';
 
 const entry = (id: string, orderId: string, truckId: string, quantity: number, lineId = BOARD_LINE_ID) => ({ id, projectionId: BOARD_PROJECTION_ID, orderId, lineId, truckId, dimension: 'total' as const, unit: 'aves', quantity });
@@ -49,4 +49,29 @@ nearCapacity = assignBoardQuantity(nearCapacity, boardEntry(red, 'mock-t2-01', '
 assert.equal(boardTruckLoad(nearCapacity, 'mock-t2-01'), 20);
 assert.equal(availableQuantity(nearCapacity, red, 'total'), 1);
 assert.equal(getAssignmentLimit(nearCapacity, double, 'mock-t2-01', 1), 0);
-console.log('Board ledger adapter and mixed native jabas QA PASS');
+const truckId = 'mock-t2-01';
+const order = { kind: 'order', id: 'mock-order-002' } as const;
+const loaded = assignBoardSource(mixed, { kind: 'order', id: 'mock-order-001' }, truckId, 'base-load');
+const rows = boardPendingLines(loaded, order).map(({ line, pending }) => ({ line, quantity: pending }));
+const entries = boardSourceEntries(loaded, order, truckId, 'overflow');
+const preview = boardCapacityPreview(loaded, truckId, rows);
+assert.deepEqual(preview, { truckId, capacity: 20, currentLoad: 12, projectedLoad: 21, excess: 1 });
+assert(preview);
+assert.equal(commitBoardEntries(loaded, entries), loaded, 'overload requires acknowledgement');
+assert.equal(commitBoardEntries(loaded, entries, { ...preview, truckId: 'mock-t2-02' }), loaded);
+const heavier = assignBoardQuantity(loaded, boardEntry(mixed.lines.find(line => line.orderId === 'mock-order-004')!, truckId, 'new-load', 7));
+assert.notEqual(heavier, loaded);
+assert.equal(commitBoardEntries(heavier, entries, preview), heavier, 'a change in load invalidates the acknowledgement');
+const reducedBalance = assignBoardQuantity(loaded, { ...entries[1], id: 'another-truck', truckId: 'mock-t2-02', quantity: 1 });
+assert.notEqual(reducedBalance, loaded);
+assert.equal(commitBoardEntries(reducedBalance, entries, preview), reducedBalance, 'stale balance rolls back the entire batch');
+assert.equal(commitBoardEntries(loaded, [entries[0], { ...entries[1], truckId: 'mock-t2-03' }], preview), loaded);
+const accepted = commitBoardEntries(loaded, entries, preview);
+assert.equal(boardTruckLoad(accepted, truckId), 21);
+assert.deepEqual(accepted.allocations.slice(-2).map(item => item.quantity), [40, 50]);
+assert.equal(commitBoardEntries(accepted, entries, preview), accepted);
+const restored = undoBoardAssignment(accepted);
+assert.deepEqual(restored.allocations, loaded.allocations);
+assert.deepEqual(boardPendingLines(restored, order).map(row => row.pending), [40, 50]);
+assert.equal(undoBoardAssignment(restored), restored);
+console.log('Board ledger: mixed native jabas, overload acknowledgement, stale preview/balance and atomic undo PASS');

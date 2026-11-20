@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const build = resolve(process.env.QA_BOARD_BUILD || 'dist-qa-standalone');
-const evidence = resolve('dist/dispatch-touch-evidence');
+const evidence = resolve(process.env.QA_BOARD_EVIDENCE || 'dist/dispatch-touch-evidence');
 const profile = await mkdtemp(join(tmpdir(), 'aveliza-dispatch-touch-'));
 await mkdir(evidence, { recursive: true });
 
@@ -28,6 +28,7 @@ const origin = 'http://127.0.0.1:' + server.address().port;
 const chrome = process.env.QA_CHROME_PATH ?? join(process.env.ProgramFiles, 'Google', 'Chrome', 'Application', 'chrome.exe');
 const processChrome = spawn(chrome, [
   '--headless=new', '--disable-background-networking', '--no-first-run', '--disable-sync',
+  '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
 ], { stdio: 'ignore', windowsHide: true });
 let spawnError;
@@ -47,11 +48,13 @@ try {
   const port = await waitFor(async () => (
     await readFile(join(profile, 'DevToolsActivePort'), 'utf8')
   ).split(/\r?\n/)[0], 'Chrome DevTools did not open');
-  const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const tabs = await (await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(5000) })).json();
   socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve, { once: true });
-    socket.addEventListener('error', reject, { once: true });
+    const timer = setTimeout(() => reject(new Error('Chrome did not open the DevTools connection')), 5000);
+    socket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+    socket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('Chrome DevTools connection failed')); }, { once: true });
+    socket.addEventListener('close', () => { clearTimeout(timer); reject(new Error('Chrome closed the DevTools connection')); }, { once: true });
   });
 
   let sequence = 0;
@@ -63,16 +66,25 @@ try {
     if (message.id && pending.has(message.id)) {
       const current = pending.get(message.id);
       pending.delete(message.id);
+      clearTimeout(current.timer);
       if (message.error) current.reject(new Error(message.error.message));
       else current.resolve(message.result);
     }
     if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails);
     if (message.method === 'Network.requestWillBeSent') network.push(message.params.request);
   });
+  socket.addEventListener('close', () => {
+    for (const current of pending.values()) {
+      clearTimeout(current.timer);
+      current.reject(new Error('Chrome closed during ' + current.method));
+    }
+    pending.clear();
+  });
 
   const cdp = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++sequence;
-    pending.set(id, { resolve, reject });
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('Chrome timed out during ' + method)); }, 12000);
+    pending.set(id, { resolve, reject, timer, method });
     socket.send(JSON.stringify({ id, method, params }));
   });
   async function evaluate(fn, ...args) {
@@ -88,6 +100,7 @@ try {
   const order = id => '[data-board-drag-id="mock-order-00' + id + '"] > div > button[aria-pressed]';
   const zone = name => '[aria-label="Arrastrar encabezado de Zona ' + name + ' a camión"]';
   const detail = '[aria-labelledby="dispatch-detail-title"]';
+  const orders = '[aria-labelledby="customers-title"]';
   const form = 'form[aria-label="Confirmar asignación al camión"]';
   const inScope = (selector, expected) => waitFor(() => evaluate(
     (selector, text) => document.querySelector(selector)?.innerText.replace(/\s+/g, ' ').includes(text), selector, expected,
@@ -97,7 +110,8 @@ try {
   async function point(query, prepare = true) {
     return evaluate((query, prepare) => {
       const element = typeof query === 'string' ? document.querySelector(query) :
-        [...document.querySelectorAll(query.scope + ' button')].find(button => button.textContent.trim() === query.label);
+        [...document.querySelector(query.scope).querySelectorAll(query.control || 'button')]
+          .find(control => control.textContent.trim() === query.label);
       if (!element) throw new Error('Missing control: ' + JSON.stringify(query));
       if (prepare) element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const { left, top, width, height } = element.getBoundingClientRect();
@@ -172,6 +186,27 @@ try {
     const { data } = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(join(evidence, name + '.png'), Buffer.from(data, 'base64'));
   }
+  async function assertZoneFilter(name, expected) {
+    const snapshot = await evaluate(scope => {
+      const lane = document.querySelector(scope);
+      const controls = [...document.querySelectorAll('[aria-label^="Filtrar pedidos de Zona "]')];
+      const selectedHeaders = [...document.querySelectorAll('[aria-label^="Arrastrar encabezado de Zona "][aria-pressed="true"]')];
+      return {
+        orders: [...lane.querySelectorAll('[data-board-drag-kind="order"]')].map(row => [row.dataset.boardDragId, row.dataset.boardDragZone]),
+        count: lane.querySelector('header [aria-live="polite"]').innerText,
+        activeFilters: controls.filter(button => button.getAttribute('aria-pressed') === 'true').map(button => button.ariaLabel),
+        activeHeaders: selectedHeaders.map(button => button.ariaLabel),
+        highlighted: selectedHeaders.every(button => button.closest('article').classList.contains('bg-cyan-50')),
+        canClear: [...lane.querySelectorAll('header button')].some(button => button.innerText === 'Ver todos'),
+      };
+    }, orders);
+    assert.deepEqual(snapshot.orders, expected.map(([id, orderZone]) => [`mock-order-00${id}`, `Zona ${orderZone}`]));
+    assert.equal(snapshot.count, `${name ? `Zona ${name} · ` : ''}${expected.length} ${expected.length === 1 ? 'pendiente' : 'pendientes'}`);
+    assert.deepEqual(snapshot.activeFilters, name ? [`Filtrar pedidos de Zona ${name}`] : []);
+    assert.deepEqual(snapshot.activeHeaders, name ? [`Arrastrar encabezado de Zona ${name} a camión`] : []);
+    assert.equal(snapshot.highlighted, true);
+    assert.equal(snapshot.canClear, Boolean(name));
+  }
 
   await cdp('Page.enable');
   await cdp('Runtime.enable');
@@ -188,10 +223,31 @@ try {
     }
   });
   await view(1920, 1080, false);
+  const allOrders = [[1, 'Norte'], [2, 'Norte'], [3, 'Centro'], [4, 'Centro'], [5, 'Sur']];
+  await click(zone('Sur'), false);
+  await assertZoneFilter('Sur', [[5, 'Sur']]);
+  await screenshot('filtro-zona-sur');
+  await click(zone('Norte'), false);
+  await assertZoneFilter('Norte', [[1, 'Norte'], [2, 'Norte']]);
+  await screenshot('filtro-zona-norte');
+  await click('[aria-label="Bajar pedido MOCK-PED-001"]', false);
+  await assertZoneFilter('Norte', [[2, 'Norte'], [1, 'Norte']]);
+  await click(buttons('[aria-labelledby="dispatch-board-title"]', 'Restaurar orden'), false);
+  await click('[aria-label="Filtrar pedidos de Zona Centro"]', false);
+  await assertZoneFilter('Centro', [[3, 'Centro'], [4, 'Centro']]);
+  await screenshot('filtro-zona-centro');
+  await click('[aria-label="Filtrar pedidos de Zona Centro"]', false);
+  await assertZoneFilter(null, allOrders);
+  await click(zone('Norte'), false);
   await click(order(2), false);
   await inScope(detail, 'Bodega Miraflores');
   await inScope(detail, 'H 40 aves');
   await inScope(detail, 'M 50 aves');
+  await assertZoneFilter('Norte', [[1, 'Norte'], [2, 'Norte']]);
+  await click(buttons(orders, 'Ver todos'), false);
+  await assertZoneFilter(null, allOrders);
+  await screenshot('filtro-todas-las-zonas');
+  console.log('PASS Chrome desktop: Sur → Norte → Centro, counts, highlights, order sorting and both clear controls');
   await screenshot('1920x1080-tablero');
   await drag(zone('Norte'), truck('02'), 'Soltar para asignar completo', { tactile: false });
   await inScope(truck('02'), '21.00 / 24.00');
@@ -202,11 +258,76 @@ try {
   await inScope(truck('02'), '0.00 / 24.00');
   console.log('PASS Chrome desktop 1920 × 1080: four columns, M/H, direct zone drop and undo');
 
+  await click(zone('Norte'), false);
+  await drag(order(1), truck('01'), 'Soltar para asignar completo', { tactile: false });
+  assert.equal(await isMissing(form), true);
+  await inScope(truck('01'), '12.00 / 20.00');
+  await assertZoneFilter('Norte', [[2, 'Norte']]);
+  await screenshot('asignacion-completa');
+
+  const acceptOverload = { scope: form, label: 'Acepto la sobrecarga', control: 'label' };
+  const confirmEnabled = () => evaluate(scope =>
+    !document.querySelector(scope + ' button[type="submit"]').disabled, form);
+  await drag(order(2), truck('01'), 'Soltar para asignar en parte', { tactile: false });
+  await inScope(form, 'Sobrecarga de 1.00 jabas eq.');
+  assert.equal(await confirmEnabled(), false);
+  await inScope(truck('01'), '12.00 / 20.00');
+  await assertZoneFilter('Norte', [[2, 'Norte']]);
+  await screenshot('sobrecarga-pide-confirmacion');
+  await click(acceptOverload, false);
+  assert.equal(await confirmEnabled(), true);
+  await click(buttons(form, 'Cancelar asignación'), false);
+  assert.equal(await isMissing(form), true);
+  await inScope(truck('01'), '12.00 / 20.00');
+  await assertZoneFilter('Norte', [[2, 'Norte']]);
+  await screenshot('sobrecarga-cancelada');
+
+  await drag(order(2), truck('01'), 'Soltar para asignar en parte', { tactile: false });
+  assert.equal(await confirmEnabled(), false);
+  await click(acceptOverload, false);
+  await click(buttons(form, 'Confirmar asignación'), false);
+  assert.equal(await isMissing(form), true);
+  await inScope(truck('01'), '21.00 / 20.00');
+  await inScope(truck('01'), 'Sobrecarga: 1.00 jabas eq.');
+  assert.equal(await isMissing(order(2)), true);
+  await screenshot('sobrecarga-confirmada');
+  await click(buttons(truck('01'), 'Deshacer asignación'), false);
+  await inScope(truck('01'), '12.00 / 20.00');
+  await inScope('[data-board-drag-id="mock-order-002"]', 'Pendiente 90 aves');
+  await assertZoneFilter('Norte', [[2, 'Norte']]);
+  await screenshot('sobrecarga-deshecha');
+  console.log('PASS Chrome desktop: direct order drop, overload acknowledgement, cancel and atomic undo under active zone filter');
+
+  await click(zone('Centro'), false);
+  const centerOrder = '[data-board-drag-id="mock-order-004"]';
+  await click('[aria-label="Asignar parte de MOCK-PED-004"]', false);
+  await inScope(centerOrder, 'Asignación parcial · elegir camión');
+  await screenshot('asignar-parte-elegir-camion');
+  await click(buttons(centerOrder, 'T2-MOCK-03'), false);
+  await inScope(form, 'Asignación parcial · T2-MOCK-03');
+  await inScope(form, 'Pendiente 84 aves');
+  await inScope(truck('03'), '0.00 / 18.00');
+  await click(buttons(form, '7'), false);
+  await point(buttons(form, 'Confirmar asignación'));
+  await screenshot('asignar-parte-contextual');
+  await click(buttons(form, 'Confirmar asignación'), false);
+  await inScope(truck('03'), '1.00 / 18.00');
+  await inScope(centerOrder, 'Pendiente 77 aves');
+  await screenshot('asignar-parte-confirmada');
+  await click(buttons(truck('03'), 'Deshacer asignación'), false);
+  await inScope(truck('03'), '0.00 / 18.00');
+  await inScope(centerOrder, 'Pendiente 84 aves');
+  console.log('PASS Chrome desktop: explicit Assign part, chosen truck, source balance and undo');
+
+  await click(buttons(truck('01'), 'Cancelar asignación del camión'), false);
+  await inScope(truck('01'), '0.00 / 20.00');
   await view(1600, 900, true);
   await click(zone('Centro'));
+  await assertZoneFilter('Centro', [[3, 'Centro'], [4, 'Centro']]);
   await inScope(detail, 'Jabas eq. pendientes conocidas');
   await inScope(detail, 'falta aves/jaba');
   await click('[aria-label="Filtrar pedidos de Zona Sur"]');
+  await assertZoneFilter('Sur', [[5, 'Sur']]);
   await click(order(5));
   await inScope(detail, 'Distribuidora Sur');
   await inScope(detail, '14.00');
@@ -218,7 +339,7 @@ try {
   assert.equal(await isMissing(form), true);
   await inScope(truck('01'), '0.00 / 20.00');
   await drag(hens, truck('01'), 'Soltar para asignar en parte');
-  await inScope(form, 'Máximo para este camión 2 jabas');
+  await inScope(form, 'Pendiente 2 jabas');
   for (const key of ['Limpiar', '1', 'Confirmar asignación']) await click(buttons(form, key));
   await inScope(truck('01'), '1.00 / 20.00');
   await click(buttons(truck('01'), 'Deshacer asignación'));

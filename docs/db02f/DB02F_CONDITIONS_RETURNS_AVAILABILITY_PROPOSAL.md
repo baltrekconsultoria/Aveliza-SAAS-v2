@@ -64,7 +64,7 @@ Un saldo comercial cero no prueba un saldo físico cero; una carga con 5 jabas p
 - **Revisar nuevamente:** se conserva auditoría de la decisión anterior; no se borra historial, no se recalcula kg ni se crea traslado ficticio.
 - **Corrección física, cambio de producto, redistribución, venta:** **fuera del prototipo**; requieren transacciones y autorizaciones propias, sin saltarse correcciones con descendientes de P03/P04.
 
-**Seguridad futura:** los permisos deben comprobarse en servidor con identidad real (p. ej., `auth.uid()`), perfil activo, acción concedida y alcance de carga. No confiar en `actorId` proporcionado por navegador, metadatos editables de usuario o RLS `TO authenticated` sin predicado. El simulador no autentica usuarios ni pretende reemplazar RLS. <Link url="https://supabase.com/docs/guides/api/securing-your-api" title="Guía de seguridad Supabase"/>.
+**Seguridad futura:** los permisos deben comprobarse en servidor con identidad real (p. ej., `auth.uid()`), perfil activo, acción concedida y alcance de carga. No confiar en `actorId` proporcionado por navegador, metadatos editables de usuario o RLS `TO authenticated` sin predicado. El simulador no autentica usuarios ni pretende reemplazar RLS. [Guía de seguridad de la API de Supabase](https://supabase.com/docs/guides/api/securing-your-api).
 
 ## 4. Implementación y pruebas limitadas a QA
 

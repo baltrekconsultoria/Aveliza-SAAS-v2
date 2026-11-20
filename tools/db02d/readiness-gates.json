@@ -78,19 +78,21 @@
         "Se mantiene separado mismo producto por condición/procedencia que impacta disponibilidad comercial; simplificar presentación sin perder origen.",
         "La cantidad asociada a jabas corresponde a cantidad de aves por producto (confirmación explícita 2026-11-20).",
         "Toda mercancía devuelta inicia con disponibilidad comercial «Pendiente de revisión», sin habilitación automática para venta (2026-11-20).",
-        "Auxiliar y Administrador son los dos responsables funcionales habilitados para revisar y liberar devoluciones para venta, de momento (confirmación expresa 2026-11-20)."
+        "Auxiliar y Administrador son los dos responsables funcionales habilitados para revisar y liberar devoluciones para venta, de momento (confirmación expresa 2026-11-20).",
+        "Auxiliar o Administrador puede habilitar una devolución directamente según su propia evaluación, sin etapa obligatoria separada de inspección/control ni segunda aprobación (2026-11-20)."
       ],
       "open_points": [
-        "Definir quién puede restringir y qué criterio/documentación valida una habilitación comercial.",
         "Aprobar catálogo real de condiciones y distinción física/comercial; no asumir nombres QA.",
         "Definir papel de kg medidos/históricos y validación de cero",
-        "Validar si aves sueltas, jabas vacías y mortandad requieren reglas específicas para conciliación."
+        "Validar si aves sueltas, jabas vacías y mortandad requieren reglas específicas para conciliación.",
+        "Definir criterios comerciales/catálogo de condición y restricciones posteriores; evaluación directa no equivale a catálogo aprobado."
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
       "birds_confirmation_evidence": "docs/db02e/DB02E_P01_BIRDS_CRATES_CONFIRMED_20261120.md",
       "availability_proposal_evidence": "docs/db02f/DB02F_CONDITIONS_RETURNS_AVAILABILITY_PROPOSAL.md",
       "return_pending_confirmation_evidence": "docs/db02f/DB02F_RETURN_PENDING_REVIEW_CONFIRMED_20261120.md",
-      "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md"
+      "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md",
+      "direct_release_confirmation_evidence": "docs/db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md"
     },
     {
       "id": "P02",
@@ -149,7 +151,8 @@
       "confirmed_subdecisions": [
         "No se crean valores nuevos del enum app_role.",
         "Administrador existente administra permisos y roles actuales.",
-        "La facultad funcional de revisar y habilitar comercialmente devoluciones corresponde provisionalmente a Auxiliar y Administrador; no se agregan nuevos roles."
+        "La facultad funcional de revisar y habilitar comercialmente devoluciones corresponde provisionalmente a Auxiliar y Administrador; no se agregan nuevos roles.",
+        "La habilitación comercial de devolución se decide directamente por Auxiliar o Administrador facultado, sin flujo de segunda aprobación."
       ],
       "open_points": [
         "Validar diseño de autorización por acción/usuario/carga con TI",
@@ -157,7 +160,8 @@
         "Probar auth.uid + cuenta activa + pertenencia en staging"
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
-      "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md"
+      "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md",
+      "direct_release_confirmation_evidence": "docs/db02f/DB02F_DIRECT_RETURN_RELEASE_CONFIRMED_20261120.md"
     },
     {
       "id": "P07",

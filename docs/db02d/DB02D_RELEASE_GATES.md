@@ -1,0 +1,91 @@
+# DB-02-D | Registro de gates, firmas y criterios de aceptación
+
+**Fecha:** 2026-11-20. **Veredicto inicial:** **NO-GO** para crear staging, aplicar migraciones, activar escrituras o capturar pesadas reales. El trabajo de **documentación/preflight** sí puede continuar.  
+**Fuente ejecutable de estado:** [`tools/db02d/readiness-gates.json`](../../tools/db02d/readiness-gates.json). Este documento explica la clasificación; modificar textos aquí **no aprueba gates**.
+
+## 1. Diferenciar resultados, no mezclar PASSES
+
+| Tipo de resultado | Se puede afirmar ahora | NO se puede afirmar |
+|---|---|---|
+| SQL QA local/CI | DB-02-A/B/C compila y pasa pruebas simuladas de movimientos, concurrencia, permisos y una corrección (GitHub Actions [44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895)) | Que cuentas Supabase reales estén autorizadas o que un saldo real concilie |
+| Reglas de negocio | Existe contrato aprobado de segundo viaje, traslado cantidades, certificación cliente de vacío y salida por Auxiliar; roles no cambian, offline backlog | Que rol actual del Auxiliar, saldo/producto/condición o corrección pos-salida estén definidos |
+| Staging | Proyecto Supabase existente está activo con PostgreSQL 17 y sin branches dev; topología recomendada documentada | Que exista un staging independiente, su costo esté aprobado o sus secretos estén segregados |
+| Productivo | Se auditó metadatos en solo lectura y mantuvimos `development` sin cambios | Que DB-02-A/B/C hayan sido migrados, que RLS operativa funcione, o que HW04/HW05 estén listos |
+
+## 2. Gates específicos
+
+| ID | Gate | Estado | Paso requerido |
+|---|---|---|---|
+| G01–G04 | Reglas funcionales principales | **CONFIRMADAS** | Conservar su fuente literal en revisión |
+| G05 | CI A/B/C con datos ficticios | **PASS AISLADO** | No degradar ni confundir con QA de staging |
+| P01 | Unidad y dimensiones del saldo, mezclas y cero lógico | **ABIERTO** | Operaciones/funcional aprueban matriz por producto |
+| P02 | Quién es Auxiliar en cuentas actuales; quién transfiere/autoriza/corrige | **ABIERTO** | Cliente + TI aprueban personas/alcances; no publicar sus IDs |
+| P03 | Corrección de valor/identidad y descendientes, día cerrado | **DOCUMENTADO PARCIAL** | Revisar F2-MOVEMENTS-01C §13 con responsables y aceptación de T2 |
+| P04 | Transferencia cantidad corregida tras C-002 salida o saldo usado | **ABIERTO** | Definir bloqueo, solicitud de excepción y auditoría sin falsificar traslado |
+| P05 | SharePoint versión/fecha, congelamiento, comprador provincia | **DOCUMENTADO PARCIAL** | Comercial y Data aprueban snapshot y tratamiento de cambios |
+| P06 | Validación de permisos de servidor por cuenta activa + carga | **ABIERTO** | TI aprueba modelo real, no parámetro `p_actor` del navegador |
+| P07 | Tipo y costo de staging, permisos y owner | **ABIERTO** | Aprobación TI/Data explícita antes de crear recursos |
+| P08 | Proyecto de staging aislado, datos solo sintéticos | **ABIERTO** | Ref aislada y verificación de secretos/distinto proyecto |
+| P09 | Migración nueva limpia con CLI, schema y RLS | **BORRADOR** | Esperar P01–P06; luego CLI y QA local/staging |
+| P10 | Matriz RLS con cuentas QA reales del staging | **ABIERTO** | Ejecutar pruebas negativas y positivas por rol y carga |
+| P11 | Plan de restauración/rollback probado | **ABIERTO** | Ensayo en staging aislado, no sobre datos T1 |
+| P12 | HW04/HW05 para pesada real | **GATE FUTURO DE PESAJE** | No afecta planes documentales; impide pesadas físicas |
+| P13 | Auditoría, retención, visibilidad por carga | **ABIERTO** | TI y operaciones aprueban eventos y retención |
+
+Esta tabla refleja el manifiesto a fecha 2026-11-20. Su gate explícito **NO-GO** permanece hasta aprobar **todas** las dependencias aplicables a la fase a ejecutar.
+
+## 3. Contrato formal de aprobación
+
+Cada decisión necesita evidencia verificable con:
+- **ID** de gate y resumen literal de la respuesta aceptada, sin inferencias.
+- **Área responsable** (no solo «el equipo»), fecha de aprobación y enlace al ticket/minuta/commit/acta.
+- Consecuencia en modelo/QA, test de aceptación positivo y negativo.
+- Confirmación de impacto: stock, pesadas, merma, cobranzas, liquidación, historial, permisos y datos personales.
+- **Firma/aprobación separada** para: (a) creación con costos de staging, (b) modelo de roles/capacidades, (c) migración en staging, (d) pesadas reales, (e) autorización de cutover final.
+
+**No hacer:**
+1. Cambiar `status` a `confirmed` porque la prueba QA pasó.
+2. Usar un `administrator` genérico como reemplazo técnico de Auxiliar.
+3. Marcar `P01` aprobado con las tres columnas ficticias `ubicación/producto/unidad`.
+4. Usar `Estado_venta = Confirmado` como permiso de salida.
+5. Tratar reconciliación de compensaciones DB02-C como un ledger definitivo.
+6. Crear staging o branch Supabase sin autorización de facturación y aislamiento.
+7. Omitir HW04/HW05 antes de registrar pesos reales.
+
+## 4. Gates de aceptación de la futura implementación (propuestos)
+
+| Caso | Test requerido | Relevancia |
+|---|---|---|
+| D-01 | Dos cargas distintas sobre misma unidad; solo segunda salida si primera regresó, transfirió saldo completo a un destino, certificación física y aprobación Auxiliar | Negocio |
+| D-02 | C-001 con P y Q; Q remanente impide certificación de saldo registrado en cero | Saldo |
+| D-03 | Traslado directo de jabas a C-002 no crea nueva pesada en ningún lugar | Evidencia |
+| D-04 | T2→Fijo exige pesada real de descarga y no usa CONTROL para contabilizar | Evidencia / hardware |
+| D-05 | `qa_viewer`, chofer ajeno o cuenta inactiva no pueden mover ni autorizar carga; IDs del cliente falsos no elevan permisos | Auth |
+| D-06 | Corrección de kg/aves/jabas/envase anula y sustituye preservando descendientes y recalculando merma; no destruye originales | Corrección valor |
+| D-07 | Corrección de identidad muestra descendientes, requiere anulación inversa autorizada y reconstrucción; no cascada autónoma | Corrección identidad |
+| D-08 | Día cerrado exige autoridad superior. Sin mapeo real, caso debe fallar cerrado | Seguridad |
+| D-09 | Reintento y dos solicitudes simultáneas: un débito/crédito por existencia sin doble disponibilidad ni saldo negativo | Concurrencia |
+| D-10 | Corrección cantidad C-001→C-002 tras salida/cadena consumida no aplica compensación automática | Histórico |
+| D-11 | Pedido SharePoint editable, Title duplicado, 6 cantidades independientes y cliente genérico provincia generan diagnóstico/snapshot, no unión silenciosa | Comercial |
+| D-12 | Dos clientes comparten dirección; pesan/entregan por pedido separado | Comercial |
+| D-13 | CONTROL repesa sin aprobar, liquidar, descontar o crear movimiento | Control |
+| D-14 | Prueba de rollback en staging: suspende writes, preserva histórico ficticio, sigue disponible T1 aislado | Continuidad |
+| D-15 | Simulación de error de pesada mientras HW04/HW05 no está listo: nunca persistir peso físico operativo | Hardware |
+
+**Estos casos NO están implementados de extremo a extremo.** Un PASS DB02-C solo cubre algunos con mocks/QA y sin sus condiciones reales.
+
+## 5. Próxima acción mínima y orden de decisiones
+
+1. **Funcional/Operaciones**: P01 y P03/P04 — formulario de decisiones centrado en qué es el saldo y cómo corregir una cadena.
+2. **Cliente/TI**: P02/P06 — nombrar cuentas actuales autorizadas sin ampliar enum.
+3. **Comercial/Data**: P05 — referenciar pedidos de SharePoint de modo inmutable y provincia.
+4. **TI/Data**: P07 — aprobar el costo y entorno B (proyecto separado) o C (branch) como staging; luego P08.
+5. **Desarrollo/QA**: P09/P10/P11/P13 — nueva migración y RLS, pruebas JWT reales y rollback ensayado en entorno aprobado.
+
+## 6. Control de cambios
+
+- `tools/db02d/validate-readiness.cjs` valida el manifiesto y falla si alguien intenta declarar **GO** sin pruebas/firma o crear staging en metadatos sin autorización.
+- `.github/workflows/t2-db02d-readiness.yml` corre solo Node + checks estáticos, **sin conectar Supabase**.
+- La cadena de producción mantiene separación de responsabilidades: QA aislada no aprueba GO. Cualquier futura creación de un recurso o aplicación de migración requiere **nuevo incremento, responsable y aprobación explícita**.
+
+**Resultado del incremento:** paquete de preflight **documentado**, no sistema T2 habilitado.

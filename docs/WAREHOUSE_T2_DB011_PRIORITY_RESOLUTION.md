@@ -1,5 +1,7 @@
 # F2-DB-01.1 — Resolución documental de decisiones prioritarias (carga, asignación, cross-dock, liquidación)
 
+> **CONFIRMACIÓN SOBREVENIDA — 2026-11-20:** La pregunta histórica de segunda salida con la primera sin liquidar queda respondida: se **permite**, con `id_carga` nuevo, después de retorno y traslado **completo, registrado y sin duplicación** del saldo a Fijo o nueva carga. Documento vigente [WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md](WAREHOUSE_T2_DB012_SECOND_TRIP_RULE_20261120.md). Otras preguntas de este registro (PSD-101, rol, merma general) tienen respuestas parciales en adendas posteriores, no debe utilizarse esta versión histórica como estado final.
+
 
 > **ACTUALIZACIÓN SOBREVENIDA (2026-11-19):** las cuatro respuestas posteriores del proyecto están consignadas en [WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md](WAREHOUSE_T2_DB011_FOUR_DECISIONS_20261119.md). Leerla como fuente vigente sobre: `id_carga` **nuevo por salida** (no hasta liquidación), **pesadas separadas por pedido**, CONTROL **repesada no operativa**, salida autorizada por el **Auxiliar**, y merma `final-inicial` negativa en el ejemplo. La matriz de preguntas de este documento es histórica y no debe interpretarse como estado actualizado de esas cuatro respuestas; la autorización de segunda salida sin liquidación, el CONTROL detallado y el cuadre CRG-03 permanecen pendientes.
 

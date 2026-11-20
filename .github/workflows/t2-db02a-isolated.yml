@@ -1,0 +1,101 @@
+name: DB-02-A guarded T2 schema draft (isolated QA only)
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02a-sql-design-guarded
+    paths:
+      - docs/db02a/**
+      - tools/db02a/**
+      - .github/workflows/t2-db02a-isolated.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-postgres:
+    name: Static + PostgreSQL 17 disposable service
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: qa_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Static safety checks on untouched guarded design
+        run: node tools/db02a/verify-draft.cjs
+      - name: Prepare temporary runnable copy ONLY for disposable service
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("docs/db02a/T2_SCHEMA_DRAFT_DO_NOT_APPLY.sql")
+          text=p.read_text(encoding="utf-8")
+          guard=re.compile(r"DO \$db02a_no_execute\$\s*BEGIN\s*RAISE EXCEPTION[\s\S]*?END;\s*\$db02a_no_execute\$;")
+          assert len(guard.findall(text)) == 1, "Expected exactly one abort guard"
+          assert text.count("\nROLLBACK;\n") == 1, "Expected one final rollback"
+          text=guard.sub("",text,count=1).replace("\nROLLBACK;\n","\nCOMMIT;\n")
+          assert "DO $db02a_no_execute$" not in text
+          Path(".db02a-isolated.sql").write_text(text,encoding="utf-8")
+          PY
+      - name: Create stub references in disposable PostgreSQL (never Supabase)
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE TABLE public.fleet_units(id uuid PRIMARY KEY); CREATE TABLE public.products(id uuid PRIMARY KEY); CREATE TABLE public.profiles(id uuid PRIMARY KEY);"
+      - name: Compile SQL draft in disposable PostgreSQL
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/workspace:ro" postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /workspace/.db02a-isolated.sql
+      - name: Assert 11 tables have RLS, FORCE, zero policies and zero privileges
+        run: |
+          cat <<'SQL' | docker run --rm -i --network host -e PGPASSWORD=qa_only postgres:17 \
+              psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='t2' AND c.relkind='r') <> 11 THEN
+              RAISE EXCEPTION 'Expected 11 T2 tables';
+            END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='t2' AND c.relkind='r' AND c.relrowsecurity
+                  AND c.relforcerowsecurity) <> 11 THEN
+              RAISE EXCEPTION 'Expected RLS+FORCE on all T2 tables';
+            END IF;
+            IF (SELECT count(*) FROM pg_policies WHERE schemaname='t2') <> 0 THEN
+              RAISE EXCEPTION 'Unexpected T2 RLS policies';
+            END IF;
+            IF has_schema_privilege('anon','t2','USAGE')
+                OR has_schema_privilege('authenticated','t2','USAGE') THEN
+              RAISE EXCEPTION 'Unexpected schema access';
+            END IF;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='t2' AND c.relkind='r'
+                  AND (has_table_privilege('anon',c.oid,'SELECT')
+                    OR has_table_privilege('authenticated',c.oid,'INSERT')
+                    OR has_table_privilege('authenticated',c.oid,'UPDATE'))) <> 0 THEN
+              RAISE EXCEPTION 'Unexpected table privileges';
+            END IF;
+            RAISE NOTICE 'DB02A RLS smoke PASS';
+          END;
+          $$;
+          SQL
+      - name: Run FK and CHECK smoke on disposable PostgreSQL
+        run: |
+          docker run --rm --network host -e PGPASSWORD=qa_only -v "$PWD:/workspace:ro" postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -f /workspace/tools/db02a/isolated-postgres-smoke.sql

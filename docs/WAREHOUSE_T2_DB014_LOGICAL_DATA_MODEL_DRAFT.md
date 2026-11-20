@@ -1,5 +1,7 @@
 # DB-01.4 | Modelo lógico preliminar de Supabase para cargas, movimientos y saldos T2
 
+> **INCREMENTO DB-01.4-B (2026-11-20):** [WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md](WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md) documenta propuesta de granularidad de saldos, estados independientes de retorno/reconciliación/liquidación, permisos por acción y carga, y 18 escenarios de aceptación. El documento anterior sigue siendo borrador: **ninguna tabla ni política de roles está aprobada**. El permiso de Auxiliar no existe aún en el enum `app_role`, y el saldo cero requiere definir unidades/actor que lo verifica. No usar este modelo para SQL productivo.
+
 **Fecha:** 2026-11-20.  
 **Estado:** PROPUESTA TÉCNICA PARA REVISIÓN — **NO SON TABLAS CREADAS NI MIGRACIÓN APROBADA**.  
 **Objetivo:** traducir acuerdos funcionales de DB-01.1/1.2/1.3 a identidades, relaciones y responsabilidades de datos sin inventar reglas físicas, de merma, stock o permisos.  

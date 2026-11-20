@@ -1,5 +1,7 @@
 # DB-01.2 | Segunda salida antes de liquidar: regla funcional ratificada
 
+> **SIGUIENTE INCREMENTO DB-01.3 — 2026-11-20:** [WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md](WAREHOUSE_T2_DB013_MOVEMENTS_AND_BALANCE_TRANSFERS.md) detalla movimientos conceptuales, eventos, trazabilidad e invariantes de traslado de saldo. La regla de segundo viaje está confirmada; pesaje obligatorio T2→Fijo/T2, granularidad del saldo y división entre destinos siguen **pendientes de validar**. No tratar los campos/eventos propuestos como SQL o ledger aprobado.
+
 **Fecha de confirmación:** 2026-11-20 (hora Perú).  
 **Fuente:** confirmación explícita transmitida por el equipo del proyecto: el cliente confirma textualmente la regla de segundo viaje sin liquidación.  
 **Estado:** **REGLA FUNCIONAL CONFIRMADA** para habilitación de siguiente salida; **contrato técnico y SQL aún pendientes**.  

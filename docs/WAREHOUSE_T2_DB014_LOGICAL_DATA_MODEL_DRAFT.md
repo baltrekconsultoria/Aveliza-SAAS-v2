@@ -1,5 +1,8 @@
 # DB-01.4 | Modelo lógico preliminar de Supabase para cargas, movimientos y saldos T2
 
+> **LÍMITES DB-01.4-C (2026-11-20):** [WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md](WAREHOUSE_T2_DB014C_CLIENT_SCOPE_20261120.md) establece que vacío del camión es **certificación humana por el cliente**, los roles `app_role` actuales se **conservan** y la versión inicial de movimientos móviles se diseña **online-only**. Offline pasa a backlog; ni `t2.*` ni nuevos roles son permisos existentes. La conciliación de saldo y mapeo Auxiliar siguen por resolver antes de escribir SQL operativo.
+
+
 > **INCREMENTO DB-01.4-B (2026-11-20):** [WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md](WAREHOUSE_T2_DB014B_BALANCES_STATES_PERMISSIONS.md) documenta propuesta de granularidad de saldos, estados independientes de retorno/reconciliación/liquidación, permisos por acción y carga, y 18 escenarios de aceptación. El documento anterior sigue siendo borrador: **ninguna tabla ni política de roles está aprobada**. El permiso de Auxiliar no existe aún en el enum `app_role`, y el saldo cero requiere definir unidades/actor que lo verifica. No usar este modelo para SQL productivo.
 
 **Fecha:** 2026-11-20.  

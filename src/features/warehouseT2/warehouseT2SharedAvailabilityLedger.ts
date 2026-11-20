@@ -85,6 +85,7 @@ export interface MockDispatchAvailabilityLedger {
   readonly balances: ReadonlyMap<string, AvailabilityBalance>;
   readonly attempts: ReadonlyMap<string, { readonly content: string; readonly outcome: DispatchReservationOutcome }>;
   readonly reversals: ReadonlySet<string>;
+  readonly departures?: ReadonlyMap<string, { readonly authorizationId: string; readonly departed: boolean }>;
 }
 
 const present = (value: string) => value.trim().length > 0;
@@ -251,11 +252,35 @@ export function confirmMockDispatchReservation(ledger: MockDispatchAvailabilityL
 
 export function reverseMockDispatchReservation(ledger: MockDispatchAvailabilityLedger, key: string): {
   readonly ledger: MockDispatchAvailabilityLedger;
-  readonly status: "reversed" | "already_reversed" | "not_found";
+  readonly status: "reversed" | "already_reversed" | "not_found" | "departure_locked";
 } {
   const outcome = ledger.attempts.get(key)?.outcome;
   if (outcome?.status !== "confirmed") return { ledger, status: "not_found" };
   if (ledger.reversals.has(key)) return { ledger, status: "already_reversed" };
+  if (ledger.departures?.has(key)) return { ledger, status: "departure_locked" };
   const next = applyReservation(ledger, outcome.lines, 1);
   return { ledger: { ...next, reversals: new Set(next.reversals).add(key) }, status: "reversed" };
+}
+
+export function readActiveMockDispatchReservation(ledger: MockDispatchAvailabilityLedger, key: string) {
+  const receipt = ledger.attempts.get(key)?.outcome;
+  return receipt?.status === "confirmed" && !ledger.reversals.has(key) && !ledger.departures?.get(key)?.departed
+    ? receipt : null;
+}
+
+/** Closing authorization locks reversal. Physical departure consumes the reservation without reopening demand. */
+export function transitionMockDispatchReservations(
+  ledger: MockDispatchAvailabilityLedger, keys: readonly string[], authorizationId: string, phase: "authorize" | "depart",
+): MockDispatchAvailabilityLedger | null {
+  if (!present(authorizationId) || !keys.length || new Set(keys).size !== keys.length) return null;
+  const departures = new Map(ledger.departures);
+  const authorizedKeys = [...departures].filter(([, lock]) => lock.authorizationId === authorizationId);
+  if (phase === "authorize" ? authorizedKeys.length > 0 : authorizedKeys.length !== keys.length) return null;
+  for (const key of keys) {
+    if (!readActiveMockDispatchReservation(ledger, key)) return null;
+    const current = departures.get(key);
+    if (phase === "authorize" ? !!current : current?.authorizationId !== authorizationId) return null;
+    departures.set(key, { authorizationId, departed: phase === "depart" });
+  }
+  return { ...ledger, departures };
 }

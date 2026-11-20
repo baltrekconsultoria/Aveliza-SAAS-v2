@@ -1,5 +1,8 @@
 # DB-02-C | Contrato de autorizaciones, correcciones e integración (QA aislado)
 
+> **CONTINUIDAD DB-02-D (2026-11-20):** [Contrato de decisiones pendientes](../db02d/DB02D_CONTRACT_CLOSURE.md) y [plan aislado staging/rollback](../db02d/DB02D_STAGING_RUNBOOK.md) muestran por qué el PASS de DB02-C **no habilita** migraciones ni RLS productivas. El contrato de correcciones de pesadas de F2-MOVEMENTS-01C §13.4 (valores e identidad, descendientes y día cerrado) **no es idéntico** a la compensación QA de transferencia por cantidades. `readiness-gates.json` declara **NO-GO** hasta evidencias y aprobaciones. Solo planificación, sin nuevos roles ni escrituras.
+
+
 > **QA aislada verificada (2026-11-20):** [GitHub Actions #44803654895](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/44803654895) **SUCCESS**. PostgreSQL 17 descartable ejecutó DB-02-A/B/C, permisos cerrados, saldos/idempotencia DB02B, denegaciones por actor y carga, aprobación simulada del Auxiliar, corrección compensatoria y preservación histórica. Esta ejecución **NO** demuestra autenticación Supabase real, permisos RLS productivos ni corrección general tras salida/cierre.
 
 **Fecha:** 2026-11-20 (Perú).  

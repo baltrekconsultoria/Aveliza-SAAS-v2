@@ -13,10 +13,9 @@ try {
         throw "INVALID_PUBLISHABLE_KEY"
     }
 
-    $cred = Get-Credential -UserName $adminEmail -Message "Administrador QA - Supabase Auth"
-    if ($null -eq $cred) {
-        throw "CREDENTIAL_PROMPT_CANCELLED"
-    }
+    # Console-only hidden password input (no graphical credential dialog).
+    $securePass = Read-Host "Contrasena Administrador QA (entrada oculta)" -AsSecureString
+    $cred = [pscredential]::new($adminEmail, $securePass)
 
     $stage = "AUTH"
     $authPayload = @{
@@ -61,5 +60,5 @@ catch {
     exit 1
 }
 finally {
-    Remove-Variable key,cred,authPayload,session,checkPayload,reply -ErrorAction SilentlyContinue
+    Remove-Variable key,securePass,cred,authPayload,session,checkPayload,reply -ErrorAction SilentlyContinue
 }

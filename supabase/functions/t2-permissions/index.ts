@@ -99,10 +99,10 @@ Deno.serve(async request=>{
     if(typeof parsed.request_key!=="string"||!UUID.test(parsed.request_key))
       return answer({ok:false,code:"REQUEST_KEY_REQUIRED"},400,cors);
     // ONE prepared SQL call, ONE Postgres transaction per mutation.
+    // Bind JSON.stringify(payload) as text; PostgreSQL parses it exactly once as jsonb.
+    // A JS string bound directly as ::jsonb would be JSON-serialized a second time.
     const rows=await sql`SELECT t2.private_permission_command(
       ${data.user.id}::uuid,${operation}::text,
-      // Bind JSON.stringify(payload) as text, then parse once as jsonb in PostgreSQL.
-      // Direct ::jsonb on a JS string triggers postgres.js JSONB serialization again.
       ${JSON.stringify(payload)}::text::jsonb,${parsed.request_key}::uuid) AS result`;
     return answer({ok:true,result:rows[0]?.result??null,request_id:requestId},200,cors);
   }catch(e){

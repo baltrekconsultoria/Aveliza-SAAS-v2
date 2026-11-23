@@ -87,17 +87,39 @@ del ZIP y valida las entradas tras crearlo.
 `npm run build:qa` es una alternativa sin controles para compilacion local
 de pruebas; su salida **no** debe publicarse.
 
+### Valores publicos para GitHub Actions
+
+El flujo valida y compila automaticamente en pull requests a `development`,
+sin desplegar. Los valores actuales de **configuracion publica de navegador**
+(Supabase publishable key, URL del proyecto y token `phc_` de PostHog)
+se fijan como *fallbacks* publicos de la version auditada en
+`.github/workflows/hostinger-release.yml`. Esto permite generar el ZIP
+sin guardar contrasenas ni API keys personales. Los valores verificados
+corresponden a Supabase `tvwjtuotawpamkgtiote` y PostHog `610930`.
+
+Si un administrador define `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY` y `VITE_POSTHOG_PROJECT_TOKEN`
+en **GitHub Repository Variables**, esas variables tienen precedencia
+sobre los fallbacks. El conector empleado para la auditoria no permite
+modificar esos ajustes de repositorio por API; los fallbacks estan
+configurados en codigo del workflow, **no** equivalen a crear
+Repository Variables. Si alguna variable de repositorio apunta al
+proyecto incorrecto, se debe revisar antes de descargar el ZIP.
+
+Los parametros son intencionalmente visibles en el bundle JavaScript:
+solo claves **publicables** de navegador, protegidas en Supabase por
+Auth y RLS. Nunca usar aqui `sb_secret_`, `service_role` ni
+tokens API personales de PostHog.
+
 ### Generacion por GitHub Actions
 
-El flujo manual **Hostinger release ZIP** se puede ejecutar en GitHub,
-una vez que los cambios hayan sido revisados e integrados en `development`.
-Se necesitan las siguientes **Repository variables** en GitHub
-(Settings > Secrets and variables > Actions > Variables):
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y
-`VITE_POSTHOG_PROJECT_TOKEN`. El flujo fija `VITE_AUTH_MODE=supabase`
-y `VITE_POSTHOG_HOST=https://us.i.posthog.com` y se niega a generar el ZIP
-si falta alguna variable. El ZIP se obtiene del artifact
-`aveliza-hostinger-zip`; no se despliega automaticamente.
+El flujo **Hostinger release ZIP** se ejecuta automaticamente sobre el PR
+hacia `development`, o manualmente con `workflow_dispatch`. Ejecuta
+`npm ci`, tests de configuracion, `npm run lint`, los nueve QA funcionales
+existentes, `npm run build:hostinger` y carga el artifact
+`aveliza-hostinger-zip`. Las variables publicas estan configuradas
+como fallbacks en el workflow; opcionalmente se pueden reemplazar por
+Repository Variables. El ZIP no se despliega automaticamente.
 
 Antes del despliegue, hacer respaldo de `public_html/`.
 Despues de extraer el ZIP y purgar cache Hostinger/CDN, probar en Red

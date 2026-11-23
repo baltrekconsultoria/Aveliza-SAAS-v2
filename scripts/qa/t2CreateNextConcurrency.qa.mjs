@@ -1,0 +1,167 @@
+// DB-02-N. HTTPS/JWT concurrent mutation against the ONE approved C-001 fixture.
+// This is deliberately NOT a general-purpose load-creation tool.
+// No credentials, bearer tokens, or response bodies are printed or stored.
+import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+
+const PROJECT_URL = 'https://tvwjtuotawpamkgtiote.supabase.co';
+const C001 = '10608e68-cd0d-4add-9979-44853e427d6d';
+const DRIVER_PROFILE_ID = '4ec0ca59-7e5a-4750-aa71-104e6db8978f'; // Existing DRV-030 Auth profile
+const ENDPOINT = PROJECT_URL + '/functions/v1/t2-permissions';
+const TIMEOUT_MS = 30_000;
+
+const configuredUrl = (process.env.SUPABASE_URL ?? '').replace(/\/$/, '');
+const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY ?? '';
+const adminEmail = process.env.T2_QA_ADMIN_EMAIL ?? '';
+const adminPassword = process.env.T2_QA_ADMIN_PASSWORD ?? '';
+
+function failSafe(message) {
+  console.error('NOT EXECUTED / FAIL: ' + message);
+  process.exitCode = 2;
+}
+
+function okayToProceed() {
+  if (!process.argv.includes('--execute')) return 'Missing explicit --execute flag';
+  if (configuredUrl !== PROJECT_URL) return 'Project URL mismatch';
+  if (!apiKey.startsWith('sb_publishable_')) return 'Missing Supabase publishable key';
+  if (!adminEmail || !adminPassword) return 'Missing Administrator QA credentials';
+  return null;
+}
+
+async function parseSafeJson(response) {
+  return response.json().catch(() => ({}));
+}
+
+async function getAdminJwt() {
+  const resp = await fetch(PROJECT_URL + '/auth/v1/token?grant_type=password', {
+    method: 'POST',
+    headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const body = await parseSafeJson(resp);
+  if (!resp.ok || typeof body.access_token !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(body.user?.id ?? '')) {
+    throw new Error('AUTH_FAILED');
+  }
+  return body.access_token;
+}
+
+async function edgeCall(jwt, operation, payload, requestKey) {
+  const started = performance.now();
+  const startedAt = new Date().toISOString();
+  try {
+    const resp = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: {
+        apikey: apiKey,
+        Authorization: 'Bearer ' + jwt,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ operation, payload, ...(requestKey ? { request_key: requestKey } : {}) }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const body = await parseSafeJson(resp);
+    return {
+      started,
+      finished: performance.now(),
+      started_at: startedAt,
+      status: resp.status,
+      code: typeof body.code === 'string' ? body.code : null,
+      request_id: typeof body.request_id === 'string' ? body.request_id : null,
+      result: body.result ?? null,
+      permitted: body.permitted === true,
+      ok: body.ok === true,
+    };
+  } catch {
+    return {
+      started,
+      finished: performance.now(),
+      started_at: startedAt,
+      status: null,
+      code: 'NETWORK_ERROR_OR_TIMEOUT',
+      result: null,
+      permitted: false,
+      ok: false,
+    };
+  }
+}
+
+function summarize(label, response, key) {
+  return {
+    label,
+    request_key: key,
+    started_at: response.started_at,
+    elapsed_ms: Math.round(response.finished - response.started),
+    http_status: response.status,
+    error_code: response.code,
+    request_id: response.request_id ?? null,
+    load_id: response.result?.load_id ?? null,
+    inherited_grants: response.result?.inherited_grants ?? null,
+    replayed: response.result?.replayed === true,
+  };
+}
+
+const configProblem = okayToProceed();
+if (configProblem) {
+  failSafe(configProblem);
+} else {
+  try {
+    const jwt = await getAdminJwt();
+    const preflight = await edgeCall(jwt, 'permission.check', {
+      load_id: C001, action_code: 'load.create_next',
+    });
+    if (preflight.status !== 200 || preflight.permitted !== true) {
+      failSafe('Admin JWT does not have live load.create_next permission on approved C-001. HTTP=' + preflight.status + ' code=' + preflight.code);
+    } else {
+      // Two independent network requests are dispatched before either is awaited.
+      // Different request keys test one-success / one-conflict on a common root.
+      const payload = { previous_load_id: C001, driver_profile_id: DRIVER_PROFILE_ID };
+      const keyA = randomUUID();
+      const keyB = randomUUID();
+      const [a, b] = await Promise.all([
+        edgeCall(jwt, 'load.create_next', payload, keyA),
+        edgeCall(jwt, 'load.create_next', payload, keyB),
+      ]);
+      const requests = [summarize('A', a, keyA), summarize('B', b, keyB)];
+      const successes = requests.filter((x) => x.http_status === 200 && !!x.load_id);
+      const conflicts = requests.filter((x) => x.http_status === 409 && x.error_code === 'T2_SUCCESSOR_ALREADY_EXISTS');
+      const overlapMs = Math.max(0, Math.min(a.finished, b.finished) - Math.max(a.started, b.started));
+      const oneSuccessOneConflict = successes.length === 1 && conflicts.length === 1;
+      let replay = null;
+      let replayValid = false;
+      // Re-use the winning key only when the first race is coherent; never create a third key.
+      if (oneSuccessOneConflict) {
+        const winningKey = successes[0].request_key;
+        const rr = await edgeCall(jwt, 'load.create_next', payload, winningKey);
+        replay = summarize('winner-key-replay', rr, winningKey);
+        replayValid = replay.http_status === 200 && replay.replayed === true &&
+          replay.load_id === successes[0].load_id;
+      }
+      const inheritedTwo = oneSuccessOneConflict && successes[0].inherited_grants === 2;
+      const passed = oneSuccessOneConflict && inheritedTwo && replayValid && overlapMs > 0;
+      const report = {
+        scenario: 'DB02N_C001_DISTINCT_REQUEST_KEYS_HTTP_JWT',
+        result: passed ? 'PASS' : 'REVIEW_REQUIRED',
+        note: 'Client HTTP in-flight overlap is measured; PostgreSQL lock-wait overlap requires separate server-side observation.',
+        authorized_admin_jwt: true,
+        c001: C001,
+        client_inflight_overlap_ms: Math.round(overlapMs),
+        requests,
+        replay,
+        assertions: {
+          exactly_one_success_and_one_successor_conflict: oneSuccessOneConflict,
+          exactly_two_grants_inherited_as_reported_by_backend: inheritedTwo,
+          same_key_replay_returns_same_successor: replayValid,
+          two_http_calls_in_flight_together: overlapMs > 0,
+        },
+      };
+      console.log(JSON.stringify(report, null, 2));
+      if (!passed) process.exitCode = 1;
+    }
+  } catch (e) {
+    failSafe(e instanceof Error && e.message === 'AUTH_FAILED'
+      ? 'Admin QA login rejected by Supabase Auth'
+      : 'Network/authentication preflight error (no credentials printed)');
+  }
+}

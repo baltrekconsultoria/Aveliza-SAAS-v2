@@ -14,6 +14,10 @@ const configuredUrl = (process.env.SUPABASE_URL ?? '').replace(/\/$/, '');
 const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY ?? '';
 const adminEmail = process.env.T2_QA_ADMIN_EMAIL ?? '';
 const adminPassword = process.env.T2_QA_ADMIN_PASSWORD ?? '';
+const injectedJwt = process.env.T2_QA_ADMIN_JWT ?? '';
+const viaInjectedJwt = process.argv.includes('--jwt-from-env');
+const preflightOnly = process.argv.includes('--preflight-only');
+const executeRace = process.argv.includes('--execute');
 
 function failSafe(message) {
   console.error('NOT EXECUTED / FAIL: ' + message);
@@ -21,10 +25,14 @@ function failSafe(message) {
 }
 
 function okayToProceed() {
-  if (!process.argv.includes('--execute')) return 'Missing explicit --execute flag';
+  if (preflightOnly === executeRace) return 'Select exactly one: --preflight-only or --execute';
   if (configuredUrl !== PROJECT_URL) return 'Project URL mismatch';
   if (!apiKey.startsWith('sb_publishable_')) return 'Missing Supabase publishable key';
-  if (!adminEmail || !adminPassword) return 'Missing Administrator QA credentials';
+  if (viaInjectedJwt) {
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(injectedJwt)) return 'Missing local Admin JWT';
+  } else if (!adminEmail || !adminPassword) {
+    return 'Missing Administrator QA credentials';
+  }
   return null;
 }
 
@@ -106,14 +114,26 @@ const configProblem = okayToProceed();
 if (configProblem) {
   failSafe(configProblem);
 } else {
+  let stage = 'AUTH_JWT';
   try {
-    const jwt = await getAdminJwt();
+    const jwt = viaInjectedJwt ? injectedJwt : await getAdminJwt();
+    stage = 'PERMISSION_CHECK';
     const preflight = await edgeCall(jwt, 'permission.check', {
       load_id: C001, action_code: 'load.create_next',
     });
     if (preflight.status !== 200 || preflight.permitted !== true) {
       failSafe('Admin JWT does not have live load.create_next permission on approved C-001. HTTP=' + preflight.status + ' code=' + preflight.code);
+    } else if (preflightOnly) {
+      console.log(JSON.stringify({
+        scenario: 'DB02N_C001_READ_ONLY_HTTP_JWT_PREFLIGHT',
+        result: 'PASS',
+        admin_jwt_valid_for_permission_check: true,
+        permission_http_status: preflight.status,
+        permitted: preflight.permitted,
+        mutation_dispatched: false,
+      }, null, 2));
     } else {
+      stage = 'CONCURRENT_MUTATIONS';
       // Two independent network requests are dispatched before either is awaited.
       // Different request keys test one-success / one-conflict on a common root.
       const payload = { previous_load_id: C001, driver_profile_id: DRIVER_PROFILE_ID };
@@ -160,8 +180,11 @@ if (configProblem) {
       if (!passed) process.exitCode = 1;
     }
   } catch (e) {
+    // Never print auth responses, raw error messages, JWTs, passwords, or HTTP bodies.
+    const cause = String(e?.cause?.code ?? '').match(/^[A-Z0-9_]{2,48}$/)?.[0] ?? 'NONE';
+    const kind = ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name) ? e.name : 'OTHER';
     failSafe(e instanceof Error && e.message === 'AUTH_FAILED'
-      ? 'Admin QA login rejected by Supabase Auth'
-      : 'Network/authentication preflight error (no credentials printed)');
+      ? 'AUTH rejected by Supabase (AUTH_FAILED)'
+      : 'Stage=' + stage + ', error_type=' + kind + ', cause_code=' + cause);
   }
 }

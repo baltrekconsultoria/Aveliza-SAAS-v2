@@ -1,0 +1,67 @@
+name: "DB-02-L T2 operational permissions and RLS design QA"
+
+on:
+  push:
+    branches:
+      - feat/phase2-t2-db02l-operational-permissions-rls-design
+    paths:
+      - docs/db02l/**
+      - tools/db02l/**
+      - tools/db02d/readiness-gates.json
+      - .github/workflows/t2-db02l-operational-rls-readiness.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-p06-contract:
+    name: Audit signed-off rules and unresolved TI gates; no operational DDL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Previous mocked grant/revocation regression
+        run: node --test tools/db02h/permissions-qa.test.cjs
+      - name: Confirm P06 questions and no claim of operational release
+        run: |
+          node tools/db02d/validate-readiness.cjs
+          node tools/db02e/validate-client-answers.cjs
+          node - <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const m=JSON.parse(fs.readFileSync('tools/db02d/readiness-gates.json','utf8'));
+          const p06=m.gates.find(x=>x.id==='P06');
+          assert.equal(p06.status,'open');
+          assert.equal(p06.p06_ti_review_status,'AWAITING_EXPLICIT_TI_ANSWERS_Q1_TO_Q8_NO_OPERATIONAL_MIGRATION');
+          assert.equal(p06.operational_permissions_implementation_plan,'docs/db02l/DB02L_T2_OPERATIONAL_PERMISSIONS_RLS_IMPLEMENTATION_PLAN.md');
+          assert.equal(p06.ti_decision_questionnaire,'docs/db02l/DB02L_TI_DECISION_QUESTIONNAIRE.md');
+          assert.equal(m.shared_project_private_qa_created,true);
+          assert.equal(m.staging_created,false);
+          assert.equal(m.production_ddl_applied,false);
+          assert.equal(m.production_migrations_applied,false);
+          assert.equal(m.decision,'NO_GO_FOR_STAGING_CREATION_OR_MIGRATION_WITHOUT_EXPLICIT_APPROVAL');
+          assert.deepEqual(m.existing_app_roles,['administrator','buyer','t1_programmer','driver','qa_viewer']);
+          const q=fs.readFileSync('docs/db02l/DB02L_TI_DECISION_QUESTIONNAIRE.md','utf8');
+          for(let i=1;i<=8;i++)assert.ok(q.includes('Q'+i+'.'), 'missing TI decision Q'+i);
+          const plan=fs.readFileSync('docs/db02l/DB02L_T2_OPERATIONAL_PERMISSIONS_RLS_IMPLEMENTATION_PLAN.md','utf8');
+          assert.match(plan,/No aplicado al esquema operativo/i);
+          console.log('DB02L contract PASS: questions open, shared database and operational migration untouched');
+          JS
+      - name: Reject any code or migration change
+        run: |
+          git fetch --no-tags origin feat/phase2-t2-db02k-shared-supabase-private-qa
+          git diff --name-only origin/feat/phase2-t2-db02k-shared-supabase-private-qa HEAD > db02l-files.txt
+          cat db02l-files.txt
+          while IFS= read -r file; do
+            case "$file" in
+              docs/db02l/*|tools/db02l/*|tools/db02d/readiness-gates.json|.github/workflows/t2-db02l-operational-rls-readiness.yml)
+                ;;
+              *) echo "DB02L blocked unreviewed production change: $file" >&2; exit 1;;
+            esac
+          done < db02l-files.txt
+          echo "DB02L scope PASS: no src, backend, SQL migration, live permissions or domains changed"

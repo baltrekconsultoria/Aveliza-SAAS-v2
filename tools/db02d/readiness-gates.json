@@ -169,7 +169,8 @@
         "Revisar y aprobar con TI la propuesta de permisos por actor, acción y carga, bootstrap de Administradores gestores y mapeo de la función Auxiliar.",
         "Identificar fuente de facultades y revocación",
         "Probar auth.uid + cuenta activa + pertenencia en staging",
-        "Decisión formal TI/Funcional sobre revocación por carga y subárbol, autoasignación a Chofer sustituto y seguridad ante carreras revocación/herencia."
+        "Decisión formal TI/Funcional sobre revocación por carga y subárbol, autoasignación a Chofer sustituto y seguridad ante carreras revocación/herencia.",
+        "Resolver DB02L Q1-Q7: duty Auxiliar, bootstrap gestores, revocación, cambio de Chofer, expiración, creador C-002 y arquitectura RLS/API."
       ],
       "partial_evidence": "docs/db02e/DB02E_CLIENT_ANSWERS_20261120.md",
       "return_review_authority_evidence": "docs/db02f/DB02F_RETURN_REVIEW_AUTHORITIES_CONFIRMED_20261120.md",
@@ -186,9 +187,11 @@
         "SUBTREE"
       ],
       "p06_isolated_mock_test": "tools/db02h/permissions-qa.test.cjs",
-      "p06_ti_review_status": "PROPOSED_AWAITING_TI_FUNCTIONAL_SIGNOFF",
+      "p06_ti_review_status": "AWAITING_EXPLICIT_TI_ANSWERS_Q1_TO_Q8_NO_OPERATIONAL_MIGRATION",
       "shared_private_qa_status": "private_schema_sql_and_synthetic_rollback_tests_passed_real_auth_jwt_rls_unverified",
-      "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md"
+      "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md",
+      "operational_permissions_implementation_plan": "docs/db02l/DB02L_T2_OPERATIONAL_PERMISSIONS_RLS_IMPLEMENTATION_PLAN.md",
+      "ti_decision_questionnaire": "docs/db02l/DB02L_TI_DECISION_QUESTIONNAIRE.md"
     },
     {
       "id": "P07",
@@ -201,7 +204,8 @@
       "staging_observed": "ONLY_OPERATIVE_PROJECT_CONNECTED_NO_BRANCHES",
       "authorization_handoff": "docs/db02j/DB02J_SUPABASE_STAGING_AUTHORIZATION_AND_HANDOFF.md",
       "open_points": [
-        "TI valida riesgos de ambiente compartido, estrategia de backup, ventanas de cambios y rollback antes de migración operativa"
+        "TI valida riesgos de ambiente compartido, estrategia de backup, ventanas de cambios y rollback antes de migración operativa",
+        "Resolver DB02L Q8: respaldo/exportación verificable y ventana de cambios sobre base compartida, sin staging separado."
       ],
       "user_decision": "NO_NEW_SUPABASE_PROJECT_OR_BRANCH_USE_CONNECTED_PROJECT",
       "shared_private_qa_evidence": "docs/db02k/DB02K_SHARED_SUPABASE_QA_EXECUTION_RESULTS_20261120.md"

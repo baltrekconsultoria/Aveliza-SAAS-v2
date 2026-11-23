@@ -29,7 +29,7 @@ cp .env.example .env.local   # completar con tus valores, ver abajo
 npm run dev                  # http://localhost:3000
 ```
 
-Otros scripts: `npm run build` (producción con validación Supabase + PostHog), `npm run build:hostinger` (también genera el ZIP), `npm run build:qa` (compilación local sin controles), `npm run qa:hostinger-config` (pruebas de preflight), `npm run preview` y `npm run lint` (typecheck).
+Otros scripts: `npm run build` (compilación estándar para desarrollo y despliegues no Hostinger), `npm run build:hostinger` (valida Supabase + PostHog y genera el ZIP), `npm run build:qa` (alias para compilación local), `npm run qa:hostinger-config` (pruebas de preflight), `npm run preview` y `npm run lint` (typecheck).
 
 ### Variables de entorno
 

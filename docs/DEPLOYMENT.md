@@ -43,9 +43,10 @@ La auditoria del 23 de noviembre de 2026 detecto que el build publicado tenia
 `VITE_POSTHOG_PROJECT_TOKEN` y `VITE_POSTHOG_HOST` vacios. Por eso
 la aplicacion seguia operando en Supabase pero el dashboard de PostHog no recibia eventos.
 
-**No subir a Hostinger un build hecho con `npm run build:qa`.**
-El comando `npm run build` ahora bloquea cualquier compilacion que no tenga
-autenticacion real de Supabase y la integracion PostHog configurada.
+**No subir a Hostinger un build hecho con `npm run build` ni con `npm run build:qa`.**
+Ambos comandos se conservan para compilaciones normales (incluidas vistas previas
+Vercel); la protección de producción es específica de `npm run build:hostinger`,
+que falla si falta autenticación Supabase o configuración PostHog.
 
 ### Variables obligatorias en el entorno de compilacion
 
@@ -77,15 +78,16 @@ npm run build:hostinger
 `build:hostinger` ejecuta el control de variables, Vite, la comprobacion del
 JavaScript compilado y el empaquetado. Requiere Python 3, disponible en
 GitHub Actions. En Windows, si el comando `python` no esta disponible,
-ejecutar `npm run build` y luego `py -3 scripts/package-hostinger.py`.
+ejecutar `node scripts/verify-hostinger-env.mjs && npm run build && node scripts/verify-hostinger-dist.mjs`
+y, solo si todos los pasos pasan, `py -3 scripts/package-hostinger.py`.
 
 Resultado: `release/aveliza-hostinger.zip`. Incluye **el contenido** de `dist/`
 a nivel raiz del ZIP (`index.html`, `.htaccess`, `assets/`, `sw.js`, etc.),
 no la carpeta `dist`. El generador utiliza barras `/` en todos los nombres
 del ZIP y valida las entradas tras crearlo.
 
-`npm run build:qa` es una alternativa sin controles para compilacion local
-de pruebas; su salida **no** debe publicarse.
+`npm run build` y `npm run build:qa` son compilaciones generales sin validación
+específica de Hostinger; su salida **no** debe publicarse directamente.
 
 ### Valores publicos para GitHub Actions
 

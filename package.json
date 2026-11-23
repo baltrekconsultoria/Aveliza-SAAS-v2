@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "node scripts/verify-hostinger-env.mjs && vite build && node scripts/verify-hostinger-dist.mjs",
+    "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
@@ -19,7 +19,7 @@
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
     "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts",
     "build:qa": "vite build",
-    "build:hostinger": "npm run build && python scripts/package-hostinger.py",
+    "build:hostinger": "node scripts/verify-hostinger-env.mjs && vite build && node scripts/verify-hostinger-dist.mjs && python scripts/package-hostinger.py",
     "qa:hostinger-config": "node --test scripts/hostinger-config.test.mjs"
   },
   "dependencies": {

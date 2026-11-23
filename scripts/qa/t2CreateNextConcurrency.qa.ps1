@@ -1,0 +1,77 @@
+# DB-02-N: Windows PowerShell wrapper for the existing concurrent HTTP/JWT runner.
+# PowerShell performs Auth; Node receives the JWT only in process environment, never argv or output.
+# Run -PreflightOnly first (read-only), then -Execute only after a PASS and reconciliation.
+param(
+    [switch]$PreflightOnly,
+    [switch]$Execute
+)
+
+$ErrorActionPreference = "Stop"
+$project = "https://tvwjtuotawpamkgtiote.supabase.co"
+$adminEmail = "alexiscasas.contacto@gmail.com"
+$nodeRunner = Join-Path $PSScriptRoot "t2CreateNextConcurrency.qa.mjs"
+$exitCode = 2
+$stage = "CONFIG"
+
+try {
+    if ([bool]$PreflightOnly -eq [bool]$Execute) {
+        throw "SPECIFY_EXACTLY_ONE_MODE"
+    }
+    if (-not (Test-Path -LiteralPath $nodeRunner -PathType Leaf)) {
+        throw "NODE_RUNNER_NOT_FOUND"
+    }
+
+    $key = Read-Host "Supabase publishable key"
+    if (-not $key.StartsWith("sb_publishable_")) {
+        throw "INVALID_PUBLISHABLE_KEY"
+    }
+    $securePass = Read-Host "Contrasena Administrador QA (entrada oculta)" -AsSecureString
+    $credential = [pscredential]::new($adminEmail, $securePass)
+
+    $stage = "AUTH_POWERSHELL"
+    $authPayload = @{
+        email = $adminEmail
+        password = $credential.GetNetworkCredential().Password
+    } | ConvertTo-Json -Compress
+    $session = Invoke-RestMethod -Uri ($project + "/auth/v1/token?grant_type=password") -Method Post -ContentType "application/json" -Headers @{ apikey = $key } -Body $authPayload -TimeoutSec 30
+    if ([string]::IsNullOrWhiteSpace([string]$session.access_token)) {
+        throw "AUTH_TOKEN_MISSING"
+    }
+    Write-Host "AUTH_HTTP: 200"
+
+    $stage = "NODE_SYNTAX"
+    & node --check $nodeRunner
+    if ($LASTEXITCODE -ne 0) {
+        throw "NODE_RUNNER_SYNTAX_CHECK_FAILED"
+    }
+
+    $stage = "NODE_PREFLIGHT_OR_RACE"
+    $env:SUPABASE_URL = $project
+    $env:SUPABASE_PUBLISHABLE_KEY = $key
+    $env:T2_QA_ADMIN_JWT = $session.access_token
+
+    if ($PreflightOnly) {
+        & node --dns-result-order=ipv4first $nodeRunner --preflight-only --jwt-from-env
+    }
+    else {
+        & node --dns-result-order=ipv4first $nodeRunner --execute --jwt-from-env
+    }
+    $exitCode = [int]$LASTEXITCODE
+}
+catch {
+    Write-Host ("FAILED_STAGE: " + $stage)
+    if ($null -ne $_.Exception.Response) {
+        Write-Host ("HTTP_ERROR: " + [string][int]$_.Exception.Response.StatusCode)
+    }
+    else {
+        Write-Host ("ERROR_TYPE: " + $_.Exception.GetType().Name)
+    }
+    $exitCode = 2
+}
+finally {
+    Remove-Item Env:\T2_QA_ADMIN_JWT,Env:\SUPABASE_URL,Env:\SUPABASE_PUBLISHABLE_KEY -ErrorAction SilentlyContinue
+    Remove-Variable key,securePass,credential,authPayload,session -ErrorAction SilentlyContinue
+}
+if ($exitCode -ne 0) {
+    exit $exitCode
+}

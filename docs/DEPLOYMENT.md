@@ -39,9 +39,71 @@ Reglas:
 
 El frontend productivo actual se despliega como **build estático de Vite en Hostinger** — no hay despliegue en Vercel para el frontend productivo actual, ni backend Node en producción.
 
-```bash
-npm run build
+La auditoria del 23 de noviembre de 2026 detecto que el build publicado tenia
+`VITE_POSTHOG_PROJECT_TOKEN` y `VITE_POSTHOG_HOST` vacios. Por eso
+la aplicacion seguia operando en Supabase pero el dashboard de PostHog no recibia eventos.
+
+**No subir a Hostinger un build hecho con `npm run build:qa`.**
+El comando `npm run build` ahora bloquea cualquier compilacion que no tenga
+autenticacion real de Supabase y la integracion PostHog configurada.
+
+### Variables obligatorias en el entorno de compilacion
+
+Crear `.env.production.local` en el directorio del proyecto (ignorado por Git),
+o proporcionar las variables de entorno en la maquina que ejecuta la compilacion:
+
+```dotenv
+VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<CLAVE_PUBLICA_DEL_PROYECTO>
+VITE_AUTH_MODE=supabase
+VITE_POSTHOG_PROJECT_TOKEN=<TOKEN_PUBLICO_PHC_DEL_PROYECTO_610930>
+VITE_POSTHOG_HOST=https://us.i.posthog.com
 ```
+
+El token PostHog `phc_...` es de proyecto y se integra en el navegador;
+no confundirlo con la **personal API key** ni copiar secretos administrativos.
+La clave Supabase tiene que ser **publishable/anon**, nunca `service_role` ni
+`sb_secret_`. No commitear los valores reales ni compartirlos en capturas.
+
+### Compilacion controlada y ZIP de Hostinger
+
+```bash
+npm ci
+npm run qa:hostinger-config
+npm run lint
+npm run build:hostinger
+```
+
+`build:hostinger` ejecuta el control de variables, Vite, la comprobacion del
+JavaScript compilado y el empaquetado. Requiere Python 3, disponible en
+GitHub Actions. En Windows, si el comando `python` no esta disponible,
+ejecutar `npm run build` y luego `py -3 scripts/package-hostinger.py`.
+
+Resultado: `release/aveliza-hostinger.zip`. Incluye **el contenido** de `dist/`
+a nivel raiz del ZIP (`index.html`, `.htaccess`, `assets/`, `sw.js`, etc.),
+no la carpeta `dist`. El generador utiliza barras `/` en todos los nombres
+del ZIP y valida las entradas tras crearlo.
+
+`npm run build:qa` es una alternativa sin controles para compilacion local
+de pruebas; su salida **no** debe publicarse.
+
+### Generacion por GitHub Actions
+
+El flujo manual **Hostinger release ZIP** se puede ejecutar en GitHub,
+una vez que los cambios hayan sido revisados e integrados en `development`.
+Se necesitan las siguientes **Repository variables** en GitHub
+(Settings > Secrets and variables > Actions > Variables):
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y
+`VITE_POSTHOG_PROJECT_TOKEN`. El flujo fija `VITE_AUTH_MODE=supabase`
+y `VITE_POSTHOG_HOST=https://us.i.posthog.com` y se niega a generar el ZIP
+si falta alguna variable. El ZIP se obtiene del artifact
+`aveliza-hostinger-zip`; no se despliega automaticamente.
+
+Antes del despliegue, hacer respaldo de `public_html/`.
+Despues de extraer el ZIP y purgar cache Hostinger/CDN, probar en Red
+solicitudes a `us.i.posthog.com` y comprobar eventos reales
+`$pageview`, `$identify` y `module_viewed` en PostHog.
+No confundir un evento desde `localhost` con uno del dominio productivo.
 
 Genera `dist/` con, típicamente:
 

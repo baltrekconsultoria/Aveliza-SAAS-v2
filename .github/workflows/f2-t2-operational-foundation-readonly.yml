@@ -1,0 +1,47 @@
+name: F2 T2 Integration Foundation (read-only)
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-operational-integration-foundation-20261124
+  pull_request:
+    branches:
+      - qa/f2-r7-recovered-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  contract-and-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run lint
+      - name: Fail-closed T2 permission transport
+        run: ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
+      - name: Regression - dispatch contract
+        run: |
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+      - name: Assert new boundary does not enter standalone bundle
+        run: |
+          set -eu
+          QA_DISPATCH_EXPERIMENT=0 ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          test -s dist-qa-standalone/build-info.json
+          if grep -R -l 'permission.check' dist-qa-standalone/assets; then
+            echo 'STOP: permissions transport unexpectedly included in public standalone' >&2
+            exit 1
+          fi

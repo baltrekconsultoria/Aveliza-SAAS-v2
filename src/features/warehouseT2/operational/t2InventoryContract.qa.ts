@@ -137,6 +137,7 @@ assert.equal(availability(state, "STOCK").reserved, 60, "failed batch must not r
 // Undo: reopens pending quantity, physical stays fixed; cannot undo after authorize.
 const undo1: T2InventoryCommand = { ...base, kind: "UNDO", requestKey: "undo-1",
   reservationId: "R1", expectedVersion: 1, reason: "Cancelado antes de autorización" };
+denied(act(state, { ...undo1, requestKey: "undo-without-reason", reason: "" }), "INVALID_REQUEST", state);
 const afterUndo = success(act(state, undo1));
 assert.equal(availability(afterUndo, "STOCK").physical, 90);
 assert.equal(availability(afterUndo, "STOCK").reserved, 0);
@@ -174,8 +175,11 @@ denied(act(state, { ...depart, requestKey: "depart-again" }), "INVALID_STATE", s
 const returnRequest: T2InventoryCommand = { ...base, kind: "RETURN_REQUEST",
   requestKey: "return-request-1", returnId: "RETURN-1", reservationId: "R2",
   demandId: "D1", destinationBucketId: "TEMP", quantity: 20,
+  reason: "Devolución informada desde reparto",
 };
 const returnBefore = availability(state, "TEMP").physical;
+denied(act(state, { ...returnRequest, requestKey: "return-missing-reason", reason: "" }),
+  "INVALID_REQUEST", state);
 state = success(act(state, returnRequest));
 assert.equal(availability(state, "TEMP").physical, returnBefore);
 assert.equal(availability(state, "TEMP").available, 0);

@@ -1,0 +1,31 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Fase 2 R7 standalone simulator ONLY; not the full Aveliza app.
+# vite.qa.config.ts rejects Supabase, Auth, SharePoint, repositories and network operations.
+[build]
+  command = "npm run build:qa-standalone"
+  publish = "dist-qa-standalone"
+
+[build.environment]
+  NODE_VERSION = "22"
+  QA_DISPATCH_EXPERIMENT = "0"
+
+# Static QA interface; no backend or proxy routes are exposed.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+  force = false
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-store"

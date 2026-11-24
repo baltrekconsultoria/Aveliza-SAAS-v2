@@ -35,6 +35,9 @@ Deno.serve(createHandler({
   preflight: sql ? async actor => {
     return await sql.begin("read only", async tx => {
     await tx`SET LOCAL statement_timeout = '5s'`;
+    const role = await tx`SELECT current_user = 'aveliza_t2_canary_ro' AND session_user = current_user AS role_ok`;
+    if (role[0]?.role_ok !== true) throw new Error('CANARY_ROLE_MISMATCH');
+    await tx`SELECT pg_catalog.set_config('aveliza.canary_actor', ${actor}, true)`;
     const profiles = await tx`SELECT 1 AS eligible FROM public.profiles
       WHERE id=${actor}::uuid AND is_active=true AND role::text='administrator' LIMIT 1`;
     if (profiles.length !== 1) return null;
@@ -59,7 +62,7 @@ Deno.serve(createHandler({
           has_table_privilege('authenticated',oid,'SELECT') OR
           has_table_privilege('service_role',oid,'SELECT')
         ))=0 AS client_select_grants_denied,
-        to_regprocedure('t2.private_inventory_command(uuid,text,jsonb,uuid)') IS NOT NULL AS command_present
+        EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='t2' AND p.proname='private_inventory_command') AS command_present
       FROM present`;
     return rows[0] ?? null;
     });

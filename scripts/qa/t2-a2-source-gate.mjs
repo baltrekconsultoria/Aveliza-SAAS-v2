@@ -8,7 +8,9 @@ for(const token of ['allowedActors.has','PILOT_DISABLED','READ_ONLY_PREFLIGHT_ON
 assert(!s.includes('SUPABASE_DB_URL'),"no fallback");
 assert(/\[functions\.t2-inventory-pilot\]\s*verify_jwt\s*=\s*true/.test(cfg),"JWT");
 const queries=[...s.matchAll(/tx\x60([\s\S]*?)\x60/g)].map(x=>x[1].trim());
-assert.equal(queries.length,3);
+assert.equal(queries.length,5);
+assert(queries[1].includes('session_user = current_user'));
+assert(queries[2].includes("set_config('aveliza.canary_actor'"));
 assert.equal(queries[0],"SET LOCAL statement_timeout = '5s'");
 assert(queries.slice(1).every(q=>/^(SELECT|WITH)\s/i.test(q)));
 assert(!queries.some(q=>/\b(INSERT\s+INTO|UPDATE\s+\S+|DELETE\s+FROM|TRUNCATE|CREATE\s+TABLE)\b/i.test(q)));

@@ -30,6 +30,26 @@ INSERT INTO t2_inventory_qa.pilot_actors VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaa
 INSERT INTO t2_inventory_qa.pilot_grants VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ARRIVAL',clock_timestamp()+interval '1 hour');
 INSERT INTO t2_inventory_qa.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit) VALUES ('10000000-0000-4000-8000-000000000001','SYNTHETIC_QA','QA','TEMPORAL','QA-LOT','QA-PRODUCT','UND');
 UPDATE t2_inventory_qa.pilot_control SET enabled=true,expires_at=clock_timestamp()+interval '1 hour';
+-- Lock-only policy must not permit mutation even by function owner.
+SET LOCAL ROLE aveliza_t2_pilot_owner;
+DO $qa$
+BEGIN
+ PERFORM 1 FROM t2_inventory_qa.pilot_control WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'A3_CONTROL_LOCK_FAILED'; END IF;
+ BEGIN
+ UPDATE t2_inventory_qa.pilot_control SET enabled=false WHERE singleton;
+ RAISE EXCEPTION 'A3_OWNER_CONTROL_UPDATE_ALLOWED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+ UPDATE t2_inventory_qa.pilot_actors SET active=false WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ RAISE EXCEPTION 'A3_OWNER_ACTOR_UPDATE_ALLOWED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+ UPDATE t2_inventory_qa.pilot_grants SET expires_at=clock_timestamp() WHERE actor_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ RAISE EXCEPTION 'A3_OWNER_GRANT_UPDATE_ALLOWED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $qa$;
+RESET ROLE;
 SET LOCAL ROLE aveliza_t2_pilot_rw;
 DO $qa$
 DECLARE result jsonb;

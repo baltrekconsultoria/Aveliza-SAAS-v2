@@ -1,0 +1,74 @@
+name: F2 T2 security candidate - read-only verification
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-activation-security-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-int04b-dependency-gates-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  security-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Verify patched lockfile
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+          for(const [name,required] of Object.entries({
+            'react-router-dom':'7.18.6', 'react-router':'7.18.6',
+            vite:'6.4.6',express:'4.22.3','proxy-addr':'2.0.8','body-parser':'1.20.9'
+          })){
+            const installed=lock.packages['node_modules/'+name]?.version;
+            if(installed!==required)throw Error('SECURITY_LOCKFILE_GATE: '+name+'='+installed+' expected='+required);
+          }
+          console.log('SECURITY_PATCHED_LOCKFILE_PASS');
+          NODE
+      - name: Regression and type suite
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+          npm run qa:warehouse-t2-shared-availability-ledger
+          npm run qa:warehouse-t2-dispatch-experiment
+      - name: Isolated Vite build
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          test -s dist-qa-standalone/build-info.json
+      - name: Audit all and non-dev dependencies
+        run: |
+          set -euo pipefail
+          npm audit --json > all-audit.json || true
+          npm audit --omit=dev --json > nondev-audit.json || true
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          for(const [n,path] of [['all','all-audit.json'],['nondev','nondev-audit.json']]){
+            const data=JSON.parse(readFileSync(path,'utf8'));
+            if(data.error || !data.metadata?.vulnerabilities)throw Error('AUDIT_SOURCE_ERROR_'+n);
+            const v=data.metadata.vulnerabilities;
+            console.log('SECURITY_CANDIDATE_AUDIT '+n+' '+JSON.stringify(v));
+            if(v.critical>0 || (n==='nondev' && v.high>0))
+              throw Error('SECURITY_RELEASE_GATE_FAILED_'+n);
+          }
+          NODE

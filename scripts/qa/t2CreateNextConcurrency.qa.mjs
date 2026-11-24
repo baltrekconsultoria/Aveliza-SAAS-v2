@@ -18,6 +18,7 @@ const injectedJwt = process.env.T2_QA_ADMIN_JWT ?? '';
 const viaInjectedJwt = process.argv.includes('--jwt-from-env');
 const preflightOnly = process.argv.includes('--preflight-only');
 const executeRace = process.argv.includes('--execute');
+const raceAck = process.env.T2_QA_RACE_ACK ?? '';
 
 function failSafe(message) {
   console.error('NOT EXECUTED / FAIL: ' + message);
@@ -26,6 +27,7 @@ function failSafe(message) {
 
 function okayToProceed() {
   if (preflightOnly === executeRace) return 'Select exactly one: --preflight-only or --execute';
+  if (executeRace && raceAck !== 'CREATE_ONE_SYNTHETIC_C002') return 'Explicit one-time C-002 mutation acknowledgement required';
   if (configuredUrl !== PROJECT_URL) return 'Project URL mismatch';
   if (!apiKey.startsWith('sb_publishable_')) return 'Missing Supabase publishable key';
   if (viaInjectedJwt) {

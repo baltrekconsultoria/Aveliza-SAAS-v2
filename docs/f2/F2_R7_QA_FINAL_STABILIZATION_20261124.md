@@ -54,3 +54,22 @@
 - Matriz de defectos comprobados y cambios mínimos.
 - Log de regresión por commit y QA visual pendiente/cerrado.
 - ZIP validado y descargable para carga manual a Hostinger o preview aislado en Netlify.
+
+
+## Recuperación verificada desde ZIP recibido el 24-11-2026
+
+**Se resolvió la ausencia del objeto Git local en la PC del operador.** El ZIP `Aveliza-SAAS-v2.zip` aportado por TI contiene el historial `.git/objects`; se reconstruyó un repositorio Git aislado sin copiar configuraciones ni hooks del ZIP. Hallazgos:
+
+- Commit `e0701685c379743a58a4266b27f9ca572a257a31`: **EXISTE en el ZIP**, rama local `integration/phase2-r7-sharepoint-qa`; no existe aún en el GitHub remoto conectado.
+- Checkpoint posterior `bb097dfa842845604ee62786cfb3dc1cf90bae23`: rama local `checkpoint/aveliza-f2-b3b-qa-20261120`, descendiente de e070. Contiene los controles manualmente observados «Asignar parte» y «Acepto la sobrecarga», ausentes de e070; es mejor **candidato** para la fuente del QA de las capturas. La identidad exacta del build Hostinger R7 debe confirmarse; el banner e070 puede estar desactualizado.
+- HEAD del ZIP: `ee46ca50ca9e9644fe89e97a4ea9918e974da781`, rama `feat/phase2-t2-dnd-qa`, **anterior** al checkpoint.
+- Un `git bundle` incremental de 45 commits con base requerida `ee46ca50ca9e9644fe89e97a4ea9918e974da781` fue verificado, para que TI importe la historia sin `.env.local` ni `node_modules`. Crear branch remoto QA aparte y validar SHA antes de fusionar PR #32.
+- Se generó un ZIP limpio mediante `git archive` del checkpoint bb097, sin `.git`, `node_modules`, `.env.local`, `.env.production.local` ni fuentes tipográficas.
+- `npm run lint` del checkout limpio bb097: PASS.
+- `npm run build` y suites `tsx`: **NO VERIFICADOS**. El ZIP incluye dependencias opcionales nativas de Windows (`esbuild` y `rollup`) que no funcionan en Linux. La reinstalación desde npm no concluyó por conectividad; no atribuir a defecto funcional ni declarar PASS.
+
+### Seguridad y siguientes pasos
+
+El ZIP original **contiene archivos `.env.local` y `.env.production.local`**: PROHIBIDO subirlo a GitHub/Netlify, anexarlo al PR o compartirlo como paquete de publicación. No imprimir, reenviar ni copiar valores secretos. Nunca desplegar `dist` del ZIP antiguo como prueba del build R7.
+
+Primero importar el bundle en una copia del repo cuyo historial contenga ee46; luego publicar exclusivamente `qa/f2-r7-recovered-20261124`, verificar el commit bb097 en GitHub y recién después comparar la fuente con el simulador. Retomar estabilización y configuración de Netlify sobre rama QA aprobada. Mantener PR #32 en draft.

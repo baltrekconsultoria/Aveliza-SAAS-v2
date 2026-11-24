@@ -68,6 +68,7 @@ jobs:
         run: |
           set -eu
           ./node_modules/.bin/tsx src/qaDemo/trainingTransport.qa.ts
+          ./node_modules/.bin/tsx src/qaDemo/trainingForms.qa.ts
           ./node_modules/.bin/vite build --config vite.qa.config.ts
           test -s dist-qa-connected/index.html
           test -s dist-qa-connected/build-info.json

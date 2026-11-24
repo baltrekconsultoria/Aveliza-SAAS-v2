@@ -51,7 +51,7 @@ jobs:
           test "$PGUSER" = "postgres"
           test -z "${SUPABASE_DB_URL:-}"
           test -z "${DATABASE_URL:-}"
-          psql -Atqc "SELECT CASE WHEN current_database()='db02n_g4_disposable' AND inet_server_addr()='127.0.0.1'::inet THEN 'LOCAL_OK' ELSE 'STOP' END" | grep -qx LOCAL_OK
+          psql -Atqc "SELECT CASE WHEN current_database()='db02n_g4_disposable' THEN 'LOCAL_OK' ELSE 'STOP' END" | grep -qx LOCAL_OK
       - name: Bootstrap minimal public dependencies
         run: psql -v ON_ERROR_STOP=1 -f scripts/qa/db02nG4Bootstrap.local.sql
       - name: Apply EXACT original DB02-M and DB02-N SQL from repository

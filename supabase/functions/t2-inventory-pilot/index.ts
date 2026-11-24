@@ -4,6 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.110.8";
 import postgres from "npm:postgres@3.4.7";
 
+import { createHandler } from "./handler.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const enabled = Deno.env.get("T2_INVENTORY_PILOT_PREFLIGHT_ENABLED") === "true";
 const allowedActors = new Set(
@@ -24,65 +25,19 @@ const sql = dbUrl ? postgres(dbUrl, {
   max: 1, prepare: false, idle_timeout: 5, connect_timeout: 8,
 }) : null;
 
-function response(code: string, status: number, cors: Record<string, string>, data: Record<string, unknown> = {}) {
-  return new Response(JSON.stringify({ ok: status === 200, code, ...data }), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      ...cors,
-    },
-  });
-}
-
-Deno.serve(async (request: Request): Promise<Response> => {
-  const origin = request.headers.get("Origin");
-  const cors: Record<string, string> = {};
-  // An Origin from the browser must be explicitly approved; bearer auth is
-  // mandatory even from callers without an Origin header.
-  if (origin && !allowedOrigins.has(origin)) return response("ORIGIN_NOT_ALLOWED", 403, {});
-  if (origin) {
-    cors["Access-Control-Allow-Origin"] = origin;
-    cors["Access-Control-Allow-Methods"] = "POST, OPTIONS";
-    cors["Access-Control-Allow-Headers"] = "authorization, apikey, content-type";
-    cors["Vary"] = "Origin";
-  }
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-  if (!enabled) return response("PILOT_DISABLED", 404, cors);
-  if (request.method !== "POST") return response("METHOD_NOT_ALLOWED", 405, cors);
-  if (!auth || !sql || allowedActors.size === 0) return response("SERVER_NOT_CONFIGURED", 503, cors);
-
-  const authorization = request.headers.get("Authorization") ?? "";
-  if (!/^Bearer [^ ]+$/.test(authorization)) return response("UNAUTHORIZED", 401, cors);
-  const jwt = authorization.slice(7);
-  const { data, error } = await auth.auth.getUser(jwt);
-  if (error || !data.user || !UUID.test(data.user.id)) return response("UNAUTHORIZED", 401, cors);
-  if (!allowedActors.has(data.user.id.toLowerCase())) return response("FORBIDDEN", 403, cors);
-
-  // Only one strict command exists, irrespective of supplied JSON fields.
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(length) || length > 1024) return response("PAYLOAD_TOO_LARGE", 413, cors);
-  let body: unknown;
-  try {
-    const raw = await request.text();
-    if (raw.length > 1024) return response("PAYLOAD_TOO_LARGE", 413, cors);
-    body = JSON.parse(raw);
-  } catch {
-    return response("INVALID_BODY", 400, cors);
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).length !== 1 ||
-      (body as Record<string, unknown>).operation !== "preflight") {
-    return response("READ_ONLY_PREFLIGHT_ONLY", 403, cors);
-  }
-  const request_id = crypto.randomUUID();
-  try {
+Deno.serve(createHandler({
+  enabled, allowedActors, allowedOrigins,
+  authenticate: auth ? async jwt => {
+    const { data, error } = await auth.auth.getUser(jwt);
+    if (error && error.status && error.status >= 500) throw error;
+    return error || !data.user || data.user.is_anonymous ? null : data.user.id;
+  } : null,
+  preflight: sql ? async actor => {
     return await sql.begin("read only", async tx => {
     await tx`SET LOCAL statement_timeout = '5s'`;
     const profiles = await tx`SELECT 1 AS eligible FROM public.profiles
-      WHERE id=${data.user.id}::uuid AND is_active=true AND role::text='administrator' LIMIT 1`;
-    if (profiles.length !== 1) return response("FORBIDDEN", 403, cors);
+      WHERE id=${actor}::uuid AND is_active=true AND role::text='administrator' LIMIT 1`;
+    if (profiles.length !== 1) return null;
 
     // Catalog-only checks: no inventory rows, customer records, or Graph data.
     const rows = await tx`
@@ -106,19 +61,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
         ))=0 AS client_select_grants_denied,
         to_regprocedure('t2.private_inventory_command(uuid,text,jsonb,uuid)') IS NOT NULL AS command_present
       FROM present`;
-    const v = rows[0] ?? {};
-    return response("PREFLIGHT_ONLY", 200, cors, {
-      schema_present: v.schema_present === true,
-      rls_forced: v.rls_forced === true,
-      client_select_grants_denied: v.client_select_grants_denied === true,
-      command_present: v.command_present === true,
-      write_enabled: false,
-      request_id,
+    return rows[0] ?? null;
     });
-    });
-  } catch (e) {
-    const pgCode = (e as { code?: unknown }).code;
-    console.error("t2_inventory_pilot_preflight_failed", request_id, typeof pgCode === "string" && /^[0-9A-Z]{5}$/.test(pgCode) ? pgCode : "unknown");
-    return response("INTERNAL_ERROR", 500, cors, { request_id });
-  }
-});
+  } : null,
+}));

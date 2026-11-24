@@ -42,8 +42,9 @@ for (const invalid of [
 ]) {
   assert.notEqual(parseT2PermissionCheckDecision(invalid).status, 'allowed');
 }
-assert.equal(parseT2PermissionCheckDecision({ ok: false, code: 'UNAUTHORIZED' }).status, 'unavailable');
-assert.equal(parseT2PermissionCheckDecision({ ok: false, code: 'UNAUTHORIZED' }).reason, 'backend_error');
+const failed = parseT2PermissionCheckDecision({ ok: false, code: 'UNAUTHORIZED' });
+assert.equal(failed.status, 'unavailable');
+if (failed.status === 'unavailable') assert.equal(failed.reason, 'backend_error');
 
 for (const decision of [
   parseT2PermissionCheckDecision({ ok: true, permitted: true, request_id: requestId }),

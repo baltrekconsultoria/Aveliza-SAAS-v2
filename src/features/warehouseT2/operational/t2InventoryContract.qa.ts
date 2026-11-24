@@ -174,7 +174,7 @@ denied(act(state, { ...depart, requestKey: "depart-again" }), "INVALID_STATE", s
 // Returns are NOT available before receipt acceptance, and default to temporary.
 const returnRequest: T2InventoryCommand = { ...base, kind: "RETURN_REQUEST",
   requestKey: "return-request-1", returnId: "RETURN-1", reservationId: "R2",
-  demandId: "D1", destinationBucketId: "TEMP", quantity: 20,
+  demandId: "D1", sourceBucketId: "STOCK", destinationBucketId: "TEMP", quantity: 20,
   reason: "Devolución informada desde reparto",
 };
 const returnBefore = availability(state, "TEMP").physical;
@@ -215,6 +215,56 @@ assert.equal(availability(bundleState, "STOCK").available, 0);
 assert.equal(availability(bundleState, "STOCK").reserved, 90);
 assert.equal(availability(bundleState, "STOCK").physical, 90);
 assert.equal(bundleState.buckets.get("STOCK")?.version, 2);
+
+// RF-07 / RF-25: a SINGLE demand can be fulfilled from two distinct lots,
+// with native quantities; dedupe per (demand,bucket), aggregate demand once.
+const splitInitial = createT2InventoryState([
+  { ...beforeReserve.buckets.get("STOCK")! },
+  { id: "STOCK-LOT2", scope: "SITE1", locationId: "STOCK-M2",
+    zone: "STOCK", lotId: "LOT-2", identity, physical: 40, version: 0 },
+], [{ ...initial.demands.get("D1")! }]);
+const splitReserve: T2InventoryCommand = {
+  ...base, kind: "RESERVE", requestKey: "split-reserve", reservationId: "R-SPLIT",
+  lines: [
+    { demandId: "D1", bucketId: "STOCK", quantity: 50,
+      expectedDemandVersion: 0, expectedBucketVersion: 1 },
+    { demandId: "D1", bucketId: "STOCK-LOT2", quantity: 30,
+      expectedDemandVersion: 0, expectedBucketVersion: 0 },
+  ],
+};
+const split = success(act(splitInitial, splitReserve));
+assert.equal(split.demands.get("D1")?.pending, 0);
+assert.equal(split.demands.get("D1")?.version, 1);
+assert.equal(availability(split, "STOCK").reserved, 50);
+assert.equal(availability(split, "STOCK-LOT2").reserved, 30);
+const unsplit = success(act(split, {
+  ...base, kind: "UNDO", requestKey: "undo-split",
+  reservationId: "R-SPLIT", expectedVersion: 1, reason: "Cancelación QA de lote dividido",
+}));
+assert.equal(unsplit.demands.get("D1")?.pending, 80);
+assert.equal(unsplit.demands.get("D1")?.version, 2);
+assert.equal(availability(unsplit, "STOCK").reserved, 0);
+assert.equal(availability(unsplit, "STOCK-LOT2").reserved, 0);
+denied(act(splitInitial, { ...splitReserve, requestKey: "duplicate-pair",
+  lines: [splitReserve.kind === "RESERVE" ? splitReserve.lines[0]! : {
+    demandId: "D1", bucketId: "STOCK", quantity: 50,
+    expectedDemandVersion: 0, expectedBucketVersion: 1,
+  }, splitReserve.kind === "RESERVE" ? splitReserve.lines[0]! : {
+    demandId: "D1", bucketId: "STOCK", quantity: 50,
+    expectedDemandVersion: 0, expectedBucketVersion: 1,
+  }],
+}), "INVALID_REQUEST", splitInitial);
+denied(act(splitInitial, { ...splitReserve, requestKey: "over-total",
+  lines: splitReserve.kind === "RESERVE" ? [
+    { ...splitReserve.lines[0]!, quantity: 60 },
+    { ...splitReserve.lines[1]!, quantity: 30 },
+  ] : [],
+}), "INSUFFICIENT_DEMAND", splitInitial);
+
+// Return provenance is bucket-specific, not inferred from commercial demand.
+denied(act(state, { ...returnRequest, requestKey: "bad-return-source",
+  returnId: "RETURN-WRONG", sourceBucketId: "OTHER", quantity: 1,
+}), "NOT_FOUND", state);
 
 // Unit conversion is a projection only. Native quantities remain untouched.
 const density = { revisionId: "DENS-R3", scopeId: "LOT-1",

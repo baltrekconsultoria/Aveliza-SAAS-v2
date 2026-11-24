@@ -55,6 +55,7 @@ El gateway `t2-permissions` valida solo que `revoke.payload` sea objeto; no vali
 - Verificar `pg_get_functiondef` y cotejar dos predicados + validador NULL con el SQL propuesto.
 - Convertir propuesta a migracion nueva con `supabase migration new` usando CLI vigente, luego prueba en Postgres descartable.
 - Aprobar backup y plan de reversión. Aplicar en ventana TI y verificar permisos de EXECUTE/USAGE, RLS y que no cambie T1.
+- Desplegar version revisada de \`t2-permissions\` para rechazar desde HTTP los payloads de revocacion ambiguos; probar \`mode=NULL\` -> HTTP 400 antes de permitir el test G3.
 - Consultar `t2.private_permission_allowed` tras parche: el Chofer debe tener **true** en C-001 para las dos acciones.
 - Repetir el preview `NULL`: debe fallar explícitamente con `T2_INVALID_MODE`, sin modificar nada.
 

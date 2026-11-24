@@ -21,6 +21,15 @@ try {
         throw "NODE_RUNNER_NOT_FOUND"
     }
 
+    if ($Execute) {
+        Write-Host "ADVERTENCIA: crea una C-002 sintetica y 2 grants heredados en Supabase compartido; no reintentar despues de fallo parcial sin reconciliar."
+        $backupAck = Read-Host "Confirma respaldo restaurable y ventana de prueba TI. Escribe BACKUP_VERIFIED_T2_QA"
+        if ($backupAck -cne "BACKUP_VERIFIED_T2_QA") { throw "BACKUP_GATE_NOT_ACKNOWLEDGED" }
+        $raceAck = Read-Host "Autoriza crear UNA C-002 sintetica. Escribe CREATE_ONE_SYNTHETIC_C002"
+        if ($raceAck -cne "CREATE_ONE_SYNTHETIC_C002") { throw "RACE_NOT_APPROVED" }
+        $env:T2_QA_RACE_ACK = $raceAck
+    }
+
     $key = Read-Host "Supabase publishable key"
     if (-not $key.StartsWith("sb_publishable_")) {
         throw "INVALID_PUBLISHABLE_KEY"
@@ -69,8 +78,8 @@ catch {
     $exitCode = 2
 }
 finally {
-    Remove-Item Env:\T2_QA_ADMIN_JWT,Env:\SUPABASE_URL,Env:\SUPABASE_PUBLISHABLE_KEY -ErrorAction SilentlyContinue
-    Remove-Variable key,securePass,credential,authPayload,session -ErrorAction SilentlyContinue
+    Remove-Item Env:\T2_QA_ADMIN_JWT,Env:\SUPABASE_URL,Env:\SUPABASE_PUBLISHABLE_KEY,Env:\T2_QA_RACE_ACK -ErrorAction SilentlyContinue
+    Remove-Variable key,securePass,credential,authPayload,session,backupAck,raceAck -ErrorAction SilentlyContinue
 }
 if ($exitCode -ne 0) {
     exit $exitCode

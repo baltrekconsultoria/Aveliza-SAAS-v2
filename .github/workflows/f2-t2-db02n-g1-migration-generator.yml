@@ -1,0 +1,102 @@
+name: DB02-N G1 versioned forward migration - local generation only
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-db02n-g1-forward-migration-20261124
+
+permissions:
+  contents: write
+
+jobs:
+  generate-migration-and-test:
+    if: "!contains(github.event.head_commit.message, 'chore(db02n): generated G1 forward migration via CLI')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: db02n-g1-temporary
+          POSTGRES_DB: db02n_g1_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d db02n_g1_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: db02n_g1_disposable
+      PGUSER: postgres
+      PGPASSWORD: db02n-g1-temporary
+    steps:
+      - name: Checkout canonical DB02-N derived branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: true
+          ref: feat/f2-t2-db02n-g1-forward-migration-20261124
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Ensure no remote credentials and required canonical migration files
+        run: |
+          set -eu
+          test "$(git branch --show-current)" = "feat/f2-t2-db02n-g1-forward-migration-20261124"
+          test "$PGDATABASE" = "db02n_g1_disposable"
+          test "$PGHOST" = "127.0.0.1"
+          test -z "$(printenv SUPABASE_DB_URL || true)"
+          test -z "$(printenv DATABASE_URL || true)"
+          test -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          test -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+      - name: Install pinned Supabase CLI and inspect migration new command
+        run: |
+          npm ci --no-audit --no-fund
+          npx supabase --version
+          npx supabase migration new --help
+      - name: Generate forward migration filename with CLI (never synthesize timestamps)
+        id: gen
+        run: |
+          set -euo pipefail
+          if find supabase/migrations -maxdepth 1 -name '*_db02n_g1_forward_reconciliation.sql' | grep -q .; then
+            echo "STOP: generated G1 migration already exists" >&2
+            exit 1
+          fi
+          npx supabase migration new db02n_g1_forward_reconciliation
+          migration="$(find supabase/migrations -maxdepth 1 -name '*_db02n_g1_forward_reconciliation.sql' -print -quit)"
+          test -n "$migration"
+          cp docs/db02n/DB02N_G1_FORWARD_MIGRATION_INPUT.sql "$migration"
+          cmp docs/db02n/DB02N_G1_FORWARD_MIGRATION_INPUT.sql "$migration"
+          echo "MIGRATION_FILE=$migration" >> "$GITHUB_ENV"
+          echo "CLI_GENERATED_MIGRATION=$migration"
+      - name: Install original DB02 schema into disposable PG
+        run: |
+          set -eu
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/db02nG1ForwardBootstrap.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+      - name: Apply G1 forward migration twice and verify no-op
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f "$MIGRATION_FILE"
+          psql -v ON_ERROR_STOP=1 -f "$MIGRATION_FILE" 2>&1 | tee g1-replay.log
+          test "$(grep -c INT04B_ALREADY_CORRECT g1-replay.log)" = 3
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_subject_eligible(uuid,uuid,text)'::regprocedure))")" = "1b2d4753e95df49f72d2311934e4d0f2"
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_permission_command(uuid,text,jsonb,uuid)'::regprocedure))")" = "b388a3e7a2ec4fd409988da5780a5b31"
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_revoke_preview(uuid,uuid,text)'::regprocedure))")" = "a22845dbe651358221e5cda3ad668f86"
+          test "$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema='t2' AND table_name LIKE 'inventory_%'")" = 0
+          echo "DB02N_G1_CLI_MIGRATION_LOCAL_PASS"
+      - name: Commit only CLI-named forward migration to independent branch
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$MIGRATION_FILE"
+          git commit -m "chore(db02n): generated G1 forward migration via CLI [skip ci]"
+          git push origin HEAD:refs/heads/feat/f2-t2-db02n-g1-forward-migration-20261124

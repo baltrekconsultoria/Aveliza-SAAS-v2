@@ -1,0 +1,72 @@
+name: DB-02-N G4 real SQL cascade - disposable PostgreSQL only
+
+on:
+  push:
+    branches:
+      - qa/db02n-concurrency-revocation-closure-20261124
+  pull_request:
+    branches:
+      - feat/phase2-t2-db02l-operational-permissions-rls-design
+
+permissions:
+  contents: read
+
+jobs:
+  g4-actual-postgres-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-only-ephemeral-db02n
+          POSTGRES_DB: db02n_g4_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d db02n_g4_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: db02n_g4_disposable
+      PGPASSWORD: local-only-ephemeral-db02n
+      PGOPTIONS: "-c statement_timeout=20000"
+    steps:
+      - name: Checkout repo sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check psql version and block any remote Postgres environment
+        run: |
+          set -eu
+          command -v psql
+          psql --version
+          test "$PGHOST" = "127.0.0.1"
+          test "$PGDATABASE" = "db02n_g4_disposable"
+          test "$PGUSER" = "postgres"
+          test -z "${SUPABASE_DB_URL:-}"
+          test -z "${DATABASE_URL:-}"
+          psql -Atqc "SELECT CASE WHEN current_database()='db02n_g4_disposable' THEN 'LOCAL_OK' ELSE 'STOP' END" | grep -qx LOCAL_OK
+      - name: Bootstrap minimal public dependencies
+        run: psql -v ON_ERROR_STOP=1 -f scripts/qa/db02nG4Bootstrap.local.sql
+      - name: Apply EXACT original DB02-M and DB02-N SQL from repository
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+      - name: Apply reviewed G1 patch on disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f docs/db02n/DB02N_ROSTER_OPEN_ONLY_PATCH_REVIEW.sql
+      - name: Exercise three-generation G4 with actual functions and audit in rolled-back transaction
+        run: |
+          set -eu
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/db02nG4RealCascade.local.sql 2>&1 | tee g4-log.txt
+          grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' g4-log.txt
+          # The G4 execution explicitly ROLLBACKs fixture inserts and revoke operations.
+          test "$(psql -Atqc 'SELECT count(*) FROM t2.loads')" = "0"
+          test "$(psql -Atqc 'SELECT count(*) FROM t2.action_grants')" = "0"
+          test "$(psql -Atqc 'SELECT count(*) FROM t2.permission_audit_events')" = "0"
+          echo "DB02N G4 local PostgreSQL cascade PASS - live Supabase untouched"

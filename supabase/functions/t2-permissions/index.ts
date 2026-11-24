@@ -96,6 +96,19 @@ Deno.serve(async request=>{
         ${data.user.id}::uuid,${grant}::uuid,${mode}::text) AS result`;
       return answer({ok:true,result:rows[0]?.result??null,request_id:requestId},200,cors);
     }
+    if(operation==="revoke"){
+      // Scope must be chosen explicitly; never interpret null as LOAD_ONLY.
+      // PostgreSQL repeats this check as defense in depth.
+      const grant=(payload as Record<string,unknown>).grant_id;
+      const mode=(payload as Record<string,unknown>).mode;
+      const expectedCount=(payload as Record<string,unknown>).expected_count;
+      const reason=(payload as Record<string,unknown>).reason;
+      if(typeof grant!=="string"||!UUID.test(grant)||
+        !(mode==="LOAD_ONLY"||mode==="SUBTREE")||
+        typeof expectedCount!=="number"||!Number.isSafeInteger(expectedCount)||expectedCount<1||
+        typeof reason!=="string"||!reason.trim()||reason.length>500)
+        return answer({ok:false,code:"BAD_OPERATION"},400,cors);
+    }
     if(typeof parsed.request_key!=="string"||!UUID.test(parsed.request_key))
       return answer({ok:false,code:"REQUEST_KEY_REQUIRED"},400,cors);
     // ONE prepared SQL call, ONE Postgres transaction per mutation.

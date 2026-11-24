@@ -15,9 +15,11 @@ const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY ?? '';
 const adminEmail = process.env.T2_QA_ADMIN_EMAIL ?? '';
 const adminPassword = process.env.T2_QA_ADMIN_PASSWORD ?? '';
 const injectedJwt = process.env.T2_QA_ADMIN_JWT ?? '';
+const driverJwt = process.env.T2_QA_DRIVER_JWT ?? '';
 const viaInjectedJwt = process.argv.includes('--jwt-from-env');
 const preflightOnly = process.argv.includes('--preflight-only');
 const executeRace = process.argv.includes('--execute');
+const raceAck = process.env.T2_QA_RACE_ACK ?? '';
 
 function failSafe(message) {
   console.error('NOT EXECUTED / FAIL: ' + message);
@@ -26,7 +28,9 @@ function failSafe(message) {
 
 function okayToProceed() {
   if (preflightOnly === executeRace) return 'Select exactly one: --preflight-only or --execute';
+  if (executeRace && raceAck !== 'CREATE_ONE_SYNTHETIC_C002') return 'Explicit one-time C-002 mutation acknowledgement required';
   if (configuredUrl !== PROJECT_URL) return 'Project URL mismatch';
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(driverJwt)) return 'Missing local assigned-driver JWT';
   if (!apiKey.startsWith('sb_publishable_')) return 'Missing Supabase publishable key';
   if (viaInjectedJwt) {
     if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(injectedJwt)) return 'Missing local Admin JWT';
@@ -117,6 +121,21 @@ if (configProblem) {
   let stage = 'AUTH_JWT';
   try {
     const jwt = viaInjectedJwt ? injectedJwt : await getAdminJwt();
+    stage = 'DRIVER_IDENTITY';
+    const driverAuth = await fetch(PROJECT_URL + '/auth/v1/user', {
+      headers: { apikey: apiKey, Authorization: 'Bearer ' + driverJwt },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const driverBody = await parseSafeJson(driverAuth);
+    if (driverAuth.status !== 200 || driverBody.id !== DRIVER_PROFILE_ID) {
+      throw new Error('DRIVER_IDENTITY_MISMATCH');
+    }
+    stage = 'DRIVER_PERMISSION_CHECK';
+    const transferRight = await edgeCall(driverJwt, 'permission.check', { load_id: C001, action_code: 'transfer.record' });
+    const emptyRight = await edgeCall(driverJwt, 'permission.check', { load_id: C001, action_code: 'empty.record' });
+    if (transferRight.status !== 200 || !transferRight.permitted || emptyRight.status !== 200 || !emptyRight.permitted) {
+      throw new Error('INHERITABLE_RIGHTS_NOT_EFFECTIVE');
+    }
     stage = 'PERMISSION_CHECK';
     const preflight = await edgeCall(jwt, 'permission.check', {
       load_id: C001, action_code: 'load.create_next',
@@ -128,6 +147,7 @@ if (configProblem) {
         scenario: 'DB02N_C001_READ_ONLY_HTTP_JWT_PREFLIGHT',
         result: 'PASS',
         admin_jwt_valid_for_permission_check: true,
+        driver_jwt_valid_for_both_inheritable_rights: true,
         permission_http_status: preflight.status,
         permitted: preflight.permitted,
         mutation_dispatched: false,
@@ -159,12 +179,21 @@ if (configProblem) {
           replay.load_id === successes[0].load_id;
       }
       const inheritedTwo = oneSuccessOneConflict && successes[0].inherited_grants === 2;
-      const passed = oneSuccessOneConflict && inheritedTwo && replayValid && overlapMs > 0;
+      let inheritedEffective = false;
+      if (inheritedTwo) {
+        const [transfer, empty] = await Promise.all([
+          edgeCall(driverJwt, 'permission.check', { load_id: successes[0].load_id, action_code: 'transfer.record' }),
+          edgeCall(driverJwt, 'permission.check', { load_id: successes[0].load_id, action_code: 'empty.record' }),
+        ]);
+        inheritedEffective = transfer.status === 200 && transfer.permitted && empty.status === 200 && empty.permitted;
+      }
+      const passed = oneSuccessOneConflict && inheritedTwo && inheritedEffective && replayValid && overlapMs > 0;
       const report = {
         scenario: 'DB02N_C001_DISTINCT_REQUEST_KEYS_HTTP_JWT',
         result: passed ? 'PASS' : 'REVIEW_REQUIRED',
         note: 'Client HTTP in-flight overlap is measured; PostgreSQL lock-wait overlap requires separate server-side observation.',
         authorized_admin_jwt: true,
+        assigned_driver_jwt_validated: true,
         c001: C001,
         client_inflight_overlap_ms: Math.round(overlapMs),
         requests,
@@ -172,6 +201,7 @@ if (configProblem) {
         assertions: {
           exactly_one_success_and_one_successor_conflict: oneSuccessOneConflict,
           exactly_two_grants_inherited_as_reported_by_backend: inheritedTwo,
+          both_inherited_rights_effective_using_same_driver_jwt: inheritedEffective,
           same_key_replay_returns_same_successor: replayValid,
           two_http_calls_in_flight_together: overlapMs > 0,
         },

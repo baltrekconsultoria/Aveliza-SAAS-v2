@@ -1,0 +1,81 @@
+name: DB-02-N QA closure checks - no cloud mutations
+
+on:
+  push:
+    branches:
+      - qa/db02n-concurrency-revocation-closure-20261124
+  pull_request:
+    branches:
+      - feat/phase2-t2-db02l-operational-permissions-rls-design
+
+permissions:
+  contents: read
+
+jobs:
+  static-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Check script syntax and fail-closed execute guard
+        run: |
+          set -eu
+          node --check scripts/qa/t2CreateNextConcurrency.qa.mjs
+          node --check scripts/qa/t2RevokeEffective.qa.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { spawnSync } from 'node:child_process';
+          for (const script of ['t2CreateNextConcurrency.qa.mjs','t2RevokeEffective.qa.mjs']) {
+            const check = spawnSync(process.execPath, ['scripts/qa/' + script, '--execute'], {
+              encoding: 'utf8', timeout: 8000, env: { PATH: process.env.PATH ?? '' },
+            });
+            assert.equal(check.status, 2, script + ' must refuse destructive execution without explicit approval and identity');
+            assert.match(check.stderr, /NOT EXECUTED|DB02N_REVOKE_FAIL/);
+          }
+          const { readFileSync } = await import('node:fs');
+          const patch = readFileSync('docs/db02n/DB02N_ROSTER_OPEN_ONLY_PATCH_REVIEW.sql','utf8');
+          const bodies = patch.slice(patch.indexOf('CREATE OR REPLACE FUNCTION'));
+          assert.equal((bodies.match(/a.end_date IS NULL/g) ?? []).length, 2);
+          assert.equal((bodies.match(/a.end_date>=current_date/g) ?? []).length, 0);
+          assert.match(bodies, /p_mode IS NULL OR p_mode NOT IN/);
+          assert.doesNotMatch(bodies, /CREATE TABLE|DROP TABLE|ALTER TABLE|GRANT ALL/i);
+          const edge = readFileSync('supabase/functions/t2-permissions/index.ts','utf8');
+          assert.match(edge, /if\(operation===\"revoke\"\)/, 'Edge scope validation is mandatory');
+          assert.match(edge, /mode===\"LOAD_ONLY\"\|\|mode===\"SUBTREE\"/);
+          assert.match(edge, /Number\.isSafeInteger\(expectedCount\)/);
+          console.log('DB-02-N safety gates PASS - no DB/network mutation');
+          JS
+
+      - name: Validate PowerShell syntax statically
+        shell: pwsh
+        run: |
+          foreach ($path in @('scripts/qa/t2CreateNextConcurrency.qa.ps1','scripts/qa/t2RevokeEffective.qa.ps1')) {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $path).Path, [ref]$tokens, [ref]$parseErrors
+            )
+            if ($parseErrors.Count -gt 0) {
+              throw "PowerShell parse failed: $path"
+            }
+          }
+          Write-Host "PowerShell static syntax PASS"
+
+      - name: Project TypeScript and dependency lockfile
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+
+      - name: Confirm no deploy credentials used
+        run: |
+          echo "QA closure scripts are syntactically valid. NO Supabase mutations or deployment executed."

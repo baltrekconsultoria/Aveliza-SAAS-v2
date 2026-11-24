@@ -62,13 +62,15 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_PRIVATE_COMMANDS_REVIEW.sql
       - name: Verify real transactional and security tests roll back
         run: |
-          set -eu
+          set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f scripts/qa/int04TransactionalCommands.disposable.sql 2>&1 | tee int04-pg.log
           grep -q "INT04_PG_REAL_SQL_PASS" int04-pg.log
           test "$(psql -Atqc 'SELECT count(*) FROM t2.inventory_buckets')" = "0"
           test "$(psql -Atqc 'SELECT count(*) FROM t2.inventory_operation_receipts')" = "0"
           test "$(psql -Atqc 'SELECT count(*) FROM t2.inventory_audit_events')" = "0"
           echo "INT04 PASS: Postgres 17 SQL functions and audit, no customer DB touched"
+      - name: Test two independent PostgreSQL sessions racing on the same physical stock
+        run: bash scripts/qa/int04ConcurrentRace.disposable.sh
       - name: Node 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

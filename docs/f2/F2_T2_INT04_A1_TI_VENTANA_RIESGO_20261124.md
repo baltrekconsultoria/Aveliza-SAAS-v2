@@ -30,9 +30,9 @@ La aceptación TI cubre el **riesgo residual estrictamente acotado a objetos nue
 - [x] Seguridad de dependencias en rama QA: PR #42, cero `npm audit --omit=dev` y sin altas/críticas, suites PASS.
 - [x] DB02-M/N preservados y G1 forward generado por CLI: PR #43, PostgreSQL descartable PASS.
 - [x] INT04 SQL nueve tablas probado en PostgreSQL descartable: PR #39.
-- [ ] Historia local/remota reconciliada con rama de integración completa y CI del SQL A1 **exacto** PASS.
-- [ ] Preflight remoto inmediatamente antes del cambio (schema T2=6, inventory=0, funciones/hashes correctos, grants conservados).
-- [ ] Ejecutar solo A1, constatar versión(es) de migración registradas en remoto y documentar cualquier diferencia de numeración respecto a Git.
-- [ ] Postflight: 9 tablas nuevas, cero filas, 9 FORCE RLS, cero GRANTS web, cero función `private_inventory_command`, ningún cambio T1, permisos DB02N intactos.
+- [x] Historia local/remota reconciliada con rama de integración completa y CI del SQL A1 **exacto** PASS.
+- [x] Preflight remoto inmediatamente antes del cambio (schema T2=6, inventory=0, funciones/hashes correctos, grants conservados).
+- [x] Ejecutar solo A1, constatar versión(es) de migración registradas en remoto y documentar cualquier diferencia de numeración respecto a Git.
+- [x] Postflight: 9 tablas nuevas, cero filas, 9 FORCE RLS, cero GRANTS web, cero función `private_inventory_command`, ningún cambio T1, permisos DB02N intactos.
 
-**Aprobación del cambio:** TI (usuario autorizante) / alcance A1. **Evidencia de restauración física:** NO VERIFICADA. **Estado de cierre:** requiere checkboxes postflight.
+**Aprobación del cambio:** TI (usuario autorizante) / alcance A1. **Evidencia de restauración física:** NO VERIFICADA. **Estado de cierre:** A1 PASS y postflight completo; evidencia detallada en `docs/f2/F2_T2_A1_ACTA_EJECUCION_20261124.md`. Versiones remotas `20261124181213` (G1) y `20261124181241` (A1). Sigue sin constancia de backup/restauración, y A2/A3/A4 NO autorizados.

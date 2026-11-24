@@ -1,6 +1,6 @@
--- INT-04-B: FORWARD reconciliation template, NOT an executable migration.
--- Never run this directly against the shared Supabase instance.
--- Produce an actual migration ONLY with `supabase migration new` and a review gate.
+-- DB02-N G1 canonical forward SQL, generated as a migration by Supabase CLI.
+-- Authorized exclusively as a reviewed migration during INT04-A1 on 2026-11-24.
+-- Do not execute this source manually, edit historical DB02-M/N, or grant API roles.
 -- The original migrations 20261120234559/20261120234927 stay immutable.
 -- Already corrected live functions should remain NO-OP; a fresh local DB
 -- with ORIGINAL functions should receive the reviewed one-time forward fix.

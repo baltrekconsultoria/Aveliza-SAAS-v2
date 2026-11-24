@@ -1,5 +1,7 @@
 # AVELIZA FASE 2 — DB-02-N: cierre de carrera C-002 y revocacion efectiva
 
+> **ACTUALIZACION 24-11-2026 (G1 EJECUTADO).** TI autorizo continuar sin respaldo. Se aplicaron y verificaron las 3 correcciones de funciones privadas en Supabase y se desplego `t2-permissions` v3. Detalles, hashes y riesgo residual: [G1 aplicado](DB02N_G1_APLICADO_20261124.md). La fotografia historica debajo corresponde al estado PREVIO a G1. **G2, G3 y G4 aun no se han ejecutado con JWT reales.**
+
 **Corte: 24-11-2026** · **Estado:** DEFECTOS CONFIRMADOS / PATCH PREPARADO / NO GO PARA EJECUCION HTTP MUTANTE.
 **Proyecto unico:** `tvwjtuotawpamkgtiote` (Supabase compartido con T1); se reviso EN VIVO usando consultas SQL de solo lectura, sin modificar filas ni funciones.
 

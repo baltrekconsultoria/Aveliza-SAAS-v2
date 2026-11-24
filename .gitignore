@@ -12,3 +12,6 @@ coverage/
 
 # Cloudflare Wrangler local state
 .wrangler/
+
+# Generated Hostinger release artifact (never commit production bundles)
+release/

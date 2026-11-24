@@ -16,7 +16,12 @@ CREATE POLICY a2_canary_admin_lookup ON public.profiles FOR SELECT TO aveliza_t2
 DO $gate$
 DECLARE r oid := 'aveliza_t2_canary_ro'::regrole;
 BEGIN
- IF EXISTS(SELECT FROM pg_auth_members WHERE member=r OR roleid=r) THEN RAISE EXCEPTION 'A2_MEMBERSHIP'; END IF;
+ -- Hosted PG17 grants the non-superuser creator ADMIN only; no INHERIT or SET.
+ IF EXISTS(SELECT FROM pg_auth_members m WHERE m.member=r OR (m.roleid=r AND NOT (
+   m.member=(SELECT oid FROM pg_roles WHERE rolname='postgres')
+   AND m.grantor=(SELECT oid FROM pg_roles WHERE rolname='supabase_admin')
+   AND m.admin_option AND NOT m.inherit_option AND NOT m.set_option
+ ) IS TRUE)) THEN RAISE EXCEPTION 'A2_MEMBERSHIP'; END IF;
  IF EXISTS(SELECT FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_temp%' AND has_schema_privilege(r,n.oid,'CREATE')) THEN RAISE EXCEPTION 'A2_SCHEMA_CREATE'; END IF;
  IF EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
  WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp%' AND c.relkind IN ('r','v','m','p','f')

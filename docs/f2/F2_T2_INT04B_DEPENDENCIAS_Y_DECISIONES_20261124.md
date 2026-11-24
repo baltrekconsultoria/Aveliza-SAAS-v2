@@ -99,3 +99,24 @@ En instalación local TI reportó 17 vulnerabilidades (1 crítica). Este PR aña
 - INT04-B **NO GO aún** hasta migración formal, mapeo efectivo, RBAC firmado, resolución vulnerabilidades y E2E JWT con el proyecto autorizado.
 
 **No hay migraciones, nuevas tablas, grants ni funciones INT04-B desplegadas en el proyecto Supabase compartido.**
+
+## Evidencias verificadas del pipeline — 24/11/2026
+
+**[GitHub Actions #45449535637](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45449535637): SUCCESS.**
+
+- **Migración G1 PG17 temporal:** funciones originales DB02-M/N levantadas, forward fix alcanzó exactamente los tres hashes live y una segunda aplicación fue 3/3 NO-OP. Esto prueba compatibilidad técnica, **no registra una versión nueva remota**.
+- **Preflight Supabase real read-only:** `db02_original_versions_recorded=true`, `g1_functions_match_reviewed_versions=true`, `t2_private_functions_denied_to_data_api_roles=true`, 6 tablas T2, 0 inventario, `inventory_command_not_deployed=true`, FKs purchase item/order y routes/order verificadas. **Cero DDL/DML remoto.**
+- **INT04-B fuente:** TypeScript y validador de propuesta `int04bSourceBindingGate.qa.ts` PASS. El resultado exitoso es **PENDING_SERVER_ATTESTATION**, NO permiso de escritura. INT03 también PASS.
+- **Seguridad npm — resultado reproducido sobre el mismo lockfile:**
+  - `npm audit --json`: **17** (2 low, 6 moderate, 8 high, 1 critical).
+  - `npm audit --omit=dev --json`: **10** (1 low, 2 moderate, 6 high, 1 critical).
+  - Directas señaladas en el conjunto completo: `react-router-dom`, `vite`, `vite-plugin-pwa`; transitivas incl. `proxy-addr` (critical), `body-parser`, `nanoid`, `postcss`, `qs` y `react-router`.
+  - **Importante:** `--omit=dev` clasifica según árbol de paquetes, no demuestra por sí solo que una vulnerabilidad sea explotable en el bundle ni en servidor. `vite` aparece como dependencia de producción en package.json; requiere auditoría de build y uso real.
+  - No se ejecutó `npm audit fix`, no se modificó el lockfile y no se aplicó un parche de seguridad. **D6 queda ABIERTO, prioritario**.
+
+### Priorización TI sugerida para cierre
+
+1. **P0:** localizar la cadena exacta `express → proxy-addr` (por confirmar vía `npm ls`) y determinar si se ejecuta Express del lado servidor o solamente herramientas de desarrollo. Actualizar versiones seguras compatibles, con test de rutas/redirecciones y CI; no inferir mitigación sin reproducir `npm audit --omit=dev`.
+2. **P1:** actualizar `react-router-dom` y `vite` dentro de ramas de seguridad aisladas; comprobar regresiones UX, bundle QA, CSP y dependencia transitoria. No usar `--force` sobre la rama INT04B.
+3. **P2:** `vite-plugin-pwa`, `dompurify`, `postcss`, `nanoid` y transitivas según ruta/alcance del advisory. Registrar decisión o mitigación por paquete.
+4. **Gate final:** cero vulnerabilidades críticas de runtime realmente afectado, observaciones altas justificadas o corregidas y QA funcional + seguridad firmado. No confundir el hecho de que el CI **PASS** con que el audit haya pasado un umbral de seguridad: la fase fue diagnóstica.

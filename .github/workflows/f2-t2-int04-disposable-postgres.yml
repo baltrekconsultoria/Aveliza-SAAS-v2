@@ -72,6 +72,14 @@ jobs:
           echo "INT04 PASS: Postgres 17 SQL functions and audit, no customer DB touched"
       - name: Test two independent PostgreSQL sessions racing on the same physical stock
         run: bash scripts/qa/int04ConcurrentRace.disposable.sh
+      - name: A3 isolated engine review in disposable database only
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_A3_ISOLATED_ENGINE_REVIEW.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A3Isolated.disposable.sql 2>&1 | tee a3-pg.log
+          grep -q A3_ISOLATED_SQL_PASS a3-pg.log
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_buckets')" = "0"
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_audit_events')" = "0"
       - name: Node 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:

@@ -316,6 +316,7 @@ export function executeT2InventoryCommand(
     }
     case "UNDO": {
       businessRef = command.reservationId;
+      if (!key(command.reason ?? "")) { fail("INVALID_REQUEST"); break; }
       const reservation = reservations.get(command.reservationId);
       if (!reservation) { fail("NOT_FOUND"); break; }
       if (reservation.status !== "RESERVED") { fail("INVALID_STATE"); break; }
@@ -328,7 +329,9 @@ export function executeT2InventoryCommand(
       for (const line of reservation.lines) {
         const d = demands.get(line.demandId)!;
         demands.set(d.id, { ...d, pending: d.pending + line.quantity, version: d.version + 1 });
-        const b = buckets.get(line.bucketId)!;
+      }
+      for (const id of new Set(reservation.lines.map(l => l.bucketId))) {
+        const b = buckets.get(id)!;
         buckets.set(b.id, { ...b, version: b.version + 1 });
       }
       reservations.set(reservation.id, { ...reservation, status: "RELEASED", version: reservation.version + 1 });
@@ -367,7 +370,8 @@ export function executeT2InventoryCommand(
     }
     case "RETURN_REQUEST": {
       businessRef = command.returnId;
-      if (![command.returnId, command.destinationBucketId, command.demandId].every(key) ||
+      if (!key(command.reason ?? "") ||
+        ![command.returnId, command.destinationBucketId, command.demandId].every(key) ||
         !qty(command.quantity) || returns.has(command.returnId)) { fail("INVALID_REQUEST"); break; }
       const reservation = reservations.get(command.reservationId);
       const destination = buckets.get(command.destinationBucketId);

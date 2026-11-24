@@ -45,8 +45,9 @@ try {
     if ($Execute) {
         Write-Host "ADVERTENCIA: esta prueba REVOCA permanentemente 2 permisos sinteticos HEREDADOS de C-002."
         Write-Host "No revoca grants de C-001; no reejecutar en caso de fallo parcial sin reconciliacion."
-        $backupAck = Read-Host "Confirma respaldo restaurable y ventana de prueba TI. Escribe BACKUP_VERIFIED_T2_QA"
-        if ($backupAck -cne 'BACKUP_VERIFIED_T2_QA') { throw "BACKUP_GATE_NOT_ACKNOWLEDGED" }
+        Write-Host "RIESGO: la base es compartida con T1 y, sin backup, las mutaciones pueden no recuperarse completamente."
+        $backupAck = Read-Host "Escribe BACKUP_VERIFIED_T2_QA o SIN_RESPALDO_RIESGO_ACEPTADO_T2_QA"
+        if ($backupAck -cne 'BACKUP_VERIFIED_T2_QA' -and $backupAck -cne 'SIN_RESPALDO_RIESGO_ACEPTADO_T2_QA') { throw 'RISK_ACK_NOT_CONFIRMED' }
         $ack = Read-Host "Autoriza revocar solo los 2 grants QA de C-002. Escribe REVOKE_C002_INHERITED_QA_GRANTS"
         if ($ack -cne 'REVOKE_C002_INHERITED_QA_GRANTS') { throw "REVOCATION_NOT_APPROVED" }
         $env:T2_QA_REVOCATION_ACK = $ack

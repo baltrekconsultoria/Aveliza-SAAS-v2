@@ -1,0 +1,67 @@
+name: F2 T2 controlled activation - A0/A2 source gates only
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-controlled-activation-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-int04b-dependency-gates-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  preflight-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install lockfile exact
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and baseline operational contracts
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+      - name: Prove pilot Edge is read-only with metadata queries and off by default
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const s=readFileSync('supabase/functions/t2-inventory-pilot/index.ts','utf8');
+          const cfg=readFileSync('supabase/config.toml','utf8');
+          if(!s.includes('T2_INVENTORY_PILOT_PREFLIGHT_ENABLED') ||
+             !s.includes('allowedActors.has') || !s.includes('auth.auth.getUser') ||
+             !s.includes('PILOT_DISABLED') || !s.includes('READ_ONLY_PREFLIGHT_ONLY') ||
+             !s.includes('write_enabled: false'))throw Error('STOP: pilot authorization gates missing');
+          const m=cfg.match(/\[functions\.t2-inventory-pilot\]\s*verify_jwt\s*=\s*(\w+)/);
+          if(!m || m[1]!=='true')throw Error('STOP: JWT verification must be explicitly on');
+          const sqlStrings=[...s.matchAll(/sql\`([\s\S]*?)\`/g)].map(x=>x[1].trim());
+          if(sqlStrings.length!==2 || sqlStrings.some(q=>!(/^(SELECT|WITH)\s/i).test(q)))
+            throw Error('STOP: pilot SQL must be two metadata-only SELECT/WITH queries');
+          if(sqlStrings.some(q => /\b(INSERT\s+INTO|UPDATE\s+\S+|DELETE\s+FROM|TRUNCATE|CREATE\s+TABLE)\b/i.test(q)))
+            throw Error('STOP: a write path or operational command appeared in A2 Edge');
+          console.log('INT04_A2_READ_ONLY_EDGE_SOURCE_PASS: 2 SELECT queries, JWT, QA allowlist, OFF default');
+          NODE
+      - name: Isolated QA build excludes pilot source
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          if grep -R -l 'T2_INVENTORY_PILOT_PREFLIGHT_ENABLED' dist-qa-standalone/assets; then
+            echo "STOP: pilot gate leaked into public standalone" >&2
+            exit 1
+          fi
+      - name: No Supabase remote action
+        run: echo "A0/A2 source tested; no Edge deploy, no live DB writes, no Netlify deploy."

@@ -1,0 +1,100 @@
+name: T2 controlled activation - one-shot security lock refresh
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-activation-security-20261124
+
+permissions:
+  contents: write
+
+jobs:
+  security-lockfile-refresh:
+    if: "!contains(github.event.head_commit.message, 'chore(security): lockfile refreshed and verified')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout this review branch only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: true
+          ref: feat/f2-t2-activation-security-20261124
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Gate exact package versions before any network/package changes
+        id: gate
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const p=JSON.parse(readFileSync('package.json','utf8'));
+          const ok = p.dependencies?.['react-router-dom']==='7.18.6'
+            && p.dependencies?.express==='4.22.3'
+            && p.dependencies?.vite==='6.4.6'
+            && p.devDependencies?.vite==='6.4.6';
+          if (!ok) { console.log('SECURITY_REFRESH_NOT_READY: no dependency changes made yet'); process.exit(78); }
+          NODE
+          test "$(git branch --show-current)" = "feat/f2-t2-activation-security-20261124"
+      - name: Rebuild package-lock for patched direct versions (no scripts)
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          npm ci --no-audit --no-fund
+      - name: Verify installed critical packages are patched
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+          const ver=x=>lock.packages?.['node_modules/'+x]?.version;
+          const patched = [
+            ['react-router-dom','7.18.6'], ['vite','6.4.6'],
+            ['express','4.22.3'],['proxy-addr','2.0.8'],['body-parser','1.20.9']
+          ];
+          console.log('SECURITY_PATCH_INSTALLED',JSON.stringify(patched.map(([name,expected])=>({name,installed:ver(name),expected}))));
+          for(const [name,expected] of patched)
+            if(ver(name)!==expected) throw Error('SECURITY_PATCH_NOT_INSTALLED: '+name+' '+ver(name));
+          NODE
+      - name: TypeScript and domain QA
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+          npm run qa:warehouse-t2-shared-availability-ledger
+          npm run qa:warehouse-t2-dispatch-experiment
+      - name: QA build remains synthetic and isolated
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+      - name: Audit after updates - reject critical severity (not all advisories)
+        run: |
+          npm audit --json > security-after.json || true
+          npm audit --omit=dev --json > security-runtime-after.json || true
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          for(const label of ['security-after','security-runtime-after']){
+            const result=JSON.parse(readFileSync(label+'.json','utf8'));
+            if(result.error)throw Error(label+': audit service failed '+JSON.stringify(result.error).slice(0,250));
+            const v=result.metadata?.vulnerabilities;
+            if(!v)throw Error(label+': missing audit metadata');
+            console.log('SECURITY_AUDIT_AFTER',label,JSON.stringify(v));
+            if((v.critical??0)>0)throw Error(label+': CRITICAL_ADVISORY_REMAINS');
+          }
+          NODE
+      - name: Commit ONLY lockfile to isolated security branch after all gates
+        run: |
+          set -eu
+          git diff --check
+          if git diff --quiet -- package-lock.json; then
+            echo "No lockfile changes required"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- package-lock.json
+          git commit -m "chore(security): lockfile refreshed and verified [skip ci]"
+          git push origin HEAD:refs/heads/feat/f2-t2-activation-security-20261124

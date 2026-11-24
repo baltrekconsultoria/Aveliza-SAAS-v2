@@ -437,3 +437,7 @@ enabled = true
 # QA SharePoint uses remote Auth /user verification inside the function.
 [functions.warehouse-t2-sharepoint-qa-read]
 verify_jwt = false
+
+# INT-04 A2: Edge endpoint is read-only and OFF unless QA explicitly enables it.
+[functions.t2-inventory-pilot]
+verify_jwt = true

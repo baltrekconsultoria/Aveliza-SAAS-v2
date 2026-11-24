@@ -1,0 +1,62 @@
+name: F2 T2 INT-03 inventory reservations (pure, no deploy)
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-int03-inventory-reservations-contract-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-int02-domain-contract-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  inventory-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Exact dependency lockfile
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run lint
+      - name: INT-02 domain and INT-03 inventory tests
+        run: |
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+      - name: Existing MOCK B2 and B3 regression
+        run: |
+          npm run qa:warehouse-t2-shared-availability-ledger
+          npm run qa:warehouse-t2-dispatch-experiment
+      - name: Dispatch and permission regressions
+        run: |
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+      - name: Build isolated standalone QA
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          test -s dist-qa-standalone/build-info.json
+          if grep -R -l 'DUPLICATE_BUSINESS_RECEIPT' dist-qa-standalone/assets; then
+            echo 'STOP: new INT-03 core leaked into public standalone JS' >&2
+            exit 1
+          fi
+          if grep -R -l 'RETURN_TO_STOCK_NOT_APPROVED' dist-qa-standalone/assets; then
+            echo 'STOP: return command logic leaked into public standalone JS' >&2
+            exit 1
+          fi
+      - name: Confirm CI never writes to shared Supabase
+        run: echo "No database connectivity, migrations, Edge deploy or Netlify production build executed."

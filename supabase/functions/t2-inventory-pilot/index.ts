@@ -16,7 +16,7 @@ const allowedOrigins = new Set(
 );
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const publishable = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const dbUrl = Deno.env.get("SUPABASE_DB_URL") ?? "";
+const dbUrl = Deno.env.get("T2_INVENTORY_PILOT_DB_URL") ?? "";
 const auth = supabaseUrl && publishable ? createClient(supabaseUrl, publishable, {
   auth: { persistSession: false, autoRefreshToken: false },
 }) : null;
@@ -76,13 +76,16 @@ Deno.serve(async (request: Request): Promise<Response> => {
       (body as Record<string, unknown>).operation !== "preflight") {
     return response("READ_ONLY_PREFLIGHT_ONLY", 403, cors);
   }
+  const request_id = crypto.randomUUID();
   try {
-    const profiles = await sql`SELECT 1 AS eligible FROM public.profiles
+    return await sql.begin("read only", async tx => {
+    await tx`SET LOCAL statement_timeout = '5s'`;
+    const profiles = await tx`SELECT 1 AS eligible FROM public.profiles
       WHERE id=${data.user.id}::uuid AND is_active=true AND role::text='administrator' LIMIT 1`;
     if (profiles.length !== 1) return response("FORBIDDEN", 403, cors);
 
     // Catalog-only checks: no inventory rows, customer records, or Graph data.
-    const rows = await sql`
+    const rows = await tx`
       WITH required(name) AS (
         VALUES ('inventory_buckets'),('inventory_demands'),('inventory_arrivals'),
           ('inventory_receipts'),('inventory_reservations'),('inventory_reservation_lines'),
@@ -96,7 +99,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
       SELECT
         count(*) FILTER (WHERE oid IS NOT NULL)=9 AS schema_present,
         count(*) FILTER (WHERE oid IS NOT NULL AND relrowsecurity AND relforcerowsecurity)=9 AS rls_forced,
-        count(*) FILTER (WHERE oid IS NOT NULL AND (
+        count(*) FILTER (WHERE oid IS NOT NULL)=9 AND count(*) FILTER (WHERE oid IS NOT NULL AND (
           has_table_privilege('anon',oid,'SELECT') OR
           has_table_privilege('authenticated',oid,'SELECT') OR
           has_table_privilege('service_role',oid,'SELECT')
@@ -110,10 +113,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
       client_select_grants_denied: v.client_select_grants_denied === true,
       command_present: v.command_present === true,
       write_enabled: false,
+      request_id,
+    });
     });
   } catch (e) {
     const pgCode = (e as { code?: unknown }).code;
-    console.error("t2_inventory_pilot_preflight_failed", typeof pgCode === "string" ? pgCode : "unknown");
-    return response("INTERNAL_ERROR", 500, cors);
+    console.error("t2_inventory_pilot_preflight_failed", request_id, typeof pgCode === "string" && /^[0-9A-Z]{5}$/.test(pgCode) ? pgCode : "unknown");
+    return response("INTERNAL_ERROR", 500, cors, { request_id });
   }
 });

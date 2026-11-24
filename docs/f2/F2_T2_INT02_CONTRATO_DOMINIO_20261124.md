@@ -87,3 +87,24 @@ El snapshot de dominio propuesto es un *DTO de análisis* con lotes, tickets, li
 - `docs/F2_FB04_IMPLEMENTATION_READINESS.md` (diagnóstico y pendientes del pesaje sin jabas).
 - `supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql` (única carga persistente y grants, no lotes).
 - DB-02-N PR #36 G1-G4 PG: permisos y revocación probados, G4 HTTP/JWT tres generaciones no probado.
+
+
+## 8. INT-02-B — Contrato de lectura de pedidos comerciales (mapeo existente, sin persistencia)
+
+**Evidencia adicional inspeccionada:** `docs/WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md` (4A.7-A), `src/features/warehouseT2/warehouseT2SalesRecordAdapter.ts`, `warehouseT2SalesOrderMapping.ts`, `warehouseT2SalesOrderSource.ts`. El adaptador **es puro**; no equivale a una lectura productiva autorizada.
+
+| Fuente SharePoint/Graph | Campo interno leído | Boundary actual | Uso permitido |
+| --- | --- | --- | --- |
+| `TBR_CLIENTES` | `item.id` | `externalId` | Identidad externa estable de **cabecera**; conservar el ID original y la revisión observada. |
+| `TBR_CLIENTES` | `Title` | `displayLabel` | Etiqueta comercial; NO PK global y NO inferir id por patrón de texto. |
+| `TBR_CLIENTES` | `cliente` | `customerName` | Dato comercial, no FK a `T2CustomerListIdentity.customerId` hasta mapping acreditado. |
+| `TBR_CLIENTES_DETALLE` | `item.id` | `externalLineId` | Identidad técnica estable de **línea**, diferente del ID de cabecera. |
+| `TBR_CLIENTES_DETALLE` | `Title` | `displayLabel` | Asociación exacta diagnóstica con cabecera únicamente cuando es única; duplicados y blancos se reportan, NO se deduplican silenciosamente. |
+| `TBR_CLIENTES_DETALLE` | `Producto0`, `Ave`, `Proveedor`, `unidades` | `productName`, `birdType`, `supplierName`, `unit` | Observaciones originales; no crear IDs maestros de producto/lote por similitud de nombres. |
+| `TBR_CLIENTES_DETALLE` | `cantidad`, `cantidadhembra`, `cantidadmacho` | `quantity`, `femaleQuantity`, `maleQuantity` | **Cantidades CONFIRMADAS** según DataCards de Power Apps 4A.7-A. |
+| `TBR_CLIENTES_DETALLE` | `Cantidad_confirmada`, `Hembra_Confirmado`, `Macho_confirmado` | `presaleQuantity`, `presaleFemaleQuantity`, `presaleMaleQuantity` | **Cantidades PREVENTA** pese a los nombres internos contraintuitivos; sin fallback entre columnas. |
+| `TBR_CLIENTES` | `Estado_venta` | **No leído por el adaptador puro actual** | R2.1 confirma `Confirmado` como elegibilidad funcional. El filtro efectivo todavía debe implementarse en la fuente autenticada; no asumir que ya ocurre. |
+
+**Consecuencia para INT-02:** `T2ExternalSourceRef` preserva sistema e ID técnico, pero el DTO del Pedido externo todavía no proporciona un vínculo acreditado a `lotId`, `ticketId`, `listId` ni `loadId`. No generar esos enlaces desde `Title`, cliente, producto o cantidades. Los incidentes de título huérfano/duplicado y discrepancias comerciales los revisa el Supervisor de despacho con auditoría; no son correcciones automáticas del mapper.
+
+**Operación posterior:** la sincronización por cambios de fila SharePoint, ETag o revisión, SLA y conciliación de eliminaciones aún requieren un contrato de integración y permisos Graph. La distinción Confirmado/Preventa quedó documentada y no debe invertirse por el nombre histórico de una columna.

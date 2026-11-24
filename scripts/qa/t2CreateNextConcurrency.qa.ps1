@@ -23,8 +23,9 @@ try {
 
     if ($Execute) {
         Write-Host "ADVERTENCIA: crea una C-002 sintetica y 2 grants heredados en Supabase compartido; no reintentar despues de fallo parcial sin reconciliar."
-        $backupAck = Read-Host "Confirma respaldo restaurable y ventana de prueba TI. Escribe BACKUP_VERIFIED_T2_QA"
-        if ($backupAck -cne "BACKUP_VERIFIED_T2_QA") { throw "BACKUP_GATE_NOT_ACKNOWLEDGED" }
+        Write-Host "RIESGO: la base es compartida con T1 y, sin backup, las mutaciones pueden no recuperarse completamente."
+        $backupAck = Read-Host "Escribe BACKUP_VERIFIED_T2_QA o SIN_RESPALDO_RIESGO_ACEPTADO_T2_QA"
+        if ($backupAck -cne "BACKUP_VERIFIED_T2_QA" -and $backupAck -cne "SIN_RESPALDO_RIESGO_ACEPTADO_T2_QA") { throw "RISK_ACK_NOT_CONFIRMED" }
         $raceAck = Read-Host "Autoriza crear UNA C-002 sintetica. Escribe CREATE_ONE_SYNTHETIC_C002"
         if ($raceAck -cne "CREATE_ONE_SYNTHETIC_C002") { throw "RACE_NOT_APPROVED" }
         $env:T2_QA_RACE_ACK = $raceAck

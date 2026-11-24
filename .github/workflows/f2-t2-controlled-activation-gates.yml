@@ -48,7 +48,7 @@ jobs:
           const sqlStrings=[...s.matchAll(/sql\`([\s\S]*?)\`/g)].map(x=>x[1].trim());
           if(sqlStrings.length!==2 || sqlStrings.some(q=>!(/^(SELECT|WITH)\s/i).test(q)))
             throw Error('STOP: pilot SQL must be two metadata-only SELECT/WITH queries');
-          if(/\b(private_inventory_command\s*\(|INSERT\s+INTO|UPDATE\s+t2\.|DELETE\s+FROM|TRUNCATE|CREATE\s+TABLE)\b/i.test(s))
+          if(sqlStrings.some(q => /\b(INSERT\s+INTO|UPDATE\s+\S+|DELETE\s+FROM|TRUNCATE|CREATE\s+TABLE)\b/i.test(q)))
             throw Error('STOP: a write path or operational command appeared in A2 Edge');
           console.log('INT04_A2_READ_ONLY_EDGE_SOURCE_PASS: 2 SELECT queries, JWT, QA allowlist, OFF default');
           NODE

@@ -52,10 +52,10 @@ jobs:
           test "$(psql -Atqc 'SELECT current_database()')" = "aveliza_int04_disposable"
       - name: Bootstrap only disposable Postgres dependencies
         run: psql -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
-      - name: Install original DB02-M and DB02-N foundations from source
+      - name: Install pinned reference DB02-M and DB02-N SQL into disposable PostgreSQL
         run: |
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
       - name: Apply INT04 review-only DDL to disposable PostgreSQL
         run: |
           psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_RELATIONAL_SCHEMA_REVIEW.sql

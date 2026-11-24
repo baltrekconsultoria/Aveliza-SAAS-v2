@@ -31,7 +31,8 @@ try {
     }
 
     $adminEmail = Read-Host "Email de Administrador QA autorizado"
-    if ([string]::IsNullOrWhiteSpace($adminEmail)) { throw "ADMIN_EMAIL_REQUIRED" }
+    $driverEmail = Read-Host "Email de Chofer QA asignado a la carga sintetica"
+    if ([string]::IsNullOrWhiteSpace($adminEmail) -or [string]::IsNullOrWhiteSpace($driverEmail) -or $adminEmail -eq $driverEmail) { throw "DISTINCT_QA_EMAILS_REQUIRED" }
     $key = Read-Host "Supabase publishable key"
     if (-not $key.StartsWith("sb_publishable_")) {
         throw "INVALID_PUBLISHABLE_KEY"
@@ -48,7 +49,15 @@ try {
     if ([string]::IsNullOrWhiteSpace([string]$session.access_token)) {
         throw "AUTH_TOKEN_MISSING"
     }
-    Write-Host "AUTH_HTTP: 200"
+    Write-Host "ADMIN_AUTH_HTTP: 200"
+
+    $stage = "DRIVER_AUTH_POWERSHELL"
+    $secureDriverPass = Read-Host "Contrasena Chofer QA (entrada oculta)" -AsSecureString
+    $driverCredential = [pscredential]::new($driverEmail, $secureDriverPass)
+    $driverAuthPayload = @{ email = $driverEmail; password = $driverCredential.GetNetworkCredential().Password } | ConvertTo-Json -Compress
+    $driverSession = Invoke-RestMethod -Uri ($project + "/auth/v1/token?grant_type=password") -Method Post -ContentType "application/json" -Headers @{ apikey = $key } -Body $driverAuthPayload -TimeoutSec 30
+    if ([string]::IsNullOrWhiteSpace([string]$driverSession.access_token)) { throw "DRIVER_AUTH_TOKEN_MISSING" }
+    Write-Host "DRIVER_AUTH_HTTP: 200"
 
     $stage = "NODE_SYNTAX"
     & node --check $nodeRunner
@@ -60,6 +69,7 @@ try {
     $env:SUPABASE_URL = $project
     $env:SUPABASE_PUBLISHABLE_KEY = $key
     $env:T2_QA_ADMIN_JWT = $session.access_token
+    $env:T2_QA_DRIVER_JWT = $driverSession.access_token
 
     if ($PreflightOnly) {
         & node --dns-result-order=ipv4first $nodeRunner --preflight-only --jwt-from-env
@@ -80,8 +90,8 @@ catch {
     $exitCode = 2
 }
 finally {
-    Remove-Item Env:\T2_QA_ADMIN_JWT,Env:\SUPABASE_URL,Env:\SUPABASE_PUBLISHABLE_KEY,Env:\T2_QA_RACE_ACK -ErrorAction SilentlyContinue
-    Remove-Variable key,securePass,credential,authPayload,session,backupAck,raceAck -ErrorAction SilentlyContinue
+    Remove-Item Env:\T2_QA_ADMIN_JWT,Env:\T2_QA_DRIVER_JWT,Env:\SUPABASE_URL,Env:\SUPABASE_PUBLISHABLE_KEY,Env:\T2_QA_RACE_ACK -ErrorAction SilentlyContinue
+    Remove-Variable key,securePass,credential,authPayload,session,driverEmail,secureDriverPass,driverCredential,driverAuthPayload,driverSession,backupAck,raceAck -ErrorAction SilentlyContinue
 }
 if ($exitCode -ne 0) {
     exit $exitCode

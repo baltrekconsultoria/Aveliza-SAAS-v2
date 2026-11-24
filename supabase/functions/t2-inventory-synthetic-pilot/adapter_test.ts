@@ -27,3 +27,7 @@ Deno.test("oversized payload",async()=>eq((await createHandler(deps)(req({...com
 Deno.test("SQL denied",async()=>eq((await createHandler({...deps,execute:async()=>false})(req())).status,403));
 Deno.test("SQL error sanitized",async()=>{const r=await createHandler({...deps,execute:async()=>{throw new Error("private");}})(req());eq(r.status,503);eq((await r.text()).includes("private"),false);});
 Deno.test("authorized command",async()=>eq((await createHandler(deps)(req())).status,200));
+
+import {signTrainingCommand} from "./assertion.ts";
+Deno.test("HMAC binds operation and payload",async()=>{const args=["ab".repeat(32),actor,session,"ARRIVAL","{}",session,100000] as const;const signed=await signTrainingCommand(...args);eq(signed.expiry,120);eq(signed.signature.length,64);eq(signed.signature===(await signTrainingCommand(...args)).signature,true);eq(signed.signature===(await signTrainingCommand(args[0],actor,session,"READ","{}",session,100000)).signature,false);});
+Deno.test("authenticated snapshot projection",async()=>{const r=await createHandler({...deps,execute:async()=>({snapshot:{buckets:[]}})})(req({...command,operation:"READ"}));eq(r.status,200);const b=await r.json();eq(b.code,"SYNTHETIC_READ_OK");eq(Array.isArray(b.snapshot.buckets),true);});

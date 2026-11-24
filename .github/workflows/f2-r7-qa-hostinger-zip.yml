@@ -1,0 +1,104 @@
+name: F2 R7 - build QA Hostinger ZIP (manual, gated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_source_sha:
+        description: "Full 40-character SHA of the approved R7 source, required"
+        required: true
+        type: string
+      qa_approved:
+        description: "Explicitly confirmed QA-only build review (true to continue)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  qa-package:
+    if: ${{ inputs.qa_approved == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout requested branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Block unverified / stale baseline
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_source_sha }}
+        run: |
+          set -eu
+          case "$EXPECTED_SHA" in
+            *[!0-9a-f]*|"") echo "Expected full lowercase SHA, got invalid input" >&2; exit 1;;
+          esac
+          test "${#EXPECTED_SHA}" -eq 40 || { echo "Expected a 40-char Git commit SHA" >&2; exit 1; }
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA" || { echo "STOP: branch HEAD does not match approved SHA" >&2; exit 1; }
+          git cat-file -e "e0701685c379^{commit}" || { echo "STOP: published R7 baseline absent from Git history" >&2; exit 1; }
+          git merge-base --is-ancestor e0701685c379 HEAD || { echo "STOP: approved commit is not descended from R7" >&2; exit 1; }
+
+      - name: Setup Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Dependencies and core checks
+        run: |
+          set -eu
+          npm ci
+          npm run lint
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+          npm run qa:warehouse-t2-dispatch-sheet
+
+      - name: QA-only build
+        env:
+          VITE_QA_MODE: "true"
+          VITE_ENABLE_WAREHOUSE_T2_PREVIEW: "true"
+        run: |
+          set -eu
+          npm run build
+          test -s dist/index.html
+          test -d dist/assets
+          test ! -f dist/.env
+          test ! -f dist/.env.production
+
+      - name: Package dist contents at ZIP root
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import os
+          source = Path("dist")
+          dest = Path("aveliza-f2-r7-qa-hostinger.zip")
+          with ZipFile(dest, "w", compression=ZIP_DEFLATED) as archive:
+              for path in sorted(source.rglob("*")):
+                  if not path.is_file():
+                      continue
+                  relative = path.relative_to(source)
+                  if any(x.startswith(".env") for x in relative.parts):
+                      raise SystemExit("STOP: dotenv file detected")
+                  if path.is_symlink():
+                      raise SystemExit("STOP: symlink in dist")
+                  archive.write(path, arcname=relative.as_posix())
+          with ZipFile(dest) as archive:
+              entries = archive.namelist()
+          assert "index.html" in entries and any(x.startswith("assets/") for x in entries)
+          print("QA-only ZIP verified; no Hostinger upload attempted")
+          print("commit", os.environ.get("COMMIT_SHA", "unknown"))
+          PY
+
+      - name: Publish QA artifact for manual Hostinger review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aveliza-f2-r7-qa-hostinger
+          path: aveliza-f2-r7-qa-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14

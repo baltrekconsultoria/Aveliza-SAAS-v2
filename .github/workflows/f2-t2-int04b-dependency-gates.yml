@@ -110,3 +110,30 @@ jobs:
           }
           NODE
           echo "INT04B npm audit diagnostic completed; never ran npm audit fix"
+      - name: Detail high/critical advisories and dependency ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > security-summary.json || true
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const data=JSON.parse(readFileSync('security-summary.json','utf8'));
+          for(const [name,d] of Object.entries(data.vulnerabilities??{})){
+            if(d.severity!=='critical'&&d.severity!=='high')continue;
+            console.log('INT04B_PRIORITY '+JSON.stringify({
+              name,severity:d.severity,range:d.range,
+              fixAvailable:d.fixAvailable,nodes:d.nodes?.slice(0,4)??[],
+            }));
+          }
+          NODE
+          npm explain proxy-addr | tail -n 45
+          npm explain body-parser | tail -n 40
+      - name: Verify standalone QA does not bundle unapproved source mappings
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          if grep -R -l 'PENDING_SERVER_ATTESTATION' dist-qa-standalone/assets; then
+            echo "STOP: unapproved INT04B source proposal reached public QA bundle" >&2
+            exit 1
+          fi

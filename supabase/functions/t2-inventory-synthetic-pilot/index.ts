@@ -19,7 +19,7 @@ Deno.serve(createHandler({enabled,allowedActors,allowedOrigins,
   if(error&&(!error.status||error.status>=500))throw new Error("AUTH_UNAVAILABLE");
   if(error||!data.user)return null;
   const verified=await auth.auth.getClaims(jwt);
-  if(verified.error)return null;
+  if(verified.error||!verified.data?.claims)return null;
   return verifiedIdentity(data.user,verified.data.claims);
  },
  execute:sql?async(identity,command)=>{

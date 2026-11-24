@@ -90,7 +90,7 @@ En instalación local TI reportó 17 vulnerabilidades (1 crítica). Este PR aña
 
 ## Evidencias, entregables y próximos gates
 
-- [DB02-N G1 aplicado](../db02n/DB02N_G1_APLICADO_20261124.md) — en PR #36, no necesariamente dentro de esta rama.
+- [DB02-N G1 aplicado](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/qa/db02n-concurrency-revocation-closure-20261124/docs/db02n/DB02N_G1_APLICADO_20261124.md) — en PR #36, no necesariamente dentro de esta rama.
 - `scripts/qa/int04bReadOnlyRemoteGates.sql` — repetir comparación remota solo con SELECT.
 - `docs/int04b/DB02N_G1_FORWARD_RECONCILIATION_REVIEW.sql` — forward fix auditado, **no deploy**.
 - `src/features/warehouseT2/operational/int04bSourceBindingGate.ts` + `.qa.ts` — bloqueo de enlaces no acreditados.

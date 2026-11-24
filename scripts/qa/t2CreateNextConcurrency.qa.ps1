@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $project = "https://tvwjtuotawpamkgtiote.supabase.co"
-$adminEmail = "alexiscasas.contacto@gmail.com"
+$adminEmail = ""
 $nodeRunner = Join-Path $PSScriptRoot "t2CreateNextConcurrency.qa.mjs"
 $exitCode = 2
 $stage = "CONFIG"
@@ -30,6 +30,8 @@ try {
         $env:T2_QA_RACE_ACK = $raceAck
     }
 
+    $adminEmail = Read-Host "Email de Administrador QA autorizado"
+    if ([string]::IsNullOrWhiteSpace($adminEmail)) { throw "ADMIN_EMAIL_REQUIRED" }
     $key = Read-Host "Supabase publishable key"
     if (-not $key.StartsWith("sb_publishable_")) {
         throw "INVALID_PUBLISHABLE_KEY"

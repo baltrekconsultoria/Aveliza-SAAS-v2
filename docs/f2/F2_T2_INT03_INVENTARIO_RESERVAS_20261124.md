@@ -82,10 +82,10 @@ Suite `t2InventoryContract.qa.ts` demuestra, con datos sintéticos:
 - Llegada sin físico; recepción idempotente y dedupe por negocio.
 - Traslado TEMPORAL→STOCK conserva total y demanda intacta.
 - Reserva no modifica físico; dos demandas compiten por mismo bucket; prueba de versión obsoleta y falta de disponible.
-- Batch multidemanda todo o nada; rechazo de unidades/productos incompatibles; TEMPORAL excluido.
+- Batch multidemanda todo o nada y reparto de **una misma demanda entre buckets de lotes distintos**, acumulando el pendiente una sola vez; rechazo de pares demanda/bucket duplicados, cantidades agregadas insuficientes y unidades/productos incompatibles; TEMPORAL excluido.
 - Undo restaura pendiente, sin físico; luego autorización lo bloquea.
 - Salida decrementa físico una vez; replay no descuenta nuevamente; disponible continúa correctamente.
-- Solicitud devolución no suma físico; aceptación única suma a TEMPORAL, no reabre pedido; no excede lo despachado.
+- Solicitud devolución no suma físico; aceptación única suma a TEMPORAL, no reabre pedido; no excede lo despachado. Una devolución identifica también el **bucket/lote de salida** original para no imputarla a otro lote de la misma demanda.
 - Densidad acreditada usada solo para proyectar jabas; KG no convertido.
 
 **Gate de INT-03-A:** TypeScript y pruebas INT-02/03, regresiones B2/B3-B, build aislado. Documentar SHA y resultados; **CI PASS no autoriza persistencia**.

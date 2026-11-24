@@ -120,3 +120,10 @@ En instalación local TI reportó 17 vulnerabilidades (1 crítica). Este PR aña
 2. **P1:** actualizar `react-router-dom` y `vite` dentro de ramas de seguridad aisladas; comprobar regresiones UX, bundle QA, CSP y dependencia transitoria. No usar `--force` sobre la rama INT04B.
 3. **P2:** `vite-plugin-pwa`, `dompurify`, `postcss`, `nanoid` y transitivas según ruta/alcance del advisory. Registrar decisión o mitigación por paquete.
 4. **Gate final:** cero vulnerabilidades críticas de runtime realmente afectado, observaciones altas justificadas o corregidas y QA funcional + seguridad firmado. No confundir el hecho de que el CI **PASS** con que el audit haya pasado un umbral de seguridad: la fase fue diagnóstica.
+
+
+### Referencias públicas de corrección — sin cambios de paquetes todavía
+
+- **`proxy-addr` crítico:** el equipo oficial de Express publicó el 30/09/2026 que `proxy-addr` **2.0.8** corrige CVE-2026-90711, un caso de suplantación de IP cuando `trust proxy` se configura con ciertos prefijos IPv4-mapped IPv6. Fuente: [Express Security Releases](https://expressjs.com/en/blog/2026-09-30-security-releases/). **No es correcto afirmar que la app es vulnerable a suplantación sin revisar su configuración Express y el árbol npm**; el paquete vulnerable sí está presente según el audit.
+- **`react-router-dom` directo:** el `package.json` fija `7.18.1`. Netlify publicó el 18/11/2026 un resumen de fallas de React Router y mitigaciones: `react-router` 7.18.5 arregla DoS SSR y prototype pollution reportados, y 7.18.6 arregla paquetes de servidor en la misma línea. Una actualización candidata acotada es **7.18.6** tras pruebas de rutas, formularios, Auth y publicación QA. Fuente: [Netlify React Router Security](https://www.netlify.com/changelog/2026-11-18-react-router-security-vulnerabilities/).
+- **Pauta:** crear un PR exclusivo de seguridad sobre el árbol funcional validado, cambiar paquetes dentro de rangos aprobados y actualizar el lockfile de forma reproducible; exigir cero crítica en `npm audit --omit=dev`, comparar bundle y smoke tests contra la rama anterior. **No aplicar `npm audit fix --force` sin revisión de breaking changes.**

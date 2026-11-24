@@ -56,6 +56,7 @@ export interface T2ReturnRequest {
   readonly id: string;
   readonly reservationId: string;
   readonly demandId: string;
+  readonly sourceBucketId: string;
   readonly destinationBucketId: string;
   readonly quantity: number;
   readonly status: "REQUESTED" | "ACCEPTED";
@@ -99,7 +100,7 @@ export type T2InventoryCommand =
   | (T2CommandBase & { readonly kind: "UNDO"; readonly reservationId: string; readonly expectedVersion: number })
   | (T2CommandBase & { readonly kind: "AUTHORIZE"; readonly reservationId: string; readonly expectedVersion: number })
   | (T2CommandBase & { readonly kind: "DEPART"; readonly reservationId: string; readonly expectedVersion: number })
-  | (T2CommandBase & { readonly kind: "RETURN_REQUEST"; readonly returnId: string; readonly reservationId: string; readonly demandId: string; readonly destinationBucketId: string; readonly quantity: number })
+  | (T2CommandBase & { readonly kind: "RETURN_REQUEST"; readonly returnId: string; readonly reservationId: string; readonly demandId: string; readonly sourceBucketId: string; readonly destinationBucketId: string; readonly quantity: number })
   | (T2CommandBase & { readonly kind: "RETURN_ACCEPT"; readonly returnId: string; readonly expectedDestinationVersion: number });
 
 export type T2InventoryFailureCode =
@@ -273,13 +274,15 @@ export function executeT2InventoryCommand(
       if (!key(command.reservationId) || command.lines.length === 0 || reservations.has(command.reservationId)) {
         fail("INVALID_REQUEST"); break;
       }
-      const demandIds = new Set<string>();
+      const linePairs = new Set<string>();
+      const demandTotals = new Map<string, number>();
       const totals = new Map<string, number>();
       for (const line of command.lines) {
-        if (!qty(line.quantity) || !key(line.demandId) || !key(line.bucketId) || demandIds.has(line.demandId)) {
+        const pairKey = canonical([line.demandId, line.bucketId]);
+        if (!qty(line.quantity) || !key(line.demandId) || !key(line.bucketId) || linePairs.has(pairKey)) {
           fail("INVALID_REQUEST"); break;
         }
-        demandIds.add(line.demandId);
+        linePairs.add(pairKey);
         const demand = demands.get(line.demandId);
         const bucket = buckets.get(line.bucketId);
         if (!demand || !bucket) { fail("NOT_FOUND"); break; }
@@ -288,10 +291,15 @@ export function executeT2InventoryCommand(
           fail("VERSION_CONFLICT"); break;
         }
         if (bucket.zone === "TEMPORAL" && !policy.temporaryReservable) { fail("TEMPORAL_NOT_RESERVABLE"); break; }
-        if (line.quantity > demand.pending) { fail("INSUFFICIENT_DEMAND"); break; }
-        const next = (totals.get(bucket.id) ?? 0) + line.quantity;
-        if (!safe(next)) { fail("INVALID_REQUEST"); break; }
-        totals.set(bucket.id, next);
+        const requestedDemand = (demandTotals.get(demand.id) ?? 0) + line.quantity;
+        const requestedBucket = (totals.get(bucket.id) ?? 0) + line.quantity;
+        if (!safe(requestedDemand) || !safe(requestedBucket)) { fail("INVALID_REQUEST"); break; }
+        demandTotals.set(demand.id, requestedDemand);
+        totals.set(bucket.id, requestedBucket);
+      }
+      if (issue) break;
+      for (const [id, count] of demandTotals) {
+        if (count > demands.get(id)!.pending) { fail("INSUFFICIENT_DEMAND"); break; }
       }
       if (issue) break;
       for (const [id, count] of totals) {
@@ -299,9 +307,9 @@ export function executeT2InventoryCommand(
         if (!view || count > view.available) { fail("INSUFFICIENT_AVAILABLE"); break; }
       }
       if (issue) break;
-      for (const line of command.lines) {
-        const demand = demands.get(line.demandId)!;
-        demands.set(demand.id, { ...demand, pending: demand.pending - line.quantity, version: demand.version + 1 });
+      for (const [id, count] of demandTotals) {
+        const demand = demands.get(id)!;
+        demands.set(id, { ...demand, pending: demand.pending - count, version: demand.version + 1 });
       }
       for (const id of totals.keys()) {
         const bucket = buckets.get(id)!;
@@ -321,14 +329,18 @@ export function executeT2InventoryCommand(
       if (!reservation) { fail("NOT_FOUND"); break; }
       if (reservation.status !== "RESERVED") { fail("INVALID_STATE"); break; }
       if (reservation.version !== command.expectedVersion) { fail("VERSION_CONFLICT"); break; }
+      const undoDemands = new Map<string, number>();
       for (const line of reservation.lines) {
-        const d = demands.get(line.demandId)!;
-        if (!safe(d.pending + line.quantity)) { fail("INVALID_REQUEST"); break; }
+        undoDemands.set(line.demandId, (undoDemands.get(line.demandId) ?? 0) + line.quantity);
+      }
+      for (const [id, n] of undoDemands) {
+        const d = demands.get(id);
+        if (!d || !safe(n) || !safe(d.pending + n)) { fail("INVALID_REQUEST"); break; }
       }
       if (issue) break;
-      for (const line of reservation.lines) {
-        const d = demands.get(line.demandId)!;
-        demands.set(d.id, { ...d, pending: d.pending + line.quantity, version: d.version + 1 });
+      for (const [id, n] of undoDemands) {
+        const d = demands.get(id)!;
+        demands.set(id, { ...d, pending: d.pending + n, version: d.version + 1 });
       }
       for (const id of new Set(reservation.lines.map(l => l.bucketId))) {
         const b = buckets.get(id)!;
@@ -371,13 +383,13 @@ export function executeT2InventoryCommand(
     case "RETURN_REQUEST": {
       businessRef = command.returnId;
       if (!key(command.reason ?? "") ||
-        ![command.returnId, command.destinationBucketId, command.demandId].every(key) ||
+        ![command.returnId, command.sourceBucketId, command.destinationBucketId, command.demandId].every(key) ||
         !qty(command.quantity) || returns.has(command.returnId)) { fail("INVALID_REQUEST"); break; }
       const reservation = reservations.get(command.reservationId);
       const destination = buckets.get(command.destinationBucketId);
       if (!reservation || !destination) { fail("NOT_FOUND"); break; }
       if (reservation.status !== "DEPARTED") { fail("INVALID_STATE"); break; }
-      const match = reservation.lines.find(l => l.demandId === command.demandId);
+      const match = reservation.lines.find(l => l.demandId === command.demandId && l.bucketId === command.sourceBucketId);
       const demand = demands.get(command.demandId);
       const source = match && buckets.get(match.bucketId);
       if (!match || !source || !demand) { fail("NOT_FOUND"); break; }
@@ -386,12 +398,13 @@ export function executeT2InventoryCommand(
         fail("IDENTITY_MISMATCH"); break;
       }
       const total = sum([...returns.values()]
-        .filter(r => r.reservationId === reservation.id && r.demandId === command.demandId)
+        .filter(r => r.reservationId === reservation.id && r.demandId === command.demandId && r.sourceBucketId === command.sourceBucketId)
         .map(r => r.quantity));
       if (total + command.quantity > match.quantity) { fail("RETURN_EXCEEDS_DEPARTED"); break; }
       returns.set(command.returnId, {
         id: command.returnId, reservationId: command.reservationId, demandId: command.demandId,
-        destinationBucketId: command.destinationBucketId, quantity: command.quantity, status: "REQUESTED",
+        sourceBucketId: command.sourceBucketId, destinationBucketId: command.destinationBucketId,
+        quantity: command.quantity, status: "REQUESTED",
       });
       break;
     }

@@ -49,7 +49,7 @@ El gateway `t2-permissions` valida solo que `revoke.payload` sea objeto; no vali
 
 ## 3. Secuencia GO / NO GO para TI
 
-**G0 — Preparacion de entorno (NO GO actual):** acreditar backup/restauracion y ventana autorizada para la base compartida. Identidad Admin QA y Chofer QA disponibles sin compartir passwords ni JWT. NO crear proyecto Supabase adicional ni activar escrituras desde Netlify publico.
+**G0 — Preparacion de entorno (NO GO actual):** acreditar backup/restauracion y ventana autorizada para la base compartida. Identidad Admin QA y Chofer QA disponibles sin compartir passwords ni JWT. El runner de carrera se niega a ejecutar si falta el JWT del Chofer o sus permisos efectivos. NO crear proyecto Supabase adicional ni activar escrituras desde Netlify publico.
 
 **G1 — Aplicar parche acotado a funciones (PENDIENTE):**
 - Verificar `pg_get_functiondef` y cotejar dos predicados + validador NULL con el SQL propuesto.
@@ -61,10 +61,12 @@ El gateway `t2-permissions` valida solo que `revoke.payload` sea objeto; no vali
 **G2 — Carrera HTTP/JWT de UNA C-002 (PENDIENTE):**
 1. Ejecutar `scripts/qa/t2Db02NCheckpoints.readonly.sql` y constatar root=1, successor=0, readiness=1, active create_next=1, active root driver grants=2.
 2. En worktree local QA aislado: `./scripts/qa/t2CreateNextConcurrency.qa.ps1 -PreflightOnly`. Debe PASS HTTP200 y permitted=true.
-3. Solo tras G0/G1 y aprobacion de TI: `./scripts/qa/t2CreateNextConcurrency.qa.ps1 -Execute`. Pide acuse exacto en consola.
-4. Resultado esperado: dos requests sobre C-001 en vuelo al mismo tiempo; 1 HTTP200 (C-002), 1 HTTP409 `T2_SUCCESSOR_ALREADY_EXISTS`, 2 grants heredados; retry del winning request_key entrega mismo ID con replay true.
-5. Postflight SQL: successor=1; inherited_grants=2; valid_inheritance_links=2; create_next_receipts=1; 2 eventos AUTO_INHERITED. **Nunca repetir la carrera tras resultado parcial sin reconciliar.**
-6. La medida de solapamiento HTTP no demuestra espera de locks en PG; la unicidad/serializacion se comprueban ademas en la BD.
+3. El preflight exige **DOS cuentas de prueba**: un Admin QA autorizado y el Chofer QA real asignado. Confirma via Auth que el JWT del Chofer pertenece al perfil previsto y que `transfer.record`/`empty.record` son efectivos en C-001. Si falla, **no crea C-002**.
+4. Solo tras G0/G1 y aprobacion de TI: `./scripts/qa/t2CreateNextConcurrency.qa.ps1 -Execute`. Pide acuse exacto en consola.
+5. Resultado esperado: dos requests sobre C-001 en vuelo al mismo tiempo; 1 HTTP200 (C-002), 1 HTTP409 `T2_SUCCESSOR_ALREADY_EXISTS`, 2 grants heredados; retry del winning request_key entrega mismo ID con replay true.
+6. El runner consulta con el mismo JWT de Chofer los dos derechos de C-002 y exige **ambos PERMITTED=true**; no basta con contar los grants insertados.
+7. Postflight SQL: successor=1; inherited_grants=2; valid_inheritance_links=2; create_next_receipts=1; 2 eventos AUTO_INHERITED. **Nunca repetir la carrera tras resultado parcial sin reconciliar.**
+8. La medida de solapamiento HTTP no demuestra espera de locks en PG; la unicidad/serializacion se comprueban ademas en la BD.
 
 **G3 — Revocacion efectiva (PENDIENTE):**
 1. Ejecutar `scripts/qa/t2Db02NGetC002Grants.readonly.sql` en SQL Editor; obtener solo los UUID QA del sucesor y dos grants heredados. No adjuntarlos a issues publicos.

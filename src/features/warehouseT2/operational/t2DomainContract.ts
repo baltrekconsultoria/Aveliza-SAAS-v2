@@ -7,6 +7,18 @@
  */
 export type T2Id = string;
 
+/**
+ * Existing DB02-M `t2.loads` read-only projection. It is a logistical and
+ * authorization aggregate, not an implicit FK to tickets, weighing or stock.
+ * C-001 -> C-002 uniqueness and grant inheritance live in PostgreSQL.
+ */
+export interface T2LoadIdentity {
+  readonly id: T2Id;
+  readonly previousLoadId: T2Id | null;
+  readonly fleetUnitId: T2Id | null;
+  readonly assignedDriverProfileId: T2Id | null;
+}
+
 export interface T2ExternalSourceRef {
   readonly system: "T1_PURCHASE" | "T1_FARM_GUIDE" | "SHAREPOINT_TBR_CLIENTES" | "SHAREPOINT_TBR_CLIENTES_DETALLE";
   readonly externalId: string;

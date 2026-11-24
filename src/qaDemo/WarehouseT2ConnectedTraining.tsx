@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import {trainingClient} from './trainingTransport';
 const operations=['ARRIVAL','RECEIVE','MOVE','RESERVE','UNDO','AUTHORIZE','DEPART','RETURN_REQUEST','RETURN_ACCEPT'] as const;
 type Operation=typeof operations[number];
 const labels:Record<Operation,string>={ARRIVAL:'Llegada',RECEIVE:'Recepción',MOVE:'Movimiento',RESERVE:'Reserva',UNDO:'Anulación',AUTHORIZE:'Autorización',DEPART:'Despacho',RETURN_REQUEST:'Solicitar devolución',RETURN_ACCEPT:'Aceptar devolución'};
@@ -10,7 +11,7 @@ export function WarehouseT2ConnectedTraining(){
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false),pending=useRef<{fingerprint:string;key:string}|null>(null);
  async function run(action:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setMessage('');try{await action();}catch{setMessage('No se pudo completar. Verifique sesión, configuración QA y disponibilidad del piloto.');}finally{lock.current=false;setBusy(false);}}
- async function client(){const {supabase}=await import('../lib/supabase');return supabase;}
+ async function client(){return trainingClient;}
  return <section className="mx-auto max-w-4xl space-y-4 rounded border bg-white p-4 text-slate-900">
  <h1 className="text-xl font-bold">Entrenamiento conectado · Inventario sintético</h1>
  <p>Consola de validación QA. No utiliza inventario real. Los ejemplos son parámetros de ejercicio, no datos consultados del servidor.</p>

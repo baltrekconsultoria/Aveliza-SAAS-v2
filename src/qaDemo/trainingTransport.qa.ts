@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {createTrainingClient} from './trainingTransport';
+const calls:{url:string;init:RequestInit}[]=[];
+const mock:typeof fetch=async (input,init)=>{calls.push({url:String(input),init:init??{}});return new Response(JSON.stringify(String(input).includes('/token?')?{access_token:'fixture-jwt',expires_at:Math.floor(Date.now()/1000)+60}:{ok:true,code:'SYNTHETIC_COMMAND_OK'}),{status:200});};
+const client=createTrainingClient('sb_publishable_ci_fixture',mock);
+assert((await client.functions.invoke('t2-inventory-synthetic-pilot',{body:{}})).error);
+assert.equal(calls.length,0);
+assert.equal((await client.auth.signInWithPassword({email:'qa@example.invalid',password:'fixture'})).error,null);
+assert.equal((await client.functions.invoke('t2-inventory-synthetic-pilot',{body:{operation:'ARRIVAL'}})).data.ok,true);
+assert.equal(calls[1].url,'https://tvwjtuotawpamkgtiote.supabase.co/functions/v1/t2-inventory-synthetic-pilot');
+assert.equal(new Headers(calls[1].init.headers).get('Authorization'),'Bearer fixture-jwt');
+await client.auth.signOut({scope:'local'});
+assert.equal((await client.auth.getSession()).data.session,null);
+assert.equal(calls.length,3);
+await assert.rejects(createTrainingClient('sb_secret_not_allowed',mock).auth.signInWithPassword({email:'qa@example.invalid',password:'fixture'}));
+assert.equal(calls.length,3);
+console.log('A3 isolated training transport PASS');

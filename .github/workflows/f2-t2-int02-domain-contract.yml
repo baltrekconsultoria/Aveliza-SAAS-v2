@@ -61,6 +61,21 @@ jobs:
             echo 'STOP: INT-02 correction plan leaked into publicly deployed standalone' >&2
             exit 1
           fi
+      - name: Connected QA transport and separate build (offline)
+        env:
+          QA_CONNECTED_TRAINING: "1"
+          QA_TRAINING_PUBLISHABLE_KEY: "sb_publishable_ci_fixture_not_for_deployment"
+        run: |
+          set -eu
+          ./node_modules/.bin/tsx src/qaDemo/trainingTransport.qa.ts
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-connected/index.html
+          test -s dist-qa-connected/build-info.json
+          grep -R -q 't2-inventory-synthetic-pilot' dist-qa-connected/assets
+          if grep -R -q 't2-inventory-synthetic-pilot' dist-qa-standalone/assets; then
+            echo 'STOP: connected transport leaked into offline demo' >&2
+            exit 1
+          fi
       - name: No database or Edge deployment
         run: |
           echo "INT-02 only: no migrations applied, no JWT, no service keys, no network mutation."

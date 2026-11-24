@@ -198,6 +198,19 @@ assert.equal(availability(state, "TEMP").physical, returnBefore + 20);
 assert.equal(availability(state, "TEMP").available, 0, "return to TEMP must remain non-reservable");
 assert.equal(availability(state, "STOCK").physical, 30);
 assert.equal(state.demands.get("D1")?.pending, 20, "accepted return must not auto-reopen sale");
+// A return may be requested to STOCK, but not RECEIVED there under the default
+// fail-closed policy; its existence alone must never increase available stock.
+const directStockRequest: T2InventoryCommand = {
+  ...returnRequest, requestKey: "request-direct-stock", returnId: "RETURN-STOCK",
+  destinationBucketId: "STOCK", quantity: 10,
+};
+state = success(act(state, directStockRequest));
+const beforeDeniedStockReturn = state;
+denied(act(state, { ...base, kind: "RETURN_ACCEPT", requestKey: "accept-direct-stock",
+  returnId: "RETURN-STOCK", expectedDestinationVersion: availability(state, "STOCK").version,
+}), "RETURN_TO_STOCK_NOT_APPROVED", state);
+assert.equal(availability(state, "STOCK").physical, 30);
+assert.equal(state, beforeDeniedStockReturn);
 denied(act(state, { ...returnAccept, requestKey: "return-accept-again", expectedDestinationVersion: 3 }),
   "INVALID_STATE", state);
 assert.equal(act(state, returnAccept).replayed, true);

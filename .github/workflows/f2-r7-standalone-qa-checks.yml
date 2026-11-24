@@ -56,3 +56,35 @@ jobs:
           JS
           test ! -e dist-qa-standalone/.env.local
           test ! -e dist-qa-standalone/.env.production.local
+      - name: Create verified Hostinger QA ZIP (no deployment)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root=Path('dist-qa-standalone')
+          path=Path('aveliza-f2-r7-qa-hostinger.zip')
+          assert (root/'index.html').is_file()
+          with ZipFile(path,'w',ZIP_DEFLATED) as z:
+              for item in sorted(root.rglob('*')):
+                  if item.is_symlink():
+                      raise SystemExit('STOP: symlink in QA artifact')
+                  if not item.is_file():
+                      continue
+                  relative=item.relative_to(root).as_posix()
+                  if any(part.startswith('.env') for part in relative.split('/')):
+                      raise SystemExit('STOP: env file in QA artifact')
+                  z.write(item, relative)
+          with ZipFile(path) as z:
+              names=set(z.namelist())
+              assert 'index.html' in names
+              assert 'build-info.json' in names
+              assert any(name.startswith('assets/') for name in names)
+          print('QA-only Hostinger ZIP verified; not uploaded to hosting')
+          PY
+      - name: Upload reviewed QA ZIP as GitHub Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aveliza-f2-r7-qa-hostinger
+          path: aveliza-f2-r7-qa-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14

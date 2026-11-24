@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   calculateT2SignedLoss, planT2Correction, resolveT2EffectiveWeighing,
   validateT2DomainSnapshot,
-  type T2DomainSnapshot, type T2WeighingIdentity,
+  type T2DomainSnapshot, type T2WeighingIdentity, type T2DomainIssueCode,
 } from "./t2DomainContract";
 
 const w1: T2WeighingIdentity = {
@@ -33,7 +33,7 @@ const base: T2DomainSnapshot = {
 const snapshot = (change: Partial<T2DomainSnapshot>): T2DomainSnapshot => ({ ...base, ...change });
 const codes = (data: T2DomainSnapshot, options?: { allowUnitsWithoutCrates?: boolean }) =>
   validateT2DomainSnapshot(data, options).map(issue => issue.code);
-const has = (data: T2DomainSnapshot, code: string) => assert.ok(codes(data).includes(code), `missing validation ${code}`);
+const has = (data: T2DomainSnapshot, code: T2DomainIssueCode) => assert.ok(codes(data).includes(code), `missing validation ${code}`);
 
 // FQA-21, 22, 23, 24, 25, 26, 35:
 // one ticket has weighings from two different T1 lots, one outbound customer list.

@@ -1,0 +1,64 @@
+name: F2 T2 INT-02 domain contracts (no deploy)
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-int02-domain-contract-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-operational-integration-foundation-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  domain-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install lockfile dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run lint
+      - name: INT-02 pure domain test suite
+        run: ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+      - name: INT-01 fail-closed permissions regression
+        run: ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
+      - name: Confirmed SharePoint source mapping regression
+        run: |
+          npm run qa:warehouse-t2-sales-order-mapping
+          npm run qa:warehouse-t2-sharepoint-sales-order-adapter
+          npm run qa:warehouse-t2-sales-order-eligibility
+      - name: Existing dispatch sheet and route regressions
+        run: |
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+          npm run qa:warehouse-t2-dispatch-sheet
+      - name: Standalone QA remains isolated and publicly synthetic
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          test -s dist-qa-standalone/build-info.json
+          test -d dist-qa-standalone/assets
+          if grep -R -l 'units_without_crates_not_approved' dist-qa-standalone/assets; then
+            echo 'STOP: INT-02 contract leaked into publicly deployed standalone' >&2
+            exit 1
+          fi
+          if grep -R -l 'EXPLICIT_VOID_PERMISSION' dist-qa-standalone/assets; then
+            echo 'STOP: INT-02 correction plan leaked into publicly deployed standalone' >&2
+            exit 1
+          fi
+      - name: No database or Edge deployment
+        run: echo "INT-02 only: no migrations applied, no JWT, no service keys, no network mutation."

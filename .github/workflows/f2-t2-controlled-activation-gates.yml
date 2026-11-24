@@ -45,9 +45,9 @@ jobs:
       - name: Typecheck Edge adapter and controlled client
         run: |
           deno --version
-          deno check supabase/functions/t2-inventory-pilot/index.ts supabase/functions/t2-inventory-pilot/handler_test.ts scripts/qa/t2-a2-preflight.ts
+          deno check --node-modules-dir=none supabase/functions/t2-inventory-pilot/index.ts supabase/functions/t2-inventory-pilot/handler_test.ts scripts/qa/t2-a2-preflight.ts
       - name: Run 20 handler tests without network or environment permissions
-        run: deno test supabase/functions/t2-inventory-pilot/handler_test.ts
+        run: deno test --node-modules-dir=none supabase/functions/t2-inventory-pilot/handler_test.ts
       - name: Isolated QA build excludes pilot source
         env:
           QA_DISPATCH_EXPERIMENT: "0"

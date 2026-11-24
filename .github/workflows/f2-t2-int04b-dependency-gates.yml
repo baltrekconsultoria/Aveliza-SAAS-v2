@@ -1,0 +1,139 @@
+name: F2 T2 INT04-B dependency gates - no remote changes
+
+on:
+  push:
+    branches:
+      - feat/f2-t2-int04b-dependency-gates-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-int04-postgres-transactional-contract-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  migration-reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: int04b-ephemeral
+          POSTGRES_DB: int04b_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d int04b_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPORT: "5432"
+      PGDATABASE: int04b_disposable
+      PGPASSWORD: int04b-ephemeral
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify DB target is ephemeral and no remote credentials
+        run: |
+          set -eu
+          test "$PGHOST" = "127.0.0.1"
+          test "$PGDATABASE" = "int04b_disposable"
+          test -z "$(printenv DATABASE_URL || true)"
+          test -z "$(printenv SUPABASE_DB_URL || true)"
+          test "$(psql -Atqc 'SELECT current_database()')" = "int04b_disposable"
+      - name: Recreate original DB02-M and DB02-N functions
+        run: |
+          set -eu
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
+      - name: Forward-fix old functions and validate exact final fingerprints
+        run: |
+          set -eu
+          psql -v ON_ERROR_STOP=1 -f docs/int04b/DB02N_G1_FORWARD_RECONCILIATION_REVIEW.sql
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_subject_eligible(uuid,uuid,text)'::regprocedure))")" = "1b2d4753e95df49f72d2311934e4d0f2"
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_permission_command(uuid,text,jsonb,uuid)'::regprocedure))")" = "b388a3e7a2ec4fd409988da5780a5b31"
+          test "$(psql -Atqc "SELECT md5(pg_get_functiondef('t2.private_revoke_preview(uuid,uuid,text)'::regprocedure))")" = "a22845dbe651358221e5cda3ad668f86"
+      - name: Re-run forward-fix as no-op; no database history repair
+        run: |
+          set -eu
+          psql -v ON_ERROR_STOP=1 -f docs/int04b/DB02N_G1_FORWARD_RECONCILIATION_REVIEW.sql 2>&1 | tee forward-replay.log
+          test "$(grep -c 'INT04B_ALREADY_CORRECT' forward-replay.log)" = "3"
+          echo "INT04B G1 forward compatibility and no-op PASS in disposable PostgreSQL"
+
+  source-binding-and-dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install exact lockfile without fixes
+        run: npm ci --no-audit --no-fund
+      - name: Type check and source binding verification
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+      - name: Read-only npm audit triage (no automatic fixes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > npm-audit-all.json || true
+          npm audit --omit=dev --json > npm-audit-prod.json || true
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          for(const [label,path] of [['all','npm-audit-all.json'],['prod','npm-audit-prod.json']]){
+            let obj;
+            try { obj=JSON.parse(readFileSync(path,'utf8')); }
+            catch { throw Error('INT04B audit output not valid JSON for '+label); }
+            if(obj.error){throw Error('INT04B audit service error for '+label+': '+JSON.stringify(obj.error).slice(0,300));}
+            const v=obj.metadata?.vulnerabilities;
+            if(!v)throw Error('INT04B audit metadata missing for '+label);
+            console.log('INT04B_AUDIT_COUNTS '+label+' '+JSON.stringify(v));
+            const items=Object.entries(obj.vulnerabilities??{}).map(([name,detail])=>({
+              package:name,severity:detail.severity,isDirect:detail.isDirect,
+              fixAvailable:detail.fixAvailable===false?'no':'available-or-breaking',
+              via:detail.via?.length??0,
+            })).sort((a,b)=>a.package.localeCompare(b.package));
+            console.log('INT04B_AUDIT_PACKAGES '+label+' '+JSON.stringify(items));
+          }
+          NODE
+          echo "INT04B npm audit diagnostic completed; never ran npm audit fix"
+      - name: Detail high/critical advisories and dependency ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --json > security-summary.json || true
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const data=JSON.parse(readFileSync('security-summary.json','utf8'));
+          for(const [name,d] of Object.entries(data.vulnerabilities??{})){
+            if(d.severity!=='critical'&&d.severity!=='high')continue;
+            console.log('INT04B_PRIORITY '+JSON.stringify({
+              name,severity:d.severity,range:d.range,
+              fixAvailable:d.fixAvailable,nodes:d.nodes?.slice(0,4)??[],
+            }));
+          }
+          NODE
+          npm explain proxy-addr | tail -n 45
+          npm explain body-parser | tail -n 40
+      - name: Verify standalone QA does not bundle unapproved source mappings
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          if grep -R -l 'PENDING_SERVER_ATTESTATION' dist-qa-standalone/assets; then
+            echo "STOP: unapproved INT04B source proposal reached public QA bundle" >&2
+            exit 1
+          fi

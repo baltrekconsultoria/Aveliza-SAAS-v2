@@ -33,6 +33,11 @@ jobs:
         run: ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
       - name: INT-01 fail-closed permissions regression
         run: ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
+      - name: Confirmed SharePoint source mapping regression
+        run: |
+          npm run qa:warehouse-t2-sales-order-mapping
+          npm run qa:warehouse-t2-sharepoint-sales-order-adapter
+          npm run qa:warehouse-t2-sales-order-eligibility
       - name: Existing dispatch sheet and route regressions
         run: |
           npm run qa:warehouse-t2-dispatch-board

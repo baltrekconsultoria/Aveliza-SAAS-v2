@@ -21,7 +21,23 @@ const dbUrl = Deno.env.get("T2_INVENTORY_PILOT_DB_URL") ?? "";
 const auth = supabaseUrl && publishable ? createClient(supabaseUrl, publishable, {
   auth: { persistSession: false, autoRefreshToken: false },
 }) : null;
-const sql = dbUrl ? postgres(dbUrl, {
+const dbCa = (Deno.env.get("T2_INVENTORY_PILOT_DB_CA") ?? "").trim();
+function validDbConfig(): boolean {
+  try {
+    const u = new URL(dbUrl);
+    return u.protocol === "postgresql:" &&
+      u.hostname === "aws-1-us-west-2.pooler.supabase.com" &&
+      u.port === "5432" && u.pathname === "/postgres" &&
+      u.username === "aveliza_t2_canary_ro.tvwjtuotawpamkgtiote" &&
+      !!u.password && u.search === "?sslmode=verify-full" && !u.hash &&
+      dbCa.startsWith("-----BEGIN CERTIFICATE-----") &&
+      dbCa.endsWith("-----END CERTIFICATE-----");
+  } catch { return false; }
+}
+// Explicit CA and hostname verification; no insecure fallback.
+// Remove sslmode from URI so postgres.js cannot override explicit TLS options.
+const sql = enabled && validDbConfig() ? postgres(dbUrl.split("?")[0], {
+  ssl: { ca: dbCa, rejectUnauthorized: true, servername: "aws-1-us-west-2.pooler.supabase.com" },
   max: 1, prepare: false, idle_timeout: 5, connect_timeout: 8,
 }) : null;
 

@@ -9,7 +9,7 @@
 
 Persistir el ciclo físico \`ARRIVAL → RECEIVE → MOVE → RESERVE → AUTHORIZE → DEPART → RETURN_REQUEST → RETURN_ACCEPT\`, con \`UNDO\` antes de autorizar y trazabilidad de lote/bucket, sin duplicar conteos.
 
-**INT-04-A (este PR):** SQL de revisión y test de funciones reales contra Postgres 17 descartable. **INT-04-B (pendiente):** migración formal versionada, permisos por operación/ámbito, Edge autenticada, QA HTTP/JWT y aceptación funcional. El hecho de que se ejecuten funciones SQL en CI no prueba un sistema operativo conectado.
+**INT-04-A (este PR):** SQL de revisión y test de funciones reales contra Postgres 17 descartable, **incluidas dos sesiones compitiendo por el mismo bucket**. **INT-04-B (pendiente):** migración formal versionada, permisos por operación/ámbito, Edge autenticada, QA HTTP/JWT y aceptación funcional. El hecho de que se ejecuten funciones SQL en CI no prueba un sistema operativo conectado.
 
 ## 2. Objetos propuestos; no existen en producción
 
@@ -63,16 +63,20 @@ Los tests de Postgres ejecutan estas funciones **reales**, no mocks, sobre fixtu
 - \`docs/int04/INT04_RELATIONAL_SCHEMA_REVIEW.sql\`: DDL **NO MIGRACIÓN** con checks/uniques/RLS.
 - \`docs/int04/INT04_PRIVATE_COMMANDS_REVIEW.sql\`: implementación SQL **NO DESPLEGADA** de comando privado.
 - \`scripts/qa/int04Bootstrap.disposable.sql\`: rol/supuestos mínimos en PG 17 temporal.
+- \`scripts/qa/int04ReferenceDb02M.disposable.sql\` y \`int04ReferenceDb02N.disposable.sql\`: copias estáticas de los dos archivos originales DB02-M/DB02-N recuperados de la rama QA #36. **No son migraciones nuevas**; se encuentran fuera de \`supabase/migrations\` porque INT-03 no contiene todavía los cambios no fusionados de DB-02-N.
+- \`scripts/qa/int04ConcurrentFixture.disposable.sql\`, \`int04ConcurrentA.disposable.sql\`, \`int04ConcurrentB.disposable.sql\`, \`int04ConcurrentRace.disposable.sh\`: prueba real de dos conexiones, lock y conflicto de versión con un único recibo, evento y reserva.
 - \`scripts/qa/int04TransactionalCommands.disposable.sql\`: transacciones reales, negativos, auditoría, rollback y guardas de privilegio.
 - \`.github/workflows/f2-t2-int04-disposable-postgres.yml\`: Postgres 17 solo en GitHub Actions (127.0.0.1) + TypeScript/INT03.
 
 **Gates INT-04:**
 
 1. **G0 - Estático y drift:** confirmar que \`t2\` sigue con 6 tablas y funciones DB02-N instaladas, sin inventario previo; revisar privilegios y migraciones G1. PASS read-only es evidencia, no despliegue.
-2. **G1 - PostgreSQL aislado:** CI PASS usando schema, SQL privado y tests transaccionales. Si falla, corregir hasta PASS; no hacerlo pasar por prueba E2E.
-3. **G2 - Concurrencia real con dos conexiones PG:** dos comandos sobre un mismo saldo usando versiones y claves distintas, un éxito y otro conflicto, sin sobre-reservas ni locks colgados. Requiere test separado de procesos.
+2. **G1 - PostgreSQL aislado:** pruebas SQL de schema, funciones reales, rollback, idempotencia y auditoría **PASS** en CI del 24/11/2026. No confundir con una prueba HTTP/JWT.
+3. **G2 - Concurrencia real con dos conexiones PG:** **PASS en CI del 24/11/2026**, dos comandos sobre un mismo saldo usando versiones y claves distintas; un éxito y un \`T2_INV_VERSION_CONFLICT\`, físico=10, reservado=8, una reserva y un evento. Test de dos procesos con subtransacciones independientes; no mide todavía P95 de espera bajo carga.
 4. **G3 - Autorización:** cerrar políticas por actor/duty/grant/ámbito; identificar \`loadId\`, empresa y ubicación del acto; identificar al actor desde JWT en Edge (jamás del payload cliente); mantener cero grants web directos.
 5. **G4 - Migración versionada y QA HTTP:** **antes de generar migración, reconciliar G1 DB02-N con su historial**; elegir versión CLI (v3 es local por defecto y requiere \`--remote\` explícito), crear migración mediante \`supabase migration new\` con flags verificadas por \`--help\`; aprobar cambio y rollback; después, bajo autorización, migrar a base compartida y ejecutar API autenticada. **Este PR no realiza G4**.
+
+**Evidencia CI:** [GitHub Actions #45447809108](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45447809108) verificó los pasos PostgreSQL y carrera en el entorno temporal. El resto de la suite TypeScript debe consultarse en el job antes de afirmar PASS total.
 
 **No ejecutar \`docs/int04/*.sql\` en Supabase remoto ni \`db push\` desde una rama sin reconciliar.** El Netlify Fase 2 continúa siendo simulador R7.
 

@@ -1,55 +1,22 @@
-# Project Status
+# Estado del proyecto Aveliza
 
-Estado real al 2026-09-24, sobre la rama `feat/product-priority-order`. Basado en el código, `supabase/migrations/` y QA local; no implica que los cambios locales estén desplegados en Supabase Cloud.
+**Corte de evidencia. 24/11/2026.** El estado corresponde al alcance indicado en cada fila. Consulta el [roadmap](ROADMAP.md) para dependencias y el [índice de continuidad](HANDOFF.md) para retomar un frente.
 
-Ver también: [BUSINESS_RULES.md](BUSINESS_RULES.md) para el detalle de cada regla.
+**Referencia de integración.** GitHub identifica `development` como rama predeterminada. El HEAD consultado es [`b1b6f0d`](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/commit/b1b6f0d17bb1d6ee6efe7e0b78b6a81a45311926). GitHub muestra el [PR #31](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/31) integrado y el [PR #30](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/30) en borrador.
 
-## PENDIENTE DE APLICAR A CLOUD (implementado local, no desplegado)
+| Frente | Implementación y validación acreditadas | Integración | Despliegue | Aprobación funcional |
+| --- | --- | --- | --- | --- |
+| F1 · Compras y T1 | Modularización concluida según el contexto histórico. La release del 24/09 es la base utilizada por F2. El estado anterior registra QA local de Pedidos/Rutas con alcances distintos. | La rama `development` contiene evolución de T1, incluido el reporte de kilometraje de solo lectura del [PR #26](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/26). | Versión y esquema actuales por confirmar con el equipo. | Hay aceptaciones parciales históricas. Cierre integral de F1 por confirmar con el equipo. |
+| [F2 · Almacén, HMI y despacho](handoff/F2_WAREHOUSE_DISPATCH.md) | Baselines y vistas de QA versionadas en ramas F2. B3-A/B3-B tienen evidencia local con MOCK y un guion de aceptación preparado. | Checkpoint B3B en `bb097df` en local. Hay trabajos separados en GitHub. | Paquetes QA locales. Versión instalada y perímetro de Hostinger QA por confirmar. | Existen acuerdos parciales. Aceptación del flujo operativo por escenarios pendiente. |
+| [F2 · SharePoint](handoff/F2_SHAREPOINT.md) | Candidato SP-06 protegido. La auditoría de referencia, navegador y las variantes simuladas tienen resultados locales. | R7 en `e070168` como integración local de referencia. SP-11B sin integrar. SP-11E en propuesta privada. | Evidencia histórica del lector v6. Correspondencia operativa con la identidad de aplicación y permiso efectivo pendientes. | El diagnóstico delegado tiene alcance técnico limitado. SP-12 en **NO-GO**. |
+| [F2 · Permisos y RLS](handoff/F2_PERMISSIONS_RLS.md) | DB-02-M documenta base privada en Supabase compartido. DB-02-N registra QA restringida con JWT y un intento separado de concurrencia HTTP que terminó en 400. Se versionó un ajuste con validación en vivo pendiente. | [PR #30](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/30) abierto en borrador. `development` conserva migraciones históricas de lectura QA. | Evidencia histórica de cambios privados autorizados en el entorno compartido y de la función v1. El ajuste posterior figura pendiente de redespliegue en la fuente revisada. | Diseño P06 ratificado por TI. La habilitación operativa y el cierre de las pruebas de concurrencia siguen pendientes. |
+| [F2 · Balanzas](handoff/F2_SCALES.md) | HW01 de lectura y HW02/HW03 de piloto documentados. HW05B ensayado con TCP simulado, con sincronización de código y CI pendiente según su nota de versionado. | Paquetes e integración QA en rama local. HW01–HW05 publicados en ramas de trabajo con alcances diferentes. | El documento de HW05B reporta HW03 en el equipo del cliente a ese corte. Instalación actual y operación con hardware real por confirmar con TI. | Confirmar captura supervisada, criterios de estabilidad y aceptación del operador. |
+| Hostinger y releases | Preflight y empaquetado con PostHog incluidos en el PR #31. [Guía del release](HOSTINGER_POSTHOG_RELEASE_RUNBOOK_20261123.md). | PR #31 integrado en `development`. | Confirmar por entorno la versión publicada y las verificaciones posteriores. | Aceptación de F2 y autorización de despliegue por entorno pendientes de evidencia. |
 
-- `supabase/migrations/20260922204549_purchasing_companies_compatibility.sql`: crea el catálogo `purchasing_companies`, agrega la FK y snapshots de razón social compradora a `purchase_orders`, y actualiza las RPC comerciales. Durante el rollout local, la RPC acepta temporalmente payloads sin `purchasing_company_id` para no romper el frontend anterior. **Pendiente post-deploy:** volver obligatorio el campo en backend; esta compatibilidad no es una regla funcional definitiva.
-- `supabase/migrations/20260902130000_route_cancel_and_annul.sql`: crea `public.cancel_route(jsonb)` y `public.annul_route(jsonb)` (nunca existieron pese a que el esquema y `docs/ROUTES_CLOUD_CONTRACT.md` ya los contemplaban desde la migración fundacional) y amplía `notifications_type_check` con `route_cancelled`/`route_annulled`. **No aplicada aún a Supabase Cloud** — pendiente de checkpoint de revisión antes de `supabase db push`.
-- Fix en `EditRouteModal.tsx`: "Guardar cambios" no se habilitaba tras reasignar Chofer porque dependía de una vista previa (`preview !== null`) que cualquier edición invalidaba sin volver a pedirla automáticamente. `handleSave` ahora obtiene la vista previa on-demand si falta, en vez de exigir un clic manual previo en "Ver vista previa".
-- UI de "Cancelar ruta"/"Anular ruta" en `RouteDetailModal.tsx` (Programador T1/Administrador), con panel de motivo obligatorio inline (sin `window.confirm`, sin modal nuevo).
+## Pendientes históricos de F1
 
-## DONE
+- El corte de septiembre marcó la aplicación en Cloud de migraciones de corrección, cancelación y anulación de Rutas como pendiente de verificación. Conciliar con el entorno autorizado antes de reutilizar ese estado.
+- Sigue sin decisión acreditada en este inventario la restricción a la reasignación de Chofer o recursos con la Ruta en operación física.
+- Confirmar con el equipo el estado de los datos maestros, QA de Chofer, configuración de Power BI y deuda de pruebas antes de cerrar F1 en el planning.
 
-- Ticket **“MENSAJES CON RESUMEN DE PEDIDOS”**: Programación de Rutas dispone de un modal por fecha para resumir Rutas vigentes por proveedor. Recupera todas las páginas operativas (200 por solicitud), deriva en memoria el ordinal por proveedor antes de la selección y renumera al excluirse una Ruta cancelada/anulada. Valida detalle, empresa compradora y líneas antes de generar; permite vista previa, copia y apertura manual de WhatsApp Web sin teléfono, API ni cambios de Supabase. `ARRIBO APROX` queda fuera de alcance.
-- Ticket **“ORDEN DE ITEMS”**: prioridad visual centralizada para líneas de Pedido y Ruta: Pollo Macho, Pollo Hembra, Gallinas, Pavos y Otros. El helper es puro, no muta sus entradas y conserva el orden relativo dentro de cada grupo. Es exclusivamente de renderizado/resumen: no modifica `display_order`, relaciones ni datos existentes; no hay backfill ni migración SQL. QA visual de Administrador PASS en lista, detalle y edición de Pedido; creación, detalle y edición de Ruta; y responsive. El flujo de Chofer fue revisado estáticamente mediante el helper compartido; no se registra QA manual de Chofer.
-- Ticket **“MÓDULO T1 NO PERMITE CORREGIR”**: corregida la regresión de `tg_route_lines_integrity_audit()` mediante `20260923150306_fix_scheduled_route_line_edits.sql`. Administrador y Programador T1 pueden corregir `assigned_crates`, `planned_average_weight_kg`, `price_category` y `display_order` mientras la Ruta está en `scheduled`; esos campos siguen inmutables después. El flujo de carga directa del Chofer para registrar `actual_*` desde `scheduled` permanece sin cambios. QA local completo PASS, incluidos permisos, sobrecapacidad con y sin confirmación, snapshots de capacidad, lifecycle y validación visual.
-- Catálogo de Destinos (`destinations`, `DEST-nnn`), catalog-backed, soft-deactivate, snapshot en `routes.destination_snapshot`.
-- Catálogo de Orígenes (`origins`, `ORG-nnn`), `origin_id` obligatorio en Ruta nueva, snapshot en `routes.origin`, seed desde datos históricos reales.
-- Razón social compradora en Pedidos: catálogo `purchasing_companies` (`PCO-nnn`), FK + snapshots inmutables al crear; históricos sin la terna se muestran como “Pendiente de asignación histórica” y esperan backfill manual de negocio.
-- Categoría de precio ampliada de 1–4 a **0–4**, default 1.
-- Logística por Ruta (farm/carrier/destination/origin propios de `routes`, no solo heredados del Pedido).
-- Reactivación de asignación de flota (crea fila nueva vía `reactivated_from_assignment_id`, nunca reabre la histórica).
-- Registro directo de carga del Chofer (`finish_loading_and_depart` como única acción real; hitos intermedios retenidos solo por compatibilidad).
-- **Peso Bruto** (`routes.gross_weight_kg`) reemplazando el "Peso promedio real (kg)" por línea — migración `20260827100000` aplicada a Cloud; RPCs `finish_loading_and_depart`/`update_completed_route_actuals`/`driver_route_detail` actualizados.
-- Fix de routing: módulo Orígenes devolvía 404 por faltar su entrada en `moduleRoutes.ts` — corregido.
-- Fix de UX: buscador del `SearchableSelect` de Transportista (en Nuevo Chofer) perdía el foco hacia "Nombre completo" por un focus-trap incompatible con el panel portado a `document.body` — corregido en los 3 modales afectados (`DriverFormModal`, `TrailerFormModal`, `FleetUnitFormModal`).
-- Fix funcional: "Transportista" en la asignación de flota vigente mostraba "Sin transportista" para choferes flexibles porque leía el `carrier_id` del chofer en vez del de la Unidad asignada (`fleet_units.carrier_id`) — corregido.
-- Fix de crash: `NewMileageLogForm` (Registrar recorrido) lanzaba `routes.map is not a function` por consumir mal el resultado de `listMyRoutes()`; corregido reutilizando el hook `useMyRoutes`.
-
-## IN QA
-
-- Ninguno pendiente identificado al momento de este documento — los últimos fixes funcionales fueron confirmados por el usuario en el checkpoint previo a esta auditoría documental. Si se detecta una regresión, agregarla aquí antes de reportarla como DONE.
-
-## PENDING
-
-- `VITE_POWER_BI_PUBLIC_URL` (referenciado en `DEVELOPMENT_RULES.md`) no pudo confirmarse en el código auditado — verificar si el módulo Power BI la usa realmente antes de darla por vigente.
-- Formalización de `docs/specs/` y `docs/adr/` como proceso vivo hacia adelante (la estructura ya existe desde esta auditoría — falta que el equipo la use en el próximo cambio funcional real).
-
-## BUSINESS_RULE_REVIEW_PENDING
-
-- **Reasignación de Chofer durante operación física** (`update_route` con la Ruta en `moving`/`at_farm`/`loading`): el comportamiento vigente (heredado, sin cambios en este checkpoint) permite reasignar chofer/unidad/tráiler incluso con la Ruta ya en curso, sujeto solo a `route_active_resource_conflict` (no duplicar el nuevo recurso en otra Ruta activa). No hay una regla de negocio explícita que decida si esto debería restringirse más (p. ej. bloquear reasignación una vez que la Ruta llegó a granja o inició carga). Se documenta como pendiente de decisión de negocio; no se modificó en este checkpoint.
-
-## KNOWN DATA ISSUE (no es bug de código)
-
-- **Capacidad NULL en maestros de Flota**: unidades/carretas con `capacity_crates`/`max_payload_kg` en `NULL` muestran "No definida"/"0 jabas · 0 kg" — es el comportamiento correcto ante un dato maestro incompleto (nunca se debe inventar un valor). Corregir cargando el dato real en el catálogo de Unidades/Carretas, no en código. Caso confirmado: unidad `UNT-029` y carreta `TRL-013`.
-- **Perfil `driver` sin vínculo en `drivers`**: un usuario con `profiles.role = 'driver'` pero sin fila en `drivers.profile_id` correspondiente no puede operar Mi Carga (`driver.profile_not_linked`, mensaje amigable ya implementado). Es un problema de vinculación de datos a resolver por un administrador, no un bug de la RPC — confirmado con un caso real durante QA. No vincular perfiles a ciegas sin evidencia de qué chofer real corresponde.
-
-## TECH DEBT
-
-- Sin suite de tests automatizada — `npm run lint` es únicamente `tsc --noEmit` (typecheck), no hay tests unitarios/e2e.
-- Bundle de producción supera 500 kB tras minificación (advertencia de Vite en build) — candidato a code-splitting si el tamaño se vuelve un problema real de carga.
-- `docs/ROUTES_CLOUD_CONTRACT.md` (2412 líneas) sigue siendo la referencia técnica más profunda de Rutas, pero solo se corrigió quirúrgicamente (categoría de precio, tabla física, nota de vigencia) — no se reescribió íntegramente; puede seguir teniendo menciones narrativas puntuales a campos ya retirados (`estimated_to_farm_minutes` y similares) en secciones de ejemplo/prosa no corregidas una por una.
-- Varios documentos históricos de diseño pre-migración (`docs/CATALOG_*.md`, `docs/FLEET_CLOUD_DECISIONS.md`, `docs/PURCHASE_ORDERS_*.md`, `docs/SUPABASE_ARCHITECTURE.md`, `AI_CONTEXT.md`, `PROJECT_SPEC.md`) quedaron marcados como históricos con banner y enlace al canónico correspondiente, en vez de eliminados — es deuda documental aceptada, no un error.
+Consulta el [corte original del 24/09/2026](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/b1b6f0d17bb1d6ee6efe7e0b78b6a81a45311926/docs/PROJECT_STATUS.md) para el detalle histórico.

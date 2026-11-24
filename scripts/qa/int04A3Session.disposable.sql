@@ -2,20 +2,21 @@
 BEGIN;
 CREATE SCHEMA auth;
 CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);
+COMMIT;
 \ir ../../docs/int04/INT04_A3_SESSION_GUARD_REVIEW.sql
 -- The review script commits its DDL; all following fixture data is rolled back.
 BEGIN;
-INSERT INTO public.profiles(id,is_active,role) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,'administrator');
+INSERT INTO public.profiles(id,is_active,role) VALUES ('a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3',true,'administrator');
 INSERT INTO auth.sessions VALUES
- ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',clock_timestamp()+interval '1 hour'),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',clock_timestamp()-interval '1 hour');
-INSERT INTO t2_inventory_qa.pilot_actors VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
-INSERT INTO t2_inventory_qa.pilot_grants VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ARRIVAL',clock_timestamp()+interval '1 hour');
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3',clock_timestamp()+interval '1 hour'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3',clock_timestamp()-interval '1 hour');
+INSERT INTO t2_inventory_qa.pilot_actors VALUES ('a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3',true);
+INSERT INTO t2_inventory_qa.pilot_grants VALUES ('a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3','ARRIVAL',clock_timestamp()+interval '1 hour');
 INSERT INTO t2_inventory_qa.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit) VALUES ('10000000-0000-4000-8000-000000000001','SYNTHETIC_QA','QA','TEMPORAL','QA-LOT','QA-PRODUCT','UND');
 UPDATE t2_inventory_qa.pilot_control SET enabled=true,expires_at=clock_timestamp()+interval '1 hour';
 SET SESSION AUTHORIZATION aveliza_t2_pilot_rw;
 DO $qa$
-DECLARE actor uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; sid uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; k uuid:='50000000-0000-4000-8000-000000000001'; payload jsonb:='{"arrival_ref":"QA-SESSION","bucket_id":"10000000-0000-4000-8000-000000000001","lot_ref":"QA-LOT"}';
+DECLARE actor uuid:='a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3'; sid uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; k uuid:='50000000-0000-4000-8000-000000000001'; payload jsonb:='{"arrival_ref":"QA-SESSION","bucket_id":"10000000-0000-4000-8000-000000000001","lot_ref":"QA-LOT"}';
 BEGIN
  IF (t2_inventory_qa.execute_session_command(actor,sid,'ARRIVAL',payload,k)->>'ok') IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'A3_SESSION_COMMAND_FAILED'; END IF;
  IF (t2_inventory_qa.execute_session_command(actor,sid,'ARRIVAL',payload,k)->>'replayed') IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'A3_SESSION_REPLAY_FAILED'; END IF;
@@ -38,7 +39,7 @@ SET SESSION AUTHORIZATION aveliza_t2_pilot_rw;
 DO $qa$
 BEGIN
  BEGIN
- PERFORM t2_inventory_qa.execute_session_command('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','ARRIVAL','{}','50000000-0000-4000-8000-000000000001');
+ PERFORM t2_inventory_qa.execute_session_command('a3a3a3a3-a3a3-43a3-83a3-a3a3a3a3a3a3','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','ARRIVAL','{}','50000000-0000-4000-8000-000000000001');
  RAISE EXCEPTION 'A3_REVOKED_ACCEPTED';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'A3_SESSION_DENIED' THEN RAISE; END IF; END;
 END $qa$;

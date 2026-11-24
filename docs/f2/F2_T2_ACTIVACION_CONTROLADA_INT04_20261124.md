@@ -36,7 +36,7 @@ La autorización de DB02-N para generar/revocar C-002 **no se reutiliza** como a
 
 La rama QA **DB02-N** contiene las migraciones verdaderas originales; las ramas INT-02/03/04 son incrementos basados en la cadena INT-01. No mezclar SQL por copia manual ni ejecutar `db push` desde #39/#40.
 
-1. Revisar/aceptar PR #43 contra `qa/db02n-concurrency-revocation-closure-20261124`. Archivo nuevo **CLI-generated** `supabase/migrations/20261124174833_db02n_g1_forward_reconciliation.sql`, sin cambiar originales DB02-M/N.
+1. Revisar/aceptar PR #43 contra `qa/db02n-concurrency-revocation-closure-20261124`. Archivo nuevo **CLI-generated** `supabase/migrations/20261124181213_db02n_g1_forward_reconciliation.sql`, sin cambiar originales DB02-M/N.
 2. Revisar/aceptar PR #42 y ejecutar auditoría de dependencias sobre la rama de integración final, no únicamente sobre el PR aislado.
 3. Crear rama final de integración desde el árbol **completo** de migraciones. Incorporar por merge/cherry-pick supervisado los cambios de INT-02/03/04, G1 y seguridad; resolver conflictos y revisar `git diff --check`, `npm ci`, `npm run lint`, suite T2 y build.
 4. En el checkout integrado ejecutar `npx supabase --version`, `npx supabase migration list --help` y `npx supabase migration list` (CLI 2.x enlazado; NO comando mutante). Para CLI v3, `migration list --remote`. Comparar exactamente versiones en SQL local vs `supabase_migrations.schema_migrations` remoto.

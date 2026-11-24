@@ -49,7 +49,7 @@ El gateway `t2-permissions` valida solo que `revoke.payload` sea objeto; no vali
 
 ## 3. Secuencia GO / NO GO para TI
 
-**G0 — Preparacion de entorno (NO GO actual):** acreditar backup/restauracion y ventana autorizada para la base compartida. Identidad Admin QA y Chofer QA disponibles sin compartir passwords ni JWT. El runner de carrera se niega a ejecutar si falta el JWT del Chofer o sus permisos efectivos. NO crear proyecto Supabase adicional ni activar escrituras desde Netlify publico.
+**G0 — Preparacion de entorno (NO GO actual):** la organizacion Supabase que aloja este proyecto fue verificada el 24/11/2026 en plan **Free**, sin backups diarios automaticos incluidos en ese plan. Acreditar exportacion de base con la CLI o pg_dump de PostgreSQL, copia fuera de linea, ensayo de restauracion en Postgres descartable y ventana autorizada para la base compartida. No asumir respaldo por el solo hecho de que el proyecto esta activo. Identidad Admin QA y Chofer QA disponibles sin compartir passwords ni JWT. El runner de carrera se niega a ejecutar si falta el JWT del Chofer o sus permisos efectivos. NO crear proyecto Supabase adicional ni activar escrituras desde Netlify publico.
 
 **G1 — Aplicar parche acotado a funciones (PENDIENTE):**
 - Verificar `pg_get_functiondef` y cotejar dos predicados + validador NULL con el SQL propuesto.

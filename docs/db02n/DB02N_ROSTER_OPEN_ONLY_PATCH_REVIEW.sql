@@ -1,8 +1,8 @@
 -- DB-02-N-ROSTER-FIX: REVIEW ONLY. NOT A MIGRATION. DO NOT RUN without TI-approved backup.
 -- Evidence 24-Nov-2026: current T1 roster is active iff end_date IS NULL.
 -- Old predicate counted one open and one finished-today assignment as active.
--- This file changes TWO predicate occurrences and preserves all other DB02-N
--- function logic. Convert to a CLI-generated migration only AFTER code review,
+-- This file changes TWO roster predicates; also rejects NULL revoke mode explicitly.
+-- All other DB02-N function logic is preserved. Convert to a CLI-generated migration only AFTER code review,
 -- local Postgres testing, explicit authorization and backup verification.
 -- Source: existing installed 20261120234927 DB02-N migration; never rerun it.
 BEGIN;
@@ -11,10 +11,13 @@ DO $verify$
 BEGIN
   IF to_regprocedure('t2.private_subject_eligible(uuid,uuid,text)') IS NULL
     OR to_regprocedure('t2.private_permission_command(uuid,text,jsonb,uuid)') IS NULL
+    OR to_regprocedure('t2.private_revoke_preview(uuid,uuid,text)') IS NULL
   THEN RAISE EXCEPTION 'STOP: DB02N existing functions not installed'; END IF;
   IF position('a.end_date>=current_date' IN pg_get_functiondef('t2.private_subject_eligible(uuid,uuid,text)'::regprocedure))=0
     OR position('a.end_date>=current_date' IN pg_get_functiondef('t2.private_permission_command(uuid,text,jsonb,uuid)'::regprocedure))=0
   THEN RAISE EXCEPTION 'STOP: existing predicates differ; review drift before patch'; END IF;
+  IF position('p_mode NOT IN' IN pg_get_functiondef('t2.private_revoke_preview(uuid,uuid,text)'::regprocedure))=0
+  THEN RAISE EXCEPTION 'STOP: revoke validator drifted; review before patch'; END IF;
 END $verify$;
 
 CREATE OR REPLACE FUNCTION t2.private_subject_eligible(
@@ -256,8 +259,36 @@ BEGIN
  RETURN v_result;
 END $command$;
 
+CREATE OR REPLACE FUNCTION t2.private_revoke_preview(p_actor uuid,p_grant uuid,p_mode text)
+ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $preview$
+DECLARE v_out jsonb;
+BEGIN
+ IF NOT t2.private_manager(p_actor) THEN RAISE EXCEPTION 'T2_FORBIDDEN'; END IF;
+ IF p_mode IS NULL OR p_mode NOT IN ('LOAD_ONLY','SUBTREE') THEN RAISE EXCEPTION 'T2_INVALID_MODE'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM t2.action_grants WHERE id=p_grant) THEN
+   RAISE EXCEPTION 'T2_NOT_FOUND';
+ END IF;
+ WITH RECURSIVE chain(id,path) AS (
+   SELECT id,ARRAY[id] FROM t2.action_grants WHERE id=p_grant
+   UNION ALL
+   SELECT c.id,chain.path||c.id FROM t2.action_grants c
+   JOIN chain ON c.inherited_from_grant_id=chain.id
+   WHERE p_mode='SUBTREE' AND NOT c.id=ANY(chain.path)
+ )
+ SELECT jsonb_build_object(
+    'mode',p_mode,
+    'affected_count',count(*) FILTER(WHERE g.revoked_at IS NULL),
+    'grants',COALESCE(jsonb_agg(jsonb_build_object(
+       'grant_id',g.id,'load_id',g.load_id,'action_code',g.action_code
+    ) ORDER BY g.id) FILTER(WHERE g.revoked_at IS NULL),'[]'::jsonb))
+ INTO v_out
+ FROM chain JOIN t2.action_grants g ON g.id=chain.id;
+ RETURN v_out;
+END $preview$;
+
 -- Preserve existing access: only trusted server connector may invoke private functions.
 REVOKE ALL ON FUNCTION t2.private_subject_eligible(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION t2.private_permission_command(uuid,text,jsonb,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION t2.private_revoke_preview(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 
 COMMIT;

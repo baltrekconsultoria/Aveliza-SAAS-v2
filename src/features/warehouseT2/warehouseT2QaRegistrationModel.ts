@@ -1,3 +1,4 @@
+import { isWarehouseT2QaWeighingActive, type WarehouseT2QaTicket } from "./warehouseT2QaTicketModel";
 import type { WarehouseT2PreviewCapture } from "./types";
 import { cloneWarehouseT2QaCaptureSnapshot } from "./warehouseT2QaCaptureSnapshot";
 
@@ -23,12 +24,15 @@ export interface WarehouseT2QaRegistration {
 }
 
 export interface WarehouseT2QaRegistrationRequest {
+  tickets: readonly WarehouseT2QaTicket[];
   captures: readonly WarehouseT2PreviewCapture[];
   registrations: readonly WarehouseT2QaRegistration[];
   captureId: string | null;
   syntheticDestinationId: string | null;
   registeredAt: string;
 }
+
+export const isWarehouseT2QaCaptureCurrent = (tickets: readonly WarehouseT2QaTicket[], captureId: string): boolean => !tickets.some(ticket => ticket.weighings.some(weighing => weighing.captureId === captureId && !isWarehouseT2QaWeighingActive(weighing)));
 
 export const isWarehouseT2QaDestinationId = (value: string | null): value is WarehouseT2QaDestination["id"] =>
   warehouseT2QaDestinations.some((destination) => destination.id === value);
@@ -48,6 +52,7 @@ export const pendingWarehouseT2QaRegistrationCount = (
  * or duplicate attempts return the original collection unchanged.
  */
 export const registerWarehouseT2QaCapture = ({
+  tickets,
   captures,
   registrations,
   captureId,
@@ -56,7 +61,7 @@ export const registerWarehouseT2QaCapture = ({
 }: WarehouseT2QaRegistrationRequest): readonly WarehouseT2QaRegistration[] => {
   if (captureId === null || !isWarehouseT2QaDestinationId(syntheticDestinationId)) return registrations;
   const capture = captures.find((candidate) => candidate.id === captureId);
-  if (!capture || isWarehouseT2QaCaptureRegistered(registrations, captureId)) return registrations;
+  if (!capture || !isWarehouseT2QaCaptureCurrent(tickets, captureId) || isWarehouseT2QaCaptureRegistered(registrations, captureId)) return registrations;
   return [{
     id: `qa-registration-${captureId}`,
     captureId,

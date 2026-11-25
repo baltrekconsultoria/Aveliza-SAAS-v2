@@ -107,7 +107,7 @@ const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta
 assert.match(hmi, /Array\.from\(\{ length: 7 \}/, "seven HMI ticket positions remain available");
 assert.match(hmi, /Siete posiciones de tickets QA/, "prototype lists become explicit QA ticket positions");
 assert.match(hmi, /Capturas de sesi.n QA . sin asignaci.n operativa/, "captures remain in the QA tray");
-assert.match(hmi, /Revisar capturas QA \(\{summary\.captureCount\}\)/, "the capture review action remains available");
+assert.match(hmi, /Revisar capturas QA \(\{props\.captures\.length\}\)/, "the capture review action remains available");
 assert.match(hmi, /role="dialog"/, "the QA tray remains an accessible dialog");
 assert.match(hmi, /event\.key === "Escape"/, "Escape closes the tray or cancels only preparation");
 assert.match(hmi, /Teclado t.ctil num.rico QA/, "the touch numeric editor remains distinct");
@@ -198,7 +198,7 @@ assert.match(hmi, /warehouse-t2-reweighing-title/, "reweighing confirmation has 
 assert.match(hmi, /bg-\[#fffbeb\][\s\S]*text-\[#111827\]/, "reweighing dialog uses explicit readable contrast");
 assert.match(hmi, /focus:ring-\[#1d4ed8\]/, "reweighing controls retain visible focus styling");
 assert.match(hmi, /Historial de tickets QA cerrados/, "closed-ticket history remains accessible in a separate dialog");
-assert.match(hmi, /summarizeWarehouseT2QaSession\(props\.captures\)/, "capture totals remain capture-derived");
+assert.match(hmi, /summarizeWarehouseT2QaSession\(currentCaptures\)/, "totals use current captures after annulment");
 assert.doesNotMatch(hmi, /DisabledReferenceButton/, "inoperative reference actions leave the workspace");
 assert.match(hmi, /Preparar registro QA/, "registration is separately prepared");
 assert.match(hmi, /Confirmar registro QA/, "registration requires confirmation");

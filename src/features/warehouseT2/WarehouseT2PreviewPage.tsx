@@ -157,7 +157,7 @@ export function WarehouseT2PreviewPage({ scaleProvider }: { scaleProvider?: Scal
     });
   }
   function confirmQaRegistration(captureId: string, syntheticDestinationId: string) {
-    setQaRegistrations((current) => registerWarehouseT2QaCapture({ captures, registrations: current, captureId, syntheticDestinationId, registeredAt: new Date().toISOString() }));
+    setQaRegistrations((current) => registerWarehouseT2QaCapture({ captures, tickets: ticketsRef.current, registrations: current, captureId, syntheticDestinationId, registeredAt: new Date().toISOString() }));
   }
   function selectShortcut(shortcut: WarehouseT2QaShortcut) {
     if (unitsMode) {

@@ -9,13 +9,14 @@ case "$P06_RO_BUNDLE" in "$RUNNER_TEMP"/*) ;; *) exit 1;; esac
 test -f "$P06_RO_SOURCE/manifest.sha256"
 test ! -e "$P06_RO_BUNDLE"
 mkdir -p "$P06_RO_BUNDLE" "$P06_RO_BUNDLE/repeat" "$P06_RO_BUNDLE/cache" "$P06_RO_BUNDLE/home" "$P06_RO_BUNDLE/tmp"
+builder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bundle-ro.mjs"
 cd "$P06_RO_SOURCE"
 sha256sum -c manifest.sha256
 deno --version | head -n 1 | grep -Eq '^deno 2\.5\.6([[:space:]]|$)'
 deno check --frozen --config deno.json index.ts
 # The source deno.json requires a frozen lock. Check its digest before and after bundling.
-deno bundle --platform=deno --output "$P06_RO_BUNDLE/index.js" index.ts
-deno bundle --platform=deno --output "$P06_RO_BUNDLE/repeat/index.js" index.ts
+node "$builder" "$P06_RO_BUNDLE/index.js"
+node "$builder" "$P06_RO_BUNDLE/repeat/index.js"
 cmp "$P06_RO_BUNDLE/index.js" "$P06_RO_BUNDLE/repeat/index.js"
 sha256sum -c manifest.sha256
 cd "$P06_RO_BUNDLE"

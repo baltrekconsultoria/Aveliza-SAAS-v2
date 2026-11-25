@@ -222,7 +222,9 @@ jobs:
           test "$PGHOST" = 127.0.0.1
           test "$PGDATABASE" = aveliza_persist06_disposable
           test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
-          node scripts/qa/persist07PostgrestHttp.qa.mjs
+          ./node_modules/.bin/tsx scripts/qa/persist07FrontendRpc.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist07PostgrestHttp.qa.mjs
+          npm run lint
 
       - name: Check isolated Edge runtime with Deno 2.5.6
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed

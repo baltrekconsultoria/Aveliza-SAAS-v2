@@ -26,3 +26,11 @@
 .r7-connected .r7-operational td,.r7-connected .r7-operational th{padding:8px;border-bottom:1px solid #cbd5e1;text-align:left}
 .r7-connected .r7-operational label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px}
 .r7-connected .r7-stop-card{margin-top:12px}
+
+/* Evidence review is deliberately distinct from operational confirmations. */
+.r7-connected .r7-evidence-lab,.r7-connected .r7-evidence{border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:12px 0;background:#f8fafc;min-width:0}
+.r7-connected .r7-evidence h3,.r7-connected .r7-evidence-lab h2{margin:0 0 10px}
+.r7-connected .r7-evidence-warning{color:#59430d;background:#fff0c2;padding:10px;border-radius:6px}
+.r7-connected .r7-evidence-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;align-items:start}
+.r7-connected .r7-evidence-preview img{width:100%;max-height:320px;object-fit:contain;border:1px solid #cbd5e1;border-radius:8px;background:white}
+.r7-connected .r7-evidence dt{font-weight:600;margin-top:6px}.r7-connected .r7-evidence dd{margin:0;overflow-wrap:anywhere}.r7-connected .r7-evidence-hash{font-family:monospace;word-break:break-all}.r7-connected .r7-evidence li{overflow-wrap:anywhere}

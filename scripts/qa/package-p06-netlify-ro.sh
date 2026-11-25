@@ -16,7 +16,7 @@ cat > "$out/_headers" <<'EOF'
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://tvwjtuotawpamkgtiote.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://tvwjtuotawpamkgtiote.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 EOF
 printf '{"sha":"%s","mode":"qa-cloud-ro","key":"fixture-only","publishable":false}\n' "$GITHUB_SHA" > "$out/build-info.json"
 node scripts/qa/scan-p06-netlify-ro.mjs "$out/assets"

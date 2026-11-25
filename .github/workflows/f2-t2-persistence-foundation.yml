@@ -25,6 +25,7 @@ jobs:
       - run: |
           set -eu
           ./node_modules/.bin/tsx scripts/qa/persist06Evidence.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist06EvidenceUI.qa.tsx
           ./node_modules/.bin/tsx scripts/qa/persist06CloudBrowserRead.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedAuth.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedSqlPort.qa.ts

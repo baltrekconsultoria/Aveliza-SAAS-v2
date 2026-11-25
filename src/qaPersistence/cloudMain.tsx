@@ -7,6 +7,7 @@ import {createOperationsController} from "./operationsController";
 import {isId} from "./dispatchContract";
 import {createCloudReadTransport,isPublishableKey,P06_ORIGIN,P06_PROJECT} from "./cloudReadTransport";
 import "./r7Connected.css";
+import {EvidenceReviewLab} from "./EvidenceLocalReview";
 type Module="DISPATCH"|"RECEPTION"|"REPARTO";
 type Auth={client:SupabaseClient;actor:string;key:string};
 const root=createRoot(document.getElementById("root")!);
@@ -33,7 +34,7 @@ function App(){
   const storage={getItem:(_key:string)=>null,setItem:()=>{throw Error("READ_ONLY");},removeItem:()=>{throw Error("READ_ONLY");}};
   return selected.module==="DISPATCH"?{module:"DISPATCH" as const,controller:createDispatchController({load:selected.context,identity:auth.actor,storage,send})}:{module:selected.module,controller:createOperationsController({module:selected.module,context:selected.context,identity:auth.actor,storage,send})};
  },[auth,selected]);
- if(key==="sb_publishable_fixture")return <div className="r7-connected"><header><strong>Aveliza · Fase 2 · Cloud QA</strong><p>Paquete de revisión técnica. Sin conexión ni acceso a datos.</p></header><p>Activación pendiente de TI. El simulador publicado no ha sido reemplazado.</p></div>;
+ if(key==="sb_publishable_fixture")return <div className="r7-connected"><header><strong>Aveliza · Fase 2 · Cloud QA</strong><p>Paquete de revisión técnica. Sin conexión ni acceso a datos.</p></header><p>Activación pendiente de TI. El simulador publicado no ha sido reemplazado.</p><EvidenceReviewLab/></div>;
  if(location.origin!==P06_ORIGIN)return <p>Acceso bloqueado: origen QA no autorizado.</p>;
  if(!isPublishableKey(key))return <p>Configuración QA pendiente. Se requiere una clave pública de Supabase.</p>;
  return <div className="r7-connected"><header><strong>Aveliza · Fase 2 · Cloud QA / Solo lectura</strong><p>Cuenta QA autorizada y datos sintéticos. Sin simulación, escrituras ni producción.</p></header><p role="status">{status}</p>

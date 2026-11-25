@@ -22,14 +22,14 @@ export function R7ConnectedSurface({binding,mode="local"}:{binding:Binding;mode?
  <button type="button" aria-pressed={reparto==="reparto"} onClick={()=>setReparto("reparto")}>Mi reparto T2</button>
  <button type="button" aria-pressed={reparto==="acceptance"} onClick={()=>setReparto("acceptance")}>Aceptación física en almacén</button>
  </nav>
- <OperationsPersistencePanel module="REPARTO" controller={binding.controller} surface={reparto}/>
+ <OperationsPersistencePanel module="REPARTO" controller={binding.controller} surface={reparto} mode={mode}/>
  </>:<>
  <WarehouseT2R7Navigation activeView={warehouse} onSelect={setWarehouse}
  available={binding.module==="DISPATCH"?["dispatch"]:["demo-sources","weighing"]} idPrefix="r7-connected"/>
  <p>Las vistas sin contrato conectado están bloqueadas; no existe retorno automático a simulación.</p>
  <div id={"r7-connected-"+warehouse+"-view"} role="tabpanel">
  {binding.module==="DISPATCH"?<DispatchPersistencePanel controller={binding.controller}/>:
- <OperationsPersistencePanel module="RECEPTION" controller={binding.controller} surface={warehouse==="weighing"?"weighing":"balance"}/>}
+ <OperationsPersistencePanel module="RECEPTION" controller={binding.controller} surface={warehouse==="weighing"?"weighing":"balance"} mode={mode}/>}
  </div>
  </>}
  </div>;

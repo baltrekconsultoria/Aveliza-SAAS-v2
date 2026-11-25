@@ -48,6 +48,18 @@ GRANT SELECT(id,is_active,role) ON public.profiles TO aveliza_p07_permission_exe
 GRANT SELECT(id,status) ON public.fleet_units TO aveliza_p07_permission_executor;
 GRANT SELECT(id,profile_id,status) ON public.drivers TO aveliza_p07_permission_executor;
 GRANT SELECT(driver_id,fleet_unit_id,start_date,end_date) ON public.driver_fleet_assignments TO aveliza_p07_permission_executor;
+-- Hosted master tables have RLS; emulate that boundary rather than testing with RLS off.
+-- Candidate only, review exact live policy interactions before any hosted migration.
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fleet_units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.drivers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.driver_fleet_assignments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY p07_permission_active_profile ON public.profiles FOR SELECT TO aveliza_p07_permission_executor USING (is_active);
+CREATE POLICY p07_permission_active_unit ON public.fleet_units FOR SELECT TO aveliza_p07_permission_executor USING (status='active');
+CREATE POLICY p07_permission_active_driver ON public.drivers FOR SELECT TO aveliza_p07_permission_executor USING (status='active');
+-- Live T2 eligibility requires open-ended assignment; the older CI reference also accepts future end dates.
+-- Conservative role-specific predicate matches the current hosted open assignment rule.
+CREATE POLICY p07_permission_open_assignment ON public.driver_fleet_assignments FOR SELECT TO aveliza_p07_permission_executor USING (start_date<=current_date AND end_date IS NULL);
 GRANT SELECT ON t2.loads,t2.operational_duties,t2.action_grants,t2.permission_operations,t2.load_readiness TO aveliza_p07_permission_executor;
 GRANT INSERT ON t2.loads,t2.operational_duties,t2.action_grants,t2.permission_operations,t2.permission_audit_events TO aveliza_p07_permission_executor;
 -- FOR UPDATE requires a column UPDATE grant even for locking only; policy rejects actual changes.

@@ -90,8 +90,8 @@ try{
 }
 
 // Reuse the completed P06 reception and reparto fixtures installed by the
-// earlier CI steps. Both modules replay existing receipts; prior P06 tests prove fresh commits.
-// Fresh reparto commits through actual HTTP remain a separate acceptance case.
+// earlier CI steps. Replay existing receipts and commit new synthetic reception and reparto operations.
+// Actual HTTP PostgREST remains a separate acceptance case.
 const u81=n=>"81000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const u82=n=>"82000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const admin="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",driver="dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -142,6 +142,48 @@ try{
  assert.equal(invoke("reparto","read","READ",{},u82(30),dc).request_key,u82(30));
  assert.equal(invoke("reparto","read","READ",{},u82(30),ac),null);
  denied(()=>invoke("reparto","write","ARRIVE",arrival,u82(30),ac),/P06D_FORBIDDEN|P07_DENIED/);
+ // Fresh writes through the new RPC wrappers, not just replay.
+ const nl=id(50),no=id(51),ni=id(52),nt=id(53),ne=id(54),nw=id(55),nc=id(56),nb=id(57),ncontainer=id(58);
+ const freshBase={lot_id:nl,purchase_order_id:no,purchase_order_item_id:ni,source_revision:"P07-RX"};
+ sql("insert into "+O+".reception_lots(id,purchase_order_id,purchase_order_item_id,source_revision,product_ref,native_unit) values("+vals(nl,no,ni,"P07-RX","QA-P","JABAS")+"); insert into "+O+".reception_tickets(id,lot_id) values("+vals(nt,nl)+"); insert into "+O+".reception_evidence values("+vals(ne,nt,"c".repeat(64))+",true); insert into "+O+".reception_grants(actor,lot_id,operation) select "+q(admin)+","+q(nl)+",op from unnest(array['CORRECT','RECORD','CLOSE','RECEIVE','READ']) op; insert into "+N+".inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(nb,"SYNTHETIC_QA","P07-RX","TEMPORAL",nl,"QA-P","JABAS")+",0)");
+ sql("set role aveliza_p06_cloud_writer; select "+N+".private_inventory_command("+q(admin)+",'ARRIVAL',"+q(JSON.stringify({arrival_ref:"P07-RX-ARRIVAL",bucket_id:nb,lot_ref:nl}))+"::jsonb,"+q(id(59))+")");
+ sql("insert into "+O+".reception_contexts values("+vals(nl,nt,ncontainer,nb,"P07-RX-ARRIVAL")+")");
+ const rxcall=(op,p,k)=>invoke("reception","write",op,p,k,ac);
+ const rxread=()=>invoke("reception","read","SNAPSHOT",{lot_id:nl},id(60),ac);
+ assert.equal(rxread().physical,0);
+ assert.equal(rxcall("CORRECT",{...freshBase,expected_version:0,product_ref:"QA-P2",dimension:"Macho",crates:0,density:null,reason:"P07 QA correction"},id(61)).ok,true);
+ const capture={...freshBase,ticket_id:nt,expected_ticket_version:0,weighing_id:nw,capture_id:nc,evidence_id:ne,container_id:ncontainer,net_weight_kg:12.345,actual_birds:20,crates:2,captured_at:"2026-11-25T14:00:00Z",weighing_mode:"CRATED",product_ref:"QA-P"};
+ assert.equal(rxcall("RECORD",capture,id(62)).ok,true);
+ assert.equal(rxread().physical,0);
+ assert.equal(rxcall("CLOSE",{...freshBase,ticket_id:nt,expected_ticket_version:1},id(63)).ok,true);
+ const intake={...freshBase,ticket_id:nt,expected_ticket_version:2,weighing_id:nw,bucket_id:nb,expected_bucket_version:0,arrival_ref:"P07-RX-ARRIVAL"};
+ assert.equal(rxcall("RECEIVE",intake,id(64)).ok,true);
+ assert.equal(rxread().physical,2);
+ assert.equal(rxcall("RECEIVE",intake,id(64)).replayed,true);
+ assert.equal(rxread().physical,2);
+ assert.equal(invoke("reception","read","READ",{},id(64),ac).request_key,id(64));
+
+ // New locked load and departed reservation: reuse the established synthetic
+ // fleet assignment, prepare inventory via private fixture setup (not an RPC).
+ const fl=u82(2),rl=id(70),rr=id(71),rs=id(72),rline=id(73),ra=id(74),rv=id(75),rb=id(76),rd=id(77);
+ sql("insert into "+N+".loads(id,fleet_unit_id,assigned_driver_profile_id) values("+vals(rl,fl,driver)+"); insert into "+O+".loads(id,capacity_jabas,capacity_revision) values("+q(rl)+",4,'P07-ROUTE'); insert into "+O+".grants(actor,load_id,operation) values("+vals(admin,rl,"ASSIGN")+"); insert into "+N+".inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(rb,"SYNTHETIC_QA","P07-R","STOCK","P07-R-LOT","QA-P","JABAS")+",4); insert into "+N+".inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values("+vals(rd,"P07-R-O","L1","QA-P","JABAS")+",4); insert into "+O+".demand_sources values("+vals(rd,"P07-R1")+"); insert into "+O+".dispatch_offers values("+vals(rl,rd,rb)+")");
+ const prep=(schema,fn,op,p,k)=>sql("set role aveliza_p06_cloud_writer; select "+schema+"."+fn+"("+q(admin)+","+q(op)+","+q(JSON.stringify(p))+"::jsonb,"+q(k)+")");
+ prep(O,"command","ASSIGN",{load_id:rl,assignment_id:ra,reservation_id:rv,expected_load_version:0,capacity_revision:"P07-ROUTE",lines:[{demand_id:rd,bucket_id:rb,quantity:4,expected_demand_version:0,expected_bucket_version:0,source_revision:"P07-R1"}]},id(78));
+ prep(N,"private_inventory_command","AUTHORIZE",{reservation_id:rv,expected_version:1},id(79));
+ prep(N,"private_inventory_command","DEPART",{reservation_id:rv,expected_version:2},id(80));
+ sql("update "+O+".loads set state='LOCKED' where id="+q(rl)+"; insert into "+O+".route_runs(id,load_id,driver_id) values("+vals(rr,rl,driver)+"); insert into "+O+".route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values("+vals(rs,rr,"P07-R-O","P07-C1")+",1); insert into "+O+".route_lines(id,stop_id,assignment_id,reservation_id,demand_id,bucket_id) values("+vals(rline,rs,ra,rv,rd,rb)+"); insert into "+O+".route_grants(actor,route_id,operation) select "+q(driver)+","+q(rr)+",op from unnest(array['ARRIVE','DELIVER','READ']) op");
+ const freshRoute=()=>invoke("reparto","read","SNAPSHOT",{route_id:rr},id(81),dc);
+ const arrive={route_id:rr,stop_id:rs,expected_route_version:0,source:"AUTO",observed_at:"2026-11-25T14:00:00Z"};
+ assert.equal(freshRoute().version,0);
+ assert.equal(invoke("reparto","write","ARRIVE",arrive,id(82),dc).ok,true);
+ const delivery={route_id:rr,stop_id:rs,line_id:rline,unit:"JABAS",expected_route_version:1,expected_line_version:0,quantity:4,outcome:"ENTREGADO"};
+ assert.equal(invoke("reparto","write","DELIVER",delivery,id(83),dc).ok,true);
+ assert.equal(freshRoute().lines[0].available,0);
+ assert.equal(invoke("reparto","write","DELIVER",delivery,id(83),dc).replayed,true);
+ assert.equal(freshRoute().lines[0].available,0);
+ assert.equal(invoke("reparto","read","READ",{},id(83),dc).request_key,id(83));
+ assert.equal(sql("select count(*) from "+O+".route_events where route_id="+q(rr)),"2");
+ console.log("P07_RPC_FRESH_WRITES_PASS: reception correction/weighing/close/intake and driver arrival/delivery, replay and readback");
  sql("update "+O+".route_grants set revoked_at=clock_timestamp() where actor="+q(driver)+" and route_id="+q(route)+" and operation='ARRIVE'");
  denied(replayArrival,/P06D_FORBIDDEN|P07_DENIED/);
  sql("update "+O+".route_grants set revoked_at=null where actor="+q(driver)+" and route_id="+q(route)+" and operation='ARRIVE'");

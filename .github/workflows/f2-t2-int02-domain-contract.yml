@@ -3,6 +3,7 @@ name: F2 T2 INT-02 domain contracts (no deploy)
 on:
   push:
     branches:
+      - qa/f2-t2-standalone-consolidated-20261125
       - feat/f2-t2-int02-domain-contract-20261124
   pull_request:
     branches:
@@ -61,4 +62,5 @@ jobs:
             exit 1
           fi
       - name: No database or Edge deployment
-        run: echo "INT-02 only: no migrations applied, no JWT, no service keys, no network mutation."
+        run: |
+          echo "INT-02 only: no migrations applied, no JWT, no service keys, no network mutation."

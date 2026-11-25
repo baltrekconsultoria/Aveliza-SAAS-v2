@@ -10,9 +10,12 @@
 
 ## Gates
 - [x] Reconciliar padres sin A3.
-- [ ] CI exacto del merge: cuatro workflows PASS.
+- [ ] CI exacto del merge: cinco workflows PASS.
 - [ ] Auditar delta P06/DB02N y confirmar límites funcionales de standalone.
 - [ ] Revisión TI y UAT standalone; autorizar publicación QA separada, quitar bloqueo de publicación sólo bajo esa autorización.
 - [ ] Mantener #50 draft y #51 abierto hasta certificación conectada.
 
 No se cierra ningún PR anterior automáticamente: historia y aprobaciones funcionales se preservan.
+
+## Corrección CI heredada
+El primer push lanzó cuatro workflows previstos y un fallo INT02 sin jobs (45629751532). Se identificó una línea YAML `run: echo` con dos puntos sin escalar el valor completo. Se convierte en bloque literal y se añade trigger explícito para esta rama. No cambia pruebas, código funcional ni dependencias; cinco workflows deben pasar en el nuevo SHA.

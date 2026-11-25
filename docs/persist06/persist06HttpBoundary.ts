@@ -2,10 +2,11 @@
  * authenticate must verify this exact JWT with trusted Auth (e.g. getUser).
  * Decoding a token is NOT authentication; fixture test uses a real signed JWT.
  */
+import {parseSnapshot} from "../../src/qaPersistence/dispatchContract";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v:unknown):v is string=>typeof v==="string"&&UUID.test(v);
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
-const ops:Record<string,readonly string[]>={DISPATCH:["ASSIGN","CANCEL","REASSIGN","READ"],RECEPTION:["CORRECT","RECORD","CLOSE","RECEIVE","READ"],REPARTO:["ARRIVE","DELIVER","RETURN","RELOCATE","HANDOFF","ACCEPT","READ"]};
+const ops:Record<string,readonly string[]>={DISPATCH:["ASSIGN","CANCEL","REASSIGN","READ","SNAPSHOT"],RECEPTION:["CORRECT","RECORD","CLOSE","RECEIVE","READ"],REPARTO:["ARRIVE","DELIVER","RETURN","RELOCATE","HANDOFF","ACCEPT","READ"]};
 type User={id:string;is_anonymous:boolean};
 export type Assertion={actor:string;session:string;module:string;operation:string;requestKey:string;body:string;expiry:number;signature:string};
 export type BoundaryDeps={enabled:boolean;issuer:string;origins:ReadonlySet<string>;authenticate:(token:string)=>Promise<User|null>;sign:(message:string)=>Promise<string>;invoke:(assertion:Assertion)=>Promise<unknown>;now?:()=>number};
@@ -44,13 +45,15 @@ export function createPersistenceHttpBoundary(d:BoundaryDeps){
  const forbidden=new Set(["actor","actor_id","actor_profile_id","recorded_by","session_id","scope","scope_id","role","user_metadata","app_metadata"]);
  const stack:unknown[]=[parsed.payload];while(stack.length){const x=stack.pop();if(Array.isArray(x))stack.push(...x);else if(object(x)){for(const [k,v] of Object.entries(x)){if(forbidden.has(k))return reply(400,"IDENTITY_FIELD_DENIED");stack.push(v);}}}
  if(parsed.operation==="READ"&&Object.keys(parsed.payload).length)return reply(400,"INVALID_COMMAND");
+ if(parsed.operation==="SNAPSHOT"&&(Object.keys(parsed.payload).join(",")!=="load_id"||!id(parsed.payload.load_id)||parsed.payload.load_id!==parsed.payload.load_id.toLowerCase()))return reply(400,"INVALID_COMMAND");
  const actor=user.id.toLowerCase(),session=c.session_id.toLowerCase(),module=parsed.module,operation=parsed.operation,requestKey=parsed.request_key.toLowerCase(),body=JSON.stringify(parsed.payload),current=now(),expiry=Math.min(current+20,c.exp-1);
  if(expiry<=current)return reply(401,"UNAUTHORIZED");
  try{
  const signature=await d.sign(["P06B-v1",actor,session,module,operation,requestKey,expiry,body].join(":"));
  const r=await d.invoke({actor,session,module,operation,requestKey,body,expiry,signature});
+ if(operation==="SNAPSHOT"){const snap=parseSnapshot(r,String(parsed.payload.load_id),requestKey);return snap?reply(200,"SNAPSHOT",{...snap,ok:true,operation:"SNAPSHOT",request_key:requestKey}):reply(503,"UNCONFIRMED");}
  if(r===null&&operation==="READ")return reply(200,"RECEIPT_UNKNOWN",null);
- if(!object(r)||r.ok!==true||r.request_key!==requestKey||typeof r.operation!=="string"||!ops[module].includes(r.operation)||r.operation==="READ"||(operation!=="READ"&&r.operation!==operation)||typeof r.replayed!=="boolean")return reply(503,"UNCONFIRMED");
+ if(!object(r)||r.ok!==true||r.request_key!==requestKey||typeof r.operation!=="string"||!ops[module].includes(r.operation)||r.operation==="READ"||r.operation==="SNAPSHOT"||(operation!=="READ"&&r.operation!==operation)||typeof r.replayed!=="boolean")return reply(503,"UNCONFIRMED");
  // Explicit output projection; no error text, tokens, SQL or arbitrary fields.
  const allowed=module==="DISPATCH"?["assignment_id","reservation_id"]:module==="RECEPTION"?["lot_id","business_id"]:["route_id","line_id"];
  const result:Record<string,unknown>={ok:true,request_key:requestKey,operation:r.operation,replayed:r.replayed};

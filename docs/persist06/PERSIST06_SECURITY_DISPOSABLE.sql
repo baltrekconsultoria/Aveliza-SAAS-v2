@@ -71,7 +71,7 @@ RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $
 DECLARE secret bytea; expected bytea; supplied bytea; diff integer:=0; i integer; now_epoch bigint; payload jsonb; result jsonb;
 BEGIN
  IF current_database()<>'aveliza_persist06_disposable' OR session_user<>'persist06_gateway' OR a IS NULL OR s IS NULL OR k IS NULL OR m IS NULL OR op IS NULL OR body IS NULL OR octet_length(body)>65536 OR expiry IS NULL OR signature IS NULL OR signature!~'^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
- IF NOT ((m='DISPATCH' AND op IN ('ASSIGN','CANCEL','REASSIGN','READ')) OR (m='RECEPTION' AND op IN ('CORRECT','RECORD','CLOSE','RECEIVE','READ')) OR (m='REPARTO' AND op IN ('ARRIVE','DELIVER','RETURN','RELOCATE','HANDOFF','ACCEPT','READ'))) THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
+ IF NOT ((m='DISPATCH' AND op IN ('ASSIGN','CANCEL','REASSIGN','READ','SNAPSHOT')) OR (m='RECEPTION' AND op IN ('CORRECT','RECORD','CLOSE','RECEIVE','READ')) OR (m='REPARTO' AND op IN ('ARRIVE','DELIVER','RETURN','RELOCATE','HANDOFF','ACCEPT','READ'))) THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
  -- All operations/revocations in this harness serialize on the same lock.
  -- P06 permission engine lock first, then inventory lock. No reverse ordering.
  PERFORM pg_advisory_xact_lock(262,2206);
@@ -86,12 +86,19 @@ BEGIN
  IF diff<>0 OR NOT EXISTS(SELECT 1 FROM persist06_gate.sessions ss JOIN public.profiles p ON p.id=ss.actor WHERE ss.id=s AND ss.actor=a AND ss.revoked_at IS NULL AND ss.expires_at>clock_timestamp() AND p.is_active) THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
  payload:=body::jsonb;
  IF jsonb_typeof(payload) IS DISTINCT FROM 'object' OR payload ?| ARRAY['actor','actor_id','actor_profile_id','recorded_by','session_id','scope','scope_id'] THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
+ IF op='SNAPSHOT' THEN
+  IF to_regprocedure('persist06_qa.dispatch_snapshot(uuid,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
+  RETURN persist06_qa.dispatch_snapshot(a,payload,k);
+ END IF;
  IF op='READ' THEN
   IF payload<>'{}'::jsonb THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
   IF m='DISPATCH' THEN result:=persist06_qa.receipt(a,k);
   ELSIF m='RECEPTION' THEN result:=persist06_qa.reception_receipt(a,k);
   ELSE result:=persist06_qa.route_receipt(a,k); END IF;
   RETURN result;
+ END IF;
+ IF m='DISPATCH' AND op='ASSIGN' AND to_regclass('persist06_qa.dispatch_offers') IS NOT NULL THEN
+  IF jsonb_typeof(payload->'lines') IS DISTINCT FROM 'array' OR EXISTS(SELECT 1 FROM jsonb_to_recordset(payload->'lines') x(demand_id uuid,bucket_id uuid) WHERE NOT EXISTS(SELECT 1 FROM persist06_qa.dispatch_offers o WHERE o.load_id=(payload->>'load_id')::uuid AND o.demand_id=x.demand_id AND o.bucket_id=x.bucket_id)) THEN RAISE EXCEPTION 'P06C_OFFER_DENIED'; END IF;
  END IF;
  IF m='DISPATCH' THEN RETURN persist06_qa.command(a,op,payload,k);
  ELSIF m='RECEPTION' THEN RETURN persist06_qa.reception_command(a,op,payload,k);

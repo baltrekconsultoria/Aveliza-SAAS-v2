@@ -72,4 +72,11 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_IDENTITY_DISPOSABLE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06Identity.qa.ts
+      - name: Install scoped dispatch projection and mount connected QA React
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_DISPATCH_READ_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Frontend.qa.tsx
+          ./node_modules/.bin/vite build --config vite.persistence.config.ts
+          test -s dist-qa-persistence-local/qa-persistence.html
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

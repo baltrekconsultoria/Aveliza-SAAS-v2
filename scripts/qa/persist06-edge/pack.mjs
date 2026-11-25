@@ -4,6 +4,8 @@ import {resolve,dirname,basename,isAbsolute} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 const root=fileURLToPath(new URL("../../../",import.meta.url));
+const hardOff=process.argv[3]==="--hosted-off";
+if(process.argv.length>4||(process.argv[3]&&!hardOff))throw Error("P06_PACK_UNKNOWN_MODE");
 const arg=process.argv[2];if(!arg||!isAbsolute(arg))throw Error("P06_PACK_ABSOLUTE_OUTPUT_REQUIRED");
 const out=resolve(arg);
 if(out===resolve(root)||out.startsWith(resolve(root)+"/")||existsSync(out))throw Error("P06_PACK_FRESH_EXTERNAL_OUTPUT_REQUIRED");
@@ -40,7 +42,7 @@ for(const source of inputs){
  });
  emit("lib/"+basename(source),body);
 }
-for(const name of ["index.ts","deno.json","deno.lock"])emit(name,readFileSync(resolve(root,"scripts/qa/persist06-edge/package",name)));
+for(const name of ["index.ts","deno.json","deno.lock"])emit(name,readFileSync(resolve(root,"scripts/qa/persist06-edge/package",hardOff&&name==="index.ts"?"index.hosted-off.ts":name)));
 const manifest=Object.fromEntries(Object.entries(files).sort(([a],[b])=>a.localeCompare(b)));
 writeFileSync(resolve(out,"manifest.sha256"),Object.entries(manifest).map(([p,h])=>h+"  "+p).join("\n")+"\n",{mode:0o644});
 console.log("P06_PACK_CREATED: "+Object.keys(manifest).length+" allowlisted files; no secrets");

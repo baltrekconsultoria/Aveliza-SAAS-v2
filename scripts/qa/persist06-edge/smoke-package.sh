@@ -30,6 +30,11 @@ run_case() {
   echo "P06 packaged runtime unavailable" >&2
   return 1
 }
-run_case 0 404 PILOT_DISABLED
-run_case invalid 503 NOT_CONFIGURED
+if test "${P06_HOSTED_OFF:-0}" = 1; then
+  run_case 1 404 PILOT_DISABLED
+  run_case invalid 404 PILOT_DISABLED
+else
+  run_case 0 404 PILOT_DISABLED
+  run_case invalid 503 NOT_CONFIGURED
+fi
 echo "PERSIST06_EDGE_PACKAGE_SMOKE_PASS: frozen dependency graph, actual local HTTP listener, OFF and invalid-config fail closed"

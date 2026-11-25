@@ -1,4 +1,4 @@
-name: F2 T2 PERSIST-01 isolated contract (no deploy)
+name: F2 T2 PERSIST-01/02 isolated contracts (no deploy)
 on:
   push:
     branches:
@@ -25,6 +25,7 @@ jobs:
       - run: |
           set -eu
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2QaPersistence.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DispatchBinding.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
@@ -37,7 +38,7 @@ jobs:
           set -eu
           npm run build:qa-standalone
           test -s dist-qa-standalone/index.html
-          if grep -R -l 'UNCONFIRMED_PENDING\|SYNTHETIC_COMMAND_OK' dist-qa-standalone/assets; then
+          if grep -R -l 'UNCONFIRMED_PENDING\|SYNTHETIC_COMMAND_OK\|PROPOSE_ASSIGN_AND_RESERVE' dist-qa-standalone/assets; then
             echo "Persistence boundary unexpectedly bundled" >&2
             exit 1
           fi

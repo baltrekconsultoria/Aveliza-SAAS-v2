@@ -36,7 +36,7 @@ const server=await startPersistenceLoopback({buildDir:"dist-qa-persistence-local
 const origin=server.origin,dom=new JSDOM("<div id='root'></div>",{url:origin});
 for(const name of ["window","document","navigator","HTMLElement","Element","Node","Event","MouseEvent"])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});
 (globalThis as Record<string,unknown>).IS_REACT_ACT_ENVIRONMENT=true;
-const React=await import("react"),{createRoot}=await import("react-dom/client"),{OperationsPersistencePanel}=await import("../../src/qaPersistence/OperationsPersistencePanel");
+const React=await import("react"),{createRoot}=await import("react-dom/client"),{R7ConnectedSurface}=await import("../../src/qaPersistence/R7ConnectedSurface");
 const {act}=React;
 let drop=false,mutations=0;
 const sendFor=(actor:string,sid:string):OperationsTransport=>async command=>{
@@ -45,9 +45,10 @@ const sendFor=(actor:string,sid:string):OperationsTransport=>async command=>{
 };
 const storage=dom.window.sessionStorage,make=(module:Module,context:string,actor:string,sid:string)=>createOperationsController({module,context,identity:actor,storage,send:sendFor(actor,sid),newId:randomUUID});
 let c=make("RECEPTION",lot,admin,sa),root=createRoot(document.getElementById("root")!),module:Module="RECEPTION";
-const mount=()=>act(async()=>{root.render(<OperationsPersistencePanel module={module} controller={c}/>);});
+const mount=()=>act(async()=>{root.render(<R7ConnectedSurface binding={{module,controller:c}}/>);});
 const remount=async(m:Module,context:string,actor:string,sid:string)=>{await act(async()=>root.unmount());module=m;c=make(m,context,actor,sid);root=createRoot(document.getElementById("root")!);await mount();};
 const button=(text:string)=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent===text);assert.ok(b,text);return b;};
+const navigate=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false,text);const before=mutations;await act(async()=>{b.click();});assert.equal(mutations,before,"navigation must not write");};
 const idle=(label:string)=>new Promise<void>((resolve,reject)=>{let unsub=()=>{};const timer=setTimeout(()=>{unsub();reject(Error("QA_TIMEOUT "+label+" "+c.getState().message));},10000);const check=()=>{if(!c.getState().busy){clearTimeout(timer);unsub();resolve();}};unsub=c.subscribe(check);check();});
 const click=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false,text);await act(async()=>{b.click();assert.equal(c.getState().busy,true,text);await idle(text);});};
 const set=async(selector:string,value:string)=>{const el=document.querySelector(selector) as HTMLInputElement|HTMLSelectElement;assert.ok(el,selector);await act(async()=>{const proto=el.tagName==="SELECT"?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value")!.set!.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
@@ -57,11 +58,11 @@ const snapD=()=>{const s=c.getState().snapshot as Route;assert.ok(s,c.getState()
 try{
  const rr=await fetch(origin+"/qa-session");assert.equal(rr.status,200);assert.equal((await rr.json()).context,lot);
  const denied=await sendFor(other,so)({module:"RECEPTION",operation:"SNAPSHOT",request_key:randomUUID(),payload:{lot_id:lot}});assert.equal(denied.status,503);
- await mount();await click("Consultar datos");assert.equal(snapR().physical,0);assert.equal(button("Cerrar ticket").disabled,true);
+ await mount();assert.equal(button("Compras y Balance QA").getAttribute("aria-selected"),"true");assert.equal(button("Tablero de despacho").disabled,true);await click("Consultar datos");assert.equal(snapR().physical,0);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar pesada"));
  await set("input[aria-label=Motivo]","QA correction");await set("input[aria-label=Jabas]","0");await click("Guardar corrección");assert.equal(snapR().corrections.length,1);assert.equal(snapR().corrections[0].crates,0);assert.equal(snapR().corrections[0].density,null);
- await set("input[aria-label=Jabas]","2");drop=true;await click("Registrar pesada");assert.ok(c.getState().pending);assert.equal(physical(intake),"0");assert.equal(sql("select count(*) from persist06_qa.reception_weighings where ticket_id="+q(ticket)),"1");
+ await navigate("Pesaje HMI");assert.equal(button("Cerrar ticket").disabled,true);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Guardar corrección"));await set("input[aria-label=Jabas]","2");drop=true;await click("Registrar pesada");assert.ok(c.getState().pending);assert.equal(physical(intake),"0");assert.equal(sql("select count(*) from persist06_qa.reception_weighings where ticket_id="+q(ticket)),"1");
  const pending=c.getState().pending!.key,before=mutations;await remount("RECEPTION",lot,admin,sa);assert.equal(c.getState().pending?.key,pending);await click("Consultar recibo");assert.equal(c.getState().pending,null);assert.equal(c.getState().confirmed,pending);assert.equal(mutations,before);assert.equal(snapR().weighings[0].crates,2);
- await click("Cerrar ticket");assert.equal(snapR().ticket_status,"CLOSED");assert.equal(physical(intake),"0");
+ await navigate("Pesaje HMI");await click("Cerrar ticket");assert.equal(snapR().ticket_status,"CLOSED");assert.equal(physical(intake),"0");
  await click("Confirmar ingreso");assert.equal(snapR().physical,2);assert.equal(snapR().weighings[0].received,true);assert.equal(button("Confirmar ingreso").disabled,true);
  assert.equal(sql("select count(*) from persist06_qa.reception_receipts where lot_id="+q(lot)),"4");
  await remount("REPARTO",route,driver,sd);await click("Consultar datos");assert.equal(snapD().lines[0].available,5);assert.equal(button("Registrar entrega").disabled,true);
@@ -86,14 +87,14 @@ try{
  const moveKey=c.getState().pending!.key,moveCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,moveKey);assert.equal(mutations,moveCount);assert.equal(snapD().lines[0].available,2);assert.equal(snapD().recipients.length,0);
  await set("input[aria-label=Jabas]","2");await set("input[aria-label=Motivo]","QA handoff");await click("Retener para almacén");assert.equal(snapD().lines[0].available,0);assert.equal(physical(stock),"0");assert.equal(physical(returnBucket),"0");assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)),"0");assert.equal(sql("select count(*) from persist06_qa.route_handoffs where line_id="+q(line)+" and accepted_key is null"),"1");
  const hold=snapD().handoffs[0],l=snapD().lines[0];
- assert.equal(hold.destination,null);assert.equal(hold.quantity,2);assert.equal(snapD().permissions.accept,false);
+ assert.equal(hold.destination,null);assert.equal(hold.quantity,2);assert.equal(snapD().permissions.accept,false);await navigate("Aceptación física en almacén");
  assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Aceptar recepción física"));
  const payload={route_id:route,stop_id:stop,line_id:line,expected_route_version:snapD().version,expected_line_version:l.version,handoff_id:hold.id,destination_bucket_id:returnBucket,expected_destination_version:0,reason:"QA accept"};
  // Direct HTTP attempts bypass UI, but must not bypass permissions or target mapping.
  assert.equal((await sendFor(driver,sd)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload})).status,503);
  assert.equal((await sendFor(admin,sa)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload:{...payload,destination_bucket_id:wrongBucket}})).status,503);
  assert.equal(physical(returnBucket),"0");assert.equal(physical(wrongBucket),"0");
- await remount("REPARTO",route,admin,sa);await click("Consultar datos");
+ await remount("REPARTO",route,admin,sa);await click("Consultar datos");await navigate("Aceptación física en almacén");assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar entrega"));
  assert.equal(snapD().permissions.accept,true);assert.equal(snapD().permissions.handoff,false);assert.equal(snapD().recipients.length,0);assert.equal(snapD().handoffs[0].destination?.bucket_id,returnBucket);
  await set("input[aria-label=Motivo]","QA accepted physical return");drop=true;await click("Aceptar recepción física");assert.ok(c.getState().pending);assert.equal(physical(returnBucket),"2");
  const acceptKey=c.getState().pending!.key,acceptCount=mutations;

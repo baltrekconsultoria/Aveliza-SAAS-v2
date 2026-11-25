@@ -9,6 +9,7 @@ import { WAREHOUSE_T2_QA_NO_CRATE_CODE } from "./warehouseT2QaCrateTypes";
 import { createStandaloneQaContextSource as createWarehouseT2ReceptionContextSource } from "./warehouseT2StandaloneQaContext";
 import { isValidScaleReading, useScaleReadings } from "./useScaleReadings";
 import { calculateNetWeight, calculateTheoreticalBirds, calculateTotalTare } from "./weighingCalculations";
+import { WarehouseT2R7Navigation } from "./WarehouseT2R7Navigation";
 import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
 import { WarehouseT2SharedDispatchBoard } from "./WarehouseT2SharedDispatchBoard";
 import { createBoardLedger } from "./warehouseT2BoardLedger";
@@ -216,7 +217,7 @@ export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly =
   }
   return <section className={activeView === "dispatch" ? "flex min-h-0 flex-1 flex-col gap-2 animate-fadeIn" : "space-y-2 animate-fadeIn"}>
     <header className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white px-3 py-2 shadow-sm"><div className="flex min-w-0 items-center gap-2"><Scale className="size-5 shrink-0 text-cyan-700" /><div className="min-w-0"><h1 className="text-sm font-bold text-slate-950">Almacén / Pesadas T2</h1><p className="truncate text-[11px] text-slate-600">{hardwareReadOnly ? "QA hardware · pesos reales · solo lectura · sin capturas ni persistencia" : "QA efímero · simulador determinista · sin persistencia ni hardware"}</p></div></div><span className="hidden shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600 sm:inline-flex"><Activity className="size-3.5" /> Ciclo activo</span></header>
-    <nav aria-label="Vistas de Warehouse T2" className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-slate-300 bg-white p-1.5 shadow-sm">{(["demo-sources", "sheet", "dispatch", "weighing"] as const).map((view) => { const label = view === "dispatch" ? "Tablero de despacho" : view === "sheet" ? "Hoja de despacho QA" : view === "weighing" ? "Pesaje HMI" : view === "demo-sources" ? "Compras y Balance QA" : "Compras y Balance QA"; return <button key={view} type="button" role="tab" aria-selected={activeView === view} aria-controls={`warehouse-t2-${view}-view`} onClick={() => setActiveView(view)} className={`min-h-10 shrink-0 flex-1 rounded-lg border px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 ${activeView === view ? "border-cyan-800 bg-cyan-800 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"}`}>{label}</button>; })}</nav>
+    <WarehouseT2R7Navigation activeView={activeView} onSelect={setActiveView} />
     {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2SharedDispatchBoard session={{ ledger: dispatchLedger, setLedger: setDispatchLedger }} sequence={dispatchSequence} onSequenceChange={setDispatchSequence} onRestoreSequence={() => setDispatchSequence(initialDispatchBoardSequence(INITIAL_DISPATCH_BOARD_ORDERS))} /></div>}
     {activeView === "dispatch" && !hardwareReadOnly && dispatchExperiment}
     {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}

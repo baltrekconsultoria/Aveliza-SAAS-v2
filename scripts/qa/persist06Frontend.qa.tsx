@@ -21,7 +21,7 @@ const origin=server.origin;
 const dom=new JSDOM("<div id='root'></div>",{url:origin});
 for(const name of ["window","document","navigator","HTMLElement","Element","Node","Event","MouseEvent"])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});
 (globalThis as Record<string,unknown>).IS_REACT_ACT_ENVIRONMENT=true;
-const React=await import("react"),{createRoot}=await import("react-dom/client"),{DispatchPersistencePanel}=await import("../../src/qaPersistence/DispatchPersistencePanel");
+const React=await import("react"),{createRoot}=await import("react-dom/client"),{R7ConnectedSurface}=await import("../../src/qaPersistence/R7ConnectedSurface");
 const {act}=React;
 let drop=false,mutations=0;
 const sendFor=(actor:string,sid:string):Transport=>async command=>{
@@ -31,7 +31,7 @@ const sendFor=(actor:string,sid:string):Transport=>async command=>{
 const send=sendFor(admin,session),storage=dom.window.sessionStorage;
 const make=()=>createDispatchController({load,identity:admin,storage,send,newId:randomUUID});
 let c=make(),root=createRoot(document.getElementById("root")!);
-const mount=async()=>act(async()=>{root.render(<DispatchPersistencePanel controller={c}/>);});
+const mount=async()=>act(async()=>{root.render(<R7ConnectedSurface binding={{module:"DISPATCH",controller:c}}/>);});
 const button=(text:string)=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent===text);assert.ok(b,text);return b;};
 // act() flushes React updates, but a void click handler does not return its
 // HTTP promise. Await the controller's actual busy -> idle transition, including
@@ -55,7 +55,7 @@ try{
  const probe=await send({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});
  assert.equal(probe.status,200,"Initial HTTP snapshot must succeed");
  assert.equal((probe.body as {code?:string}).code,"SNAPSHOT");
- await mount();await click("Consultar carga");assert.ok(c.getState().snapshot,c.getState().message);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");
+ await mount();assert.equal(button("Tablero de despacho").getAttribute("aria-selected"),"true");assert.equal(button("Hoja de despacho QA").disabled,true);assert.equal(button("Pesaje HMI").disabled,true);await click("Consultar carga");assert.ok(c.getState().snapshot,c.getState().message);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");
  const denied=await sendFor(other,otherSession)({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});assert.equal(denied.status,503);
  await set("select",demand+":"+bucket);assert.equal(button("Asignar pedido").disabled,false);
  // Use default quantity 1. Lose the response only after PostgreSQL commits.

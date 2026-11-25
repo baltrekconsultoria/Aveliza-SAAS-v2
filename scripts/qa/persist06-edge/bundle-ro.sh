@@ -8,14 +8,14 @@ case "$P06_RO_SOURCE" in "$RUNNER_TEMP"/*) ;; *) exit 1;; esac
 case "$P06_RO_BUNDLE" in "$RUNNER_TEMP"/*) ;; *) exit 1;; esac
 test -f "$P06_RO_SOURCE/manifest.sha256"
 test ! -e "$P06_RO_BUNDLE"
-mkdir -p "$P06_RO_BUNDLE" "$P06_RO_BUNDLE/repeat" "$P06_RO_BUNDLE/cache"
+mkdir -p "$P06_RO_BUNDLE" "$P06_RO_BUNDLE/repeat" "$P06_RO_BUNDLE/cache" "$P06_RO_BUNDLE/home" "$P06_RO_BUNDLE/tmp"
 cd "$P06_RO_SOURCE"
 sha256sum -c manifest.sha256
 deno --version | head -n 1 | grep -Eq '^deno 2\.5\.6([[:space:]]|$)'
 deno check --frozen --config deno.json index.ts
 # The source deno.json requires a frozen lock. Check its digest before and after bundling.
-deno bundle --output "$P06_RO_BUNDLE/index.js" index.ts
-deno bundle --output "$P06_RO_BUNDLE/repeat/index.js" index.ts
+deno bundle --platform=deno --output "$P06_RO_BUNDLE/index.js" index.ts
+deno bundle --platform=deno --output "$P06_RO_BUNDLE/repeat/index.js" index.ts
 cmp "$P06_RO_BUNDLE/index.js" "$P06_RO_BUNDLE/repeat/index.js"
 sha256sum -c manifest.sha256
 cd "$P06_RO_BUNDLE"
@@ -33,8 +33,12 @@ node --input-type=module -e '
 '
 # Exercise the actual single-file release with RO on and a fixture configuration, never real secrets.
 # Restrict network to the listener; no external Auth or DB connection can be made.
-# The env allowlist excludes all RW secrets, even while the inherited write flag is ON.
-env -i PATH="$PATH" HOME="$HOME" DENO_DIR="$P06_RO_BUNDLE/cache" NODE_ENV=test \
+# env -i exposes only explicitly supplied CI fixtures, not runner variables or credentials.
+# Bundled Node/CJS modules may enumerate optional environment defaults or resolve
+# local metadata. Allow env inside this sanitized process and read only its bundle
+# directory; never permit external network, subprocesses or arbitrary file access.
+# The source runtime Deno tests still enforce the narrower per-variable allowlist.
+env -i PATH="$PATH" HOME="$P06_RO_BUNDLE/home" TMPDIR="$P06_RO_BUNDLE/tmp" DENO_DIR="$P06_RO_BUNDLE/cache" NODE_ENV=test \
  P06_QA_READ_ENABLED=1 P06_QA_WRITE_ENABLED=1 \
  P06_QA_PROJECT_URL=https://tvwjtuotawpamkgtiote.supabase.co \
  P06_QA_ORIGINS=https://qa.example.invalid \
@@ -42,10 +46,23 @@ env -i PATH="$PATH" HOME="$HOME" DENO_DIR="$P06_RO_BUNDLE/cache" NODE_ENV=test \
  P06_QA_DB_CA_PEM="$(printf '%s\n' '-----BEGIN CERTIFICATE-----' 'ZmFrZQ==' '-----END CERTIFICATE-----')" \
  P06_QA_RO_HMAC_HEX="$(printf 'ab%.0s' {1..32})" P06_QA_PUBLISHABLE_KEY=sb_publishable_fixture \
  deno run --cached-only --no-config --no-lock --no-npm --no-remote --no-prompt \
- --allow-env=NODE_ENV,P06_QA_READ_ENABLED,P06_QA_WRITE_ENABLED,P06_QA_PROJECT_URL,P06_QA_ORIGINS,P06_QA_RO_DB_URL,P06_QA_DB_CA_PEM,P06_QA_RO_HMAC_HEX,P06_QA_PUBLISHABLE_KEY,PGMAX_LIFETIME,PGMAX_PIPELINE,PGBACKOFF,PGKEEP_ALIVE,PGDEBUG,PGFETCH_TYPES,PGPUBLICATIONS,PGTARGET_SESSION_ATTRS,PGAPPNAME,PGTARGETSESSIONATTRS \
+ --allow-env --allow-read="$P06_RO_BUNDLE" \
  --allow-net=0.0.0.0:8000 index.js > "$RUNNER_TEMP/p06-ro-bundle-smoke.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+cleanup() {
+ local rc=$?
+ trap - EXIT
+ if test "$rc" -ne 0; then
+  echo "P06_RO_BUNDLE_FAILED rc=$rc (fixture-only process diagnostics)"
+  # This process was started with env -i and has only synthetic credentials.
+  # Do not dump the environment or response body.
+  tail -n 40 "$RUNNER_TEMP/p06-ro-bundle-smoke.log" >&2 || true
+ fi
+ kill "$pid" 2>/dev/null || true
+ wait "$pid" 2>/dev/null || true
+ exit "$rc"
+}
+trap cleanup EXIT
 url='http://127.0.0.1:8000/functions/v1/persist06-qa'
 ready=0
 for i in $(seq 1 40); do
@@ -53,13 +70,13 @@ for i in $(seq 1 40); do
  kill -0 "$pid" 2>/dev/null || break
  sleep 0.25
 done
-test "$ready" = 1
+if test "$ready" != 1; then echo "P06_RO_BUNDLE_LISTENER_NOT_READY" >&2; exit 1; fi
 probe() {
  local channel="$1" origin="$2" expected="$3" code="$4" status
  status=$(curl --silent --show-error --max-time 3 --output reply.json --write-out '%{http_code}' -X POST -H "Origin: $origin" -H 'Content-Type: application/json' --data '{}' "$url/$channel")
+ printf 'P06_RO_BUNDLE channel=%s status=%s expected=%s\n' "$channel" "$status" "$expected"
+ node -e 'let r;try{r=JSON.parse(require("fs").readFileSync("reply.json","utf8"));}catch{throw Error("P06_RO_BUNDLE_NON_JSON");}const known=["UNAUTHORIZED","ORIGIN_DENIED","PILOT_DISABLED","NOT_CONFIGURED"];console.log("P06_RO_BUNDLE_RESPONSE="+(known.includes(r.code)?r.code:"UNEXPECTED_CODE"));if(r.ok!==false||r.code!==process.argv[1])process.exit(1)' "$code"
  test "$status" = "$expected"
- node -e 'const r=JSON.parse(require("fs").readFileSync("reply.json","utf8"));if(r.ok!==false||r.code!==process.argv[1])process.exit(1)' "$code"
- printf 'P06_RO_BUNDLE channel=%s status=%s code=%s\n' "$channel" "$status" "$code"
 }
 probe read https://qa.example.invalid 401 UNAUTHORIZED
 probe read https://wrong.invalid 403 ORIGIN_DENIED

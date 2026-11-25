@@ -55,7 +55,7 @@ try{
  const probe=await send({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});
  assert.equal(probe.status,200,"Initial HTTP snapshot must succeed");
  assert.equal((probe.body as {code?:string}).code,"SNAPSHOT");
- await mount();assert.equal(button("Tablero de despacho").getAttribute("aria-selected"),"true");assert.equal(button("Hoja de despacho QA").disabled,true);assert.equal(button("Pesaje HMI").disabled,true);await click("Consultar carga");assert.ok(c.getState().snapshot,c.getState().message);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");
+ await mount();assert.equal(button("Tablero de despacho").getAttribute("aria-selected"),"true");assert.equal(button("Hoja de despacho QA").disabled,true);assert.equal(button("Pesaje HMI").disabled,true);await click("Consultar carga");assert.ok(c.getState().snapshot,c.getState().message);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");assert.ok(document.querySelector("[data-testid=r7-connected-dispatch]"));assert.equal(document.querySelector("progress")?.getAttribute("value"),"0");
  const denied=await sendFor(other,otherSession)({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});assert.equal(denied.status,503);
  await set("select",demand+":"+bucket);assert.equal(button("Asignar pedido").disabled,false);
  // Use default quantity 1. Lose the response only after PostgreSQL commits.
@@ -63,7 +63,7 @@ try{
  const pending=c.getState().pending!;assert.equal(storage.length,1);assert.ok(!storage.getItem(storage.key(0)!)!.includes("Bearer"));
  await act(async()=>root.unmount());c=make();root=createRoot(document.getElementById("root")!);await mount();
  assert.equal(c.getState().pending?.key,pending.key);await click("Consultar recibo");
- assert.equal(c.getState().pending,null);assert.equal(storage.length,0);assert.equal(c.getState().receipt?.request_key,pending.key);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"1 / 5 jabas asignadas");assert.equal(mutations,1);
+ assert.equal(c.getState().pending,null);assert.equal(storage.length,0);assert.equal(c.getState().receipt?.request_key,pending.key);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"1 / 5 jabas asignadas");assert.equal(document.querySelector("progress")?.getAttribute("value"),"1");assert.equal(mutations,1);
  await set("input[aria-label=Motivo]","QA cancel");await click("Cancelar reserva");assert.equal(stock(),"5:0:5");assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");assert.equal(mutations,2);
  const before=mutations;await act(async()=>{await c.assign(demand,bucket,6);});assert.equal(mutations,before);
  // Storage failure must prevent sending a mutation.

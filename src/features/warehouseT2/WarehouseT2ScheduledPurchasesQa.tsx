@@ -1,3 +1,4 @@
+import { R7PurchaseHeading, R7Observed as Observed } from './WarehouseT2R7Presentation';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BALANCE_MAPPINGS, BALANCE_RECORDS } from './warehouseT2BalanceFixtures.qa';
@@ -18,10 +19,6 @@ function originalQuantity(record: ScheduledPurchaseRecord) {
   const quantity = record.quantity;
   if (record.unit === 'JABAS') return scheduledCrates(record);
   return typeof quantity === 'number' && Number.isFinite(quantity) && quantity >= 0 ? quantity : null;
-}
-
-function Observed({ children }: { children: ReactNode }) {
-  return <span className="mt-1 block rounded border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-xs font-semibold text-cyan-950">Recepción QA · {children}</span>;
 }
 
 function Original({ value }: { value: string | number }) {
@@ -119,10 +116,7 @@ export function WarehouseT2ScheduledPurchasesQa({ records = BALANCE_RECORDS, cor
   };
 
   return <section aria-label="Compras programadas QA" className="min-w-0 space-y-3 rounded-xl border border-zinc-300 bg-white p-3 text-zinc-900 sm:p-4">
-    <header>
-      <h2 className="font-bold">COMPRAS PROGRAMADAS — SIMULACIÓN QA</h2>
-      <p className="mt-1 text-sm text-zinc-700">La tabla conserva lo programado. Las correcciones de recepción se muestran en azul durante esta sesión QA. Consulte los ingresos confirmados QA en el Balance.</p>
-    </header>
+    <R7PurchaseHeading title="COMPRAS PROGRAMADAS — SIMULACIÓN QA" description="La tabla conserva lo programado. Las correcciones de recepción se muestran en azul durante esta sesión QA. Consulte los ingresos confirmados QA en el Balance."/>
     {selected && onCorrection && <div key={selected.id}><PurchaseReceptionEditor record={selected} correction={corrections?.get(selected.id)}
       products={purchaseReceptionProducts(records)}
       onSave={correction => {

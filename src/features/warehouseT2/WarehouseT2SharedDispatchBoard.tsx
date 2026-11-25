@@ -1,3 +1,4 @@
+import { R7DispatchHeader, R7DispatchLaneHeading } from './WarehouseT2R7Presentation';
 import { WarehouseT2PartialDispatch } from './WarehouseT2PartialDispatch';
 import { WarehouseT2BoardPartial, WarehouseT2BoardReduction, boardButtonClass } from './WarehouseT2BoardPartial';
 import { boardCapacityExcess, boardCapacityPreview, boardEntry, boardCrateSummary, boardInputQuantity, boardLineEquivalentCrates, boardOverloadAcknowledged, boardPendingLines, boardSourceEntries, boardTruckLoad, commitBoardEntries, getAssignmentLimit, undoBoardAssignment, BOARD_PROJECTION_ID, type BoardCapacityPreview, type BoardInputUnit, type BoardLedger, type BoardLine, type BoardSource } from './warehouseT2BoardLedger';
@@ -313,26 +314,12 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
       setNotice('Arrastre cancelado.');
       focusSource.current?.focus({ preventScroll: true });
     }}>
-    <header className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-cyan-50 text-cyan-900"><ClipboardList className="size-5" aria-hidden="true" /></span>
-          <div>
-            <h2 id="dispatch-board-title" className="text-lg font-bold">Tablero de despacho T2</h2>
-            <p className="text-xs text-zinc-700">Arrastra una zona, pedido o línea a un camión. Toca una tarjeta para consultar su detalle.</p>
-            <p id="dispatch-keyboard-help" className="sr-only">Mayús más Enter inicia la asignación con teclado. Usa las flechas para recorrer los camiones y Enter para soltar.</p>
-          </div>
-        </div>
-        <button type="button" onClick={restoreSequence} className={boardButtonClass}><RotateCcw className="size-4" aria-hidden="true" /> Restaurar orden</button>
-      </div>
-      <p role="status" className="min-h-4 px-1 pt-0.5 text-xs font-semibold text-cyan-900">{notice}</p>
-    </header>
+    <R7DispatchHeader description="Arrastra una zona, pedido o línea a un camión. Toca una tarjeta para consultar su detalle." help={<p id="dispatch-keyboard-help" className="sr-only">Mayús más Enter inicia la asignación con teclado. Usa las flechas para recorrer los camiones y Enter para soltar.</p>} actions={<button type="button" onClick={restoreSequence} className={boardButtonClass}><RotateCcw className="size-4" aria-hidden="true" /> Restaurar orden</button>} status={notice}/>
     <div className="dispatch-board-grid">
       <section className="dispatch-board-lane" aria-labelledby="zones-title">
-        <header className="dispatch-board-lane-heading">
-          <h3 id="zones-title" className="flex items-center gap-2 text-base font-bold"><MapPin className="size-4 text-cyan-900" aria-hidden="true" />Zona</h3>
+        <R7DispatchLaneHeading id="zones-title" kind="zone" label="Zona">
           <span className="text-xs text-zinc-600">{zones.length} pendientes</span>
-        </header>
+        </R7DispatchLaneHeading>
         <div className="dispatch-board-lane-body">
           {zones.map((zone, index) => {
             const source = { kind: 'zone', id: zone.name } as const;
@@ -364,11 +351,10 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
         </div>
       </section>
       <section className="dispatch-board-lane" aria-labelledby="customers-title">
-        <header className="dispatch-board-lane-heading">
-          <h3 id="customers-title" className="flex items-center gap-2 text-base font-bold"><Package className="size-4 text-cyan-900" aria-hidden="true" />Pedido</h3>
+        <R7DispatchLaneHeading id="customers-title" kind="order" label="Pedido">
           <span className="text-xs text-zinc-600" aria-live="polite">{selectedZone && `${selectedZone} · `}{visibleOrders.length} {visibleOrders.length === 1 ? 'pendiente' : 'pendientes'}</span>
           {selectedZone && <button type="button" onClick={() => setSelectedZone(null)} className="min-h-11 rounded px-2 text-xs font-semibold text-cyan-900 underline focus-visible:outline-2 focus-visible:outline-cyan-700">Ver todos</button>}
-        </header>
+        </R7DispatchLaneHeading>
         <div className="dispatch-board-lane-body">
           {visibleOrders.map(order => {
             const rows = pendingByOrder.get(order.id) ?? [];
@@ -452,10 +438,9 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
         </div>
       </section>
       <section className="dispatch-board-lane" aria-labelledby="trucks-title">
-        <header className="dispatch-board-lane-heading">
-          <h3 id="trucks-title" className="flex items-center gap-2 text-base font-bold"><Truck className="size-4 text-cyan-900" aria-hidden="true" />Camión</h3>
+        <R7DispatchLaneHeading id="trucks-title" kind="truck" label="Camión">
           <span className="text-xs text-zinc-600">{truckOrder.length} unidades</span>
-        </header>
+        </R7DispatchLaneHeading>
         <div className="dispatch-board-lane-body">
         {truckOrder.map((id, index) => {
           const truck = INITIAL_DISPATCH_BOARD_TRUCKS.find(item => item.id === id)!;

@@ -59,14 +59,14 @@ try{
  const rr=await fetch(origin+"/qa-session");assert.equal(rr.status,200);assert.equal((await rr.json()).context,lot);
  const denied=await sendFor(other,so)({module:"RECEPTION",operation:"SNAPSHOT",request_key:randomUUID(),payload:{lot_id:lot}});assert.equal(denied.status,503);
  await mount();assert.equal(button("Compras y Balance QA").getAttribute("aria-selected"),"true");assert.equal(button("Tablero de despacho").disabled,true);await click("Consultar datos");assert.equal(snapR().physical,0);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar pesada"));
- await set("input[aria-label=Motivo]","QA correction");await set("input[aria-label=Jabas]","0");await click("Guardar corrección");assert.equal(snapR().corrections.length,1);assert.equal(snapR().corrections[0].crates,0);assert.equal(snapR().corrections[0].density,null);
+ await set("input[aria-label=Motivo]","QA correction");await set("input[aria-label=Jabas]","0");await click("Guardar corrección");assert.equal(snapR().corrections.length,1);assert.equal(snapR().corrections[0].crates,0);assert.equal(snapR().corrections[0].density,null);assert.match(document.querySelector("[data-testid=r7-correction-history]")?.textContent??"",/0 jabas · densidad Sin dato/);
  await navigate("Pesaje HMI");assert.equal(button("Cerrar ticket").disabled,true);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Guardar corrección"));await set("input[aria-label=Jabas]","2");drop=true;await click("Registrar pesada");assert.ok(c.getState().pending);assert.equal(physical(intake),"0");assert.equal(sql("select count(*) from persist06_qa.reception_weighings where ticket_id="+q(ticket)),"1");
  const pending=c.getState().pending!.key,before=mutations;await remount("RECEPTION",lot,admin,sa);assert.equal(c.getState().pending?.key,pending);await click("Consultar recibo");assert.equal(c.getState().pending,null);assert.equal(c.getState().confirmed,pending);assert.equal(mutations,before);assert.equal(snapR().weighings[0].crates,2);
- await navigate("Pesaje HMI");await click("Cerrar ticket");assert.equal(snapR().ticket_status,"CLOSED");assert.equal(physical(intake),"0");
+ await navigate("Pesaje HMI");assert.match(document.querySelector("[data-testid=r7-net-total]")?.textContent??"",/12\.345 kg/);await click("Cerrar ticket");assert.equal(snapR().ticket_status,"CLOSED");assert.equal(physical(intake),"0");
  await click("Confirmar ingreso");assert.equal(snapR().physical,2);assert.equal(snapR().weighings[0].received,true);assert.equal(button("Confirmar ingreso").disabled,true);
  assert.equal(sql("select count(*) from persist06_qa.reception_receipts where lot_id="+q(lot)),"4");
  await remount("REPARTO",route,driver,sd);await click("Consultar datos");assert.equal(snapD().lines[0].available,5);assert.equal(button("Registrar entrega").disabled,true);
- await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);
+ await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);assert.match(document.querySelector("[data-testid=r7-route-summary]")?.textContent??"",/Llegadas: 1/);
  await set("input[aria-label=Jabas]","3");await set("input[aria-label=Motivo]","QA partial");await click("Registrar entrega");assert.equal(snapD().lines[0].available,2);
  await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA return");drop=true;await click("Registrar devolución");assert.ok(c.getState().pending);const routeKey=c.getState().pending!.key,routeCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,routeKey);assert.equal(mutations,routeCount);assert.equal(snapD().lines[0].available,3);assert.equal(snapD().lines[0].returned,1);
 
@@ -94,7 +94,7 @@ try{
  assert.equal((await sendFor(driver,sd)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload})).status,503);
  assert.equal((await sendFor(admin,sa)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload:{...payload,destination_bucket_id:wrongBucket}})).status,503);
  assert.equal(physical(returnBucket),"0");assert.equal(physical(wrongBucket),"0");
- await remount("REPARTO",route,admin,sa);await click("Consultar datos");await navigate("Aceptación física en almacén");assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar entrega"));
+ await remount("REPARTO",route,admin,sa);await click("Consultar datos");await navigate("Aceptación física en almacén");assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar entrega"));assert.equal(document.querySelector("input[aria-label=Jabas]"),null);
  assert.equal(snapD().permissions.accept,true);assert.equal(snapD().permissions.handoff,false);assert.equal(snapD().recipients.length,0);assert.equal(snapD().handoffs[0].destination?.bucket_id,returnBucket);
  await set("input[aria-label=Motivo]","QA accepted physical return");drop=true;await click("Aceptar recepción física");assert.ok(c.getState().pending);assert.equal(physical(returnBucket),"2");
  const acceptKey=c.getState().pending!.key,acceptCount=mutations;

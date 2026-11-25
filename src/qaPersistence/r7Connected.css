@@ -6,3 +6,23 @@
 .r7-connected button:disabled{opacity:.5;cursor:not-allowed}
 .r7-connected button:focus-visible{outline:3px solid #176579;outline-offset:2px}
 .r7-connected input,.r7-connected select{margin:4px;padding:6px;border:1px solid #78909c;border-radius:4px;max-width:100%}
+
+/* Connected presentation intentionally does not import standalone fixture CSS. */
+.r7-connected .r7-operational{margin:16px 0;display:grid;gap:12px}
+.r7-connected .r7-operational header{background:white;border:1px solid #cbd5e1}
+.r7-connected .r7-operational header h1,.r7-connected .r7-operational header h2{margin:0;font-size:1.25rem}
+.r7-connected .r7-operational header p{margin:5px 0;font-size:.875rem}
+.r7-connected .r7-actions{display:flex;gap:8px;flex-wrap:wrap}
+.r7-connected .r7-connected-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.r7-connected .r7-lane,.r7-connected .r7-stop-card{background:white;border:1px solid #cbd5e1;border-radius:12px;padding:12px;min-width:0;overflow-x:auto}
+.r7-connected .r7-lane header{padding:8px;background:#ecfeff}
+.r7-connected .r7-lane header h3{display:flex;align-items:center;gap:8px;margin:0}
+.r7-connected .r7-operational svg{width:20px;height:20px;vertical-align:middle}
+.r7-connected .r7-data-card,.r7-connected .r7-history>span{display:block;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.r7-connected .r7-form,.r7-connected .r7-route-summary{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.r7-connected .r7-route-summary span{background:#eef6f8;border-radius:8px;padding:10px;font-weight:600}
+.r7-connected .r7-operational progress{width:100%;accent-color:#176579}
+.r7-connected .r7-operational table{border-collapse:collapse;width:100%;min-width:300px}
+.r7-connected .r7-operational td,.r7-connected .r7-operational th{padding:8px;border-bottom:1px solid #cbd5e1;text-align:left}
+.r7-connected .r7-operational label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px}
+.r7-connected .r7-stop-card{margin-top:12px}

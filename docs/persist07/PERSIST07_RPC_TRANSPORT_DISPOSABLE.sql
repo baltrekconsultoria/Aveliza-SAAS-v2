@@ -104,4 +104,108 @@ RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.p07_review_dispatch_read(text,jsonb,uuid),public.p07_review_dispatch_write(text,jsonb,uuid) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.p07_review_dispatch_read(text,jsonb,uuid),public.p07_review_dispatch_write(text,jsonb,uuid) TO authenticated;
+
+-- reception: retain P06 projection masks and original domain authorization.
+CREATE FUNCTION persist07_rpc_review.reception_read(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+DECLARE principal uuid; result jsonb; can_write boolean;
+BEGIN
+ IF current_setting('transaction_read_only')<>'on' OR op IS NULL OR op NOT IN ('SNAPSHOT','READ')
+ OR jsonb_typeof(p) IS DISTINCT FROM 'object' OR k IS NULL OR octet_length(p::text)>65536
+ THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(260625,6331);
+ PERFORM pg_advisory_xact_lock(260625,6332);
+ principal:=persist07_rpc_review.resolve_principal(false);
+ IF principal IS NULL THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ IF op='READ' THEN
+  IF p<>'{}'::jsonb THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+  RETURN persist06_cloud_ops.reception_receipt(principal,k);
+ END IF;
+ result:=persist06_cloud_ops.reception_snapshot(principal,p,k);
+ can_write:=persist07_rpc_review.resolve_principal(true) IS NOT NULL;
+ RETURN result||jsonb_build_object('permissions',(SELECT jsonb_object_agg(x.key,can_write AND (x.value::text)::boolean) FROM jsonb_each(result->'permissions') x),
+    'evidence',CASE WHEN can_write AND (result->'permissions'->>'record')::boolean THEN result->'evidence' ELSE '[]'::jsonb END);
+END $$;
+CREATE FUNCTION persist07_rpc_review.reception_write(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+DECLARE principal uuid;
+BEGIN
+ IF current_setting('transaction_read_only')<>'off' OR op IS NULL OR op NOT IN ('CORRECT','RECORD','CLOSE','RECEIVE')
+ OR jsonb_typeof(p) IS DISTINCT FROM 'object' OR k IS NULL OR octet_length(p::text)>65536
+ THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(260625,6331);
+ PERFORM pg_advisory_xact_lock(260625,6332);
+ principal:=persist07_rpc_review.resolve_principal(true);
+ IF principal IS NULL THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ RETURN persist06_cloud_ops.reception_command(principal,op,p,k);
+END $$;
+GRANT CREATE ON SCHEMA persist07_rpc_review TO aveliza_p06_cloud_reader,aveliza_p06_cloud_writer;
+ALTER FUNCTION persist07_rpc_review.reception_read(text,jsonb,uuid) OWNER TO aveliza_p06_cloud_reader;
+ALTER FUNCTION persist07_rpc_review.reception_write(text,jsonb,uuid) OWNER TO aveliza_p06_cloud_writer;
+REVOKE CREATE ON SCHEMA persist07_rpc_review FROM aveliza_p06_cloud_reader,aveliza_p06_cloud_writer;
+REVOKE ALL ON FUNCTION persist07_rpc_review.reception_read(text,jsonb,uuid),persist07_rpc_review.reception_write(text,jsonb,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION persist07_rpc_review.reception_read(text,jsonb,uuid),persist07_rpc_review.reception_write(text,jsonb,uuid) TO authenticated;
+CREATE FUNCTION public.p07_review_reception_read(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT persist07_rpc_review.reception_read(op,p,k)
+$$;
+CREATE FUNCTION public.p07_review_reception_write(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
+ SELECT persist07_rpc_review.reception_write(op,p,k)
+$$;
+REVOKE ALL ON FUNCTION public.p07_review_reception_read(text,jsonb,uuid),public.p07_review_reception_write(text,jsonb,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.p07_review_reception_read(text,jsonb,uuid),public.p07_review_reception_write(text,jsonb,uuid) TO authenticated;
+
+-- reparto: retain P06 projection masks and original domain authorization.
+CREATE FUNCTION persist07_rpc_review.reparto_read(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+DECLARE principal uuid; result jsonb; can_write boolean;
+BEGIN
+ IF current_setting('transaction_read_only')<>'on' OR op IS NULL OR op NOT IN ('SNAPSHOT','READ')
+ OR jsonb_typeof(p) IS DISTINCT FROM 'object' OR k IS NULL OR octet_length(p::text)>65536
+ THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(260625,6331);
+ PERFORM pg_advisory_xact_lock(260625,6332);
+ principal:=persist07_rpc_review.resolve_principal(false);
+ IF principal IS NULL THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ IF op='READ' THEN
+  IF p<>'{}'::jsonb THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+  RETURN persist06_cloud_ops.route_receipt(principal,k);
+ END IF;
+ result:=persist06_cloud_ops.route_snapshot(principal,p,k);
+ can_write:=persist07_rpc_review.resolve_principal(true) IS NOT NULL;
+ RETURN result||jsonb_build_object('permissions',(SELECT jsonb_object_agg(x.key,can_write AND (x.value::text)::boolean) FROM jsonb_each(result->'permissions') x),
+    'recipients',CASE WHEN can_write AND (result->'permissions'->>'relocate')::boolean THEN result->'recipients' ELSE '[]'::jsonb END,
+    'evidence',(SELECT coalesce(jsonb_agg(e ORDER BY e->>'id'),'[]'::jsonb) FROM jsonb_array_elements(result->'evidence') e WHERE can_write AND ((e->>'purpose'='DELIVERY' AND (result->'permissions'->>'deliver')::boolean) OR (e->>'purpose'='RETURN' AND (result->'permissions'->>'return')::boolean))),
+    'handoffs',(SELECT coalesce(jsonb_agg(CASE WHEN can_write AND (result->'permissions'->>'accept')::boolean THEN h ELSE h||jsonb_build_object('destination',null) END ORDER BY h->>'id'),'[]'::jsonb) FROM jsonb_array_elements(result->'handoffs') h));
+END $$;
+CREATE FUNCTION persist07_rpc_review.reparto_write(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+DECLARE principal uuid;
+BEGIN
+ IF current_setting('transaction_read_only')<>'off' OR op IS NULL OR op NOT IN ('ARRIVE','DELIVER','RETURN','RELOCATE','HANDOFF','ACCEPT')
+ OR jsonb_typeof(p) IS DISTINCT FROM 'object' OR k IS NULL OR octet_length(p::text)>65536
+ THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(260625,6331);
+ PERFORM pg_advisory_xact_lock(260625,6332);
+ principal:=persist07_rpc_review.resolve_principal(true);
+ IF principal IS NULL THEN RAISE EXCEPTION 'P07_DENIED' USING ERRCODE='42501'; END IF;
+ RETURN persist06_cloud_ops.route_command(principal,op,p,k);
+END $$;
+GRANT CREATE ON SCHEMA persist07_rpc_review TO aveliza_p06_cloud_reader,aveliza_p06_cloud_writer;
+ALTER FUNCTION persist07_rpc_review.reparto_read(text,jsonb,uuid) OWNER TO aveliza_p06_cloud_reader;
+ALTER FUNCTION persist07_rpc_review.reparto_write(text,jsonb,uuid) OWNER TO aveliza_p06_cloud_writer;
+REVOKE CREATE ON SCHEMA persist07_rpc_review FROM aveliza_p06_cloud_reader,aveliza_p06_cloud_writer;
+REVOKE ALL ON FUNCTION persist07_rpc_review.reparto_read(text,jsonb,uuid),persist07_rpc_review.reparto_write(text,jsonb,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION persist07_rpc_review.reparto_read(text,jsonb,uuid),persist07_rpc_review.reparto_write(text,jsonb,uuid) TO authenticated;
+CREATE FUNCTION public.p07_review_reparto_read(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT persist07_rpc_review.reparto_read(op,p,k)
+$$;
+CREATE FUNCTION public.p07_review_reparto_write(op text,p jsonb,k uuid)
+RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
+ SELECT persist07_rpc_review.reparto_write(op,p,k)
+$$;
+REVOKE ALL ON FUNCTION public.p07_review_reparto_read(text,jsonb,uuid),public.p07_review_reparto_write(text,jsonb,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.p07_review_reparto_read(text,jsonb,uuid),public.p07_review_reparto_write(text,jsonb,uuid) TO authenticated;
 COMMIT;

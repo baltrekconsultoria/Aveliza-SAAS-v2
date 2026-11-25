@@ -2,7 +2,7 @@
  * The target gateway/schema is installed but remains OFF on hosted Supabase.
  * Never fall back to service_role, postgres, A3 or a disposable schema.
  */
-import type {Assertion} from "./persist06HttpBoundary";
+import type {Assertion} from "./persist06HttpBoundary.ts";
 
 const HOST="aws-1-us-west-2.pooler.supabase.com";
 const PROJECT="tvwjtuotawpamkgtiote";

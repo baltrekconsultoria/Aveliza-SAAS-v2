@@ -2,8 +2,8 @@
  * authenticate must verify this exact JWT with trusted Auth (e.g. getUser).
  * Decoding a token is NOT authentication; fixture test uses a real signed JWT.
  */
-import {parseSnapshot} from "../../src/qaPersistence/dispatchContract";
-import {parseOperationsSnapshot,type Module} from "../../src/qaPersistence/operationsContract";
+import {parseSnapshot} from "../../src/qaPersistence/dispatchContract.ts";
+import {parseOperationsSnapshot,type Module} from "../../src/qaPersistence/operationsContract.ts";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v:unknown):v is string=>typeof v==="string"&&UUID.test(v);
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);

@@ -1,4 +1,4 @@
-import {isId,isRecord} from "./dispatchContract";
+import {isId,isRecord} from "./dispatchContract.ts";
 export type Module="RECEPTION"|"REPARTO";
 export type Operation="CORRECT"|"RECORD"|"CLOSE"|"RECEIVE"|"ARRIVE"|"DELIVER"|"RETURN"|"HANDOFF"|"RELOCATE"|"ACCEPT";
 export const operations={RECEPTION:["CORRECT","RECORD","CLOSE","RECEIVE"],REPARTO:["ARRIVE","DELIVER","RETURN","HANDOFF","RELOCATE","ACCEPT"]} as const;

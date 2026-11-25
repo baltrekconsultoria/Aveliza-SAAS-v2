@@ -1,7 +1,7 @@
 /** Server-only configuration and composition. No entrypoint or hosted credential. */
-import {createHostedAuthVerifier,createHostedReadReview,createHostedWriteReview,type HostedReviewDeps} from "./persist06HostedAuth";
-import {reviewDbConfig,type DbConfig} from "./persist06HostedSqlPort";
-import {reviewWriteDbConfig} from "./persist06HostedWriteSqlPort";
+import {createHostedAuthVerifier,createHostedReadReview,createHostedWriteReview,type HostedReviewDeps} from "./persist06HostedAuth.ts";
+import {reviewDbConfig,type DbConfig} from "./persist06HostedSqlPort.ts";
+import {reviewWriteDbConfig} from "./persist06HostedWriteSqlPort.ts";
 const PROJECT_ISSUER="https://tvwjtuotawpamkgtiote.supabase.co/auth/v1";
 type SecretInput={url:string;ca:string;signingKeyHex:string};
 type ChannelConfig={db:DbConfig;sign:(message:string)=>Promise<string>};
@@ -31,5 +31,5 @@ export function createHostedChannelHandlers(d:{issuer:string;origins:ReadonlySet
  if(d.issuer!==PROJECT_ISSUER||!d.origins.size||[...d.origins].some(o=>{try{const u=new URL(o);return u.protocol!=="https:"||u.origin!==o||!!u.username||!!u.password;}catch{return true;}})||d.write?.enabled&&!d.read?.enabled)throw Error("P06_CHANNEL_CONFIG");
  const common={issuer:d.issuer,origins:d.origins,authenticate:d.authenticate};
  const disabled={...common,enabled:false,sign:async()=>{throw Error("P06_DISABLED");},invokeWithLiveSession:async()=>{throw Error("P06_DISABLED");}};
- return {read:createHostedReadReview(d.read?{...d.read,...common}:disabled),write:createHostedWriteReview(d.write?{...d.write,...common}:disabled)};
+ return {read:createHostedReadReview(d.read?{...d.read,...common,exposeWriteCapabilities:d.write?.enabled===true}:disabled),write:createHostedWriteReview(d.write?{...d.write,...common}:disabled)};
 }

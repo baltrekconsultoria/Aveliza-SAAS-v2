@@ -3,8 +3,8 @@
  * Session/authorization must also be checked inside the future SQL transaction.
  */
 import {createClient} from "@supabase/supabase-js";
-import {createPersistenceHttpBoundary,type Assertion} from "./persist06HttpBoundary";
-import {isHostedWriteOperation} from "./persist06HostedWriteSqlPort";
+import {createPersistenceHttpBoundary,type Assertion} from "./persist06HttpBoundary.ts";
+import {isHostedWriteOperation} from "./persist06HostedWriteSqlPort.ts";
 
 type AuthResult={data:{user:{id:string;is_anonymous?:boolean}|null};error:{status?:number}|null};
 type GetUser=(token:string)=>Promise<AuthResult>;
@@ -43,7 +43,20 @@ export type HostedReviewDeps={
  sign:(message:string)=>Promise<string>;
  invokeWithLiveSession:(assertion:Assertion)=>Promise<unknown>;
  now?:()=>number;
+ exposeWriteCapabilities?:boolean;
 };
+
+/** Server-side secondary mask: when HTTP writes are OFF, hide all capabilities
+ * and mutation-only references regardless of the database's current snapshot.
+ */
+export function maskWriteCapabilities(module:string,raw:unknown):unknown{
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return raw;
+ const r=raw as Record<string,unknown>;
+ if(module==="DISPATCH")return {...r,can_assign:false,can_cancel:false};
+ if(module==="RECEPTION")return {...r,permissions:{correct:false,record:false,close:false,receive:false},evidence:[]};
+ if(module==="REPARTO")return {...r,permissions:{arrive:false,deliver:false,return:false,handoff:false,relocate:false,accept:false},recipients:[],evidence:[],handoffs:Array.isArray(r.handoffs)?r.handoffs.map(h=>h&&typeof h==="object"&&!Array.isArray(h)?{...h,destination:null}:h):r.handoffs};
+ return raw;
+}
 
 /** Review adapter: deliberately only allows consultation while the remote
  * mutation gateway is not accredited. Never deploy this artifact as-is.
@@ -53,7 +66,8 @@ export type HostedReviewDeps={
 export function createHostedReadReview(d:HostedReviewDeps){
  const invoke=async(a:Assertion)=>{
   if(a.operation!=="READ"&&a.operation!=="SNAPSHOT")throw Error("HOSTED_WRITES_DISABLED");
-  return d.invokeWithLiveSession(a);
+  const result=await d.invokeWithLiveSession(a);
+  return a.operation==="SNAPSHOT"&&!d.exposeWriteCapabilities?maskWriteCapabilities(a.module,result):result;
  };
  const handler=createPersistenceHttpBoundary({...d,invoke});
  return async(req:Request)=>{

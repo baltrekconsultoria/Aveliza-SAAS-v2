@@ -47,11 +47,34 @@ try{
  await assert.rejects(connect(RO,rwPassword)`select 1`,e=>e?.code==="28P01");
  const roPort=createHostedSqlPort({enabled:true,transaction:tx(ro,"read only")});
  const rwPort=createHostedWriteSqlPort({enabled:true,transaction:tx(rw,"read write")});
- const reader=createHostedReadReview({...common,sign:async m=>createHmac("sha256",roKey).update(m).digest("hex"),invokeWithLiveSession:roPort});
+ const reader=createHostedReadReview({...common,exposeWriteCapabilities:true,sign:async m=>createHmac("sha256",roKey).update(m).digest("hex"),invokeWithLiveSession:roPort});
  let lose=false;
  const writer=createHostedWriteReview({...common,sign:async m=>createHmac("sha256",rwKey).update(m).digest("hex"),invokeWithLiveSession:async a=>{const result=await rwPort(a);if(lose)throw Error("CI_ACK_LOST_AFTER_COMMIT");return result;}});
  assert.equal((await writer(http("ASSIGN",payload))).status,503);assert.equal(balance(),"10:0:10:0");
- adminSql("update "+G+".control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'; update "+G+".write_control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'");
+ adminSql("update "+G+".control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'");
+ const snapshot=async(module="DISPATCH",context=load,handler=reader)=>{
+  const field=module==="DISPATCH"?"load_id":module==="RECEPTION"?"lot_id":"route_id";
+  const res=await handler(new Request("https://edge.example.invalid/p06",{method:"POST",headers:{origin,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({module,operation:"SNAPSHOT",request_key:requestKey,payload:{[field]:context}})}));
+  assert.equal(res.status,200);return (await res.json()).result;
+ };
+ assert.equal((await snapshot()).can_assign,false,"write switch OFF");
+ adminSql("update "+G+".write_control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'");
+ assert.equal((await snapshot()).can_assign,true);
+ assert.equal((await snapshot()).can_cancel,false,"no CANCEL grant");
+ const masked=createHostedReadReview({...common,sign:async m=>createHmac("sha256",roKey).update(m).digest("hex"),invokeWithLiveSession:roPort});
+ assert.equal((await snapshot("DISPATCH",load,masked)).can_assign,false,"HTTP write disabled");
+ adminSql("update "+G+".write_admissions set revoked_at=clock_timestamp() where actor="+q(actor)+" and module='DISPATCH'");
+ assert.equal((await snapshot()).can_assign,false);
+ adminSql("update "+G+".write_admissions set revoked_at=null where actor="+q(actor)+" and module='DISPATCH'");
+ const rec="81000000-0000-4000-8000-000000000001",route="82000000-0000-4000-8000-000000000003";
+ // Earlier disposable reception suite removes its READ grant as a negative test.
+ adminSql("insert into "+O+".reception_grants(actor,lot_id,operation) values("+vals(principal,rec,"READ")+") on conflict do nothing");
+ const recOff=await snapshot("RECEPTION",rec);assert.ok(Object.values(recOff.permissions).every(v=>v===false));assert.deepEqual(recOff.evidence,[]);
+ const routeOff=await snapshot("REPARTO",route);assert.ok(Object.values(routeOff.permissions).every(v=>v===false));assert.deepEqual(routeOff.evidence,[]);assert.deepEqual(routeOff.recipients,[]);assert.ok(routeOff.handoffs.every(h=>h.destination===null));
+ adminSql("insert into "+G+".write_admissions(actor,session_id,module,expires_at) values("+vals(actor,session,"RECEPTION")+",clock_timestamp()+interval '10 minutes'),("+vals(actor,session,"REPARTO")+",clock_timestamp()+interval '10 minutes')");
+ assert.equal((await snapshot("RECEPTION",rec)).permissions.correct,true);
+ const routeOn=await snapshot("REPARTO",route);assert.equal(routeOn.permissions.accept,true);assert.equal(routeOn.permissions.deliver,false);assert.deepEqual(routeOn.evidence,[]);assert.deepEqual(routeOn.recipients,[]);
+ console.log("PERSIST06_R7_CAPABILITIES_PASS: live module admission + operational grant + independent HTTP mask");
  // HTTP goes through actual postgres.js TLS connections, not psql emulation.
  lose=true;
  const uncertain=await writer(http("ASSIGN",payload));assert.equal(uncertain.status,503);assert.equal((await uncertain.json()).code,"UNCONFIRMED");assert.equal(balance(),"10:3:7:1");

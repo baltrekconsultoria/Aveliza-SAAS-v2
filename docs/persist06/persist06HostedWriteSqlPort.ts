@@ -1,6 +1,6 @@
 /** Server-only write transport. No fallback, no automatic retry. */
-import type {Assertion} from "./persist06HttpBoundary";
-import {reviewRoleDbConfig,classifyTransportError,ROLE_QUERY,TIMEOUT_QUERY,type Diagnostic,type ReadOnlyTransaction,type DbConfig} from "./persist06HostedSqlPort";
+import type {Assertion} from "./persist06HttpBoundary.ts";
+import {reviewRoleDbConfig,classifyTransportError,ROLE_QUERY,TIMEOUT_QUERY,type Diagnostic,type ReadOnlyTransaction,type DbConfig} from "./persist06HostedSqlPort.ts";
 export const WRITE_GATEWAY_ROLE="aveliza_p06_cloud_rw";
 export const WRITE_GATEWAY_QUERY="select persist06_cloud_gate.invoke_write($1::uuid,$2::uuid,$3::text,$4::text,$5::uuid,$6::text,$7::bigint,$8::text) as result";
 const writes:Readonly<Record<string,readonly string[]>>={DISPATCH:["ASSIGN","CANCEL","REASSIGN"],RECEPTION:["CORRECT","RECORD","CLOSE","RECEIVE"],REPARTO:["ARRIVE","DELIVER","RETURN","RELOCATE","HANDOFF","ACCEPT"]};

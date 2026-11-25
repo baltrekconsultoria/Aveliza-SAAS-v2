@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: |
           set -eu
+          ./node_modules/.bin/tsx scripts/qa/persist06Evidence.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06CloudBrowserRead.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedAuth.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedSqlPort.qa.ts
@@ -59,4 +60,15 @@ jobs:
           test -s dist-qa-persistence-cloud-ro/qa-persistence-cloud.html
           if grep -R -l "/qa-session\|/qa-command\|P06_QA_RO_HMAC_HEX\|P06_QA_RO_DB_URL\|P06_QA_RW_DB_URL" dist-qa-persistence-cloud-ro/assets; then exit 1; fi
           grep -R -q "functions/v1/persist06-qa/read" dist-qa-persistence-cloud-ro/assets
+      - name: Package Cloud RO Netlify review artifact (fixture only)
+        run: bash scripts/qa/package-p06-netlify-ro.sh
+      - name: Retain Netlify review artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: persist06-netlify-ro-review-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/p06-netlify-ro-review.zip
+            ${{ runner.temp }}/p06-netlify-ro-review.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
       - run: echo "No remote DB, credentials, deployment or production writes."

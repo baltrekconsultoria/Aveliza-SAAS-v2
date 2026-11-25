@@ -15,6 +15,7 @@ const old=(prefix:string,n:number)=>prefix+"-0000-4000-8000-"+String(n).padStart
 const admin="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",driver="dddddddd-dddd-4ddd-8ddd-dddddddddddd",other="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const sa=u(1),sd=u(2),so=u(3),lot=u(4),order=u(5),item=u(6),ticket=u(7),ev=u(8),container=u(9),intake=u(10);
 const load=u(20),fleet=u(21),route=u(22),stop=u(23),line=u(24),assignment=u(25),reservation=u(26),stock=u(27),demand=u(28),de=u(29),re=u(30);
+const targetStop=u(34),recipient=u(35),targetDemand=u(36),returnBucket=u(37),wrongBucket=u(38);
 const secret=randomBytes(32),jwtSecret=randomBytes(32),issuer="https://fixture.invalid/auth/v1";
 const mac=(key:Buffer,data:string)=>createHmac("sha256",key).update(data).digest();
 const enc=(x:unknown)=>Buffer.from(JSON.stringify(x)).toString("base64url");
@@ -67,7 +68,39 @@ try{
  await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);
  await set("input[aria-label=Jabas]","3");await set("input[aria-label=Motivo]","QA partial");await click("Registrar entrega");assert.equal(snapD().lines[0].available,2);
  await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA return");drop=true;await click("Registrar devolución");assert.ok(c.getState().pending);const routeKey=c.getState().pending!.key,routeCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,routeKey);assert.equal(mutations,routeCount);assert.equal(snapD().lines[0].available,3);assert.equal(snapD().lines[0].returned,1);
- await set("input[aria-label=Jabas]","3");await set("input[aria-label=Motivo]","QA handoff");await click("Retener para almacén");assert.equal(snapD().lines[0].available,0);assert.equal(physical(stock),"0");assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)),"0");assert.equal(sql("select count(*) from persist06_qa.route_handoffs where line_id="+q(line)+" and accepted_key is null"),"1");
- assert.equal(sql("select count(*) from persist06_qa.route_events where route_id="+q(route)),"4");assert.equal(storage.length,0);
- console.log("PERSIST06_OPERATIONS_FRONTEND_PASS: mounted reception and reparto, real HTTP/PG, independent intake, partial delivery, customer return, receipt recovery and handoff without stock increase");
+
+ // New recipient and authorized temporal return location are provisioned by CI,
+ // not by a driver's arbitrary input. A same-identity unapproved bucket exists.
+ sql("insert into persist06_qa.route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values("+vals(targetStop,route,"QA-C2B-ORDER","QA-C2B-CUSTOMER")+",2); insert into t2.inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values("+vals(targetDemand,"QA-C2B-ORDER","LINE","QA-P","JABAS")+",1); insert into persist06_qa.route_recipients values("+vals(recipient,targetStop,targetDemand,"R2")+"); insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(returnBucket,"SYNTHETIC_QA","TEMP-C2B","TEMPORAL","LOT-C2","QA-P","JABAS")+",0),("+vals(wrongBucket,"SYNTHETIC_QA","TEMP-UNAPPROVED","TEMPORAL","LOT-C2","QA-P","JABAS")+",0); insert into persist06_qa.route_return_targets values("+vals(line,returnBucket)+"); insert into persist06_qa.route_grants(actor,route_id,operation) values("+vals(driver,route,"RELOCATE")+"),("+vals(admin,route,"READ")+"),("+vals(admin,route,"ACCEPT")+")");
+ await click("Consultar datos");assert.equal(snapD().recipients.length,0);
+ // The original stop already arrived; select the only enabled arrival.
+ await set("input[aria-label=Motivo]","QA recipient arrival");
+ const arrivalButton=[...document.querySelectorAll("button")].find(b=>b.textContent==="Registrar llegada"&&!b.disabled);assert.ok(arrivalButton);
+ await act(async()=>{arrivalButton.click();await idle("recipient arrival");});
+ assert.equal(snapD().recipients.length,1);assert.equal(snapD().recipients[0].pending,1);
+ await set("select[aria-label='Demanda receptora']",recipient);
+ await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA relocate");
+ const noSend=mutations;await act(async()=>{await c.relocate(line,recipient,2,"QA invalid excess");});assert.equal(mutations,noSend);
+ drop=true;await click("Recolocar producto");assert.ok(c.getState().pending);
+ assert.equal(sql("select pending_qty from t2.inventory_demands where id="+q(targetDemand)),"0");assert.equal(physical(returnBucket),"0");
+ const moveKey=c.getState().pending!.key,moveCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,moveKey);assert.equal(mutations,moveCount);assert.equal(snapD().lines[0].available,2);assert.equal(snapD().recipients.length,0);
+ await set("input[aria-label=Jabas]","2");await set("input[aria-label=Motivo]","QA handoff");await click("Retener para almacén");assert.equal(snapD().lines[0].available,0);assert.equal(physical(stock),"0");assert.equal(physical(returnBucket),"0");assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)),"0");assert.equal(sql("select count(*) from persist06_qa.route_handoffs where line_id="+q(line)+" and accepted_key is null"),"1");
+ const hold=snapD().handoffs[0],l=snapD().lines[0];
+ assert.equal(hold.destination,null);assert.equal(hold.quantity,2);assert.equal(snapD().permissions.accept,false);
+ assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Aceptar recepción física"));
+ const payload={route_id:route,stop_id:stop,line_id:line,expected_route_version:snapD().version,expected_line_version:l.version,handoff_id:hold.id,destination_bucket_id:returnBucket,expected_destination_version:0,reason:"QA accept"};
+ // Direct HTTP attempts bypass UI, but must not bypass permissions or target mapping.
+ assert.equal((await sendFor(driver,sd)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload})).status,503);
+ assert.equal((await sendFor(admin,sa)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload:{...payload,destination_bucket_id:wrongBucket}})).status,503);
+ assert.equal(physical(returnBucket),"0");assert.equal(physical(wrongBucket),"0");
+ await remount("REPARTO",route,admin,sa);await click("Consultar datos");
+ assert.equal(snapD().permissions.accept,true);assert.equal(snapD().permissions.handoff,false);assert.equal(snapD().recipients.length,0);assert.equal(snapD().handoffs[0].destination?.bucket_id,returnBucket);
+ await set("input[aria-label=Motivo]","QA accepted physical return");drop=true;await click("Aceptar recepción física");assert.ok(c.getState().pending);assert.equal(physical(returnBucket),"2");
+ const acceptKey=c.getState().pending!.key,acceptCount=mutations;
+ await remount("REPARTO",route,admin,sa);await click("Consultar recibo");assert.equal(c.getState().confirmed,acceptKey);assert.equal(mutations,acceptCount);assert.equal(snapD().handoffs[0].accepted,true);assert.equal(snapD().handoffs[0].destination,null);
+ assert.equal(physical(returnBucket),"2");assert.equal(physical(wrongBucket),"0");assert.equal(physical(stock),"0");
+ assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)+" and status='ACCEPTED'"),"1");
+ const foreignReceipt=await sendFor(driver,sd)({module:"REPARTO",operation:"READ",request_key:acceptKey,payload:{}});assert.equal((foreignReceipt.body as {code:string}).code,"RECEIPT_UNKNOWN");
+ assert.equal(sql("select count(*) from persist06_qa.route_events where route_id="+q(route)),"7");assert.equal(storage.length,0);
+ console.log("PERSIST06_OPERATIONS_FRONTEND_PASS: mounted reception and reparto, real HTTP/PG, independent intake, partial delivery, customer return, receipt recovery, relocation, handoff and authorized physical acceptance");
 }finally{await act(async()=>root.unmount());dom.window.close();await server.close();sql("update persist06_gate.control set enabled=false,expires_at=clock_timestamp(); delete from persist06_gate.signing_key; delete from persist06_gate.sessions");}

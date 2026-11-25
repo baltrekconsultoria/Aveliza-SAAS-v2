@@ -4,10 +4,11 @@ import type {Module,Reception,Route} from "./operationsContract";
 export function OperationsPersistencePanel({module,controller}:{module:Module;controller:ReturnType<typeof createOperationsController>}){
  const state=useSyncExternalStore(controller.subscribe,controller.getState,controller.getState),s=state.snapshot;
  const [reason,setReason]=useState(""),[quantity,setQuantity]=useState("1"),[kg,setKg]=useState("12.345"),[birds,setBirds]=useState("10"),[product,setProduct]=useState(""),[dimension,setDimension]=useState("No aplica"),[density,setDensity]=useState(""),[outcome,setOutcome]=useState("PARCIAL");
+ const [recipients,setRecipients]=useState<Record<string,string>>({});
  const locked=state.busy||state.blocked||!!state.pending;
  const r=module==="RECEPTION"?s as Reception|null:null,d=module==="REPARTO"?s as Route|null:null;
  return <main style={{maxWidth:900,margin:"32px auto",padding:20,fontFamily:"system-ui",color:"#173047"}}>
- <p style={{background:"#fff0c2",padding:12}}>PERSIST-06C.2 · QA SINTÉTICO · Evidencias simuladas · No producción</p>
+ <p style={{background:"#fff0c2",padding:12}}>PERSIST-06C.2b · QA SINTÉTICO · Evidencias simuladas · No producción</p>
  <h1>{module==="RECEPTION"?"Compras y Balance / Pesadas":"Mi reparto T2"} — persistencia de prueba</h1>
  <p role="status">{state.message}</p>
  <button disabled={state.busy||state.blocked} onClick={()=>void controller.refresh()}>Consultar datos</button>{" "}
@@ -31,7 +32,12 @@ export function OperationsPersistencePanel({module,controller}:{module:Module;co
  {d.lines.filter(l=>l.stop_id===stop.id).map(l=><div key={l.id}><p data-testid="route-balance">{l.available} / {l.loaded} jabas en vehículo</p><p>Producto {l.product_ref} · Entregadas {l.delivered} · Devueltas {l.returned}</p>
  <button disabled={locked||!d.permissions.deliver||stop.actual_sequence===null||!!l.delivery_key} onClick={()=>void controller.deliver(l.id,Number(quantity),outcome,reason,outcome==="ENTREGADO"?"":d.evidence.find(e=>e.purpose==="DELIVERY")?.id??"")}>Registrar entrega</button>{" "}
  <button disabled={locked||!d.permissions.return||!l.delivery_key||l.delivered<=l.returned||!reason.trim()||!d.evidence.some(e=>e.purpose==="RETURN")} onClick={()=>void controller.returnGoods(l.id,Number(quantity),reason,d.evidence.find(e=>e.purpose==="RETURN")?.id??"")}>Registrar devolución</button>{" "}
- <button disabled={locked||!d.permissions.handoff||stop.actual_sequence===null||!l.available||!reason.trim()} onClick={()=>void controller.handoff(l.id,Number(quantity),reason)}>Retener para almacén</button></div>)}</article>)}
+ <button disabled={locked||!d.permissions.handoff||stop.actual_sequence===null||!l.available||!reason.trim()} onClick={()=>void controller.handoff(l.id,Number(quantity),reason)}>Retener para almacén</button>
+ {d.permissions.relocate&&<div><label>Demanda receptora <select aria-label="Demanda receptora" value={recipients[l.id]??""} onChange={e=>setRecipients(p=>({...p,[l.id]:e.target.value}))}><option value="">Seleccionar destino</option>{d.recipients.filter(x=>x.line_id===l.id).map(x=><option key={x.id} value={x.id}>{x.customer_ref} / {x.order_ref} · {x.pending} jabas pendientes</option>)}</select></label>{" "}
+ <button disabled={locked||!reason.trim()||!l.available||!d.recipients.some(x=>x.line_id===l.id&&x.id===recipients[l.id])} onClick={()=>void controller.relocate(l.id,recipients[l.id],Number(quantity),reason)}>Recolocar producto</button></div>}
+ {d.handoffs.filter(h=>h.line_id===l.id).map(h=><div key={h.id}><p>{h.quantity} jabas · {h.accepted?"Recepción física confirmada":"Pendiente de aceptación en almacén"}</p>
+ {d.permissions.accept&&!h.accepted&&<><p>{h.destination?"Destino temporal: "+h.destination.location_ref+" · "+h.destination.physical+" jabas actuales":"Sin destino temporal autorizado"}</p><button disabled={locked||!reason.trim()||!h.destination} onClick={()=>void controller.accept(h.id,reason)}>Aceptar recepción física</button></>}</div>)}
+ </div>)}</article>)}
  <p>Retener no equivale a recibir físicamente en almacén.</p></section>}
  </main>;
 }

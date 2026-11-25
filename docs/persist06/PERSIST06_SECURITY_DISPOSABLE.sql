@@ -107,7 +107,13 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM persist06_qa.reception_contexts c WHERE c.lot_id=(payload->>'lot_id')::uuid AND (op='CORRECT' OR c.ticket_id=(payload->>'ticket_id')::uuid) AND (op<>'RECORD' OR c.container_id=(payload->>'container_id')::uuid) AND (op<>'RECEIVE' OR (c.bucket_id=(payload->>'bucket_id')::uuid AND c.arrival_ref=payload->>'arrival_ref'))) THEN RAISE EXCEPTION 'P06C_CONTEXT_DENIED'; END IF;
   END IF;
   RETURN persist06_qa.reception_command(a,op,payload,k);
- ELSE RETURN persist06_qa.route_command(a,op,payload,k); END IF;
+ ELSE
+  -- The local C.2b gateway cannot accept arbitrary destination UUIDs.
+  IF op='ACCEPT' AND to_regclass('persist06_qa.route_return_targets') IS NOT NULL THEN
+   IF NOT EXISTS(SELECT 1 FROM persist06_qa.route_return_targets rt WHERE rt.line_id=(payload->>'line_id')::uuid AND rt.destination_bucket_id=(payload->>'destination_bucket_id')::uuid) THEN RAISE EXCEPTION 'P06C_RETURN_TARGET_DENIED'; END IF;
+  END IF;
+  RETURN persist06_qa.route_command(a,op,payload,k);
+ END IF;
 END $$;
 -- PostgreSQL requires the new owner to have CREATE on the schema for transfer.
 GRANT CREATE ON SCHEMA persist06_gate TO persist06_executor;

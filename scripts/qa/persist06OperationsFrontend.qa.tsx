@@ -66,7 +66,7 @@ try{
  await click("Confirmar ingreso");assert.equal(snapR().physical,2);assert.equal(snapR().weighings[0].received,true);assert.equal(button("Confirmar ingreso").disabled,true);
  assert.equal(sql("select count(*) from persist06_qa.reception_receipts where lot_id="+q(lot)),"4");
  await remount("REPARTO",route,driver,sd);await click("Consultar datos");assert.equal(snapD().lines[0].available,5);assert.equal(button("Registrar entrega").disabled,true);
- await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);assert.match(document.querySelector("[data-testid=r7-route-summary]")?.textContent??"",/Llegadas: 1/);
+ await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);assert.match(document.querySelector("[data-testid=r7-route-summary]")?.textContent??"",/Llegadas: 1/);assert.equal(document.querySelector("[data-testid=r7-route-summary] .r7-evidence"),null);assert.equal(document.querySelectorAll("input[type=file]").length,2);assert.equal(document.querySelectorAll("[aria-label='Referencias de Entrega']").length,1);assert.equal(document.querySelectorAll("[aria-label='Referencias de Devolución']").length,1);
  await set("input[aria-label=Jabas]","3");await set("input[aria-label=Motivo]","QA partial");await click("Registrar entrega");assert.equal(snapD().lines[0].available,2);
  await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA return");drop=true;await click("Registrar devolución");assert.ok(c.getState().pending);const routeKey=c.getState().pending!.key,routeCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,routeKey);assert.equal(mutations,routeCount);assert.equal(snapD().lines[0].available,3);assert.equal(snapD().lines[0].returned,1);
 
@@ -88,7 +88,7 @@ try{
  await set("input[aria-label=Jabas]","2");await set("input[aria-label=Motivo]","QA handoff");await click("Retener para almacén");assert.equal(snapD().lines[0].available,0);assert.equal(physical(stock),"0");assert.equal(physical(returnBucket),"0");assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)),"0");assert.equal(sql("select count(*) from persist06_qa.route_handoffs where line_id="+q(line)+" and accepted_key is null"),"1");
  const hold=snapD().handoffs[0],l=snapD().lines[0];
  assert.equal(hold.destination,null);assert.equal(hold.quantity,2);assert.equal(snapD().permissions.accept,false);await navigate("Aceptación física en almacén");
- assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Aceptar recepción física"));
+ assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Aceptar recepción física"));assert.equal(document.querySelector("input[type=file]"),null);assert.equal(document.querySelector(".r7-evidence"),null);
  const payload={route_id:route,stop_id:stop,line_id:line,expected_route_version:snapD().version,expected_line_version:l.version,handoff_id:hold.id,destination_bucket_id:returnBucket,expected_destination_version:0,reason:"QA accept"};
  // Direct HTTP attempts bypass UI, but must not bypass permissions or target mapping.
  assert.equal((await sendFor(driver,sd)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload})).status,503);

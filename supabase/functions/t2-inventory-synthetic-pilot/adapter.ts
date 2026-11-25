@@ -12,3 +12,24 @@ export function verifiedIdentity(user:{id:string;is_anonymous?:boolean},claims:R
  if(user.is_anonymous||!UUID.test(user.id)||claims.sub!==user.id||claims.role!=="authenticated"||claims.iss!=="https://"+PROJECT+".supabase.co/auth/v1"||!(claims.aud==="authenticated"||(Array.isArray(claims.aud)&&claims.aud.includes("authenticated")))||typeof claims.exp!=="number"||!Number.isFinite(claims.exp)||claims.exp<=now||typeof claims.session_id!=="string"||!UUID.test(claims.session_id))return null;
  return {actor:user.id,session:claims.session_id};
 }
+
+/** Fixed boolean fields only. Never log URL, PEM, password, token, or exception text. */
+export function configDiagnostics(url:string,ca:string){
+ let u:URL|null=null;
+ try{u=new URL(url);}catch{}
+ return {
+  urlParsed:u!==null,
+  protocolOk:u?.protocol==="postgresql:",
+  hostOk:u?.hostname===HOST,
+  portOk:u?.port==="5432",
+  pathOk:u?.pathname==="/postgres",
+  roleOk:u?.username==="aveliza_t2_pilot_rw."+PROJECT,
+  passwordPresent:!!u?.password,
+  tlsOptionOk:u?.search==="?sslmode=verify-full",
+  noFragment:u!==null&&!u.hash,
+  caBegin:ca.startsWith("-----BEGIN CERTIFICATE-----"),
+  caEnd:ca.endsWith("-----END CERTIFICATE-----"),
+  caHasLineBreak:ca.includes("\n"),
+  adapterReady:dbConfig(url,ca)!==null
+ };
+}

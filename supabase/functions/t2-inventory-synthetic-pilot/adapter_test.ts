@@ -1,4 +1,4 @@
-import {dbConfig,verifiedIdentity,HOST,PROJECT} from "./adapter.ts";
+import {dbConfig,configDiagnostics,verifiedIdentity,HOST,PROJECT} from "./adapter.ts";
 import {createHandler} from "./handler.ts";
 function eq(a:unknown,b:unknown){if(a!==b)throw new Error("Expected "+String(b)+" got "+String(a));}
 const actor="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",session="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -31,3 +31,13 @@ Deno.test("authorized command",async()=>eq((await createHandler(deps)(req())).st
 import {signTrainingCommand} from "./assertion.ts";
 Deno.test("HMAC binds operation and payload",async()=>{const args=["ab".repeat(32),actor,session,"ARRIVAL","{}",session,100000] as const;const signed=await signTrainingCommand(...args);eq(signed.expiry,120);eq(signed.signature.length,64);eq(signed.signature===(await signTrainingCommand(...args)).signature,true);eq(signed.signature===(await signTrainingCommand(args[0],actor,session,"READ","{}",session,100000)).signature,false);});
 Deno.test("authenticated snapshot projection",async()=>{const r=await createHandler({...deps,execute:async()=>({snapshot:{buckets:[]}})})(req({...command,operation:"READ"}));eq(r.status,200);const b=await r.json();eq(b.code,"SYNTHETIC_READ_OK");eq(Array.isArray(b.snapshot.buckets),true);});
+
+Deno.test("config diagnostics identify exact failure without leaking values",()=>{
+ const good=configDiagnostics(uri,ca);eq(Object.values(good).every(v=>v===true),true);
+ const bad=configDiagnostics(uri.replace(HOST,"private.invalid"),ca.replaceAll("\n","\\n"));
+ eq(bad.hostOk,false);eq(bad.caHasLineBreak,false);eq(bad.adapterReady,false);
+ eq(Object.values(bad).every(v=>typeof v==="boolean"),true);
+ const serialized=JSON.stringify(bad);
+ for(const secret of ["fixture","private.invalid","BEGIN CERTIFICATE","postgresql://"])eq(serialized.includes(secret),false);
+ const missing=configDiagnostics("","");eq(missing.urlParsed,false);eq(missing.adapterReady,false);
+});

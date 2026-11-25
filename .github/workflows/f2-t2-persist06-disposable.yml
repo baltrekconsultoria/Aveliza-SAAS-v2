@@ -277,6 +277,79 @@ jobs:
             ${{ runner.temp }}/persist06-qa-ro-bundle/graph.json
           if-no-files-found: error
           retention-days: 14
+  p07-closed-install:
+    # Rehearse exactly the candidate package against a separate clean DB. No hosted URL or secrets.
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Assemble and rehearse closed P07 install on clean P06 schema
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(psql -Atqc 'select current_database()')" = aveliza_persist06_disposable
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create schema auth; create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid'; create role authenticator nologin noinherit nosuperuser nobypassrls; grant authenticated,anon to authenticator with set true, inherit false;"
+          for f in supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql supabase/migrations/20261125164740_persist06_cloud_read_roles.sql supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql supabase/migrations/20261125172327_persist06_cloud_write_core.sql supabase/migrations/20261125172341_persist06_cloud_write_gate.sql supabase/migrations/20261125175650_persist06_cloud_r7_capabilities.sql supabase/migrations/20261125192240_persist06_cloud_evidence.sql; do
+            psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$f"
+          done
+          node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed"
+          node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed-repeat"
+          diff -r "$RUNNER_TEMP/p07-closed" "$RUNNER_TEMP/p07-closed-repeat"
+          # Prove atomic DDL rollback against the prior function definitions.
+          psql -Atqc "select md5(string_agg(pg_get_functiondef(p.oid),chr(10) order by p.oid)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='persist06_cloud_ops' and p.proname in ('allowed','reception_allowed','route_allowed')" > "$RUNNER_TEMP/p07-before"
+          sed '$s/^COMMIT;$/ROLLBACK;/' "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql" > "$RUNNER_TEMP/p07-rollback.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-rollback.sql"
+          test "$(psql -Atqc "select count(*) from pg_namespace where nspname like 'persist07%review'")" = 0
+          test "$(psql -Atqc "select count(*) from pg_roles where rolname='aveliza_p07_permission_executor'")" = 0
+          psql -Atqc "select md5(string_agg(pg_get_functiondef(p.oid),chr(10) order by p.oid)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='persist06_cloud_ops' and p.proname in ('allowed','reception_allowed','route_allowed')" > "$RUNNER_TEMP/p07-after-rollback"
+          cmp "$RUNNER_TEMP/p07-before" "$RUNNER_TEMP/p07-after-rollback"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql"
+          test "$(psql -Atqc "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'p07_review_%' and has_function_privilege('authenticated',p.oid,'EXECUTE')")" = 0
+          test "$(psql -Atqc "select count(*) from t2.loads")" = 0
+          test "$(psql -Atqc "select count(*) from persist06_cloud_inventory.inventory_buckets")" = 0
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.control")" = f
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.write_control")" = f
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.evidence_control")" = f
+          # Explicitly verify an authenticated role cannot invoke closed endpoints.
+          if psql -X -v ON_ERROR_STOP=1 -c "set role authenticated; select public.p07_review_my_permissions('00000000-0000-4000-8000-000000000001'::uuid)" > "$RUNNER_TEMP/p07-denied" 2>&1; then exit 1; fi
+          grep -F 'permission denied' "$RUNNER_TEMP/p07-denied"
+          echo "P07_CLOSED_INSTALL_PASS: clean schema, atomic rollback, eight endpoints closed, zero seed data"
+      - name: Retain closed P07 SQL and manifest (no deployment)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: persist07-closed-install-${{ github.sha }}
+          path: ${{ runner.temp }}/p07-closed/
+          if-no-files-found: error
+          retention-days: 14
   hosted-edge-negative:
     # Separate job: no DB service, no secrets, no authenticated remote invocation.
     runs-on: ubuntu-latest

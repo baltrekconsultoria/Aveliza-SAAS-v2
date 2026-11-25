@@ -111,3 +111,6 @@ SHA 930051685864caf6d63bcc5a49bd0eca572c1087: cuatro SUCCESS, [PG push 456432043
 
 ### Complemento de integración HTTP C.1
 Se añade adaptador loopback real de CI, que sirve el build independiente y /qa-session (JWT fixture en memoria) y /qa-command, limita origen/host/tamaño y aplica no-store/CSP. Test de componente montado usa fetch contra puerto real local y verifica página, sesión, origen rechazado y recuperación de recibo. No prueba navegador completo; no publicar ni usar credencial real; servidor sólo se inicia en test con DB descartable y se cierra al terminar. CI construye antes de montar. No existe comando de launcher autónomo para usuarios finales.
+
+### Corrección CI C.1
+SHA 8f44fcd: ambas regresiones PASS; PG 45645265381/45645280089 FAILURE en preparación del fixture frontend, INSERT inventory_buckets con 8 columnas y 7 expresiones (faltaba separar location_id y zone). Se añade QA-UI-STOCK como location_id y STOCK como zone, sin eliminar controles. La prueba montada y el transporte loopback deben aprobar en el nuevo SHA; no declarar PASS antes del resultado.

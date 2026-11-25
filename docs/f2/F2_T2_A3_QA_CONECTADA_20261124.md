@@ -1,0 +1,7 @@
+# A3 — Evidencia conectada y avance — 2026-11-24
+Autorización TI A3 y excepción de backup documentadas en acta parcial 31a48cd. No extiende a A4.
+CI 531329a: INT02 45504567956 PASS, INT04 45504567940 PASS. Guard alojado 51c9056 aplicado tras ensayo ROLLBACK y verificación ACL. Comprobador booleano SECURITY DEFINER de postgres, owner A3 tiene EXECUTE; writer no tiene acceso directo al comprobador ni motor. El guard confía en la Edge para verificar JWT: la credencial SQL más conocimiento de actor/sesión válida podría permitir suplantación; pendiente endurecer con prueba criptográfica ligada al comando antes de abrir LOGIN. No se modificó RLS de auth.
+Edge t2-inventory-synthetic-pilot v1 ACTIVE verify_jwt=true, hash 32e39be8aa60b18b50f03221ae5cd94637731ff57badbdc376331da8443afb40. Cinco secretos y contraseña NOLOGIN confirmados por TI; A2 OFF confirmado por TI, no lectura de secretos.
+QA-A3-01 PASS: 2026-11-24T23:38:55Z HTTP 404 PILOT_DISABLED, JWT ES256, sujeto admin autorizado, CORS QA, request 01a20fed-3d84-7829-9a68-1d1bfcd9d219. Evidencia terminal TI; no guardar cookies ni tokens.
+Preflight posterior remoto: enabled=false, actores=0, buckets=0, auditorías=0, LOGIN=false, existe sesión vigente del administrador. QA-A3-02 a 10 pendientes de certificación conectada. Motor, concurrencia, idempotencia, revocación y permisos certificados en CI desechable, no equivalen a QA remoto.
+No habilitar LOGIN ni flag hasta resolver frontera de confianza SQL; preservar aislamiento y TTL. Sin publicación Netlify ni cambios T1/SharePoint. Acta definitiva pendiente.

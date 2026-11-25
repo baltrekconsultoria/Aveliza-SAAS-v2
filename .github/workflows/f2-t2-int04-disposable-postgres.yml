@@ -3,6 +3,7 @@ name: F2 T2 INT-04 private PostgreSQL commands (disposable only)
 on:
   push:
     branches:
+      - feat/f2-t2-a3-synthetic-qa-20261124
       - feat/f2-t2-int04-postgres-transactional-contract-20261124
   pull_request:
     branches:
@@ -71,6 +72,34 @@ jobs:
           echo "INT04 PASS: Postgres 17 SQL functions and audit, no customer DB touched"
       - name: Test two independent PostgreSQL sessions racing on the same physical stock
         run: bash scripts/qa/int04ConcurrentRace.disposable.sh
+      - name: A3 isolated engine review in disposable database only
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_A3_ISOLATED_ENGINE_REVIEW.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A3Isolated.disposable.sql 2>&1 | tee a3-pg.log
+          grep -q A3_ISOLATED_SQL_PASS a3-pg.log
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_buckets')" = "0"
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_audit_events')" = "0"
+      - name: A3 RBAC actual command and denial tests
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_A3_RBAC_REVIEW.sql
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A3Rbac.disposable.sql 2>&1 | tee a3-rbac.log
+          grep -q A3_RBAC_DISPOSABLE_PASS a3-rbac.log
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_audit_events')" = "0"
+      - name: A3 session guard and revoked session tests
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A3Session.disposable.sql 2>&1 | tee a3-session.log
+          grep -q A3_SESSION_DISPOSABLE_PASS a3-session.log
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_audit_events')" = "0"
+      - name: A3 hosted signed command and persisted read (disposable only)
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A3Signed.disposable.sql 2>&1 | tee a3-signed.log
+          grep -q A3_SIGNED_SQL_PASS a3-signed.log
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.inventory_audit_events')" = "0"
+          test "$(psql -Atqc 'select count(*) from t2_inventory_qa.assertion_key')" = "0"
       - name: Node 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -82,5 +111,13 @@ jobs:
           npm run lint
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+      - name: Install pinned Deno for A3
+        run: |
+          npm install --prefix "$RUNNER_TEMP/a3-deno" --no-audit --no-fund --no-package-lock deno@2.5.6
+          echo "$RUNNER_TEMP/a3-deno/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: A3 adapter typecheck and offline tests
+        run: |
+          deno check --node-modules-dir=none supabase/functions/t2-inventory-synthetic-pilot/index.ts supabase/functions/t2-inventory-synthetic-pilot/adapter_test.ts
+          deno test --node-modules-dir=none supabase/functions/t2-inventory-synthetic-pilot/adapter_test.ts
       - name: No live database/deployment
         run: echo "No remote Supabase DDL/DML, Edge deployment, production app deployment or Git merge."

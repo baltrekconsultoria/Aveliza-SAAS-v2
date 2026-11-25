@@ -50,7 +50,9 @@
     "qa:driver-route-eta-read-model": "tsx src/features/routes/driverRouteEtaReadModel.qa.ts",
     "qa:driver-destination-eta": "tsx src/features/routes/driverDestinationEta.qa.ts",
     "qa:product-priority-order": "tsx src/features/products/productPriorityOrder.qa.ts",
-    "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts"
+    "qa:purchase-order-item-removal-route": "tsx src/features/purchaseOrders/purchaseOrderItemRemovalRouteImmutable.qa.ts",
+    "build:qa-standalone": "vite build --config vite.qa.config.ts",
+    "build:qa-connected": "vite build --config vite.qa.config.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

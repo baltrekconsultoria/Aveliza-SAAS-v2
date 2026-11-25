@@ -164,3 +164,8 @@ jobs:
           ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReception.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReparto.qa.ts
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql
+      - name: Exercise independent signed Cloud write gateway and real-session fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_WRITE_GATE_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteGateway.qa.ts

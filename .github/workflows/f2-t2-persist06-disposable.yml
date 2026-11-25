@@ -203,6 +203,7 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_IDENTITY_PERMISSIONS_DISPOSABLE.sql
           node scripts/qa/persist07IdentityPermissions.qa.mjs
 
@@ -321,6 +322,11 @@ jobs:
           for f in supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql supabase/migrations/20261125164740_persist06_cloud_read_roles.sql supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql supabase/migrations/20261125172327_persist06_cloud_write_core.sql supabase/migrations/20261125172341_persist06_cloud_write_gate.sql supabase/migrations/20261125175650_persist06_cloud_r7_capabilities.sql supabase/migrations/20261125192240_persist06_cloud_evidence.sql; do
             psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$f"
           done
+          # Exact hosted T2 engine; public master RLS is already enabled on the hosted baseline.
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
+          psql -X -v ON_ERROR_STOP=1 -c "alter table public.profiles enable row level security; alter table public.fleet_units enable row level security; alter table public.drivers enable row level security; alter table public.driver_fleet_assignments enable row level security;"
+          # Capture ACLs, policies, columns and RLS flags of existing public/t2 tables.
+          psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-before"
           node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed"
           node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed-repeat"
           diff -r "$RUNNER_TEMP/p07-closed" "$RUNNER_TEMP/p07-closed-repeat"
@@ -342,6 +348,13 @@ jobs:
           # Explicitly verify an authenticated role cannot invoke closed endpoints.
           if psql -X -v ON_ERROR_STOP=1 -c "set role authenticated; select public.p07_review_my_permissions('00000000-0000-4000-8000-000000000001'::uuid)" > "$RUNNER_TEMP/p07-denied" 2>&1; then exit 1; fi
           grep -F 'permission denied' "$RUNNER_TEMP/p07-denied"
+          # Roll back a COMMITTED installation, not merely a transaction rehearsal.
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_CLOSED_INSTALL_ROLLBACK_REVIEW.sql
+          psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-after"
+          cmp "$RUNNER_TEMP/p07-catalog-before" "$RUNNER_TEMP/p07-catalog-after"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql"
+          cp docs/persist07/PERSIST07_CLOSED_INSTALL_ROLLBACK_REVIEW.sql "$RUNNER_TEMP/p07-closed/"
+          echo "P07_CLOSED_COMMITTED_ROLLBACK_PASS: exact baseline, no residual ACL/policy drift, reinstall closed"
           echo "P07_CLOSED_INSTALL_PASS: clean schema, atomic rollback, eight endpoints closed, zero seed data"
       - name: Retain closed P07 SQL and manifest (no deployment)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

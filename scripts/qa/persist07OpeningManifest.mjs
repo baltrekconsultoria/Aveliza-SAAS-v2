@@ -18,12 +18,12 @@ const ops={DISPATCH:["READ","ASSIGN","CANCEL","REASSIGN"],RECEPTION:["READ","COR
 const canonical=x=>Array.isArray(x)?x.map(canonical):obj(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 export function validateOpening(m){
  const errors=new Set(),bad=c=>errors.add(c),check=(yes,c)=>{if(!yes)bad(c);return yes};
- const fields=["version","scope","batch_id","cutoff_at","approval","stock_reconciliation","loads","lots","routes","stock","demands","duties","grants"];
+ const fields=["version","scope","batch_id","cutoff_at","approval","stock_reconciliation","loads","lots","routes","stock","demands","duties","load_grants","grants"];
  if(!exact(m,fields))return {ok:false,errors:["MANIFEST_SHAPE"]};
  check(m.version===1&&m.scope==="PRODUCTIVE"&&uuid(m.batch_id)&&iso(m.cutoff_at),"MANIFEST_HEADER");
  check(exact(m.approval,["functional_ref","warehouse_ref","ti_ref"])&&Object.values(m.approval).every(str),"APPROVAL_REFS_REQUIRED");
  check(exact(m.stock_reconciliation,["mode","evidence_ref","unresolved_reservations"])&&["COUNTED","CERTIFIED_EMPTY"].includes(m.stock_reconciliation.mode)&&str(m.stock_reconciliation.evidence_ref)&&m.stock_reconciliation.unresolved_reservations===0,"STOCK_RECONCILIATION_REQUIRED");
- const arrays=["loads","lots","routes","stock","demands","duties","grants"];
+ const arrays=["loads","lots","routes","stock","demands","duties","load_grants","grants"];
  if(!arrays.every(k=>array(m[k])))return {ok:false,errors:[...errors,"MANIFEST_ARRAYS"]};
  if(arrays.some(k=>m[k].some(x=>!obj(x))))return {ok:false,errors:[...errors,"ROW_SHAPE"]};
  const maps={};
@@ -51,6 +51,9 @@ export function validateOpening(m){
   if(check(exact(d,["profile_id","duty_code","approval_ref","expires_at"])&&uuid(d.profile_id)&&["AUXILIAR","CHOFER"].includes(d.duty_code)&&str(d.approval_ref)&&validExpiry(d.expires_at),"DUTY_INVALID")&&d.duty_code==="CHOFER")driverDuties.add(d.profile_id);
  }
  unique(m.duties,x=>JSON.stringify([x.profile_id,x.duty_code]),"DUPLICATE_DUTY");
+ const loadActions=["transfer.record","empty.record","return.release","departure.approve","load.create_next"];
+ for(const g of m.load_grants)check(exact(g,["profile_id","load_id","action_code","approval_ref","expires_at"])&&uuid(g.profile_id)&&maps.loads.has(g.load_id)&&loadActions.includes(g.action_code)&&str(g.approval_ref)&&validExpiry(g.expires_at),"LOAD_GRANT_INVALID");
+ unique(m.load_grants,x=>JSON.stringify([x.profile_id,x.load_id,x.action_code]),"DUPLICATE_LOAD_GRANT");
  const targets={DISPATCH:maps.loads,RECEPTION:maps.lots,REPARTO:maps.routes};
  for(const g of m.grants){
   if(!check(exact(g,["actor","module","context_id","operation","approval_ref","expires_at"])&&uuid(g.actor)&&Object.hasOwn(ops,g.module)&&ops[g.module].includes(g.operation)&&targets[g.module].has(g.context_id)&&str(g.approval_ref)&&validExpiry(g.expires_at),"GRANT_INVALID"))continue;

@@ -1,4 +1,4 @@
-name: F2 T2 PERSIST-01/02/03/04 isolated contracts (no deploy)
+name: F2 T2 PERSIST-01/02/03/04/05 isolated contracts (no deploy)
 on:
   push:
     branches:
@@ -28,6 +28,8 @@ jobs:
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DispatchBinding.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2ReceptionPersistence.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DispatchTransaction.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2RepartoTransaction.qa.ts
+          ./node_modules/.bin/tsx src/features/driverRepartoT2/driverRepartoT2QaModel.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
@@ -40,7 +42,7 @@ jobs:
           set -eu
           npm run build:qa-standalone
           test -s dist-qa-standalone/index.html
-          if grep -R -l 'UNCONFIRMED_PENDING\|SYNTHETIC_COMMAND_OK\|PROPOSE_ASSIGN_AND_RESERVE\|PROPOSE_RECORD_WEIGHING\|PROPOSE_RECEPTION_CORRECTION\|PROPOSE_CLOSE_TICKET\|PROPOSE_WEIGHING_CORRECTION\|FIXTURE_PERMISSION_DENIED\|TARGET_CAPACITY_EXCEEDED_OR_UNKNOWN' dist-qa-standalone/assets; then
+          if grep -R -l 'UNCONFIRMED_PENDING\|SYNTHETIC_COMMAND_OK\|PROPOSE_ASSIGN_AND_RESERVE\|PROPOSE_RECORD_WEIGHING\|PROPOSE_RECEPTION_CORRECTION\|PROPOSE_CLOSE_TICKET\|PROPOSE_WEIGHING_CORRECTION\|FIXTURE_PERMISSION_DENIED\|TARGET_CAPACITY_EXCEEDED_OR_UNKNOWN\|REPARTO_RETURN_EXCEEDS_DELIVERY\|REPARTO_INVALID_HANDOFF' dist-qa-standalone/assets; then
             echo "Persistence boundary unexpectedly bundled" >&2
             exit 1
           fi

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createTrainingClient} from './trainingTransport';
+import {createTrainingClient,trainingErrorMessage} from './trainingTransport';
 const calls:{url:string;init:RequestInit}[]=[];
 const mock:typeof fetch=async (input,init)=>{calls.push({url:String(input),init:init??{}});return new Response(JSON.stringify(String(input).includes('/token?')?{access_token:'fixture-jwt',expires_at:Math.floor(Date.now()/1000)+60}:{ok:true,code:'SYNTHETIC_COMMAND_OK'}),{status:200});};
 const client=createTrainingClient('sb_publishable_ci_fixture',mock);
@@ -15,3 +15,12 @@ assert.equal(calls.length,3);
 await assert.rejects(createTrainingClient('sb_secret_not_allowed',mock).auth.signInWithPassword({email:'qa@example.invalid',password:'fixture'}));
 assert.equal(calls.length,3);
 console.log('A3 isolated training transport PASS');
+
+const blocked=createTrainingClient('sb_publishable_ci_fixture',async (url)=>String(url).includes('/token?')?new Response(JSON.stringify({access_token:'fixture',expires_at:Math.floor(Date.now()/1000)+60})):new Response(JSON.stringify({ok:false,code:'PILOT_DISABLED'}),{status:404}));
+await blocked.auth.signInWithPassword({email:'qa@example.invalid',password:'fixture'});
+const disabled=await blocked.functions.invoke('t2-inventory-synthetic-pilot',{body:{operation:'READ'}});
+assert.equal(disabled.error?.message,'PILOT_DISABLED');assert.match(trainingErrorMessage(disabled.error,'fallback'),/deshabilitado/);
+let expiredCalls=0;
+const expired=createTrainingClient('sb_publishable_ci_fixture',async()=>{expiredCalls++;return new Response(JSON.stringify({access_token:'fixture',expires_at:1}));});
+await expired.auth.signInWithPassword({email:'qa@example.invalid',password:'fixture'});
+assert.equal((await expired.functions.invoke('t2-inventory-synthetic-pilot',{body:{operation:'READ'}})).error?.message,'QA_UNAUTHORIZED');assert.equal(expiredCalls,1);

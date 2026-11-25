@@ -16,7 +16,7 @@ const authenticate=createHostedAuthVerifier(async t=>{const [h,b,s]=t.split(".")
 const invoke=(a:Assertion,role="persist06_hosted_gateway")=>JSON.parse(sql("begin read only; set session authorization "+role+"; select coalesce(persist06_hosted_review.invoke("+[a.actor,a.session,a.module,a.operation,a.requestKey,a.body,a.expiry,a.signature].map(q).join(",") + "),'null'::jsonb); commit"));
 let calls=0;
 const handler=createHostedReadReview({enabled:true,issuer,origins:new Set([origin]),authenticate,sign:async s=>mac(key,s).toString("hex"),invokeWithLiveSession:async a=>{calls++;return invoke(a);}});
-const send=async(t:string,module:string,operation:string,payload:unknown={},request_key=randomUUID())=>{const r=await handler(new Request(origin+"/p06",{method:"POST",headers:{authorization:"Bearer "+t,origin,"content-type":"application/json"},body:JSON.stringify({module,operation,payload,request_key})}));assert.equal(r.headers.get("cache-control"),"no-store");return {status:r.status,body:await r.json()};};
+const send=async(t:string,module:string,operation:string,payload:unknown={},request_key:string=randomUUID())=>{const r=await handler(new Request(origin+"/p06",{method:"POST",headers:{authorization:"Bearer "+t,origin,"content-type":"application/json"},body:JSON.stringify({module,operation,payload,request_key})}));assert.equal(r.headers.get("cache-control"),"no-store");return {status:r.status,body:await r.json()};};
 const at=token(admin,sa),ot=token(other,so),load="60000000-0000-4000-8000-000000000001",lot=u(4),route=u(22);
 const counts=()=>sql("select (select count(*) from persist06_qa.receipts)||':'||(select count(*) from persist06_qa.reception_receipts)||':'||(select count(*) from persist06_qa.route_events)||':'||(select sum(physical_qty) from t2.inventory_buckets)");
 const before=counts();
@@ -28,7 +28,7 @@ try{
  let r=await read();assert.equal(r.status,200);assert.equal(r.body.result.can_assign,false);assert.equal(r.body.result.can_cancel,false);
  r=await send(at,"RECEPTION","SNAPSHOT",{lot_id:lot});assert.equal(r.status,200);assert.equal(r.body.result.physical,2);assert.equal(r.body.result.permissions.receive,false);assert.deepEqual(r.body.result.evidence,[]);
  r=await send(at,"REPARTO","SNAPSHOT",{route_id:route});assert.equal(r.status,200);assert.equal(r.body.result.permissions.accept,false);assert.deepEqual(r.body.result.recipients,[]);assert.ok(r.body.result.handoffs.every((h:{destination:unknown})=>h.destination===null));
- const receiptKey=sql("select request_key from persist06_qa.reception_receipts where actor="+q(admin)+" and lot_id="+q(lot)+" order by request_key limit 1");assert.ok(receiptKey);
+ const receiptKey=sql("select request_key from persist06_qa.reception_receipts where actor="+q(admin)+" and lot_id="+q(lot)+" order by request_key limit 1");assert.match(receiptKey,/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
  assert.equal((await send(at,"RECEPTION","READ",{},receiptKey)).body.code,"CONFIRMED");
  assert.equal((await send(ot,"RECEPTION","READ",{},receiptKey)).body.code,"RECEIPT_UNKNOWN");
  assert.equal((await send(ot,"RECEPTION","SNAPSHOT",{lot_id:lot})).status,503);

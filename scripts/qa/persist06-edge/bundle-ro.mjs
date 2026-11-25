@@ -29,7 +29,7 @@ const result=await build({
  absWorkingDir:source,entryPoints:["index.ts"],outfile:out,write:false,bundle:true,metafile:true,
  platform:"node",format:"esm",target:"es2022",mainFields:["main","module"],conditions:["node"],
  nodePaths:[npmRoot,driverRoot],legalComments:"inline",sourcemap:false,logLevel:"warning",
- banner:{js:'import { createRequire as __p06CreateRequire } from "node:module"; const require = __p06CreateRequire(import.meta.url);'},
+ banner:{js:'import { createRequire as __p06CreateRequire } from "node:module"; import { Buffer } from "node:buffer"; import process from "node:process"; import { setImmediate, clearImmediate } from "node:timers"; const require = __p06CreateRequire(import.meta.url);'},
  plugins:[{name:"p06-runtime-builtins",setup(b){
   b.onResolve({filter:/^[^./]/},args=>{
    if(isBuiltin(args.path))return {path:args.path.startsWith("node:")?args.path:"node:"+args.path,external:true};

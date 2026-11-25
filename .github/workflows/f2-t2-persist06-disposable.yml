@@ -99,4 +99,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_READ_ROLES_CANDIDATE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudReadRoles.qa.ts
+      - name: Rehearse scoped Auth policies with managed-table RLS fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c "alter table auth.sessions enable row level security; alter table public.profiles enable row level security;"
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_SCOPE_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthScope.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

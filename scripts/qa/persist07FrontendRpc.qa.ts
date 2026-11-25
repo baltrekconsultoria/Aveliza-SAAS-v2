@@ -10,6 +10,7 @@ const fetcher:typeof fetch=async(url,opts)=>{
  const headers=new Headers(opts?.headers);assert.equal(headers.get("authorization"),"Bearer fixture.jwt.signature");assert.equal(headers.get("apikey"),"sb_publishable_fixture");
  return new Response(JSON.stringify(raw),{status});
 };
+const body=(r:{body:unknown})=>{assert.ok(r.body&&typeof r.body==="object"&&"code" in r.body);return r.body as {code:string;result?:unknown};};
 const common={enabled:true,projectUrl:P07_PROJECT,publishableKey:"sb_publishable_fixture",actor,context,session:async()=>session,fetcher};
 assert.throws(()=>createP07RpcTransport({...common,module:"RECEPTION",projectUrl:"https://wrong.invalid"}));
 assert.throws(()=>createP07RpcTransport({...common,module:"RECEPTION",publishableKey:"sb_secret_fixture"}));
@@ -21,7 +22,7 @@ for(const module of ["RECEPTION","REPARTO"] as const){
  raw=module==="RECEPTION"?{...base,purchase_order_id:id(5),purchase_order_item_id:id(6),source_revision:"R1",product_ref:"P1",lot_version:0,ticket_id:id(7),ticket_version:0,ticket_status:"OPEN",day_closed:false,container_id:id(8),bucket_id:id(9),bucket_version:0,physical:0,arrival_ref:"ARRIVAL",permissions:{correct:false,record:false,close:false,receive:false},products:["P1"],corrections:[],evidence:[],weighings:[]}
  :{...base,version:0,permissions:{arrive:false,deliver:false,return:false,handoff:false,relocate:false,accept:false},stops:[],lines:[],evidence:[],recipients:[],handoffs:[]};
  const result=await send(snapshot);
- assert.equal(result.status,200);assert.equal(result.body.code,"SNAPSHOT");
+ assert.equal(result.status,200);assert.equal(body(result).code,"SNAPSHOT");
  assert.equal(lastUrl,P07_PROJECT+"/rest/v1/rpc/p07_review_"+name+"_read");
  assert.deepEqual(lastBody,{op:"SNAPSHOT",p:{[field]:context},k:key});
  const before=calls;
@@ -34,9 +35,9 @@ for(const module of ["RECEPTION","REPARTO"] as const){
  const op=module==="RECEPTION"?"CORRECT":"DELIVER";
  const command:OperationsWire={module,operation:op,request_key:key,payload:{[field]:context}};
  raw={ok:true,request_key:key,operation:op,[field]:context,[module==="RECEPTION"?"business_id":"line_id"]:business,replayed:false,unexpected:"not exposed"};
- const receipt=await send(command);assert.equal(receipt.status,200);assert.equal(receipt.body.code,"CONFIRMED");
- assert.equal(lastUrl,P07_PROJECT+"/rest/v1/rpc/p07_review_"+name+"_write");assert.ok(!("unexpected" in (receipt.body.result as object)));
- raw=null;assert.equal((await send({...snapshot,operation:"READ",payload:{}})).body.code,"RECEIPT_UNKNOWN");
+ const receipt=await send(command);assert.equal(receipt.status,200);assert.equal(body(receipt).code,"CONFIRMED");
+ assert.equal(lastUrl,P07_PROJECT+"/rest/v1/rpc/p07_review_"+name+"_write");assert.ok(!("unexpected" in (body(receipt).result as object)));
+ raw=null;assert.equal(body(await send({...snapshot,operation:"READ",payload:{}})).code,"RECEIPT_UNKNOWN");
  status=403;assert.equal((await send(command)).status,403);status=200;
 }
 const disabled=createP07RpcTransport({...common,module:"DISPATCH",enabled:false});

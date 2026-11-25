@@ -286,13 +286,13 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: postgres
+          POSTGRES_USER: p07_ci_supervisor
           POSTGRES_PASSWORD: p06-local-ephemeral
           POSTGRES_DB: aveliza_persist06_disposable
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-cmd "pg_isready -U p07_ci_supervisor -d aveliza_persist06_disposable"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGHOST: 127.0.0.1
@@ -314,7 +314,12 @@ jobs:
           test "$PGHOST" = 127.0.0.1
           test "$PGDATABASE" = aveliza_persist06_disposable
           test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          # Initdb's OID 10 superuser must remain SUPERUSER. Create postgres as
+          # a separate local setup role; only it is demoted after provisioning.
+          PGUSER=p07_ci_supervisor psql -X -v ON_ERROR_STOP=1 -q -c "create role postgres login superuser password 'p06-local-ephemeral'; alter database aveliza_persist06_disposable owner to postgres;"
           test "$(psql -Atqc 'select current_database()')" = aveliza_persist06_disposable
+          test "$(psql -Atqc "select oid<>10 from pg_roles where rolname='postgres'")" = t
+          test "$(psql -Atqc "select rolname from pg_roles where oid=10")" = p07_ci_supervisor
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
@@ -325,16 +330,14 @@ jobs:
           # Exact hosted T2 engine; public master RLS is already enabled on the hosted baseline.
           psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
           psql -X -v ON_ERROR_STOP=1 -c "alter table public.profiles enable row level security; alter table public.fleet_units enable row level security; alter table public.drivers enable row level security; alter table public.driver_fleet_assignments enable row level security;"
-          # This runner is disposable. Demote the bootstrap postgres role so the
-          # package and committed rollback are tested with managed-like privileges.
-          # The isolated job ends by destroying the entire service; no remote login.
+          # Demote the separate setup role, not the immutable initdb superuser.
+          # Retain only managed-like SET memberships, never inherit P06 roles.
           psql -X -v ON_ERROR_STOP=1 -q -c "grant authenticated to postgres with set true, inherit false;"
-          supervisor_password="$(openssl rand -hex 32)"
-          echo "::add-mask::$supervisor_password"
-          psql -X -v ON_ERROR_STOP=1 -q -c "create role p07_ci_supervisor login superuser password '$supervisor_password'"
-          PGUSER=p07_ci_supervisor PGPASSWORD="$supervisor_password" psql -X -v ON_ERROR_STOP=1 -q -c "alter role postgres nosuperuser createrole createdb bypassrls"
-          unset supervisor_password
-          test "$(psql -Atqc "select rolsuper from pg_roles where rolname=current_user")" = f
+          PGUSER=p07_ci_supervisor psql -X -v ON_ERROR_STOP=1 -q -c "alter role postgres nosuperuser createrole createdb bypassrls"
+          test "$(psql -Atqc "select not rolsuper and rolcreaterole and rolbypassrls and rolcanlogin from pg_roles where rolname=current_user")" = t
+          test "$(psql -Atqc "select current_user=session_user and current_user='postgres'")" = t
+          test "$(psql -Atqc "select rolsuper from pg_roles where oid=10 and rolname='p07_ci_supervisor'")" = t
+          echo "P07_MANAGED_ROLE_FIXTURE_PASS: separate initdb superuser and non-superuser installer"
           # Capture ACLs, policies, columns and RLS flags of existing public/t2 tables.
           psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-before"
           node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed"

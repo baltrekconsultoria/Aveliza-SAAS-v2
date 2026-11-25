@@ -206,6 +206,15 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_IDENTITY_PERMISSIONS_DISPOSABLE.sql
           node scripts/qa/persist07IdentityPermissions.qa.mjs
 
+      - name: Exercise PERSIST-07 operational identity and authoritative load link
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_OPERATIONAL_IDENTITY_DISPOSABLE.sql
+          node scripts/qa/persist07OperationalIdentity.qa.mjs
+
       - name: Check isolated Edge runtime with Deno 2.5.6
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:

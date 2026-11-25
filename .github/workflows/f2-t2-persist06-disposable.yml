@@ -183,7 +183,7 @@ jobs:
       - name: Exercise isolated evidence metadata and atomic reference confirmation
         run: |
           set -euo pipefail
-          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_EVIDENCE_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125192240_persist06_cloud_evidence.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudEvidence.qa.ts
 
       - name: Check isolated Edge runtime with Deno 2.5.6

@@ -77,6 +77,17 @@ jobs:
             echo 'STOP: connected transport leaked into offline demo' >&2
             exit 1
           fi
+      - name: Parse PowerShell runner (no execution)
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $path = Join-Path $PWD 'scripts/qa/int04A3ConnectedPhase1.ps1'
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Write-Error; throw 'PowerShell parser failed' }
+          $source = Get-Content $path -Raw
+          if ([regex]::Matches($source,'A3_CONNECTED_PHASE1_PASS').Count -ne 1 -or [regex]::Matches($source,'Invoke-RestMethod').Count -ne 1) { throw 'Duplicate runner' }
+          Write-Host 'A3 runner parser PASS'
       - name: No database or Edge deployment
         run: |
           echo "INT-02 only: no migrations applied, no JWT, no service keys, no network mutation."

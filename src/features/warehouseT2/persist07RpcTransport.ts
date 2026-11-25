@@ -16,7 +16,7 @@ const fields={DISPATCH:"load_id",RECEPTION:"lot_id",REPARTO:"route_id"} as const
 const deny=(status:number,code:string)=>({status,body:{ok:false,code}});
 const maxBytes=65536;
 const validSession=(s:P07Session|null,actor:string):s is P07Session=>!!s&&s.actor===actor&&/^[-A-Za-z0-9_]+\.[-A-Za-z0-9_]+\.[-A-Za-z0-9_]+$/.test(s.token);
-type Config={enabled:boolean;projectUrl:string;publishableKey:string;actor:string;module:Command["module"];context:string;session:SessionSource;fetcher?:typeof fetch};
+type Config={expectedScope?:"PRODUCTIVE";enabled:boolean;projectUrl:string;publishableKey:string;actor:string;module:Command["module"];context:string;session:SessionSource;fetcher?:typeof fetch};
 export function createP07RpcTransport(d:Config):Transport&OperationsTransport{
  if(d.projectUrl.replace(/\/$/,"")!==P07_PROJECT||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(d.publishableKey)||!isId(d.actor)||!isId(d.context)||!Object.hasOwn(modules,d.module))throw Error("P07_CONFIG_DENIED");
  const module=d.module,field=fields[module],request=d.fetcher??fetch;
@@ -43,6 +43,8 @@ export function createP07RpcTransport(d:Config):Transport&OperationsTransport{
    if(!validSession(latest,d.actor)||latest.token!==session.token)return deny(401,"SESSION_CHANGED");
    if(op==="READ"&&raw===null)return {status:200,body:{ok:true,code:"RECEIPT_UNKNOWN",result:null}};
    if(!isRecord(raw)||raw.ok!==true||raw.request_key!==command.request_key)return deny(503,"INVALID_RESPONSE");
+   // Future productive RPC contract must explicitly attest scope. Legacy QA snapshots cannot satisfy it.
+   if(d.expectedScope==="PRODUCTIVE"&&raw.scope!=="PRODUCTIVE")return deny(503,"SCOPE_DENIED");
    if(op==="SNAPSHOT"){
     const parsed=module==="DISPATCH"?parseSnapshot(raw,d.context,command.request_key):parseOperationsSnapshot(raw,module,d.context,command.request_key);
     if(!parsed)return deny(503,"INVALID_RESPONSE");

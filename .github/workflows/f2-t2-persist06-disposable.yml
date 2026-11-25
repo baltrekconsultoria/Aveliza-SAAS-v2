@@ -93,4 +93,10 @@ jobs:
         run: |
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudSchema.qa.sql
+      - name: Rehearse Cloud read functions, NOLOGIN roles and mapped Auth fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_READ_ROLES_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudReadRoles.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

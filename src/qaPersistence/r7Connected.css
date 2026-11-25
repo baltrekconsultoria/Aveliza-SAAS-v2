@@ -18,7 +18,7 @@
 .r7-connected .r7-lane header{padding:8px;background:#ecfeff}
 .r7-connected .r7-lane header h3{display:flex;align-items:center;gap:8px;margin:0}
 .r7-connected .r7-operational svg{width:20px;height:20px;vertical-align:middle}
-.r7-connected .r7-data-card,.r7-connected .r7-history>span{display:block;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.r7-connected .r7-data-card,.r7-connected .r7-history>div>span{display:block;border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 .r7-connected .r7-form,.r7-connected .r7-route-summary{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .r7-connected .r7-route-summary span{background:#eef6f8;border-radius:8px;padding:10px;font-weight:600}
 .r7-connected .r7-operational progress{width:100%;accent-color:#176579}

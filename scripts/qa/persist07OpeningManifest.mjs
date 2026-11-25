@@ -9,10 +9,11 @@ const iso=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3
 const obj=x=>!!x&&typeof x==="object"&&!Array.isArray(x);
 const exact=(o,keys)=>obj(o)&&Object.keys(o).sort().join(",")===[...keys].sort().join(",");
 const array=x=>Array.isArray(x)&&x.length<=10000;
-const units=["JABAS","UNIDADES","KG"];
+// Match the hosted inventory CHECK constraints; KG_MILLI is integer thousandths of a kilogram.
+const units=["JABAS","UND","KG_MILLI"];
 const dimensions=["product_ref","variant_ref","size_ref","sex","condition_ref","unit"];
 const identity=x=>JSON.stringify(dimensions.map(k=>x[k]));
-const validIdentity=x=>str(x.product_ref)&&["variant_ref","size_ref","sex","condition_ref"].every(k=>x[k]===null||str(x[k]))&&units.includes(x.unit);
+const validIdentity=x=>str(x.product_ref)&&x.product_ref.length<=200&&["variant_ref","size_ref","sex","condition_ref"].every(k=>x[k]===null||str(x[k]))&&units.includes(x.unit);
 const ops={DISPATCH:["READ","ASSIGN","CANCEL","REASSIGN"],RECEPTION:["READ","CORRECT","RECORD","CLOSE","RECEIVE"],REPARTO:["READ","ARRIVE","DELIVER","RETURN","RELOCATE","HANDOFF","ACCEPT"]};
 const canonical=x=>Array.isArray(x)?x.map(canonical):obj(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 export function validateOpening(m){
@@ -34,11 +35,11 @@ export function validateOpening(m){
  const seen=new Set();
  for(const map of Object.values(maps))for(const k of map.keys()){if(seen.has(k))bad("CROSS_ENTITY_DUPLICATE_ID");seen.add(k);}
  for(const l of m.loads)check(exact(l,["id","fleet_unit_id","driver_profile_id","capacity_jabas","capacity_revision","source_ref"])&&uuid(l.fleet_unit_id)&&uuid(l.driver_profile_id)&&num(l.capacity_jabas)&&l.capacity_jabas>0&&str(l.capacity_revision)&&str(l.source_ref),"LOAD_INVALID");
- for(const l of m.lots)check(exact(l,["id","purchase_order_id","purchase_order_item_id","commercial_version","product_ref","source_revision"])&&uuid(l.purchase_order_id)&&uuid(l.purchase_order_item_id)&&num(l.commercial_version)&&str(l.product_ref)&&str(l.source_revision),"LOT_INVALID");
+ for(const l of m.lots)check(exact(l,["id","purchase_order_id","purchase_order_item_id","commercial_version","product_ref","source_revision"])&&uuid(l.purchase_order_id)&&uuid(l.purchase_order_item_id)&&num(l.commercial_version)&&str(l.product_ref)&&l.product_ref.length<=200&&str(l.source_revision),"LOT_INVALID");
  unique(m.lots,x=>JSON.stringify([x.purchase_order_item_id,x.source_revision]),"DUPLICATE_PURCHASE_LINE_REVISION");
  for(const r of m.routes)check(exact(r,["id","load_id","driver_profile_id","source_ref","source_revision"])&&maps.loads.has(r.load_id)&&uuid(r.driver_profile_id)&&maps.loads.get(r.load_id)?.driver_profile_id===r.driver_profile_id&&str(r.source_ref)&&str(r.source_revision),"ROUTE_LOAD_MISMATCH");
  unique(m.routes,x=>JSON.stringify([x.source_ref,x.source_revision]),"DUPLICATE_ROUTE_SOURCE");
- for(const s of m.stock)check(exact(s,["id","location_id","zone","lot_ref",...dimensions,"physical_qty","reserved_qty","count_evidence_ref","source_revision"])&&str(s.location_id)&&["STOCK","TEMPORAL"].includes(s.zone)&&str(s.lot_ref)&&validIdentity(s)&&num(s.physical_qty)&&s.reserved_qty===0&&str(s.count_evidence_ref)&&str(s.source_revision),"STOCK_ROW_INVALID_OR_RESERVED");
+ for(const s of m.stock)check(exact(s,["id","location_id","zone","lot_ref",...dimensions,"physical_qty","reserved_qty","count_evidence_ref","source_revision"])&&str(s.location_id)&&s.location_id.length<=120&&["STOCK","TEMPORAL"].includes(s.zone)&&str(s.lot_ref)&&s.lot_ref.length<=200&&validIdentity(s)&&num(s.physical_qty)&&s.reserved_qty===0&&str(s.count_evidence_ref)&&str(s.source_revision),"STOCK_ROW_INVALID_OR_RESERVED");
  unique(m.stock,x=>JSON.stringify([x.location_id,x.zone,x.lot_ref,identity(x)]),"DUPLICATE_STOCK_IDENTITY");
  if(m.stock_reconciliation?.mode==="CERTIFIED_EMPTY")check(m.stock.length===0,"EMPTY_DECLARATION_CONFLICT");
  if(m.stock_reconciliation?.mode==="COUNTED")check(m.stock.length>0,"COUNTED_STOCK_MISSING");
@@ -58,5 +59,5 @@ export function validateOpening(m){
  }
  unique(m.grants,x=>JSON.stringify([x.actor,x.module,x.context_id,x.operation]),"DUPLICATE_GRANT");
  if(errors.size)return {ok:false,errors:[...errors].sort()};
- return {ok:true,scope:"PRODUCTIVE",batch_id:m.batch_id,counts:Object.fromEntries(arrays.map(k=>[k,m[k].length])),sha256:createHash("sha256").update(JSON.stringify(canonical(m))).digest("hex"),status:"STRUCTURE_ONLY_NOT_AUTHORIZED"};
+ return {ok:true,scope:"PRODUCTIVE",counts:Object.fromEntries(arrays.map(k=>[k,m[k].length])),sha256:createHash("sha256").update(JSON.stringify(canonical(m))).digest("hex"),status:"STRUCTURE_ONLY_NOT_AUTHORIZED"};
 }

@@ -188,4 +188,9 @@ jobs:
         run: |
           set -euo pipefail
           deno check --config scripts/qa/persist06-edge/deno.json supabase/functions/_shared/persist06EdgeRuntime.review.ts scripts/qa/persist06-edge/runtime.qa.ts
-          deno test --config scripts/qa/persist06-edge/deno.json --allow-env=NODE_ENV scripts/qa/persist06-edge/runtime.qa.ts
+          # postgres.js 3.4.7 reads these optional defaults during client construction.
+          # Remove inherited values; permit only these names, never PG credentials or network.
+          env -u PGMAX_LIFETIME -u PGMAX_PIPELINE -u PGBACKOFF -u PGKEEP_ALIVE -u PGDEBUG -u PGFETCH_TYPES -u PGPUBLICATIONS -u PGTARGET_SESSION_ATTRS -u PGAPPNAME -u PGTARGETSESSIONATTRS \
+            NODE_ENV=test deno test --no-prompt --config scripts/qa/persist06-edge/deno.json \
+            --allow-env=NODE_ENV,PGMAX_LIFETIME,PGMAX_PIPELINE,PGBACKOFF,PGKEEP_ALIVE,PGDEBUG,PGFETCH_TYPES,PGPUBLICATIONS,PGTARGET_SESSION_ATTRS,PGAPPNAME,PGTARGETSESSIONATTRS \
+            scripts/qa/persist06-edge/runtime.qa.ts

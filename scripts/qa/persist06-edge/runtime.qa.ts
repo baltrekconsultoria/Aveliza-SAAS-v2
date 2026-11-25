@@ -13,6 +13,12 @@ Deno.test("reject invalid flags, write-only, wrong project and missing config",a
  for(const env of [{P06_QA_READ_ENABLED:"true"},{P06_QA_WRITE_ENABLED:"1"},{P06_QA_READ_ENABLED:"1",P06_QA_PROJECT_URL:"https://wrong.invalid"},{P06_QA_READ_ENABLED:"1",P06_QA_PROJECT_URL:"https://tvwjtuotawpamkgtiote.supabase.co"}])await denied(()=>preparePersist06EdgeRuntime(name=>(env as Record<string,string>)[name]));
 });
 Deno.test("enabled review builds real clients without connecting on origin or path denial",async()=>{
+ // CI may read optional driver defaults, never credentials or open a connection.
+ for(const name of ["PGPASSWORD","PGUSER","SUPABASE_DB_URL","P06_QA_RO_DB_URL","P06_QA_RW_HMAC_HEX"]){
+  if((await Deno.permissions.query({name:"env",variable:name})).state==="granted")throw Error("P06_SECRET_ENV_PERMISSION");
+ }
+ if((await Deno.permissions.query({name:"net"})).state==="granted")throw Error("P06_NETWORK_PERMISSION");
+ for(const name of ["PGMAX_LIFETIME","PGMAX_PIPELINE","PGBACKOFF","PGKEEP_ALIVE","PGDEBUG","PGFETCH_TYPES","PGPUBLICATIONS","PGTARGET_SESSION_ATTRS","PGAPPNAME","PGTARGETSESSIONATTRS"])equal(Deno.env.get(name),undefined);
  const env:Record<string,string>={P06_QA_READ_ENABLED:"1",P06_QA_WRITE_ENABLED:"0",P06_QA_PROJECT_URL:"https://tvwjtuotawpamkgtiote.supabase.co",P06_QA_ORIGINS:"https://qa.example.invalid",P06_QA_RO_DB_URL:"postgresql://aveliza_p06_cloud_ro.tvwjtuotawpamkgtiote:fixture@aws-1-us-west-2.pooler.supabase.com:5432/postgres?sslmode=verify-full",P06_QA_DB_CA_PEM:"-----BEGIN CERTIFICATE-----\nZmFrZQ==\n-----END CERTIFICATE-----",P06_QA_RO_HMAC_HEX:"ab".repeat(32),P06_QA_PUBLISHABLE_KEY:"sb_publishable_fixture"};
  const handler=await preparePersist06EdgeRuntime(name=>env[name]);
  equal((await handler(new Request(root+"/read",{method:"POST",headers:{origin:"https://wrong.invalid"}}))).status,403);

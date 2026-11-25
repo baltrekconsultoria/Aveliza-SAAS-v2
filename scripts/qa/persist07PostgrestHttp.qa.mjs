@@ -70,6 +70,53 @@ try{
  assert.equal(ok(await post("p07_review_dispatch_read",{op:"READ",p:{},k:key},ac)).request_key,key);
  assert.equal(sql("select count(*) from "+O+".receipts where request_key="+q(key)),"1");
  assert.equal(sql("select reserved_qty from "+N+".inventory_buckets where id="+q(bucket)),"3");
+ // Exercise the actual browser adapter and existing dispatch controller against
+ // this signed HTTP service. Never send fixture tokens to the hosted project.
+ const {createP07OperationalBinding}=await import("../../src/features/warehouseT2/persist07OperationalBinding.ts");
+ const {createP07RpcTransport,P07_PROJECT}=await import("../../src/features/warehouseT2/persist07RpcTransport.ts");
+ let lostAck=false,writes=0,reads=0,currentSession={actor:admin,token:ac};
+ const fetcher=async(url,options)=>{
+  const target=String(url);
+  assert.ok(target===P07_PROJECT+"/rest/v1/rpc/p07_review_dispatch_read"||target===P07_PROJECT+"/rest/v1/rpc/p07_review_dispatch_write");
+  const write=target.endsWith("_write");
+  if(write)writes++;else reads++;
+  const response=await fetch(base+"/rpc/"+target.slice(target.lastIndexOf("/")+1),options);
+  if(write&&lostAck){lostAck=false;assert.equal(response.status,200);throw Error("P07_FIXTURE_ACK_LOST_AFTER_COMMIT");}
+  return response;
+ };
+ const session=async()=>currentSession;
+ const config={enabled:true,projectUrl:P07_PROJECT,publishableKey:"sb_publishable_fixture",actor:admin,context:load,module:"DISPATCH",session,fetcher};
+ const send=createP07RpcTransport(config);
+ const query={module:"DISPATCH",operation:"SNAPSHOT",request_key:u(30),payload:{load_id:load}};
+ assert.equal((await createP07RpcTransport({...config,enabled:false})(query)).status,404);
+ assert.equal((await send({...query,payload:{load_id:u(31)}})).status,400);
+ assert.equal(reads,0);assert.equal(writes,0);
+ assert.equal((await send({...query,operation:"READ",payload:{}})).body.code,"RECEIPT_UNKNOWN");
+ const oldSlot="aveliza:p06c:synthetic:"+admin+":"+load,newSlot="aveliza:p07:rpc:"+admin+":"+load;
+ const journal=new Map([[oldSlot,"not a live RPC journal"]]);
+ const storage={getItem:k=>journal.get(k)??null,setItem:(k,v)=>journal.set(k,v),removeItem:k=>journal.delete(k)};
+ const compose=()=>createP07OperationalBinding({...config,context:{module:"DISPATCH",id:load},storage}).controller;
+ let controller=compose();
+ await controller.refresh();
+ assert.equal(controller.getState().snapshot?.used,3);
+ const offer=controller.getState().snapshot?.offers.find(x=>x.demand_id===demand&&x.bucket_id===bucket);
+ assert.ok(offer);assert.equal(offer.available,1);
+ lostAck=true;
+ await controller.assign(demand,bucket,1);
+ const pending=controller.getState().pending;
+ assert.ok(pending);assert.equal(writes,1);assert.ok(journal.has(newSlot));assert.equal(journal.get(oldSlot),"not a live RPC journal");
+ assert.equal(sql("select count(*) from "+O+".receipts where request_key="+q(pending.key)),"1");
+ // Recreate controller: recover by the same key; no retry of the mutation.
+ controller=compose();assert.equal(controller.getState().pending?.key,pending.key);
+ await controller.recover();assert.equal(controller.getState().pending,null);
+ assert.equal(controller.getState().receipt?.request_key,pending.key);
+ assert.equal(controller.getState().snapshot?.used,4);assert.equal(writes,1);assert.equal(journal.has(newSlot),false);
+ const switched=createP07RpcTransport({...config,fetcher:async(url,options)=>{
+  const response=await fetcher(url,options);currentSession={actor:other,token:oc};return response;
+ }});
+ assert.equal((await switched(query)).status,401);
+ currentSession={actor:admin,token:ac};
+ console.log("P07_FRONTEND_RPC_HTTP_PASS: controller, signed real HTTP, exact context, no retries, lost ACK recovery, isolated journal, session change");
  sql("delete from auth.sessions where id="+q(sa));
  denied(await read(ac));denied(await write(ac));
  assert.equal(sql("select count(*) from "+O+".receipts where request_key="+q(key)),"1");

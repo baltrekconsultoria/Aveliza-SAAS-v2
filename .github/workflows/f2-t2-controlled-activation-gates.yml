@@ -3,6 +3,7 @@ name: F2 T2 controlled activation - A0/A2 source gates only
 on:
   push:
     branches:
+      - qa/f2-t2-standalone-consolidated-20261125
       - feat/f2-t2-controlled-activation-20261124
       - feat/f2-t2-a2-readonly-canary-20261124
   workflow_dispatch:

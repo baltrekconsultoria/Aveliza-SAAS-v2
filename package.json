@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:qa-standalone": "vite build --config vite.qa.config.ts",
     "build:qa-hardware": "vite build --config vite.hardware.config.ts",
     "qa:warehouse-t2-local-tcp-hardware": "tsx src/features/warehouseT2/localTcpReadonlyScaleProvider.qa.ts",
     "preview": "vite preview",

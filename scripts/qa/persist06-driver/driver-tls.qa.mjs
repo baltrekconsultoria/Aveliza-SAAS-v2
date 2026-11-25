@@ -3,6 +3,7 @@ import {execFileSync} from "node:child_process";
 import {createHmac,randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import postgres from "postgres";
+import {exerciseCloudMounted} from "./cloud-mounted.qa.tsx";
 import {bindDriverTransaction} from "../../../docs/persist06/persist06DriverTransaction.ts";
 import {createHostedSqlPort} from "../../../docs/persist06/persist06HostedSqlPort.ts";
 import {createHostedWriteSqlPort} from "../../../docs/persist06/persist06HostedWriteSqlPort.ts";
@@ -22,7 +23,7 @@ const connect=(username,password,trust=ca,servername="localhost")=>{
  clients.push(c);return c;
 };
 const tx=(client,mode)=>bindDriverTransaction(async(m,fn)=>await client.begin(m,async sql=>await fn(async(statement,parameters)=>await sql.unsafe(statement,[...parameters]))),mode);
-const issuer="https://tvwjtuotawpamkgtiote.supabase.co/auth/v1",origin="https://qa.example.invalid";
+const issuer="https://tvwjtuotawpamkgtiote.supabase.co/auth/v1",origin="https://avelizafase2.netlify.app";
 const encode=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
 const token=encode({alg:"HS256"})+"."+encode({sub:actor,session_id:session,iss:issuer,aud:"authenticated",role:"authenticated",is_anonymous:false,exp:Math.floor(Date.now()/1000)+180})+".fixture";
 const authenticate=createHostedAuthVerifier(async t=>{assert.equal(t,token);return {data:{user:{id:actor,is_anonymous:false}},error:null};});
@@ -76,9 +77,7 @@ try{
  const routeOn=await snapshot("REPARTO",route);assert.equal(routeOn.permissions.accept,true);assert.equal(routeOn.permissions.deliver,false);assert.deepEqual(routeOn.evidence,[]);assert.deepEqual(routeOn.recipients,[]);
  console.log("PERSIST06_R7_CAPABILITIES_PASS: live module admission + operational grant + independent HTTP mask");
  // HTTP goes through actual postgres.js TLS connections, not psql emulation.
- lose=true;
- const uncertain=await writer(http("ASSIGN",payload));assert.equal(uncertain.status,503);assert.equal((await uncertain.json()).code,"UNCONFIRMED");assert.equal(balance(),"10:3:7:1");
- lose=false;
+ await exerciseCloudMounted({actor,token,load,lot:rec,route,requestKey,assignment,reservation,demand,bucket,masked,reader,writer,balance,lose:v=>{lose=v;}});
  const recovered=await reader(http("READ",{}));assert.equal(recovered.status,200);const receipt=await recovered.json();assert.equal(receipt.code,"CONFIRMED");assert.equal(receipt.result.request_key,requestKey);
  const replay=await writer(http("ASSIGN",payload));assert.equal(replay.status,200);assert.equal((await replay.json()).result.replayed,true);assert.equal(balance(),"10:3:7:1");
  adminSql("delete from auth.sessions where id="+q(session));

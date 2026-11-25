@@ -42,7 +42,7 @@ function App(){
  <label>Módulo <select value={module} onChange={e=>{setSelected(null);setModule(e.target.value as Module);}}><option value="DISPATCH">Despacho</option><option value="RECEPTION">Recepción / pesaje</option><option value="REPARTO">Reparto / aceptación</option></select></label>
  <label>UUID contexto QA <input value={context} onChange={e=>{setSelected(null);setContext(e.target.value.trim().toLowerCase());}} required maxLength={36}/></label>
  <button>Seleccionar contexto</button></form>
- {binding&&<R7ConnectedSurface key={selected!.module+":"+selected!.context} binding={binding} mode="cloud-ro"/>}</>}
+ {binding&&<div key={selected!.module+":"+selected!.context}><R7ConnectedSurface binding={binding} mode="cloud-ro"/></div>}</>}
  </div>;
 }
 root.render(<App/>);

@@ -46,7 +46,9 @@
 }
 
 .warehouse-t2-qa > main > section > header,
+.warehouse-t2-qa > main > .qa-warehouse-module > section > header,
 .warehouse-t2-qa > main > section > nav,
+.warehouse-t2-qa > main > .qa-warehouse-module > section > nav,
 .warehouse-t2-qa #warehouse-t2-sheet-view,
 .warehouse-t2-qa #warehouse-t2-traceability-view,
 .warehouse-t2-qa [aria-label="Selección de envases QA"] {

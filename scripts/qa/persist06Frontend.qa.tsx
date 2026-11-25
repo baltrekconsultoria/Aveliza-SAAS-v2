@@ -33,14 +33,29 @@ const make=()=>createDispatchController({load,identity:admin,storage,send,newId:
 let c=make(),root=createRoot(document.getElementById("root")!);
 const mount=async()=>act(async()=>{root.render(<DispatchPersistencePanel controller={c}/>);});
 const button=(text:string)=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent===text);assert.ok(b,text);return b;};
-const click=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false);await act(async()=>{b.click();});};
+// act() flushes React updates, but a void click handler does not return its
+// HTTP promise. Await the controller's actual busy -> idle transition, including
+// the post-confirmation snapshot, without sleeping or changing production code.
+const waitForIdle=(controller:ReturnType<typeof make>,label:string)=>new Promise<void>((resolve,reject)=>{
+ let unsubscribe=()=>{};const timer=setTimeout(()=>{unsubscribe();reject(Error("QA_TIMEOUT "+label+"; "+controller.getState().message));},10000);
+ const check=()=>{if(!controller.getState().busy){clearTimeout(timer);unsubscribe();resolve();}};
+ unsubscribe=controller.subscribe(check);check();
+});
+const click=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false,text);await act(async()=>{
+ b.click();assert.equal(c.getState().busy,true,"Controller did not start: "+text);
+ await waitForIdle(c,text);
+});assert.equal(c.getState().busy,false,text);};
 const set=async(selector:string,value:string)=>{const el=document.querySelector(selector) as HTMLInputElement|HTMLSelectElement;assert.ok(el);await act(async()=>{const proto=el.tagName==="SELECT"?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value")!.set!.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
 const stock=()=>sql("select concat(physical_qty,':',reserved_qty,':',(select pending_qty from t2.inventory_demands where id="+q(demand)+")) from t2.inventory_buckets where id="+q(bucket));
 try{
  const page=await fetch(origin+"/");assert.equal(page.status,200);assert.match(await page.text(),/Aveliza PERSIST-06C QA/);
  const sessionReply=await fetch(origin+"/qa-session");assert.equal(sessionReply.status,200);assert.equal(sessionReply.headers.get("cache-control"),"no-store");assert.equal((await sessionReply.json()).load,load);
  assert.equal((await fetch(origin+"/qa-session",{headers:{origin:"https://evil.invalid"}})).status,403);
- await mount();await click("Consultar carga");assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");
+ // Separate transport/projection correctness from React synchronization.
+ const probe=await send({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});
+ assert.equal(probe.status,200,"Initial HTTP snapshot must succeed");
+ assert.equal((probe.body as {code?:string}).code,"SNAPSHOT");
+ await mount();await click("Consultar carga");assert.ok(c.getState().snapshot,c.getState().message);assert.equal(document.querySelector("[data-testid=capacity]")?.textContent,"0 / 5 jabas asignadas");
  const denied=await sendFor(other,otherSession)({module:"DISPATCH",operation:"SNAPSHOT",request_key:randomUUID(),payload:{load_id:load}});assert.equal(denied.status,503);
  await set("select",demand+":"+bucket);assert.equal(button("Asignar pedido").disabled,false);
  // Use default quantity 1. Lose the response only after PostgreSQL commits.

@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: |
           set -eu
+          ./node_modules/.bin/tsx scripts/qa/persist06HostedAuth.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2QaPersistence.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DispatchBinding.qa.ts
           ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2ReceptionPersistence.qa.ts

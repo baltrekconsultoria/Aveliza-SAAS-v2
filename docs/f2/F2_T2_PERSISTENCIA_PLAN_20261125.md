@@ -20,8 +20,8 @@ No DDL/DML, flags, secretos, A4, producción, deploy Netlify ni merge. El criter
 | --- | --- | --- |
 | Consolidación standalone | CI PASS, draft READY | #52, 860daa1; Netlify 6b06ee87d845450533a4a239; banner visual confirmado por TI; cabeceras/redirects y UAT integral pendientes |
 | PERSIST-01 | PASS CI (offline) | 7a2841a; [push 45634042931](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45634042931) y [PR 45634058907](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45634058907); no persistencia real |
-| PERSIST-02 | Propuesta implementada, CI pendiente | Asociación explícita carga/unidad/pedido/línea/lote/reserva, versiones, capacidad revisionada y cantidades nativas; no API ni SQL nuevo |
-| PERSIST-03 | Pendiente | Recepción T1, captura/ticket, evidencias, correcciones y trazabilidad |
+| PERSIST-02 | PASS CI (propuesta offline) | Asociación explícita carga/unidad/pedido/línea/lote/reserva, versiones, capacidad revisionada y cantidades nativas; no API ni SQL nuevo |
+| PERSIST-03 | Propuesta implementada, CI pendiente | Recepción T1, captura/ticket, evidencia y correcciones; modelo prospectivo, sin escritura real |
 | PERSIST-04 | Pendiente | Comando transaccional de asignación, cancelación/reasignación, secuencia y capacidad |
 | PERSIST-05 | Pendiente | Paradas, entregas, devoluciones, recolocación, archivos |
 | PERSIST-06 | Bloqueado por gates | A3 #51 (503), recibos recuperables, RBAC por operación, concurrencia y recarga real |
@@ -34,3 +34,11 @@ No DDL/DML, flags, secretos, A4, producción, deploy Netlify ni merge. El criter
 - Prueba pura de propuesta y rechazo de proyección ambigua, versiones obsoletas, falta de capacidad versionada, stock temporal, unidades incompatibles, saldos agregados, lotes y líneas erróneas. Sin efecto lateral. CI conserva suite P01 y build standalone; no modificar UI ni habilitar A3.
 ## Backlog y condiciones de liberación
 #51 A3: configuración corregida pero último READ 503 sin causa definitiva; flag false reportado por TI y SQL OFF/NOLOGIN/0 grants/0 auditorías al cierre. #41 SharePoint diferido; hardware/QA balanzas independiente; G4 JWT tres generaciones pendiente; A2 QA05 excepción TI; respaldo restaurable no acreditado. Mantener #50 y #53 draft hasta gates. Sin cambios remotos, sin producción, sin auto-deploy.
+
+## PERSIST-03 — recepción y pesadas
+PERSIST-02 SHA 7c960cbe75e15c7c33b1f72c4af888b722c58c4f: [push 45635235904](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45635235904) y [PR 45635239764](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45635239764) SUCCESS. No API/DDL.
+- Nueva frontera pura y prospectiva P03: PROPOSE_RECEPTION_CORRECTION, PROPOSE_RECORD_WEIGHING, PROPOSE_CLOSE_TICKET y PROPOSE_WEIGHING_CORRECTION; todos PENDING_SERVER_ATTESTATION. Fuente compra T1 por pedido/item/lote/revisión, no por etiqueta; corrección es overlay T2, no UPDATE T1. Producto/dimensión/jabas/densidad como observaciones, no conversión; cero jabas y null se preservan. No editar jabas si fuente UND o desconocida.
+- Pesada: captura y evidencia únicas, ticket abierto y versión, lote/fuente/producto explícitos, relación derivada por lote y destino/origen, cantidad nativa separada de peso. CRATED únicamente mientras FB04 no cierre. CapturedAt es observación no confiable para auditoría; actor/hora de registro se resuelven servidor. Reutiliza INT02 para validar dominio. No hardware ni evidencia cargada por este contrato; evidencia debe ser verificada por backend.
+- Cierre exige al menos una pesada válida, sin día cerrado ni versión obsoleta; corrección de pesada es preview INT02, requiere permiso/supervisor según alcance y autoridad superior si día cerrado; no ejecuta anulaciones ni reemplazos. Backend debe recomputar alcance y reconciliar efectos. Captura no incrementa stock, RECEIVE necesita vínculo de recepción/recibo y atomicidad aprobados.
+- Antes de DDL: confirmar semántica de guía de granja (no admitida en este incremento), política de densidad/tara/precisión y cero peso/aves, FB04, catálogos y fuente revisada T1, modelo versionado de ticket, apertura de ticket, evidencia durable, actor y permisos, recibo durable y reconciliación stock. No deducir neto de jabas/aves. Prueba offline positiva y negativos, sin red ni escrituras. P04 preparará contrato de despacho con transacción y cancelación; decisión de permisos/capacidad sigue abierta.
+- No cambio en A3 #51 ni #41; R7 conserva banner y despliegue. PR #53 draft. No merge ni publicación.

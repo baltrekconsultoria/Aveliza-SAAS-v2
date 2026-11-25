@@ -24,6 +24,7 @@ jobs:
       - run: npm run lint
       - run: |
           set -eu
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudBrowserRead.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedAuth.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedSqlPort.qa.ts
           ./node_modules/.bin/tsx scripts/qa/persist06HostedWriteTransport.qa.ts
@@ -49,4 +50,13 @@ jobs:
             echo "Persistence boundary unexpectedly bundled" >&2
             exit 1
           fi
+      - name: Build separate Cloud QA read-only frontend
+        env:
+          VITE_P06_PUBLISHABLE_KEY: sb_publishable_fixture
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.persistence-cloud.config.ts
+          test -s dist-qa-persistence-cloud-ro/qa-persistence-cloud.html
+          if grep -R -l "/qa-session\|/qa-command\|P06_QA_RO_HMAC_HEX\|P06_QA_RO_DB_URL\|P06_QA_RW_DB_URL" dist-qa-persistence-cloud-ro/assets; then exit 1; fi
+          grep -R -q "functions/v1/persist06-qa/read" dist-qa-persistence-cloud-ro/assets
       - run: echo "No remote DB, credentials, deployment or production writes."

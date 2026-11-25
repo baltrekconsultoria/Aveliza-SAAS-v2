@@ -12,11 +12,11 @@ type Binding =
 /** Separate connected R7 navigation. The authenticated fixture session supplies
  * exactly one module/context; this component cannot choose or forge either.
  * No synthetic R7 reducer, fixtures, or fallback are imported here. */
-export function R7ConnectedSurface({binding}:{binding:Binding}){
+export function R7ConnectedSurface({binding,mode="local"}:{binding:Binding;mode?:"local"|"cloud-ro"}){
  const [warehouse,setWarehouse]=useState<R7WarehouseView>(binding.module==="DISPATCH"?"dispatch":"demo-sources");
  const [reparto,setReparto]=useState<"reparto"|"acceptance">("reparto");
  return <div className="r7-connected">
- <header><strong>Aveliza · Fase 2 · R7 conectado local QA</strong><p>DATOS SINTÉTICOS / PostgreSQL descartable. Sin producción ni balanza física.</p></header>
+ <header><strong>{mode==="cloud-ro"?"Aveliza · Fase 2 · R7 Cloud QA RO":"Aveliza · Fase 2 · R7 conectado local QA"}</strong><p>{mode==="cloud-ro"?"DATOS SINTÉTICOS / Supabase Cloud. Solo lectura autorizada.":"DATOS SINTÉTICOS / PostgreSQL descartable. Sin producción ni balanza física."}</p></header>
  {binding.module==="REPARTO"?<>
  <nav aria-label="Vistas de reparto T2">
  <button type="button" aria-pressed={reparto==="reparto"} onClick={()=>setReparto("reparto")}>Mi reparto T2</button>

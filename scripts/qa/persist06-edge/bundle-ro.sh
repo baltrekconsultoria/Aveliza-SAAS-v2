@@ -32,6 +32,14 @@ node --input-type=module -e '
  if(Object.keys(graph.npmPackages??{}).length||graph.modules.some(m=>m.error||(m.specifier!==entry&&!m.specifier.startsWith("node:"))))throw Error("P06_BUNDLE_EXTERNAL_DEPENDENCY");
  console.log("P06_BUNDLE_GRAPH_PASS");
 '
+# Hosted Edge does not guarantee Node's global Buffer (observed 500 on v4).
+# Exercise the unchanged release with this global deliberately absent.
+cat > edge-globals-smoke.js <<'JS'
+Object.defineProperty(globalThis, "Buffer", { value: undefined, writable: true, configurable: true });
+if (typeof globalThis.Buffer !== "undefined") throw Error("P06_EDGE_GLOBAL_BUFFER_PRESENT");
+console.log("P06_EDGE_GLOBAL_BUFFER_ABSENT");
+await import("./index.js");
+JS
 # Exercise the actual single-file release with RO on and a fixture configuration, never real secrets.
 # Restrict network to the listener; no external Auth or DB connection can be made.
 # env -i exposes only explicitly supplied CI fixtures, not runner variables or credentials.
@@ -48,7 +56,7 @@ env -i PATH="$PATH" HOME="$P06_RO_BUNDLE/home" TMPDIR="$P06_RO_BUNDLE/tmp" DENO_
  P06_QA_RO_HMAC_HEX="$(printf 'ab%.0s' {1..32})" P06_QA_PUBLISHABLE_KEY=sb_publishable_fixture \
  deno run --cached-only --no-config --no-lock --no-npm --no-remote --no-prompt \
  --allow-env --allow-read="$P06_RO_BUNDLE" \
- --allow-net=0.0.0.0:8000 index.js > "$RUNNER_TEMP/p06-ro-bundle-smoke.log" 2>&1 &
+ --allow-net=0.0.0.0:8000 edge-globals-smoke.js > "$RUNNER_TEMP/p06-ro-bundle-smoke.log" 2>&1 &
 pid=$!
 cleanup() {
  local rc=$?
@@ -84,5 +92,7 @@ probe read https://wrong.invalid 403 ORIGIN_DENIED
 probe write https://qa.example.invalid 404 PILOT_DISABLED
 kill "$pid"; wait "$pid" || true
 trap - EXIT
+grep -Fq 'P06_EDGE_GLOBAL_BUFFER_ABSENT' "$RUNNER_TEMP/p06-ro-bundle-smoke.log"
+rm edge-globals-smoke.js
 sha256sum index.js > index.js.sha256
 echo 'P06_RO_BUNDLE_PASS: deterministic single-file output; empty dependency cache; RO listener, no JWT, wrong origin, write blocked'

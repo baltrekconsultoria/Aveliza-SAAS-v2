@@ -45,7 +45,7 @@ const a3={...a2,load_id:t,assignment_id:u(8),reservation_id:u(9),expected_load_v
 const results=await Promise.all([asyncSql(call(admin,"ASSIGN",a2,u(10))),asyncSql(call(admin,"ASSIGN",a3,u(11)))]);
 assert.equal(results.filter(x=>x.ok).length,1,JSON.stringify(results));assert.match(results.find(x=>!x.ok)!.output,/T2_INV_VERSION_CONFLICT/);assert.equal(state(),"10:8:2:4:4");
 for(const role of ["anon","authenticated","service_role"]){
- assert.equal(sql("select has_schema_privilege("+q(role)+",'persist06_qa','USAGE')"),"f");
+ assert.equal(sql("select has_schema_privilege("+q(role)+",'persist06_cloud_ops','USAGE')"),"f");
  assert.equal(sql("select has_function_privilege("+q(role)+",'persist06_cloud_ops.command(uuid,text,jsonb,uuid)','EXECUTE')"),"f");
  assert.equal(sql("select has_table_privilege("+q(role)+",'persist06_cloud_ops.receipts','SELECT')"),"f");
 }

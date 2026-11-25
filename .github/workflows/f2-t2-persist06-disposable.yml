@@ -1,0 +1,55 @@
+name: F2 T2 PERSIST-06 PostgreSQL disposable only
+on:
+  push:
+    branches: [feat/f2-t2-persistence-foundation-20261125]
+  pull_request:
+    branches: [qa/f2-t2-standalone-consolidated-20261125]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Bootstrap local only and regress INT04
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(psql -Atqc 'select current_database()')" = aveliza_persist06_disposable
+          for f in scripts/qa/int04Bootstrap.disposable.sql scripts/qa/int04ReferenceDb02M.disposable.sql scripts/qa/int04ReferenceDb02N.disposable.sql docs/int04/INT04_RELATIONAL_SCHEMA_REVIEW.sql docs/int04/INT04_PRIVATE_COMMANDS_REVIEW.sql scripts/qa/int04TransactionalCommands.disposable.sql docs/persist06/PERSIST06_DISPATCH_DISPOSABLE.sql scripts/qa/persist06Fixture.disposable.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Real PostgreSQL dispatch and reconnect tests
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsx scripts/qa/persist06Postgres.qa.ts
+      - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

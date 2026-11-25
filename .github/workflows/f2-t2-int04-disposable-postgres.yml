@@ -3,6 +3,7 @@ name: F2 T2 INT-04 private PostgreSQL commands (disposable only)
 on:
   push:
     branches:
+      - qa/f2-t2-standalone-consolidated-20261125
       - feat/f2-t2-int04-postgres-transactional-contract-20261124
   pull_request:
     branches:

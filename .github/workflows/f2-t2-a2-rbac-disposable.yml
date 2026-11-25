@@ -2,6 +2,7 @@ name: F2 T2 A2 RBAC disposable PG17
 on:
   push:
     branches:
+      - qa/f2-t2-standalone-consolidated-20261125
       - feat/f2-t2-a2-readonly-canary-20261124
   workflow_dispatch:
 permissions:

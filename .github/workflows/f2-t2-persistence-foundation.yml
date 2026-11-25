@@ -1,0 +1,44 @@
+name: F2 T2 PERSIST-01 isolated contract (no deploy)
+on:
+  push:
+    branches:
+      - feat/f2-t2-persistence-foundation-20261125
+  pull_request:
+    branches:
+      - qa/f2-t2-standalone-consolidated-20261125
+permissions:
+  contents: read
+jobs:
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: |
+          set -eu
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2QaPersistence.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2PermissionsBoundary.qa.ts
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sheet
+      - name: Preserve standalone isolation
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          set -eu
+          npm run build:qa-standalone
+          test -s dist-qa-standalone/index.html
+          if grep -R -l 'UNCONFIRMED_PENDING\|SYNTHETIC_COMMAND_OK' dist-qa-standalone/assets; then
+            echo "Persistence boundary unexpectedly bundled" >&2
+            exit 1
+          fi
+      - run: echo "No remote DB, credentials, deployment or production writes."

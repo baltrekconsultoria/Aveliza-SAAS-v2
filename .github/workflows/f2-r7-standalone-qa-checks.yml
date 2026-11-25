@@ -1,0 +1,90 @@
+name: F2 R7 Standalone QA checks (no deploy)
+
+on:
+  push:
+    branches:
+      - qa/f2-r7-netlify-standalone-20261124
+  pull_request:
+    branches:
+      - qa/f2-r7-recovered-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  qa-build-and-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact source commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22 and npm cache
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: T2 dispatch board/sequence/sheet/model QA
+        run: |
+          set -eu
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+          npm run qa:warehouse-t2-dispatch-sheet
+          npm run qa:warehouse-t2-dispatch-projection
+          npm run qa:warehouse-t2-dispatch-experiment
+      - name: Build isolated F2 R7 QA (not the full app)
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: npm run build:qa-standalone
+      - name: Check generated QA entry and provenience
+        run: |
+          set -eu
+          test -s dist-qa-standalone/index.html
+          test -d dist-qa-standalone/assets
+          test -s dist-qa-standalone/build-info.json
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const body=JSON.parse(readFileSync('dist-qa-standalone/build-info.json','utf8'));
+          assert.equal(body.commit, process.env.GITHUB_SHA.slice(0,12), 'R7 build SHA must be the checked out commit');
+          assert.equal(body.dirty, false, 'R7 QA source must be clean');
+          JS
+          test ! -e dist-qa-standalone/.env.local
+          test ! -e dist-qa-standalone/.env.production.local
+      - name: Create verified Hostinger QA ZIP (no deployment)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root=Path('dist-qa-standalone')
+          path=Path('aveliza-f2-r7-qa-hostinger.zip')
+          assert (root/'index.html').is_file()
+          with ZipFile(path,'w',ZIP_DEFLATED) as z:
+              for item in sorted(root.rglob('*')):
+                  if item.is_symlink():
+                      raise SystemExit('STOP: symlink in QA artifact')
+                  if not item.is_file():
+                      continue
+                  relative=item.relative_to(root).as_posix()
+                  if any(part.startswith('.env') for part in relative.split('/')):
+                      raise SystemExit('STOP: env file in QA artifact')
+                  z.write(item, relative)
+          with ZipFile(path) as z:
+              names=set(z.namelist())
+              assert 'index.html' in names
+              assert 'build-info.json' in names
+              assert any(name.startswith('assets/') for name in names)
+          print('QA-only Hostinger ZIP verified; not uploaded to hosting')
+          PY
+      - name: Upload reviewed QA ZIP as GitHub Actions artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aveliza-f2-r7-qa-hostinger
+          path: aveliza-f2-r7-qa-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -154,7 +154,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125164740_persist06_cloud_read_roles.sql
           psql -X -v ON_ERROR_STOP=1 -c "create schema auth; create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';"
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql
-          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_WRITE_CORE_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125172327_persist06_cloud_write_core.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteFixture.disposable.sql
       - name: Regress isolated write transactions under actual NOLOGIN writer privileges
@@ -167,5 +167,5 @@ jobs:
       - name: Exercise independent signed Cloud write gateway and real-session fixtures
         run: |
           set -euo pipefail
-          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_WRITE_GATE_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125172341_persist06_cloud_write_gate.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteGateway.qa.ts

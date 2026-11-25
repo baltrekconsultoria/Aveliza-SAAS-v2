@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHmac,randomBytes,randomUUID} from "node:crypto";
 import type {Assertion} from "../../docs/persist06/persist06HttpBoundary";
+import {createHostedReadReview,createHostedWriteReview,createHostedAuthVerifier} from "../../docs/persist06/persist06HostedAuth";
 if(process.env.PGHOST!=="127.0.0.1"||process.env.PGDATABASE!=="aveliza_persist06_disposable"||process.env.DATABASE_URL||process.env.SUPABASE_DB_URL)throw Error("WRONG_DATABASE");
 const q=(v:unknown)=>"'"+String(v).replaceAll("'","''")+"'";
 const sql=(s:string)=>execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-Atq","-c",s],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
@@ -51,7 +52,21 @@ try{
  assert.throws(()=>run(request()),/qa_wg_injected/);
  assert.equal(balances(),"10:0:10:0");
  sql("alter table "+O+".audit drop constraint qa_wg_injected");
- assert.equal(run(request()).ok,true);assert.equal(balances(),"10:3:7:1");
+ // Real disposable PostgreSQL through HTTP boundary, with fixture Auth and psql bridge.
+ const issuer="https://tvwjtuotawpamkgtiote.supabase.co/auth/v1",origin="https://qa.example.invalid",encode=(x:unknown)=>Buffer.from(JSON.stringify(x)).toString("base64url");
+ const token=encode({alg:"HS256"})+"."+encode({sub:actor,session_id:session,iss:issuer,aud:"authenticated",role:"authenticated",is_anonymous:false,exp:Math.floor(Date.now()/1000)+120})+".fixture";
+ const authenticate=createHostedAuthVerifier(async t=>{assert.equal(t,token);return {data:{user:{id:actor,is_anonymous:false}},error:null};});
+ const shared={enabled:true,issuer,origins:new Set([origin]),authenticate};
+ let lost=false;
+ const writer=createHostedWriteReview({...shared,sign:async msg=>createHmac("sha256",writeKey).update(msg).digest("hex"),invokeWithLiveSession:async a=>{const result=run(a);if(lost)throw Error("FIXTURE_LOST_AFTER_COMMIT");return result;}});
+ const reader=createHostedReadReview({...shared,sign:async msg=>createHmac("sha256",readKey).update(msg).digest("hex"),invokeWithLiveSession:async a=>run(a,RO,"read only","invoke")});
+ const http=(operation:string,p:unknown)=>new Request("https://edge.example.invalid/p06",{method:"POST",headers:{origin,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({module:"DISPATCH",operation,request_key:k,payload:p})});
+ lost=true;
+ const unconfirmed=await writer(http("ASSIGN",payload));assert.equal(unconfirmed.status,503);assert.equal((await unconfirmed.json()).code,"UNCONFIRMED");assert.equal(balances(),"10:3:7:1");
+ lost=false;
+ const recovered=await reader(http("READ",{}));assert.equal(recovered.status,200);const receipt=await recovered.json();assert.equal(receipt.code,"CONFIRMED");assert.equal(receipt.result.request_key,k);
+ const repeated=await writer(http("ASSIGN",payload));assert.equal(repeated.status,200);assert.equal((await repeated.json()).result.replayed,true);assert.equal(balances(),"10:3:7:1");
+ console.log("PERSIST06_CLOUD_HTTP_COMMIT_RECOVERY_PASS: fixture Auth, signed HTTP write, lost acknowledgement, RO receipt, no duplicate stock");
  assert.equal(run(request()).replayed,true);assert.equal(balances(),"10:3:7:1");
  assert.throws(()=>run(sign("DISPATCH","ASSIGN",{...payload,assignment_id:u(99)},k)));
  // Already-confirmed fixture commands exercise exact module routing and actor mapping.

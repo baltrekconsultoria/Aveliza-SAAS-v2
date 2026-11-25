@@ -10,7 +10,7 @@ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 const ops:Record<string,readonly string[]>={DISPATCH:["ASSIGN","CANCEL","REASSIGN","READ","SNAPSHOT"],RECEPTION:["CORRECT","RECORD","CLOSE","RECEIVE","READ","SNAPSHOT"],REPARTO:["ARRIVE","DELIVER","RETURN","RELOCATE","HANDOFF","ACCEPT","READ","SNAPSHOT"]};
 type User={id:string;is_anonymous:boolean};
 export type Assertion={actor:string;session:string;module:string;operation:string;requestKey:string;body:string;expiry:number;signature:string};
-export type BoundaryDeps={enabled:boolean;issuer:string;origins:ReadonlySet<string>;authenticate:(token:string)=>Promise<User|null>;sign:(message:string)=>Promise<string>;invoke:(assertion:Assertion)=>Promise<unknown>;now?:()=>number};
+export type BoundaryDeps={enabled:boolean;issuer:string;origins:ReadonlySet<string>;authenticate:(token:string)=>Promise<User|null>;sign:(message:string)=>Promise<string>;invoke:(assertion:Assertion)=>Promise<unknown>;now?:()=>number;channel?:"write"};
 function claims(token:string):Record<string,unknown>|null{
  try{const parts=token.split(".");if(parts.length!==3||!parts.every(p=>/^[A-Za-z0-9_-]+$/.test(p)))return null;
  const raw=atob(parts[1].replace(/-/g,"+").replace(/_/g,"/"));const decoded=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
@@ -43,6 +43,7 @@ export function createPersistenceHttpBoundary(d:BoundaryDeps){
  parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
  }catch{return reply(400,"INVALID_BODY");}
  if(!object(parsed)||Object.keys(parsed).sort().join(",")!=="module,operation,payload,request_key"||typeof parsed.module!=="string"||!Object.prototype.hasOwnProperty.call(ops,parsed.module)||typeof parsed.operation!=="string"||!ops[parsed.module].includes(parsed.operation)||!id(parsed.request_key)||!object(parsed.payload))return reply(400,"INVALID_COMMAND");
+ if(d.channel==="write"&&(parsed.operation==="READ"||parsed.operation==="SNAPSHOT"))return reply(403,"CHANNEL_DENIED");
  const forbidden=new Set(["actor","actor_id","actor_profile_id","recorded_by","session_id","scope","scope_id","role","user_metadata","app_metadata"]);
  const stack:unknown[]=[parsed.payload];while(stack.length){const x=stack.pop();if(Array.isArray(x))stack.push(...x);else if(object(x)){for(const [k,v] of Object.entries(x)){if(forbidden.has(k))return reply(400,"IDENTITY_FIELD_DENIED");stack.push(v);}}}
  if(parsed.operation==="READ"&&Object.keys(parsed.payload).length)return reply(400,"INVALID_COMMAND");
@@ -51,7 +52,7 @@ export function createPersistenceHttpBoundary(d:BoundaryDeps){
  const actor=user.id.toLowerCase(),session=c.session_id.toLowerCase(),module=parsed.module,operation=parsed.operation,requestKey=parsed.request_key.toLowerCase(),body=JSON.stringify(parsed.payload),current=now(),expiry=Math.min(current+20,c.exp-1);
  if(expiry<=current)return reply(401,"UNAUTHORIZED");
  try{
- const signature=await d.sign(["P06B-v1",actor,session,module,operation,requestKey,expiry,body].join(":"));
+ const signature=await d.sign([d.channel==="write"?"P06W-v1":"P06B-v1",actor,session,module,operation,requestKey,expiry,body].join(":"));
  const r=await d.invoke({actor,session,module,operation,requestKey,body,expiry,signature});
  if(operation==="SNAPSHOT"){const snap=module==="DISPATCH"?parseSnapshot(r,String(parsed.payload[snapshotField]),requestKey):parseOperationsSnapshot(r,module as Module,String(parsed.payload[snapshotField]),requestKey);return snap?reply(200,"SNAPSHOT",{...snap,ok:true,operation:"SNAPSHOT",request_key:requestKey}):reply(503,"UNCONFIRMED");}
  if(r===null&&operation==="READ")return reply(200,"RECEIPT_UNKNOWN",null);

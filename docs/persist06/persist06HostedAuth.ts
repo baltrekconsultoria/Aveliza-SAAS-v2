@@ -4,6 +4,7 @@
  */
 import {createClient} from "@supabase/supabase-js";
 import {createPersistenceHttpBoundary,type Assertion} from "./persist06HttpBoundary";
+import {isHostedWriteOperation} from "./persist06HostedWriteSqlPort";
 
 type AuthResult={data:{user:{id:string;is_anonymous?:boolean}|null};error:{status?:number}|null};
 type GetUser=(token:string)=>Promise<AuthResult>;
@@ -58,6 +59,20 @@ export function createHostedReadReview(d:HostedReviewDeps){
  return async(req:Request)=>{
   // Require an explicit browser origin for this QA review surface.
   if(!req.headers.get("origin")||!d.origins.has(req.headers.get("origin")!))
+   return new Response(JSON.stringify({ok:false,code:"ORIGIN_DENIED"}),{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+  return handler(req);
+ };
+}
+
+/** Separate HTTP write channel, no automatic retry and no read fallback. */
+export function createHostedWriteReview(d:HostedReviewDeps){
+ const handler=createPersistenceHttpBoundary({...d,channel:"write",invoke:async a=>{
+  if(!isHostedWriteOperation(a.module,a.operation))throw Error("HOSTED_CHANNEL_DENIED");
+  return d.invokeWithLiveSession(a);
+ }});
+ return async(req:Request)=>{
+  const origin=req.headers.get("origin");
+  if(!origin||!d.origins.has(origin))
    return new Response(JSON.stringify({ok:false,code:"ORIGIN_DENIED"}),{status:403,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
   return handler(req);
  };

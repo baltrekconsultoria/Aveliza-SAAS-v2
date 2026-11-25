@@ -1,5 +1,5 @@
 /** Review-only server transport; no URL or secret is bundled in R7.
- * The target gateway/schema does not yet exist on hosted Supabase.
+ * The target gateway/schema is installed but remains OFF on hosted Supabase.
  * Never fall back to service_role, postgres, A3 or a disposable schema.
  */
 import type {Assertion} from "./persist06HttpBoundary";
@@ -11,11 +11,13 @@ export const HOSTED_GATEWAY_QUERY="select persist06_cloud_gate.invoke($1::uuid,$
 export const ROLE_QUERY="select current_user as effective_role, session_user as login_role, current_setting('transaction_read_only') as read_only";
 export const TIMEOUT_QUERY="set local statement_timeout = '5s'";
 export type DbConfig={host:string;port:number;database:string;username:string;password:string;ssl:{ca:string;rejectUnauthorized:true;servername:string};prepare:false;max:1;connect_timeout:8;idle_timeout:5};
-export function reviewDbConfig(input:{url:string;ca:string}):DbConfig{
+export function reviewDbConfig(input:{url:string;ca:string}):DbConfig{return reviewRoleDbConfig(input,HOSTED_GATEWAY_ROLE);}
+export function reviewRoleDbConfig(input:{url:string;ca:string},role:typeof HOSTED_GATEWAY_ROLE|"aveliza_p06_cloud_rw"):DbConfig{
+ if(role!==HOSTED_GATEWAY_ROLE&&role!=="aveliza_p06_cloud_rw")throw Error("P06_DB_CONFIG");
  let u:URL;
  try{u=new URL(input.url);}catch{throw Error("P06_DB_CONFIG");}
  const ca=input.ca.trim();
- if(u.protocol!=="postgresql:"||u.hostname!==HOST||u.port!=="5432"||u.pathname!=="/postgres"||u.username!==HOSTED_GATEWAY_ROLE+"."+PROJECT||!u.password||u.search!=="?sslmode=verify-full"||u.hash||!/^-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----$/.test(ca))throw Error("P06_DB_CONFIG");
+ if(u.protocol!=="postgresql:"||u.hostname!==HOST||u.port!=="5432"||u.pathname!=="/postgres"||u.username!==role+"."+PROJECT||!u.password||u.search!=="?sslmode=verify-full"||u.hash||!/^-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----$/.test(ca))throw Error("P06_DB_CONFIG");
  let password:string;
  try{password=decodeURIComponent(u.password);}catch{throw Error("P06_DB_CONFIG");}
  return {host:HOST,port:5432,database:"postgres",username:u.username,password,ssl:{ca,rejectUnauthorized:true,servername:HOST},prepare:false,max:1,connect_timeout:8,idle_timeout:5};

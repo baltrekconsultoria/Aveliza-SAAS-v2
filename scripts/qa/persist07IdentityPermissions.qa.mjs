@@ -55,6 +55,14 @@ try{
  assert.equal(command("load.create_next",create,u(27),xc).replayed,true);
  assert.equal(sql("select count(*) from t2.loads where previous_load_id="+q(parent)),"1");
  assert.equal(mine(child)["transfer.record"],true);assert.equal(mine(child)["empty.record"],true);
+ // Eligibility is evaluated against current master-data RLS and live assignments.
+ sql("update public.driver_fleet_assignments set end_date=current_date where id="+q(u(17)));
+ assert.equal(mine(child)["transfer.record"],false);
+ sql("update public.driver_fleet_assignments set end_date=null where id="+q(u(17)));
+ assert.equal(mine(child)["transfer.record"],true);
+ assert.equal(sql("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('profiles','drivers','fleet_units','driver_fleet_assignments') and c.relrowsecurity"),"4");
+ assert.equal(sql("select pg_has_role('authenticated',"+q(R)+",'MEMBER') or pg_has_role('anon',"+q(R)+",'MEMBER')"),"f");
+
  assert.equal(mine(child,xc)["departure.approve"],false);
  assert.equal(sql("select count(*) from t2.action_grants where load_id="+q(child)+" and grant_mode='INHERITED' and inherited_from_grant_id in ("+vals(gt,ge)+")"),"2");
  assert.equal(sql("select count(*) from t2.action_grants c join t2.action_grants p on p.id=c.inherited_from_grant_id where c.load_id="+q(child)+" and c.expires_at is not distinct from p.expires_at"),"2");

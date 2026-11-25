@@ -15,7 +15,7 @@ function App(){
  const active=useRef<Auth|null>(null);
  const key=import.meta.env.VITE_P06_PUBLISHABLE_KEY;
  async function login(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy||!isPublishableKey(key))return;
+  e.preventDefault();if(busy||key==="sb_publishable_fixture"||!isPublishableKey(key)||location.origin!==P06_ORIGIN)return;
   const form=e.currentTarget,data=new FormData(form);setBusy(true);setStatus("");
   try{
    const client=createClient(P06_PROJECT,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -33,6 +33,7 @@ function App(){
   const storage={getItem:(_key:string)=>null,setItem:()=>{throw Error("READ_ONLY");},removeItem:()=>{throw Error("READ_ONLY");}};
   return selected.module==="DISPATCH"?{module:"DISPATCH" as const,controller:createDispatchController({load:selected.context,identity:auth.actor,storage,send})}:{module:selected.module,controller:createOperationsController({module:selected.module,context:selected.context,identity:auth.actor,storage,send})};
  },[auth,selected]);
+ if(key==="sb_publishable_fixture")return <div className="r7-connected"><header><strong>Aveliza · Fase 2 · Cloud QA</strong><p>Paquete de revisión técnica. Sin conexión ni acceso a datos.</p></header><p>Activación pendiente de TI. El simulador publicado no ha sido reemplazado.</p></div>;
  if(location.origin!==P06_ORIGIN)return <p>Acceso bloqueado: origen QA no autorizado.</p>;
  if(!isPublishableKey(key))return <p>Configuración QA pendiente. Se requiere una clave pública de Supabase.</p>;
  return <div className="r7-connected"><header><strong>Aveliza · Fase 2 · Cloud QA / Solo lectura</strong><p>Cuenta QA autorizada y datos sintéticos. Sin simulación, escrituras ni producción.</p></header><p role="status">{status}</p>

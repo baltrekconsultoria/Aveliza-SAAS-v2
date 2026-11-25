@@ -19,7 +19,7 @@ cat > "$out/_headers" <<'EOF'
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://tvwjtuotawpamkgtiote.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 EOF
 printf '{"sha":"%s","mode":"qa-cloud-ro","key":"fixture-only","publishable":false}\n' "$GITHUB_SHA" > "$out/build-info.json"
-if grep -R -lE 'sb_secret_|P06_QA_RO_DB_URL|P06_QA_RW_DB_URL|P06_QA_RO_HMAC_HEX|R2_SECRET_ACCESS_KEY|/qa-session|/qa-command' "$out/assets"; then echo P06_UNEXPECTED_BUILD_CONTENT >&2; exit 1; fi
+node scripts/qa/scan-p06-netlify-ro.mjs "$out/assets"
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum -c SHA256SUMS)
 (cd "$out" && zip -q -r "$RUNNER_TEMP/p06-netlify-ro-review.zip" .)
 (cd "$RUNNER_TEMP" && sha256sum p06-netlify-ro-review.zip > p06-netlify-ro-review.zip.sha256)

@@ -176,7 +176,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefix scripts/qa/persist06-driver --no-audit --no-fund
-          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_CAPABILITIES_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125175650_persist06_cloud_r7_capabilities.sql
           bash scripts/qa/persist06-driver/setup-tls.sh
           ./node_modules/.bin/tsx scripts/qa/persist06-driver/driver-tls.qa.mjs
 

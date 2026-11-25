@@ -110,7 +110,7 @@ export const navItems: NavItem[] = [
     id: "kilometraje-combustible",
     label: "Kilometraje y combustible",
     icon: Fuel,
-    roles: ["administrator", "driver"]
+    roles: ["administrator", "t1_programmer", "driver"]
   },
   {
     id: "powerbi",

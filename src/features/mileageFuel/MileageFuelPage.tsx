@@ -1,6 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import type { AuthUser } from "../../types";
-import { isAdmin, isDriver } from "../../config/roles";
+import { isAdmin, isDriver, isProgrammer } from "../../config/roles";
 import { AdminMileageFuelReportPage } from "./AdminMileageFuelReportPage";
 import { DriverMileageFuelPage } from "./DriverMileageFuelPage";
 
@@ -13,7 +13,9 @@ interface MileageFuelPageProps {
 // Mi Carga.
 export function MileageFuelPage({ currentUser }: MileageFuelPageProps) {
   if (isDriver(currentUser?.role)) return <DriverMileageFuelPage />;
-  if (isAdmin(currentUser?.role)) return <AdminMileageFuelReportPage />;
+  if (isAdmin(currentUser?.role) || isProgrammer(currentUser?.role)) {
+    return <AdminMileageFuelReportPage viewerRole={currentUser?.role} />;
+  }
 
   return (
     <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center">

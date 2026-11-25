@@ -15,12 +15,24 @@ const fragments=paths.map((p,i)=>{
 const guard=`-- P07 CLOSED INSTALLATION CANDIDATE. NOT a tracked migration. No activation.
 -- Requires reviewed Supabase catalog/backup/rollback and explicit release decision.
 BEGIN;
+SET LOCAL lock_timeout='5s';
+SELECT pg_advisory_xact_lock(260625,6331);
+SELECT pg_advisory_xact_lock(260625,6332);
+SELECT pg_advisory_xact_lock(262,2206);
 DO $p07_guard$
 BEGIN
  IF current_database() NOT IN ('postgres','aveliza_persist06_disposable') OR session_user <> 'postgres'
  OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticator' AND NOT rolsuper AND NOT rolbypassrls)
  OR to_regprocedure('t2.private_permission_command(uuid,text,jsonb,uuid)') IS NULL
  OR to_regprocedure('auth.uid()') IS NULL
+ OR md5(pg_get_functiondef('persist06_cloud_ops.allowed(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM 'd2b8d43d7681b1448ac22c193f31a763'
+ OR md5(pg_get_functiondef('persist06_cloud_ops.reception_allowed(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM 'a75f75c4e2d3ebc42038ce1ba4470a5e'
+ OR md5(pg_get_functiondef('persist06_cloud_ops.route_allowed(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM '404c15d507000a7769ae89d8c6c3fc58'
+ OR md5(pg_get_functiondef('t2.private_permission_command(uuid,text,jsonb,uuid)'::regprocedure)) IS DISTINCT FROM 'b388a3e7a2ec4fd409988da5780a5b31'
+ OR md5(pg_get_functiondef('t2.private_permission_allowed(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM '4ebe6ec97c76e30700d90dd583a558a8'
+ OR md5(pg_get_functiondef('t2.private_subject_eligible(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM '1b2d4753e95df49f72d2311934e4d0f2'
+ OR md5(pg_get_functiondef('t2.private_revoke_preview(uuid,uuid,text)'::regprocedure)) IS DISTINCT FROM 'a22845dbe651358221e5cda3ad668f86'
+ OR md5(pg_get_functiondef('t2.private_manager(uuid)'::regprocedure)) IS DISTINCT FROM 'd2878d813a873606465795d2be0e8c73'
  OR EXISTS(SELECT 1 FROM pg_namespace WHERE nspname IN ('persist07_rpc_review','persist07_identity_review'))
  OR EXISTS(SELECT 1 FROM pg_roles WHERE rolname='aveliza_p07_permission_executor')
  OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'p07_review_%')

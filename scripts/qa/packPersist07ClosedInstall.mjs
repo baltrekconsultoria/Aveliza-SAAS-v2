@@ -12,6 +12,22 @@ const fragments=paths.map((p,i)=>{
  assert.ok(start>=0&&s.endsWith("COMMIT;\n"),"Unexpected reviewed SQL: "+p);
  return {source:p,sha256:createHash("sha256").update(s).digest("hex"),sql:s.slice(start,-8)};
 });
+// Managed Supabase postgres is not a superuser. Set ACLs while postgres still
+// owns each new function; move owner transfers to after the closure statements.
+// Grant only SET (not INHERIT) to the migration role, as in P06 migrations.
+const ownerTransfers=[];
+for(const fragment of fragments){
+ fragment.sql=fragment.sql.replace(/^GRANT CREATE ON SCHEMA persist07_.*?^REVOKE CREATE ON SCHEMA persist07_.*?;\n/gms,block=>{
+  ownerTransfers.push(block);return "";
+ });
+ if(fragment.source===paths[1]){
+  const roleLine="CREATE ROLE aveliza_p07_permission_executor NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION;";
+  assert.ok(fragment.sql.includes(roleLine),"missing role definition");
+  fragment.sql=fragment.sql.replace(roleLine,()=>roleLine+"\nGRANT aveliza_p07_permission_executor TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;");
+ }
+}
+assert.equal(ownerTransfers.length,4,"unexpected ownership blocks");
+assert.equal(ownerTransfers.join("").split(" OWNER TO ").length-1,8,"unexpected function ownership transfer count");
 const guard=`-- P07 CLOSED INSTALLATION CANDIDATE. NOT a tracked migration. No activation.
 -- Requires reviewed Supabase catalog/backup/rollback and explicit release decision.
 BEGIN;
@@ -55,6 +71,7 @@ REVOKE ALL ON FUNCTION public.p07_review_dispatch_read(text,jsonb,uuid),public.p
  public.p07_review_reparto_read(text,jsonb,uuid),public.p07_review_reparto_write(text,jsonb,uuid),
  public.p07_review_my_permissions(uuid),public.p07_review_permission_command(text,jsonb,uuid)
  FROM PUBLIC,anon,authenticated,service_role;
+${ownerTransfers.join("\n")}
 DO $p07_verify$
 BEGIN
  IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'p07_review_%' AND NOT p.prosecdef AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND NOT has_function_privilege('service_role',p.oid,'EXECUTE'))<>8

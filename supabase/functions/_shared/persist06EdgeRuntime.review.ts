@@ -3,7 +3,8 @@ import {createProjectAuth} from "../../../docs/persist06/persist06HostedAuth.ts"
 import {prepareHostedChannels,createHostedChannelHandlers} from "../../../docs/persist06/persist06HostedChannels.ts";
 import {prepareHostedSqlTransport,prepareHostedWriteSqlTransport} from "./persist06HostedSqlTransport.review.ts";
 const PROJECT="https://tvwjtuotawpamkgtiote.supabase.co";
-const ROOT="/functions/v1/persist06-qa";
+// Edge relay may forward either the function-name path or the full API path.
+const ROOTS=["/functions/v1/persist06-qa","/persist06-qa"];
 type Env=(name:string)=>string|undefined;
 const response=(status:number,code:string)=>new Response(JSON.stringify({ok:false,code}),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export async function preparePersist06EdgeRuntime(env:Env){
@@ -24,8 +25,8 @@ export async function preparePersist06EdgeRuntime(env:Env){
  return async(req:Request)=>{
   const u=new URL(req.url);
   if(u.search||u.hash)return response(404,"ROUTE_DENIED");
-  if(u.pathname===ROOT+"/read")return handlers.read(req);
-  if(u.pathname===ROOT+"/write")return handlers.write(req);
+  if(ROOTS.some(root=>u.pathname===root+"/read"))return handlers.read(req);
+  if(ROOTS.some(root=>u.pathname===root+"/write"))return handlers.write(req);
   return response(404,"ROUTE_DENIED");
  };
 }

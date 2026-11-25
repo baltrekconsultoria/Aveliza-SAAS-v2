@@ -194,3 +194,23 @@ jobs:
             NODE_ENV=test deno test --no-prompt --config scripts/qa/persist06-edge/deno.json \
             --allow-env=NODE_ENV,PGMAX_LIFETIME,PGMAX_PIPELINE,PGBACKOFF,PGKEEP_ALIVE,PGDEBUG,PGFETCH_TYPES,PGPUBLICATIONS,PGTARGET_SESSION_ATTRS,PGAPPNAME,PGTARGETSESSIONATTRS \
             scripts/qa/persist06-edge/runtime.qa.ts
+      - name: Build and verify frozen self-contained P06 Edge package
+        env:
+          P06_PACK_DIR: ${{ runner.temp }}/persist06-qa-package
+        run: |
+          set -euo pipefail
+          node scripts/qa/persist06-edge/pack.mjs "$P06_PACK_DIR"
+          node scripts/qa/persist06-edge/pack.mjs "${RUNNER_TEMP}/persist06-qa-package-repeat"
+          diff -r "$P06_PACK_DIR" "${RUNNER_TEMP}/persist06-qa-package-repeat"
+          bash scripts/qa/persist06-edge/smoke-package.sh
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$P06_PACK_DIR" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa.tar.gz"
+          (cd "${RUNNER_TEMP}" && sha256sum persist06-qa.tar.gz > persist06-qa.tar.gz.sha256)
+      - name: Retain reviewed P06 package and checksum (no deployment)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: persist06-qa-edge-package-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/persist06-qa.tar.gz
+            ${{ runner.temp }}/persist06-qa.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14

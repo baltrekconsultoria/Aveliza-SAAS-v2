@@ -169,3 +169,13 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125172341_persist06_cloud_write_gate.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteGateway.qa.ts
+      - name: Certify postgres.js transport over disposable TLS
+        env:
+          P06_CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+          P06_CI_TLS_DIR: ${{ runner.temp }}/p06-ci-tls
+        run: |
+          set -euo pipefail
+          npm ci --prefix scripts/qa/persist06-driver --no-audit --no-fund
+          bash scripts/qa/persist06-driver/setup-tls.sh
+          ./node_modules/.bin/tsx scripts/qa/persist06-driver/driver-tls.qa.mjs
+

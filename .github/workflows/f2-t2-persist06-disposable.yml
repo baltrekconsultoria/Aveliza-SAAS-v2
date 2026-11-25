@@ -209,6 +209,10 @@ jobs:
           P06_HOSTED_OFF=1 P06_PACK_DIR="${RUNNER_TEMP}/persist06-qa-hosted-off" bash scripts/qa/persist06-edge/smoke-package.sh
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "${RUNNER_TEMP}/persist06-qa-hosted-off" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa-hosted-off.tar.gz"
           (cd "${RUNNER_TEMP}" && sha256sum persist06-qa-hosted-off.tar.gz > persist06-qa-hosted-off.tar.gz.sha256)
+          node scripts/qa/persist06-edge/pack.mjs "${RUNNER_TEMP}/persist06-qa-hosted-ro" --hosted-ro
+          P06_PACK_DIR="${RUNNER_TEMP}/persist06-qa-hosted-ro" bash scripts/qa/persist06-edge/smoke-package.sh
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "${RUNNER_TEMP}/persist06-qa-hosted-ro" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa-hosted-ro.tar.gz"
+          (cd "${RUNNER_TEMP}" && sha256sum persist06-qa-hosted-ro.tar.gz > persist06-qa-hosted-ro.tar.gz.sha256)
       - name: Retain reviewed P06 package and checksum (no deployment)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -218,5 +222,19 @@ jobs:
             ${{ runner.temp }}/persist06-qa.tar.gz.sha256
             ${{ runner.temp }}/persist06-qa-hosted-off.tar.gz
             ${{ runner.temp }}/persist06-qa-hosted-off.tar.gz.sha256
+            ${{ runner.temp }}/persist06-qa-hosted-ro.tar.gz
+            ${{ runner.temp }}/persist06-qa-hosted-ro.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
+  hosted-edge-negative:
+    # Separate job: no DB service, no secrets, no authenticated remote invocation.
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check published P06 JWT gateway without credentials
+        run: bash scripts/qa/persist06-edge/remote-negative.sh

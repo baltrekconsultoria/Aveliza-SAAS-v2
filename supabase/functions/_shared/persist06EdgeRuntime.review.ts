@@ -30,3 +30,15 @@ export async function preparePersist06EdgeRuntime(env:Env){
   return response(404,"ROUTE_DENIED");
  };
 }
+
+/** Hosted RO release candidate: even a misconfigured write flag cannot enable RW.
+ * Never consult RW credentials, never route to a write handler. No deployment here.
+ */
+export async function preparePersist06ReadOnlyRuntime(env:Env){
+ const handler=await preparePersist06EdgeRuntime(name=>name==="P06_QA_WRITE_ENABLED"?"0":env(name));
+ return async(req:Request)=>{
+  const path=new URL(req.url).pathname;
+  if(!ROOTS.some(root=>path===root+"/read"))return response(404,"PILOT_DISABLED");
+  return handler(req);
+ };
+}

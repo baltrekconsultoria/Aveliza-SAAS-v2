@@ -105,4 +105,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -c "alter table auth.sessions enable row level security; alter table public.profiles enable row level security;"
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_SCOPE_CANDIDATE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthScope.qa.ts
+      - name: Rehearse managed Auth boolean bridge without Auth grants
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudAuthBridgeSetup.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_BRIDGE_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthBridge.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

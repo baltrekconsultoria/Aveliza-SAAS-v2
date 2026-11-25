@@ -325,6 +325,15 @@ jobs:
           # Exact hosted T2 engine; public master RLS is already enabled on the hosted baseline.
           psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
           psql -X -v ON_ERROR_STOP=1 -c "alter table public.profiles enable row level security; alter table public.fleet_units enable row level security; alter table public.drivers enable row level security; alter table public.driver_fleet_assignments enable row level security;"
+          # This runner is disposable. Demote the bootstrap postgres role so the
+          # package and committed rollback are tested with managed-like privileges.
+          # The isolated job ends by destroying the entire service; no remote login.
+          supervisor_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$supervisor_password"
+          psql -X -v ON_ERROR_STOP=1 -q -c "create role p07_ci_supervisor login superuser password '$supervisor_password'"
+          PGUSER=p07_ci_supervisor PGPASSWORD="$supervisor_password" psql -X -v ON_ERROR_STOP=1 -q -c "alter role postgres nosuperuser createrole createdb bypassrls"
+          unset supervisor_password
+          test "$(psql -Atqc "select rolsuper from pg_roles where rolname=current_user")" = f
           # Capture ACLs, policies, columns and RLS flags of existing public/t2 tables.
           psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-before"
           node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed"

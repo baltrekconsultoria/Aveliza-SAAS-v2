@@ -117,6 +117,45 @@ try{
  assert.equal((await switched(query)).status,401);
  currentSession={actor:admin,token:ac};
  console.log("P07_FRONTEND_RPC_HTTP_PASS: controller, signed real HTTP, exact context, no retries, lost ACK recovery, isolated journal, session change");
+ // Context discovery through the same real HTTP/JWT transport. Catalog rows
+ // deliberately remain synthetic until scope/source migration is certified.
+ const {createP07ContextCatalog}=await import("../../src/features/warehouseT2/persist07ContextCatalog.ts");
+ const list=(module,after=null,limit=50,token=ac)=>post("p07_review_contexts",{p_module:module,p_after:after,p_limit:limit},token);
+ const first=ok(await list("DISPATCH",null,1));
+ assert.equal(first.scope,"SYNTHETIC_QA");assert.equal(first.items.length,1);
+ assert.equal(first.items[0].id,old(12));assert.equal(first.next_cursor,old(12));
+ const second=ok(await list("DISPATCH",first.next_cursor,1));
+ assert.equal(second.items[0].id,load);assert.equal(second.next_cursor,null);
+ assert.deepEqual(ok(await list("DISPATCH",null,50,oc)).items,[]);
+ denied(await list("DISPATCH",null,0));denied(await list("DISPATCH",null,101));denied(await list("INVALID"));denied(await list("DISPATCH",null,50,jwt(admin,so)));
+ denied(await post("p07_review_contexts",{p_module:"DISPATCH",p_after:null,p_limit:50},undefined));
+ const reception=ok(await list("RECEPTION"));assert.ok(reception.items.some(i=>i.id==="81000000-0000-4000-8000-000000000001"));
+ assert.deepEqual(ok(await list("RECEPTION",null,50,oc)).items,[]);
+ // Restore the previous isolated driver's live duty and open assignment to
+ // verify the catalog responds immediately to revocation of either authority.
+ const ds=u(40),dc=jwt(driver,ds);
+ sql("insert into auth.sessions(id,user_id,not_after) values("+vals(ds,driver)+",null); update t2.operational_duties set revoked_at=null,revoked_by=null where profile_id="+q(driver)+" and duty_code='CHOFER'");
+ assert.deepEqual(ok(await list("REPARTO",null,50,dc)).items.map(i=>i.id),[old(17)]);
+ assert.deepEqual(ok(await list("DISPATCH",null,50,dc)).items,[]);
+ sql("update public.driver_fleet_assignments set end_date=current_date where id="+q(old(11)));
+ assert.deepEqual(ok(await list("REPARTO",null,50,dc)).items,[]);
+ sql("update public.driver_fleet_assignments set end_date=null where id="+q(old(11))+"; update t2.operational_duties set revoked_at=clock_timestamp(),revoked_by="+q(admin)+" where profile_id="+q(driver)+" and duty_code='CHOFER'; delete from auth.sessions where id="+q(ds));
+ denied(await list("REPARTO",null,50,dc));
+ // The frontend refuses QA scopes in a productive composition.
+ const catalogFetcher=async(url,options)=>{
+  assert.equal(String(url),P07_PROJECT+"/rest/v1/rpc/p07_review_contexts");
+  return fetch(base+"/rpc/p07_review_contexts",options);
+ };
+ const catalogConfig={enabled:true,projectUrl:P07_PROJECT,publishableKey:"sb_publishable_fixture",actor:admin,session,fetcher:catalogFetcher};
+ const catalog=createP07ContextCatalog({...catalogConfig,expectedScope:"SYNTHETIC_QA"});
+ assert.equal((await catalog("DISPATCH",null,1)).items[0].id,old(12));
+ await assert.rejects(()=>createP07ContextCatalog({...catalogConfig,expectedScope:"PRODUCTIVE"})("DISPATCH"),/P07_CATALOG_UNAVAILABLE/);
+ // A stale permission grant cannot leave the context listed.
+ sql("update "+O+".grants set revoked_at=clock_timestamp() where actor="+q(admin)+" and load_id="+q(old(12))+" and operation='READ'");
+ assert.deepEqual((await catalog("DISPATCH")).items.map(i=>i.id),[load]);
+ assert.equal(sql("select has_function_privilege('anon','public.p07_review_contexts(text,uuid,integer)','EXECUTE') or has_function_privilege('service_role','public.p07_review_contexts(text,uuid,integer)','EXECUTE')"),"f");
+ assert.equal(sql("select prosecdef from pg_proc where oid='public.p07_review_contexts(text,uuid,integer)'::regprocedure"),"f");
+ console.log("P07_CONTEXT_CATALOG_HTTP_PASS: scoped pagination, no foreign contexts, live grant/duty/fleet/session revocation, productive scope rejects QA");
  sql("delete from auth.sessions where id="+q(sa));
  denied(await read(ac));denied(await write(ac));
  assert.equal(sql("select count(*) from "+O+".receipts where request_key="+q(key)),"1");

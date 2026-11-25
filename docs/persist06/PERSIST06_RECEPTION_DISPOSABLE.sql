@@ -81,6 +81,9 @@ BEGIN
   RETURN prior.result||jsonb_build_object('replayed',true);
  END IF;
  IF EXISTS(SELECT 1 FROM persist06_qa.receipts WHERE request_key=k) OR EXISTS(SELECT 1 FROM t2.inventory_operation_receipts WHERE request_key=k) THEN RAISE EXCEPTION 'P06R_KEY_CONFLICT'; END IF;
+ IF to_regclass('persist06_qa.route_events') IS NOT NULL THEN
+  IF EXISTS(SELECT 1 FROM persist06_qa.route_events WHERE request_key=k) THEN RAISE EXCEPTION 'P06R_KEY_CONFLICT'; END IF;
+ END IF;
  SELECT * INTO lot FROM persist06_qa.reception_lots WHERE id=l FOR UPDATE;
  IF NOT FOUND OR (p->>'purchase_order_id')::uuid IS DISTINCT FROM lot.purchase_order_id OR (p->>'purchase_order_item_id')::uuid IS DISTINCT FROM lot.purchase_order_item_id OR p->>'source_revision' IS DISTINCT FROM lot.source_revision THEN RAISE EXCEPTION 'P06R_SOURCE_CONFLICT'; END IF;
  IF op='CORRECT' THEN

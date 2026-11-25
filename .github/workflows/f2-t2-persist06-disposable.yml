@@ -57,4 +57,9 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_RECEPTION_DISPOSABLE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06Reception.qa.ts
+      - name: Install reparto review SQL and test real commits
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_REPARTO_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Reparto.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

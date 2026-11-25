@@ -19,7 +19,7 @@ deny(call(driver,"CORRECT",correction,u(11)),/P06R_FORBIDDEN/);
 deny(call(a,"CORRECT",{...correction,source_revision:"OLD"},u(11)),/P06R_SOURCE_CONFLICT/);
 assert.equal(invoke("CORRECT",correction,u(11)).ok,true);
 assert.equal(sql("select concat(product_ref,':',version) from persist06_qa.reception_lots where id="+q(l)),"QA-P:1");
-assert.equal(sql("select concat(crates,':',density is null) from persist06_qa.reception_corrections"),"0:true");
+assert.equal(sql("select concat(crates,':',(density is null)::text) from persist06_qa.reception_corrections"),"0:true");
 assert.equal(invoke("CORRECT",correction,u(11)).replayed,true);
 deny(call(a,"CORRECT",{...correction,reason:"changed"},u(11)),/P06R_KEY_CONFLICT/);
 const capture={...base,ticket_id:ticket,expected_ticket_version:0,weighing_id:w,capture_id:cap,evidence_id:e,container_id:container,net_weight_kg:12.345,actual_birds:20,crates:2,captured_at:"2026-11-25T14:00:00Z",weighing_mode:"CRATED",product_ref:"QA-P"};

@@ -66,6 +66,9 @@ BEGIN
  IF to_regclass('persist06_qa.reception_receipts') IS NOT NULL THEN
   IF EXISTS(SELECT 1 FROM persist06_qa.reception_receipts WHERE request_key=k) THEN RAISE EXCEPTION 'P06_KEY_CONFLICT'; END IF;
  END IF;
+ IF to_regclass('persist06_qa.route_events') IS NOT NULL THEN
+  IF EXISTS(SELECT 1 FROM persist06_qa.route_events WHERE request_key=k) THEN RAISE EXCEPTION 'P06_KEY_CONFLICT'; END IF;
+ END IF;
  PERFORM 1 FROM persist06_qa.loads WHERE id IN(l,target) ORDER BY id FOR UPDATE;
  SELECT * INTO src FROM persist06_qa.loads WHERE id=l;
  IF NOT FOUND OR src.state<>'PLANNING' OR src.version<>lv OR src.capacity_revision<>cr THEN RAISE EXCEPTION 'P06_LOAD_CONFLICT'; END IF;

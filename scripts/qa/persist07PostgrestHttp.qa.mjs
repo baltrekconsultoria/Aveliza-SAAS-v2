@@ -36,7 +36,11 @@ try{
  sql("insert into auth.sessions(id,user_id,not_after) values("+vals(sa,admin)+",null),("+vals(so,other)+",null); insert into t2.loads(id,fleet_unit_id,assigned_driver_profile_id,created_by) values("+vals(load,fleet,driver,admin)+"); insert into "+N+".loads(id,fleet_unit_id,assigned_driver_profile_id) values("+vals(load,fleet,driver)+"); insert into "+O+".loads(id,capacity_jabas,capacity_revision) values("+q(load)+",4,'P07-HTTP'); insert into "+O+".grants(actor,load_id,operation) values("+vals(admin,load,"READ")+"),("+vals(admin,load,"ASSIGN")+"); insert into "+N+".inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(bucket,"SYNTHETIC_QA","P07-HTTP","STOCK","P07-HTTP-LOT","QA-P","JABAS")+",4); insert into "+N+".inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values("+vals(demand,"P07-HTTP-O","L1","QA-P","JABAS")+",4); insert into "+O+".demand_sources values("+vals(demand,"P07-HTTP-R1")+"); insert into "+O+".dispatch_offers values("+vals(load,demand,bucket)+")");
  // Match the actual hosted auth.uid() definition: modern PostgREST sets
  // request.jwt.claims, not the legacy per-claim GUC used by earlier fixtures.
- sql("create or replace function auth.uid() returns uuid language sql stable as $ select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub'))::uuid $");
+ const uidBody="select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub'))::uuid";
+ sql("create or replace function auth.uid() returns uuid language sql stable as "+q(uidBody));
+ // Check modern JWT claims and legacy sub resolution before starting HTTP.
+ assert.equal(sql("begin; set local \"request.jwt.claims\" to "+q(JSON.stringify({sub:admin}))+"; select auth.uid(); rollback;"),admin);
+ assert.equal(sql("begin; set local \"request.jwt.claim.sub\" to "+q(driver)+"; select auth.uid(); rollback;"),driver);
  // Temporary local PostgREST login, NOT a P06 login or a hosted credential.
  sql("alter role authenticator login password "+q(localPassword));
  execFileSync("docker",["run","--rm","-d","--network","host","--name",name,

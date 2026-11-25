@@ -73,6 +73,8 @@ BEGIN
  IF current_database()<>'aveliza_persist06_disposable' OR session_user<>'persist06_gateway' OR a IS NULL OR s IS NULL OR k IS NULL OR m IS NULL OR op IS NULL OR body IS NULL OR octet_length(body)>65536 OR expiry IS NULL OR signature IS NULL OR signature!~'^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
  IF NOT ((m='DISPATCH' AND op IN ('ASSIGN','CANCEL','REASSIGN','READ')) OR (m='RECEPTION' AND op IN ('CORRECT','RECORD','CLOSE','RECEIVE','READ')) OR (m='REPARTO' AND op IN ('ARRIVE','DELIVER','RETURN','RELOCATE','HANDOFF','ACCEPT','READ'))) THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;
  -- All operations/revocations in this harness serialize on the same lock.
+ -- P06 permission engine lock first, then inventory lock. No reverse ordering.
+ PERFORM pg_advisory_xact_lock(262,2206);
  PERFORM pg_advisory_xact_lock(262,2207);
  now_epoch:=floor(extract(epoch FROM clock_timestamp()))::bigint;
  IF expiry<now_epoch OR expiry>now_epoch+30 OR NOT EXISTS(SELECT 1 FROM persist06_gate.control WHERE singleton AND enabled AND expires_at>clock_timestamp()) THEN RAISE EXCEPTION 'P06B_DENIED'; END IF;

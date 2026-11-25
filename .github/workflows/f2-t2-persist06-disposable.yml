@@ -67,4 +67,9 @@ jobs:
           set -euo pipefail
           psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_SECURITY_DISPOSABLE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06Security.qa.ts
+      - name: Install identity and P06 eligibility review; HTTP to restricted PostgreSQL
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_IDENTITY_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Identity.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."

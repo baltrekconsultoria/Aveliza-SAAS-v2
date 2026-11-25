@@ -5,7 +5,7 @@ import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import type {AddressInfo} from "node:net";
-export async function startPersistenceLoopback({buildDir,createHandler,session}:{buildDir:string;createHandler:(origin:string)=>(r:Request)=>Promise<Response>;session:()=>{token:string;actor:string;load:string}}){
+export async function startPersistenceLoopback({buildDir,createHandler,session}:{buildDir:string;createHandler:(origin:string)=>(r:Request)=>Promise<Response>;session:()=>{token:string;actor:string;load:string}|{token:string;actor:string;module:"RECEPTION"|"REPARTO";context:string}}){
  if(process.env.PGHOST!=="127.0.0.1"||process.env.PGDATABASE!=="aveliza_persist06_disposable"||process.env.DATABASE_URL||process.env.SUPABASE_DB_URL)throw Error("WRONG_DATABASE");
  let origin="",handler:(r:Request)=>Promise<Response>;
  const base=resolve(buildDir);

@@ -21,6 +21,9 @@ export const moduleRoutes = [
   { path: "/kilometraje-combustible", moduleId: "kilometraje-combustible" },
   { path: "/power-bi", moduleId: "powerbi" },
   { path: "/users", moduleId: "users" },
+  ...(import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC === "true" && import.meta.env.VITE_AUTH_MODE === "supabase" && import.meta.env.VITE_QA_MODE !== "true"
+    ? [{ path: "/operacion-t2", moduleId: "operacion-t2" }]
+    : []),
   ...(import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true"
     ? [{ path: "/almacen-t2-preview", moduleId: "almacen-t2-preview" }]
     : []),

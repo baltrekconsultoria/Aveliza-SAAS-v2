@@ -112,3 +112,55 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_BRIDGE_CANDIDATE.sql
           ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthBridge.qa.ts
       - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."
+  cloud-write-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Bootstrap independent isolated Cloud write core
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125164740_persist06_cloud_read_roles.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create schema auth; create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';"
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_WRITE_CORE_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteFixture.disposable.sql
+      - name: Regress isolated write transactions under actual NOLOGIN writer privileges
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteDispatch.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReception.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReparto.qa.ts
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql

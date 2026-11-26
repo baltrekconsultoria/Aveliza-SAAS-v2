@@ -9,6 +9,7 @@ import {isRecord,parseSnapshot} from "../../qaPersistence/dispatchContract";
 import {parseOperationsSnapshot} from "../../qaPersistence/operationsContract";
 import {P07ReadWorkspace,type P07ReadAccess} from "./P07ReadWorkspace";
 import {p07ModulesForRole} from "./persist07AccessPolicy";
+import {P07T1ReadCandidate} from "./P07T1ReadCandidate";
 export function P07ProductivePage({actor,role}:{actor:string;role:string}){
  const enabled=import.meta.env.VITE_AUTH_MODE==="supabase"&&import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC==="true"&&import.meta.env.VITE_QA_MODE!=="true";
  const modules:readonly P07Module[]=p07ModulesForRole(role);
@@ -41,5 +42,5 @@ export function P07ProductivePage({actor,role}:{actor:string;role:string}){
   }catch{return null;}
  },[actor,role,enabled]);
  if(!access)return <main role="status">La consulta T2 no está habilitada para esta sesión.</main>;
- return <P07ReadWorkspace sessionKey={actor+":"+role+":"+epoch} access={access} modules={modules}/>;
+ return <><P07ReadWorkspace sessionKey={actor+":"+role+":"+epoch} access={access} modules={modules}/>{import.meta.env.VITE_ENABLE_T1_PURCHASE_READ === "true" && role === "administrator" && <div key={actor+":"+role+":"+epoch}><P07T1ReadCandidate actor={actor} role={role}/></div>}</>;
 }

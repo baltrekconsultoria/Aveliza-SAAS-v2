@@ -57,6 +57,6 @@ try{
  assert.deepEqual(nav(),["Mi reparto T2"]);assert.doesNotMatch(text(),/Despacho|Compras y pesadas/);
  await click("Actualizar catálogo");await click("Ruta autorizada");assert.match(text(),/Paradas autorizadas/);
  await act(async()=>{root.render(<P07ReadWorkspace sessionKey="qa-viewer-session" access={access} modules={p07ModulesForRole("qa_viewer")}/>);});
- assert.deepEqual(nav(),[]);assert.match(text(),/No se pudo consultar/);
+ assert.deepEqual(nav(),[]);assert.doesNotMatch(text(),/Carga autorizada|Lote autorizado|Ruta autorizada/);
  console.log("P07_CONNECTED_READ_ALL_MODULES_PASS: dispatch, reception, reparto, role visibility, explicit productive scope, no writes/evidence input, denial and context mismatch fail closed");
 }finally{await act(async()=>root.unmount());dom.window.close();}

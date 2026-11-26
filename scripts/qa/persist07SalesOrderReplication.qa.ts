@@ -52,6 +52,8 @@ const deleted = buildWarehouseT2SalesOrderReplicationBatch({
 assert.equal(deleted.counts.headers, 0);
 assert.equal(deleted.counts.details, 0);
 assert.equal(deleted.counts.sourceDeletes, 2);
+assert.equal(deleted.deletions.length, 2, "tombstones and external IDs are preserved as deletion records");
+assert.deepEqual(deleted.deletions.map(x => x.externalId), ["header-101", "detail-201"]);
 assert.equal(deleted.orders.length, 0);
 
 const duplicateTitle = buildWarehouseT2SalesOrderReplicationBatch({
@@ -92,6 +94,9 @@ assert.equal(isReplicationBatchPublishable(mismatch), false);
 
 assert.throws(() => buildWarehouseT2SalesOrderReplicationBatch({
   headerChanges: [], detailChanges: [], observedAt: "not-a-date",
+}), TypeError);
+assert.throws(() => buildWarehouseT2SalesOrderReplicationBatch({
+  headerChanges: [change("detail", "wrong-list", "snapshot", detail)], detailChanges: [], observedAt,
 }), TypeError);
 
 const contractText = await readFile(fileURLToPath(new URL("../../src/features/warehouseT2/warehouseT2SalesOrderReplication.ts", import.meta.url)), "utf8");

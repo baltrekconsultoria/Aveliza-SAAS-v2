@@ -68,6 +68,10 @@ jobs:
       - name: Bootstrap Supabase-compatible prerequisites and downgrade postgres to managed privileges
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
       - name: Apply migration as managed postgres (NOSUPERUSER, CREATEROLE, BYPASSRLS)
+        env:
+          PGUSER: postgres_managed
         run: psql -X -v ON_ERROR_STOP=1 -f "$PERSIST07_MIGRATION_PATH"
       - name: Verify migration, RLS, identity, replay, rollback and rebaseline
+        env:
+          PGUSER: postgres_managed
         run: node scripts/qa/persist07SalesOrderReplicaMigration.qa.mjs

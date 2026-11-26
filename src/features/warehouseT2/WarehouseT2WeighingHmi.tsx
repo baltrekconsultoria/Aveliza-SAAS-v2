@@ -344,7 +344,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
 
     <aside aria-label="Contexto operativo QA" className="hmi-context min-w-0 space-y-2">
       {props.syntheticPanel && <IntF035HmiContextQa />}
-      <section aria-label="Proveedores módulos y contexto QA" className="min-w-0 rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
+      {!props.syntheticPanel && <section aria-label="Proveedores módulos y contexto QA" className="min-w-0 rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
         <h2 className="text-sm font-bold">Proveedores · Módulos</h2>
         <p className="mt-0.5 text-xs text-zinc-700">Contexto T1 · solo lectura · pedidos de compra</p>
         <div role="group" aria-label="Contexto T1 solo lectura" className="mt-2">
@@ -373,7 +373,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
           {props.receptionContext.destination && <div className="min-w-0"><dt className="text-xs">Destino del pedido</dt><dd className="break-words">{props.receptionContext.destination}</dd></div>}
         </dl>}
         <p className="mt-2 text-xs text-zinc-700">Módulo y reglas por camión pendientes. No altera las capturas.</p>
-      </section>
+      </section>}
 
       <WarehouseT2DispatchCustomerBlocks blocks={props.dispatchCustomerBlocks} selectedKey={props.selectedDispatchCustomerKey} onSelect={props.onSelectDispatchCustomer} />
     </aside>

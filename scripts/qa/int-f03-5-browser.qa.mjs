@@ -54,13 +54,17 @@ try {
   await evaljs(()=>{const e=document.querySelector('[aria-label="Cantidad a"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(e,'4');e.dispatchEvent(new Event('input',{bubbles:true}));});
   await delay(150);
   assert.match(await evaljs(()=>document.querySelector('[aria-label="Registro multijaba QA"]').innerText),/Total conocido: 4/);
+  await click('Guardar borrador QA');
+  await evaljs(()=>{const e=document.querySelector('[aria-label="Cantidad a"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'5');e.dispatchEvent(new Event('input',{bubbles:true}));const r=document.querySelector('[aria-label="Motivo de corrección"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(r,'Reconteo QA');r.dispatchEvent(new Event('input',{bubbles:true}));});
+  await delay(150); await click('Guardar borrador QA'); await click('Historial de versiones QA');
+  assert.match(await evaljs(()=>document.querySelector('[aria-label="Registro multijaba QA"]').innerText),/Versión 2 · Reemplaza 1 · Reconteo QA/);
   await click('Pesaje HMI');
   await capture('pesaje','[aria-label="Contextos sintéticos de pesaje"]');
   await touch('[aria-label="Seleccionar PC-QA-01, linea-a"]');
   assert.equal(await evaljs(()=>document.querySelector('[aria-label="Seleccionar PC-QA-01, linea-a"]').getAttribute('aria-pressed')),'true');
   await click('Módulos'); await capture('modulos','[aria-label="Contextos sintéticos de pesaje"]');
   await click('Compras y Balance QA');
-  assert.equal(await evaljs(()=>document.querySelector('[aria-label="Cantidad a"]').value),'4');
+  assert.equal(await evaljs(()=>document.querySelector('[aria-label="Cantidad a"]').value),'5');
   const state=await evaljs(()=>window.__audit);
   const external=requests.filter(r=>!r.url.startsWith(origin+'/')&&!r.url.startsWith('data:'));
   assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.deepEqual(state,[]);

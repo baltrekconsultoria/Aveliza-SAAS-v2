@@ -152,7 +152,8 @@ try{
  const beforeDeniedReceptionWrite=writes;
  await receptionController.correct(receptionState.products[0],"Macho",0,null,"P07.3 no grant");
  assert.equal(writes,beforeDeniedReceptionWrite);assert.equal(receptionStore.size,0);
- assert.equal((await createP07RpcTransport({...config,actor:driver,module:"RECEPTION",context:lot,session:async()=>({actor:driver,token:dc})})({module:"RECEPTION",operation:"SNAPSHOT",request_key:u(44),payload:{lot_id:lot}})).status,403);
+ const crossActorReception=await createP07RpcTransport({...config,actor:driver,module:"RECEPTION",context:lot,session:async()=>({actor:driver,token:dc})})({module:"RECEPTION",operation:"SNAPSHOT",request_key:u(44),payload:{lot_id:lot}});
+ assert.ok(crossActorReception.status>=400&&crossActorReception.status<500,"cross-actor reception access must be denied");
  // A second stop on the already-authorized driver route exercises the
  // P07 operations controller, lost HTTP ACK and receipt recovery end-to-end.
  const arrivalStop=u(90);

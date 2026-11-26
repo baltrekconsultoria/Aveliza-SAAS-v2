@@ -29,7 +29,7 @@ Estado: sin autorización de lectura ni bandera activada. HEAD inicial de esta r
 
 ### Preview del artefacto standalone existente
 
-`dist-qa-standalone/build-info.json`: commit de código `4fee773ccbbf`, fecha `2026-11-26T21:32:11.092Z`, buildId `61c2e01b-2e5d-4fb9-990a-59885568653a`, `dirty: false`. Es sintético, no contiene la candidata conectada y no acredita cambios posteriores. Para visualizarlo desde el worktree `Aveliza-SAAS-v2-f2-integration-local`, sin modificar propietarios, ACL o Git global:
+`dist-qa-standalone/build-info.json`: commit de código `18fdf62a65bd`, fecha `2026-11-26T21:52:54.264Z`, buildId `b4516214-ad76-45e0-9371-79df20836892`, `dirty: false`. Es sintético y no contiene la candidata conectada. El build anterior `4fee773ccbbf` se conserva fuera del worktree en `../INT_F03_5C2_REFERENCIA_4fee`. Para visualizarlo desde el worktree `Aveliza-SAAS-v2-f2-integration-local`, sin modificar propietarios, ACL o Git global:
 
 ```powershell
 $oldCount = $env:GIT_CONFIG_COUNT
@@ -86,3 +86,7 @@ Una acción explícita ejecuta como máximo 22 RPC de negocio: una compra, una p
 - [ ] Viaje y subtotal figuran no acreditados; sin recepción ni Balance.
 - [ ] Detener ante límites, datos inesperados, rol/entorno incorrecto, divergencia, permiso no esperado, otra compra o mutación; avisar a Data.
 - [ ] Cerrar sesión, pestaña y servidor; desactivar flags y conservar solo evidencia saneada.
+
+## INT-F03.5C.2 — candidata estática local
+
+El código compilado corresponde a 18fdf62a65bd936dfb22191b3867a2f3552b1618; paquete INT_F03_5C2_QA_18fdf62.zip, SHA-256 a1d0a5b93e8cc7015a614ae2dac57dfe35d12928410d552aebb3f6737db6521c. La carpeta estática y su manifiesto se encuentran fuera del worktree. No es autorización de publicación. Se verificó el recorrido local con red externa bloqueada; las cabeceras de _headers deben ser aplicadas y verificadas por el hosting en cualquier publicación futura. La lectura conectada descrita arriba sigue desactivada y requiere GO específico de Data.

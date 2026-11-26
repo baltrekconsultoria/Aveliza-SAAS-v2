@@ -6,7 +6,7 @@ import {
   readWarehouseT2GraphDelta,
   WarehouseT2GraphDeltaError,
   type WarehouseT2GraphDeltaList,
-} from "../supabase/functions/_shared/warehouseT2SharePointDelta.ts";
+} from "../../supabase/functions/_shared/warehouseT2SharePointDelta.ts";
 
 const SITE_ID = "aveliza.sharepoint.com,site-collection-id,web-id";
 const HEADER_DELTA = "https://graph.microsoft.com/v1.0/sites/aveliza.sharepoint.com%2Csite-collection-id%2Cweb-id/lists/aad2d504-bf05-4cef-a14b-17dc69068aa5/items/delta";

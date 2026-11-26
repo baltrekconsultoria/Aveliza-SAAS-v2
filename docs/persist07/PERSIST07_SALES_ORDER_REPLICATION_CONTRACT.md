@@ -1,7 +1,7 @@
 # PERSIST-07.3B.3 — Contrato de réplica operacional de pedidos SharePoint
 
 Fecha: 26/11/2026  
-Rama: \`feat/f2-t2-persistence-foundation-20261125\`  
+Rama: `feat/f2-t2-persistence-foundation-20261125`  
 Estado: contrato y proyección pura implementados; pruebas offline pendientes de GitHub Actions. No hay migración ni escritura alojada.
 
 ## Decisión arquitectónica confirmada
@@ -17,18 +17,18 @@ Estado: contrato y proyección pura implementados; pruebas offline pendientes de
 
 | Concepto | Identidad / campo | Regla |
 |---|---|---|
-| Cabecera | Lista \`TBR_CLIENTES\`, Graph \`item.id\` / ID de SharePoint | Clave externa estable de la cabecera |
-| Referencia funcional | \`TBR_CLIENTES.Title\` | Valor literal opaco; no es PK ni se reconstruye |
-| Detalle | Lista \`TBR_CLIENTES_DETALLE\`, Graph \`item.id\` | Clave externa estable de la línea |
-| Relación cabecera/detalle | \`Title\` literal en ambas listas | Sólo asociar si coincide con exactamente una cabecera |
-| Estado comercial | \`Estado_venta\` | Conservar valor original; Confirmado no equivale a permiso de despacho |
-| Cantidades | \`cantidad\`, \`cantidadhembra\`, \`cantidadmacho\` y familia de preventa según el mapping validado | Mantener campos separados; no inferir ni hacer fallback |
+| Cabecera | Lista `TBR_CLIENTES`, Graph `item.id` / ID de SharePoint | Clave externa estable de la cabecera |
+| Referencia funcional | `TBR_CLIENTES.Title` | Valor literal opaco; no es PK ni se reconstruye |
+| Detalle | Lista `TBR_CLIENTES_DETALLE`, Graph `item.id` | Clave externa estable de la línea |
+| Relación cabecera/detalle | `Title` literal en ambas listas | Sólo asociar si coincide con exactamente una cabecera |
+| Estado comercial | `Estado_venta` | Conservar valor original; Confirmado no equivale a permiso de despacho |
+| Cantidades | `cantidad`, `cantidadhembra`, `cantidadmacho` y familia de preventa según el mapping validado | Mantener campos separados; no inferir ni hacer fallback |
 
 Los IDs externos son la identidad de reconciliación. El mismo item ID puede recibir una nueva revisión al editarse. No deduplicar por Title, cliente, producto ni cantidad.
 
 ## Contrato de réplica
 
-La proyección pura en \`src/features/warehouseT2/warehouseT2SalesOrderReplication.ts\` produce un lote que conserva:
+La proyección pura en `src/features/warehouseT2/warehouseT2SalesOrderReplication.ts` produce un lote que conserva:
 
 - Sistema y lista de origen.
 - ID externo de cabecera/línea.
@@ -38,9 +38,9 @@ La proyección pura en \`src/features/warehouseT2/warehouseT2SalesOrderReplicati
 - Payload Graph original completo, sin reparar ni normalizar.
 - Pedido normalizado mediante el mapper existente.
 - Incidencias del adaptador y del mapper, con referencia a la lista e IDs externos y severidad.
-- Tombstones como señal de eliminación de origen, nunca como borrado físico del histórico.
+- Tombstones como registros de eliminación con lista e ID externo, nunca como borrado físico del histórico.
 
-La proyección no contiene ni persiste \`nextLink\`/\`deltaLink\`. Los cursores son opacos y cada lista mantiene el suyo. El worker futuro debe guardar la página, sus snapshots, issues y el cursor siguiente en una sola transacción. Si la transacción falla, el cursor no avanza. Así se evita perder cambios entre lectura y persistencia.
+La proyección no contiene ni persiste `nextLink`/`deltaLink`. Los cursores son opacos y cada lista mantiene el suyo. El worker futuro debe guardar la página, sus snapshots, issues y el cursor siguiente en una sola transacción. Si la transacción falla, el cursor no avanza. Así se evita perder cambios entre lectura y persistencia.
 
 ## Modelo lógico que debe materializar el siguiente incremento
 
@@ -58,8 +58,8 @@ Este es un modelo lógico, no nombres SQL aprobados ni DDL. Antes de migrar hay 
 
 ## Reglas de sincronización e idempotencia
 
-- Clave natural de cabecera: \`(source_system, source_list, external_id)\`.
-- Clave natural de línea: \`(source_system, source_list, external_id)\`; relación a cabecera por FK interna sólo cuando \`Title\` coincide con una cabecera única.
+- Clave natural de cabecera: `(source_system, source_list, external_id)`.
+- Clave natural de línea: `(source_system, source_list, external_id)`; relación a cabecera por FK interna sólo cuando `Title` coincide con una cabecera única.
 - Una revisión repetida con el mismo item ID y la misma revisión no debe duplicar filas ni issues.
 - Una revisión nueva actualiza el snapshot de origen y su proyección; no crea una nueva orden por cada modificación.
 - Conservar revisiones/auditoría suficientes para reconstruir el estado anterior; la política de retención exacta queda pendiente.
@@ -101,14 +101,14 @@ La lectura operacional debe mostrar el estado de última sincronización y su an
 - Microsoft Graph se consume sólo server-side con credenciales app-only de solo lectura.
 - Los tokens Microsoft y cursores delta no se envían al frontend, no se registran en logs y no se guardan en el repositorio.
 - El worker utiliza una identidad técnica restringida; el frontend usa Supabase Auth y RPC/lecturas con RLS y permisos por módulo/carga/lote/ruta.
-- No usar \`service_role\` ni una clave secreta en el navegador. No conceder acceso directo a las tablas raw/cursor a \`anon\` o \`authenticated\`.
-- Toda tabla expuesta requiere RLS y grants mínimos. El diseño final debe conservar separación de \`SYNTHETIC_QA\` y \`PRODUCTIVE\`.
+- No usar `service_role` ni una clave secreta en el navegador. No conceder acceso directo a las tablas raw/cursor a `anon` o `authenticated`.
+- Toda tabla expuesta requiere RLS y grants mínimos. El diseño final debe conservar separación de `SYNTHETIC_QA` y `PRODUCTIVE`.
 - El proceso no cambia compras T1, rutas T1, permisos, duties, gates ni datos operativos.
 
 ## Evidencia de implementación en este corte
 
-- \`warehouseT2SalesOrderReplication.ts\`: proyección pura, sin I/O ni persistencia.
-- \`persist07SalesOrderReplication.qa.ts\`: baseline, modificación, tombstones, identidad externa, revisión faltante, huérfanos y mismatch.
+- `warehouseT2SalesOrderReplication.ts`: proyección pura, sin I/O ni persistencia.
+- `persist07SalesOrderReplication.qa.ts`: baseline, modificación, tombstones, identidad externa, revisión faltante, huérfanos y mismatch.
 - Workflow offline amplía la suite Delta con la prueba del contrato.
 - No se creó migración, no se ejecutó DDL/DML, no se desplegó una función y no se cambió Netlify.
 

@@ -8,6 +8,6 @@ Para revisar el build local existente desde este worktree:
 .\node_modules\.bin\vite.cmd preview --config vite.qa.config.ts --host 127.0.0.1
 ```
 
-Abrir la dirección local indicada por Vite. Para regenerar: `npm run lint`, `npm run build:qa-standalone`; no publicar el resultado. El worktree usa una unión local ignorada hacia las dependencias existentes de INT-F03.3. Se verificó con Vite 6.4.3 disponible, mientras Data declara 6.4.6: el build no certifica el lock de Data. Para reproducir en otro entorno usar dependencias compatibles con el lock autorizado, sin descargar sin autorización.
+Abrir la dirección local indicada por Vite. Para regenerar: `npm run lint`, `npm run build:qa-standalone`; no publicar el resultado. El worktree usa una unión local ignorada hacia ../INT_F03_5C_DEPENDENCIAS/node_modules, instalada de forma aislada desde el lock; se verificó Vite 6.4.6. Para reproducir en otro entorno usar dependencias compatibles con el lock autorizado, sin descargar sin autorización.
 
 Pruebas offline: `node --import tsx src/features/warehouseT2/intF035.qa.ts`, `node --import tsx src/features/warehouseT2/warehouseT2WeighingHmi.qa.ts`, `node --import tsx scripts/qa/persist07FrontendRpc.qa.ts`, y `node scripts/qa/int-f03-5-browser.qa.mjs` tras el build. El último usa Edge local oculto, servidor loopback, CSP y bloqueo de resolución externa. Las capturas están en `evidencia-int-f03-5-local/`. El control y la igualdad del conteo son una simulación, no prueba de una fuente física o RPC real.

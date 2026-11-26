@@ -4,7 +4,13 @@ import { execFileSync } from "node:child_process";
 
 if (process.env.PGHOST!=="127.0.0.1" || process.env.PGDATABASE!=="aveliza_persist07_sales_migration_disposable" || process.env.SUPABASE_DB_URL || process.env.DATABASE_URL) throw new Error("P07_SALES_REPLICA_WRONG_ENVIRONMENT");
 const q=x=>"'" + String(x).replaceAll("'","''") + "'";
-const sql=s=>execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-Atq","-c",s],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+const sql=s=>{
+  const authSession=s.includes("-- P07_AUTHENTICATOR_SESSION");
+  const env=authSession
+    ? {...process.env,PGUSER:"authenticator",PGPASSWORD:process.env.P07_AUTHENTICATOR_PASSWORD}
+    : process.env;
+  return execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-Atq","-c",s],{encoding:"utf8",stdio:["ignore","pipe","pipe"],env}).trim();
+};
 const fail=(s,code)=>{
   let e; try{sql(s);}catch(x){e=x;}
   assert.ok(e,"expected SQL error "+code);
@@ -15,15 +21,15 @@ const uid={admin:id(1),buyer:id(2),driver:id(3),qa:id(4),t1:id(5),inactive:id(6)
 const sid={admin:id(101),buyer:id(102),driver:id(103),qa:id(104),t1:id(105),inactive:id(106)};
 const exp=Math.floor(Date.now()/1000)+600;
 const service=s=>[
-  "SET SESSION AUTHORIZATION authenticator;",
+  "-- P07_AUTHENTICATOR_SESSION",
   "SET ROLE service_role;",
-  "SET request.jwt.claims = "+q(JSON.stringify({role:"service_role",aud:"service_role",is_anonymous:false,exp}))+";",
+  "SET request.jwt.claims = "+q(JSON.stringify({role:"service_role",aud:"service_role",is_anonymous:false,exp}))+ ";",
   s,
 ].join("\n");
 const user=(profile,session,s,role="authenticated")=>{
   const claims={sub:profile,session_id:session,role,aud:role==="anon"?"anon":"authenticated",is_anonymous:role==="anon",exp};
   return [
-    "SET SESSION AUTHORIZATION authenticator;",
+    "-- P07_AUTHENTICATOR_SESSION",
     "SET ROLE "+role+";",
     "SET request.jwt.claim.sub = "+q(profile)+";",
     "SET request.jwt.claims = "+q(JSON.stringify(claims))+";",
@@ -41,12 +47,17 @@ const next=name=>"https://graph.microsoft.com/v1.0/sites/qa-site/lists/"+name+"/
 const delta=name=>"https://graph.microsoft.com/v1.0/sites/qa-site/lists/"+name+"/items/delta?token="+name+"-delta";
 
 assert.equal(sql("select current_database()"),"aveliza_persist07_sales_migration_disposable");
+assert.equal(sql("select (rolcanlogin and not rolsuper and rolcreatedb and rolcreaterole and rolbypassrls and rolreplication)::text from pg_roles where rolname='postgres'"),"true");
+assert.equal(sql("select rolcanlogin::text from pg_roles where rolname='authenticator'"),"true");
 const migrationSql=readFileSync(process.env.PERSIST07_MIGRATION_PATH,"utf8");
 assert.equal((migrationSql.match(/CREATE TABLE persist07_sales\./g)||[]).length,11);
 assert.doesNotMatch(migrationSql,/\b(?:CREATE|ALTER|DROP|TRUNCATE)\s+TABLE\s+public\.(?:profiles|purchase_orders|purchase_order_items)\b/i);
 assert.doesNotMatch(migrationSql,/\bCREATE\s+SCHEMA\s+auth\b|\bCREATE\s+EXTENSION\b|\bCREATE\s+ROLE\s+(?:anon|authenticated|service_role|authenticator)\b/i);
 assert.equal(sql("select count(*)::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='persist07_sales' and c.relkind='r' and c.relrowsecurity and c.relforcerowsecurity"),"11");
 assert.equal(sql("select count(*)::text from pg_roles where rolname in ('aveliza_p07_sales_reader','aveliza_p07_sales_writer') and not rolcanlogin and not rolbypassrls and not rolsuper"),"2");
+assert.equal(sql("select pg_get_userbyid(proowner) from pg_proc where oid='persist07_sales_api.sales_orders_read(text,integer,integer)'::regprocedure"),"aveliza_p07_sales_reader");
+assert.equal(sql("select count(*)::text from pg_proc where oid in ('persist07_sales_api.sync_start(uuid,text,text,text)'::regprocedure,'persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean)'::regprocedure,'persist07_sales_api.sync_fail(uuid,text)'::regprocedure) and pg_get_userbyid(proowner)='aveliza_p07_sales_writer'"),"3");
+assert.equal(sql("select count(*)::text from pg_roles r where r.rolname in ('aveliza_p07_sales_reader','aveliza_p07_sales_writer') and pg_has_role('postgres',r.oid,'SET')"),"0");
 assert.equal(sql("select count(*)::text from persist07_identity_review.sentinel where id=701"),"1");
 assert.equal(sql("select count(*)::text from persist07_rpc_review.sentinel where id=702"),"1");
 assert.equal(sql("select marker from public.purchase_orders where id='b0722000-0000-4000-8000-000000000901'"),"T1_SENTINEL");
@@ -91,6 +102,9 @@ assert.equal(hs.cursor_url,null);
 assert.equal(start(hr,"PRODUCTIVE","TBR_CLIENTES","BASELINE").run_id,hr);
 assert.equal(page(hr,hk,0,next("headers"),[h],[],false).cursor_version,1);
 assert.equal(page(hr,hk,0,next("headers"),[h],[],false).replayed,true);
+const resumedHeaderRun=start(hr,"PRODUCTIVE","TBR_CLIENTES","BASELINE");
+assert.equal(resumedHeaderRun.cursor_state,"NEXT_PAGE");
+assert.equal(resumedHeaderRun.cursor_version,1);
 assert.equal(sql("select page_count::text from persist07_sales.source_sync_runs where run_id="+q(hr)+"::uuid"),"1");
 fail(service("select public.p07_sales_apply_page("+[
   q(hr)+"::uuid",q(hk)+"::uuid","0",q(next("headers")),
@@ -147,13 +161,18 @@ fail(service("select public.p07_sales_apply_page("+[
 ].join(",")+");"),"P07_SALES_CURSOR_VERSION_CONFLICT");
 assert.equal(sql("select cursor_version::text from persist07_sales.source_cursors where scope='PRODUCTIVE' and source_list='TBR_CLIENTES'"),"2");
 
-const h2={...h,source_revision:'"header-v2"',source_modified_at:"2026-11-26T18:00:00Z",source_change:"modified",sales_status:"Pre-venta",raw_payload:{id:"SP-H-100",eTag:'"header-v2"',fields:{Title:"PV-100",cliente:"Cliente QA",Estado_venta:"Pre-venta"}}};
+const h2={...h,source_revision:'"header-v2"',source_modified_at:"2026-11-26T18:00:00Z",source_change:"modified",customer_name:"Cliente diferente",sales_status:"Pre-venta",raw_payload:{id:"SP-H-100",eTag:'"header-v2"',fields:{Title:"PV-100",cliente:"Cliente diferente",Estado_venta:"Pre-venta"}}};
 assert.equal(page(deltaRun,id(24),2,next("headers"),[h2],[],false).cursor_version,3);
+const resumedDeltaRun=start(deltaRun,"PRODUCTIVE","TBR_CLIENTES","DELTA");
+assert.equal(resumedDeltaRun.cursor_state,"NEXT_PAGE");
+assert.equal(resumedDeltaRun.cursor_version,3);
 assert.equal(page(deltaRun,id(241),3,delta("headers"),[],[],true).cursor_version,4);
 assert.equal(sql("select count(*)::text from persist07_sales.sales_order_header_versions where header_id="+q(hid)+"::uuid"),"2");
 assert.equal(sql("select sales_status from persist07_sales.sales_order_headers where id="+q(hid)+"::uuid"),"Pre-venta");
-assert.equal(sql("select occurrence_count::text from persist07_sales.sales_order_sync_issues where issue_code='customer_mismatch'"),"2");
-assert.equal(sql("select issue_count::text from persist07_sales.source_sync_runs where run_id="+q(deltaRun)+"::uuid"),"1");
+assert.equal(sql("select status from persist07_sales.sales_order_sync_issues where issue_code='customer_mismatch'"),"RESOLVED");
+assert.equal(sql("select resolved_at is not null from persist07_sales.sales_order_sync_issues where issue_code='customer_mismatch'"),"t");
+assert.equal(sql("select issue_count::text from persist07_sales.source_sync_runs where run_id="+q(deltaRun)+"::uuid"),"0");
+assert.equal(read(uid.admin,sid.admin).open_blocking_issue_count,0);
 
 const conflictRun=id(13);
 start(conflictRun,"PRODUCTIVE","TBR_CLIENTES","DELTA");
@@ -221,20 +240,24 @@ assert.equal(rbStart.cursor_state,"INITIAL");
 assert.equal(rbStart.cursor_url,null);
 assert.equal(start(rebaselineRun,"PRODUCTIVE","TBR_CLIENTES","REBASELINE").cursor_version,8);
 assert.equal(read(uid.admin,sid.admin).baseline_ready,false);
-assert.equal(page(rebaselineRun,id(31),8,delta("headers"),[h2,hNoRevision],[],true).cursor_version,9);
+const hNoRevisionVerified={...hNoRevision,source_revision:'"header-verified-v2"',source_change:"modified",raw_payload:{id:"SP-H-UNVERIFIED",eTag:'"header-verified-v2"',fields:{Title:"PV-UNVERIFIED",cliente:"Cliente sin revision"}}};
+assert.equal(page(rebaselineRun,id(31),8,delta("headers"),[h2,hNoRevisionVerified],[],true).cursor_version,9);
 assert.equal(sql("select (source_deleted_at is null)::text from persist07_sales.sales_order_headers where external_id='SP-H-100'"),"true");
 assert.equal(sql("select (source_deleted_at is not null)::text from persist07_sales.sales_order_headers where external_id='SP-H-STALE'"),"true");
 assert.equal(sql("select count(*)::text from persist07_sales.sales_order_header_versions where header_id=(select id from persist07_sales.sales_order_headers where external_id='SP-H-STALE') and version_key="+q("rebaseline:"+rebaselineRun)+" and source_change='deleted'"),"1");
+assert.equal(sql("select status from persist07_sales.sales_order_sync_issues where issue_code='missing_source_revision' and external_id='SP-H-UNVERIFIED'"),"RESOLVED");
+assert.equal(sql("select resolved_at is not null from persist07_sales.sales_order_sync_issues where issue_code='missing_source_revision' and external_id='SP-H-UNVERIFIED'"),"t");
+assert.equal(sql("select status from persist07_sales.sales_order_sync_issues where issue_code='orphan_detail_title' and external_line_id='SP-L-200'"),"RESOLVED");
 assert.equal(read(uid.admin,sid.admin).baseline_ready,true);
 assert.equal(read(uid.admin,sid.admin).total,2);
 
 assert.equal(sql("select cursor_version::text from persist07_sales.source_cursors where scope='PRODUCTIVE' and source_list='TBR_CLIENTES'"),"9");
 assert.equal(sql("select cursor_version::text from persist07_sales.source_cursors where scope='PRODUCTIVE' and source_list='TBR_CLIENTES_DETALLE'"),"1");
 assert.equal(sql("select count(*)::text from persist07_sales.sync_page_receipts"),"9");
-assert.equal(sql("select count(*)::text from persist07_sales.sales_order_sync_issues where status='OPEN' and severity='BLOCKING'"),"3");
+assert.equal(sql("select count(*)::text from persist07_sales.sales_order_sync_issues where status='OPEN' and severity='BLOCKING'"),"0");
 assert.equal(sql("select count(*)::text from persist07_sales.source_sync_runs where status='COMPLETED'"),"7");
 assert.equal(sql("select count(*)::text from persist07_sales.source_sync_runs where status='FAILED'"),"3");
-assert.equal(sql("select count(*)::text from persist07_sales.source_sync_runs where run_id="+q(rebaselineRun)+"::uuid and issue_count=1"),"1");
+assert.equal(sql("select count(*)::text from persist07_sales.source_sync_runs where run_id="+q(rebaselineRun)+"::uuid and issue_count=0"),"1");
 
 console.log("PERSIST07_SALES_ORDER_REPLICA_MIGRATION_PASS");
-console.log(JSON.stringify({tables:["source_sync_runs","source_cursors","replication_state","sales_order_headers","sales_order_header_versions","sales_order_lines","sales_order_line_versions","sales_order_sync_issues","sync_page_receipts","sales_order_overrides","sales_order_override_events"],assertions:["11 RLS FORCE tables","T1/Auth/existing P07 schemas unchanged","independent cursors and baseline barrier","version history","idempotent replay and conflicting payload rejection","stale cursor rejection","atomic rollback","missing revision preserved with issue","invalid source_change rejected","rebaseline resets cursor and tombstones absent rows","scope-consistent FKs","admin/buyer read and denials","no direct table grants or raw payload leak","append-only override audit","issue occurrence count once per run"],hostedChanges:"NONE"}));
+console.log(JSON.stringify({tables:["source_sync_runs","source_cursors","replication_state","sales_order_headers","sales_order_header_versions","sales_order_lines","sales_order_line_versions","sales_order_sync_issues","sync_page_receipts","sales_order_overrides","sales_order_override_events"],assertions:["managed postgres NOSUPERUSER/CREATEROLE/BYPASSRLS install","temporary SET ROLE owner grants are revoked","11 RLS FORCE tables","T1/Auth/existing P07 schemas unchanged","baseline and delta resume after interruption","failed-run cursor takeover by matching run kind","independent cursors and baseline barrier","version history","idempotent replay and conflicting payload rejection","stale cursor rejection","atomic rollback","missing revision retained until revalidated","source and mapping issues resolve after revalidation","invalid source_change rejected","rebaseline resets cursor and tombstones absent rows","scope-consistent FKs","admin/buyer read and denials","no direct table grants or raw payload leak","append-only override audit"],hostedChanges:"NONE"}));

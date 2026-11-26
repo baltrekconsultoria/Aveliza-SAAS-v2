@@ -25,8 +25,15 @@ CREATE TABLE public.purchase_order_items(id uuid PRIMARY KEY,purchase_order_id u
 INSERT INTO public.purchase_orders VALUES('b0722000-0000-4000-8000-000000000901','T1_SENTINEL');
 INSERT INTO public.purchase_order_items VALUES('b0722000-0000-4000-8000-000000000902','b0722000-0000-4000-8000-000000000901','T1_ITEM_SENTINEL');
 
--- Reproduce the connected Supabase managed postgres attributes, not Docker's
--- default SUPERUSER. Migration runs in a fresh psql session after this downgrade.
-GRANT anon,authenticated,service_role,authenticator TO postgres
+-- Reproduce the connected Supabase managed postgres privilege profile without
+-- attempting to demote PostgreSQL's immutable bootstrap superuser. The migration
+-- and QA connect as postgres_managed, which owns this disposable database.
+CREATE ROLE postgres_managed LOGIN NOSUPERUSER CREATEDB CREATEROLE
+  BYPASSRLS REPLICATION PASSWORD 'p07-migration-disposable';
+GRANT anon,authenticated,service_role,authenticator TO postgres_managed
   WITH INHERIT TRUE, SET TRUE;
-ALTER ROLE postgres NOSUPERUSER CREATEDB CREATEROLE LOGIN BYPASSRLS REPLICATION;
+GRANT USAGE ON SCHEMA auth,extensions TO postgres_managed;
+GRANT SELECT ON auth.sessions,public.profiles TO postgres_managed;
+GRANT EXECUTE ON FUNCTION auth.uid() TO postgres_managed;
+GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO postgres_managed WITH GRANT OPTION;
+ALTER DATABASE aveliza_persist07_sales_migration_disposable OWNER TO postgres_managed;

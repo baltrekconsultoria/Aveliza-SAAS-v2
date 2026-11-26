@@ -30,6 +30,7 @@ jobs:
       PGUSER: postgres
       PGDATABASE: aveliza_persist07_sales_migration_disposable
       PGPASSWORD: p07-migration-disposable
+      P07_AUTHENTICATOR_PASSWORD: p07-authenticator-disposable
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -64,9 +65,9 @@ jobs:
           target="$(find supabase/migrations -maxdepth 1 -type f -name '*_persist07_sales_order_replica.sql' -print | sort | tail -n 1)"
           test -s "$target"
           echo "PERSIST07_MIGRATION_PATH=$target" >> "$GITHUB_ENV"
-      - name: Bootstrap disposable Supabase-compatible prerequisites
+      - name: Bootstrap Supabase-compatible prerequisites and downgrade postgres to managed privileges
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
-      - name: Apply generated migration to disposable PostgreSQL
+      - name: Apply migration as managed postgres (NOSUPERUSER, CREATEROLE, BYPASSRLS)
         run: psql -X -v ON_ERROR_STOP=1 -f "$PERSIST07_MIGRATION_PATH"
       - name: Verify migration, RLS, identity, replay, rollback and rebaseline
         run: node scripts/qa/persist07SalesOrderReplicaMigration.qa.mjs

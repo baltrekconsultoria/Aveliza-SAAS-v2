@@ -1,6 +1,6 @@
 # PERSIST-07.3B.3.2 — Migración formal de réplica de pedidos
 
-**Estado:** candidata corregida en rama independiente; CI PostgreSQL 17 con rol Supabase-managed pendiente.  
+**Estado:** candidata corregida y certificada en PostgreSQL 17 desechable con rol Supabase-managed.  
 **Base de integración:** `development` en `c1076d0c375d8109170eaacef6d9cd8adbce23f0`.  
 **Entorno remoto:** Supabase compartido `tvwjtuotawpamkgtiote`, auditado en lectura; esta entrega no lo modifica.
 
@@ -46,13 +46,20 @@ La migración verifica estas precondiciones y aborta si los esquemas, roles o RP
 - Worker invoca únicamente las RPC de servicio; cursores y payloads raw no se devuelven a Aveliza.
 - No se instala una RPC de escritura de overrides.
 
-## Certificación pendiente
+## Certificación CI — PASS
 
-La Action `persist07-sales-order-replica-migration` prueba la migración en PostgreSQL 17 desechable con una base Supabase-compatible y `postgres` no-superusuario: ownership transfer, membresías temporales, reanudación BASELINE/DELTA, takeover de run fallido, resolución de incidencias, baseline, dos listas, replay, conflictos, rollback, missing revision, tombstones, rebaseline completo, RLS, roles, RPC y preservación de objetos T1/P07 preexistentes.
+La Action `persist07-sales-order-replica-migration` pasó en PostgreSQL 17 desechable, ejecutando la migración como `postgres_managed`, un login no-superusuario con `CREATEROLE`, `CREATEDB`, `BYPASSRLS` y `REPLICATION`, separado del bootstrap superusuario. Las sesiones PostgREST sintéticas usan una conexión `authenticator` independiente.
+
+- Push: [Run 45898413819 — SUCCESS](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45898413819)
+- Pull request: [Run 45898419888 — SUCCESS](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45898419888)
+- Resultado: `PERSIST07_SALES_ORDER_REPLICA_MIGRATION_PASS`.
+- Verificaciones: 11 tablas RLS/FORCE RLS, transferencia de ownership, revocación de membresías temporales, reanudación BASELINE/DELTA, takeover de ejecución fallida del mismo tipo, idempotencia, rollback, resolución de incidencias fuente y de mapeo, rebaseline/tombstones, roles/RPC, denegaciones y preservación de tablas T1 y esquemas P07 existentes.
+
+La certificación es desechable/sintética. No demuestra todavía instalación ni lectura conectada sobre el Supabase alojado.
 
 ## Resultado de las correcciones del PR #55
 
-Las tres correcciones solicitadas se prueban de forma sintética: transferencia de propietarios con privilegios administrados, recuperación de cursores interrumpidos y resolución de incidencias revalidadas. La Action no aplica cambios al proyecto Supabase alojado.
+Las tres correcciones solicitadas están implementadas y cubiertas: transferencia de propietarios con privilegios administrados, recuperación de cursores interrumpidos y resolución de incidencias revalidadas. La Action no aplica cambios al proyecto Supabase alojado.
 
 ## Límite de aplicación remota
 

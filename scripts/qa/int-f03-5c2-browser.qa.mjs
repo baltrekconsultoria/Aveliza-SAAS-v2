@@ -83,14 +83,14 @@ try {
   await capture('pesaje','[aria-label="Contextos sintéticos de pesaje"]');
   await touch('[aria-label="Seleccionar PC-QA-01, linea-a"]');
   assert.equal(await evaljs(()=>document.querySelector('[aria-label="Seleccionar PC-QA-01, linea-a"]').getAttribute('aria-pressed')),'true');
-  assert.equal(await evaljs(()=>document.querySelector('[role=tab][aria-selected=true]').textContent.trim()),'Proveedores');
+  assert.equal(await evaljs(()=>document.querySelector('[aria-label="Contextos sintéticos de pesaje"] [role=tab][aria-selected=true]').textContent.trim()),'Proveedores');
   const columns=await evaljs(()=>[...document.querySelectorAll('[aria-label="Contextos sintéticos de pesaje"] th')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right]}));
   assert.equal(columns.length,7);for(let i=1;i<columns.length;i++)assert.ok(columns[i][0]>=columns[i-1][1]-1);
   await capture('hmi-seleccion','[aria-label="Contextos sintéticos de pesaje"]');
   await click('Entrar en Modo Pesaje'); await capture('hmi-modo-pesaje','[aria-label="Contextos sintéticos de pesaje"]');
   assert.equal(await evaljs(()=>document.querySelector('[aria-label="Seleccionar PC-QA-01, linea-a"]').getAttribute('aria-pressed')),'true');
   await click('Salir del Modo Pesaje');
-  await click('Módulos'); assert.equal(await evaljs(()=>document.querySelector('[role=tab][aria-selected=true]').textContent.trim()),'Módulos'); await capture('modulos','[aria-label="Contextos sintéticos de pesaje"]');
+  await click('Módulos'); assert.equal(await evaljs(()=>document.querySelector('[aria-label="Contextos sintéticos de pesaje"] [role=tab][aria-selected=true]').textContent.trim()),'Módulos'); await capture('modulos','[aria-label="Contextos sintéticos de pesaje"]');
   await click('Compras y Balance QA');
   assert.equal(await evaljs(()=>document.querySelector('[aria-label="Cantidad a"]').value),'5');
   assert.deepEqual(await evaljs(()=>window.__audit),[]);

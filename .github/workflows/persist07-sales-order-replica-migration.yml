@@ -1,0 +1,72 @@
+name: PERSIST-07.3B.3.2 formal migration
+on:
+  push:
+    branches:
+      - feat/persist07-sales-order-replica-migration-20261126
+  pull_request:
+    branches:
+      - development
+permissions:
+  contents: write
+jobs:
+  postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p07-migration-disposable
+          POSTGRES_DB: aveliza_persist07_sales_migration_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist07_sales_migration_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist07_sales_migration_disposable
+      PGPASSWORD: p07-migration-disposable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Generate formal migration with Supabase CLI
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          candidate="docs/persist07/PERSIST07_SALES_ORDER_REPLICA_MIGRATION_CANDIDATE.sql"
+          existing="$(find supabase/migrations -maxdepth 1 -type f -name '*_persist07_sales_order_replica.sql' -print -quit)"
+          if [ -n "$existing" ]; then
+            test ! -f "$candidate"
+          else
+            test -s "$candidate"
+            supabase migration new persist07_sales_order_replica
+            target="$(find supabase/migrations -maxdepth 1 -type f -name '*_persist07_sales_order_replica.sql' -print | sort | tail -n 1)"
+            test -n "$target"
+            cp "$candidate" "$target"
+            rm "$candidate"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "db: create PERSIST-07 sales order replica migration"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: Resolve generated migration path
+        run: |
+          set -euo pipefail
+          target="$(find supabase/migrations -maxdepth 1 -type f -name '*_persist07_sales_order_replica.sql' -print | sort | tail -n 1)"
+          test -s "$target"
+          echo "PERSIST07_MIGRATION_PATH=$target" >> "$GITHUB_ENV"
+      - name: Bootstrap disposable Supabase-compatible prerequisites
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
+      - name: Apply generated migration to disposable PostgreSQL
+        run: psql -X -v ON_ERROR_STOP=1 -f "$PERSIST07_MIGRATION_PATH"
+      - name: Verify migration, RLS, identity, replay, rollback and rebaseline
+        run: node scripts/qa/persist07SalesOrderReplicaMigration.qa.mjs

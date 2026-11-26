@@ -1,4 +1,5 @@
 # INT-F03.5C — candidata de lectura T1
+> **INT-F03.5C.3 — NO-GO para primera lectura real.** La aplicación normal intentó solicitudes ajenas a T1. Los pasos para `/operacion-t2` quedan suspendidos. Se preparó una entrada T1 aislada, verificada solo offline; requiere confirmar con Data el entorno, rol, alcance y RPC alojadas y autorización específica antes de su uso conectado.
 
 Corte Data auditado `dd4a76cf766d20a653bafd26fdb6e34164272bdc`; no es handoff. Candidata deshabilitada por defecto: solo aparece dentro de `/operacion-t2` cuando se cumplen sus gates existentes, `VITE_ENABLE_T1_PURCHASE_READ=true` y rol administrador. La fuente comprueba sesión antes y después de cada llamada, no hace fallback a fixtures y no ofrece comandos de recepción. El servidor conserva la autoridad; el control de UI no concede permisos. Standalone sigue con su fuente sintética y su build aislado.
 
@@ -90,3 +91,25 @@ Una acción explícita ejecuta como máximo 22 RPC de negocio: una compra, una p
 ## INT-F03.5C.2 — candidata estática local
 
 El código compilado corresponde a 18fdf62a65bd936dfb22191b3867a2f3552b1618; paquete INT_F03_5C2_QA_18fdf62.zip, SHA-256 a1d0a5b93e8cc7015a614ae2dac57dfe35d12928410d552aebb3f6737db6521c. La carpeta estática y su manifiesto se encuentran fuera del worktree. No es autorización de publicación. Se verificó el recorrido local con red externa bloqueada; las cabeceras de _headers deben ser aplicadas y verificadas por el hosting en cualquier publicación futura. La lectura conectada descrita arriba sigue desactivada y requiere GO específico de Data.
+
+## Entrada T1 aislada — preparación posterior al ensayo
+
+La entrada local `t1-read-local.html` reutiliza Auth y repositorios existentes sin montar el shell normal, notificaciones, analítica o P07. Gate explícito: `VITE_AUTH_MODE=supabase`, `VITE_QA_MODE=false`, `VITE_ENABLE_T1_PURCHASE_READ=true`, `VITE_ENABLE_T2_PRODUCTIVE_RPC=false`, `VITE_ENABLE_WAREHOUSE_T2_PREVIEW=false`, URL del proyecto fijado y `VITE_SUPABASE_PUBLISHABLE_KEY` pública válida. Solo administrador activo accede al panel; si la cuenta indicada por Data tiene otro rol, detener y consultar, no ampliar permisos. Con la bandera T1 apagada no se monta Auth. El servidor sigue autorizando las RPC.
+
+**No ejecutar la siguiente secuencia todavía.** Una vez que Data confirme el proyecto fijado, la cuenta y rol efectivos, la compra concreta, el alcance devuelto y las definiciones/permisos alojados, y exista autorización específica de ejecución: desde el worktree, en una sesión PowerShell temporal, proporcionar por el canal habitual `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` públicas del entorno aprobado, sin imprimirlas ni guardarlas en Git. Configurar además:
+
+```powershell
+$env:VITE_AUTH_MODE='supabase'
+$env:VITE_QA_MODE='false'
+$env:VITE_ENABLE_T1_PURCHASE_READ='true'
+$env:VITE_ENABLE_T2_PRODUCTIVE_RPC='false'
+$env:VITE_ENABLE_WAREHOUSE_T2_PREVIEW='false'
+if (-not $env:VITE_SUPABASE_URL -or -not $env:VITE_SUPABASE_PUBLISHABLE_KEY) { throw 'Falta configuración pública aprobada' }
+if (Test-Path -LiteralPath 'dist/t1-local') { throw 'Salida anterior presente: revisar y conservar antes de continuar' }
+.\node_modules\.bin\vite.cmd build --config vite.t1-local.config.ts
+.\node_modules\.bin\vite.cmd preview --config vite.t1-local.config.ts --host 127.0.0.1 --port 4178 --strictPort
+```
+
+Si el build falla, no iniciar preview. Usar un perfil de navegador dedicado y abrir `http://127.0.0.1:4178/t1-read-local.html`; iniciar sesión normalmente con la cuenta aprobada sin comunicar credenciales. Introducir el UUID autorizado y pulsar una sola vez **Consultar compra**. Máximo 22 RPC de negocio por intento, más Auth/perfil y preflights; el resultado no acredita viaje y no habilita recepción o Balance. No repetir, recargar ni abrir otra pestaña sin acuerdo. Detener ante permisos, datos, proyecto o volumen inesperados; registrar solo conteos y estados saneados.
+
+Al terminar, usar **Cerrar sesión**, cerrar navegador y detener preview con Ctrl+C; quitar las variables temporales o cerrar la consola. El bundle generado conserva los valores Vite con los que se compiló: no publicarlo ni volver a servirlo; conservarlo fuera de rutas públicas o retirarlo de forma controlada antes de un build desactivado. El ZIP C.2 y NET-06 no se utilizan ni modifican. La prueba sintética no certifica servicios alojados ni la cuenta real; SP-12 NO-GO.

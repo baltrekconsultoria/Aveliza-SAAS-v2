@@ -511,6 +511,13 @@ BEGIN
   FROM persist07_sales.source_cursors
   WHERE scope=p_scope AND source_list=p_source_list;
 
+  IF p_run_kind='DELTA' AND v_cursor.cursor_state IS DISTINCT FROM 'DELTA' THEN
+    RAISE EXCEPTION 'P07_SALES_BASELINE_REQUIRED' USING ERRCODE='55000';
+  END IF;
+  IF p_run_kind='BASELINE' AND v_cursor.cursor_state='DELTA' THEN
+    RAISE EXCEPTION 'P07_SALES_REBASELINE_REQUIRED' USING ERRCODE='55000';
+  END IF;
+
   RETURN jsonb_build_object(
     'run_id',v_run.run_id,
     'scope',v_run.scope,
@@ -1023,6 +1030,7 @@ BEGIN
   IF NOT FOUND OR v_state.baseline_ready_at IS NULL THEN
     RETURN jsonb_build_object(
       'baseline_ready',false,
+      'open_blocking_issue_count',0,
       'last_header_sync_at',v_state.last_header_sync_at,
       'last_detail_sync_at',v_state.last_detail_sync_at,
       'orders', '[]'::jsonb,

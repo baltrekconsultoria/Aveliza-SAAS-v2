@@ -35,7 +35,7 @@ try{
  mode="qa";await click("Actualizar catálogo");assert.doesNotMatch(txt(),/Carga autorizada 01|jabas asignadas/);assert.match(txt(),/No se pudo consultar/);
  mode="denied";await click("Actualizar catálogo");assert.doesNotMatch(txt(),/Carga autorizada 01/);
  const stale:P07ReadAccess={...access,catalog:module=>new Promise(resolve=>{delayed=resolve;assert.equal(module,"DISPATCH");})};
- await act(async()=>{root.render(<P07ReadWorkspace key="new-session" access={stale} modules={["DISPATCH","REPARTO"]}/>);});
+ await act(async()=>{root.render(<P07ReadWorkspace sessionKey="new-session" access={stale} modules={["DISPATCH","REPARTO"]}/>);});
  await click("Actualizar catálogo");assert.ok(delayed);
  await click("Mi reparto T2");
  await act(async()=>{delayed?.(page("DISPATCH"));});

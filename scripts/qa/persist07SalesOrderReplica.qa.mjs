@@ -116,12 +116,12 @@ const oid=id(300);
 sql([
   "insert into persist07_sales.sales_order_overrides(id,scope,header_id,field_key,original_value,corrected_value,reason,created_by) values(",
   q(oid)+"::uuid,'PRODUCTIVE',"+q(hid)+"::uuid,'customer_name',",
-  "'"+'"Cliente QA'+"'::jsonb,'"+'"Cliente corregido local'+"'::jsonb,",
+  q(JSON.stringify("Cliente QA"))+"::jsonb,"+q(JSON.stringify("Cliente corregido local"))+"::jsonb,",
   "'Corrección operativa de QA',"+q(uid.buyer)+"::uuid);",
 ].join("\n"));
 assert.equal(read(uid.buyer,sid.buyer).orders[0].header_overrides[0].corrected_value,"Cliente corregido local");
 assert.equal(sql("select count(*)::text from persist07_sales.sales_order_override_events where override_id="+q(oid)+"::uuid"),"1");
-fail("update persist07_sales.sales_order_overrides set corrected_value='"+'"forged'+"'::jsonb where id="+q(oid)+"::uuid;","P07_SALES_OVERRIDE_IMMUTABLE");
+fail("update persist07_sales.sales_order_overrides set corrected_value="+q(JSON.stringify("forged"))+"::jsonb where id="+q(oid)+"::uuid;","P07_SALES_OVERRIDE_IMMUTABLE");
 sql("update persist07_sales.sales_order_overrides set status='REVOKED',revoked_by="+q(uid.admin)+"::uuid,revoked_at=clock_timestamp(),revocation_reason='Reemplazada' where id="+q(oid)+"::uuid;");
 assert.equal(sql("select count(*)::text from persist07_sales.sales_order_override_events where override_id="+q(oid)+"::uuid"),"2");
 assert.equal(read(uid.admin,sid.admin).orders[0].header_overrides.length,0);

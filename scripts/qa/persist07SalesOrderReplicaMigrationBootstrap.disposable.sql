@@ -32,7 +32,8 @@ CREATE ROLE postgres_managed LOGIN NOSUPERUSER CREATEDB CREATEROLE
   BYPASSRLS REPLICATION PASSWORD 'p07-migration-disposable';
 GRANT anon,authenticated,service_role,authenticator TO postgres_managed
   WITH INHERIT TRUE, SET TRUE;
-GRANT USAGE ON SCHEMA auth,extensions TO postgres_managed;
+GRANT USAGE ON SCHEMA auth TO postgres_managed;
+GRANT USAGE ON SCHEMA extensions TO postgres_managed WITH GRANT OPTION;
 GRANT SELECT ON auth.sessions,public.profiles TO postgres_managed;
 GRANT REFERENCES ON public.profiles TO postgres_managed;
 GRANT EXECUTE ON FUNCTION auth.uid() TO postgres_managed;

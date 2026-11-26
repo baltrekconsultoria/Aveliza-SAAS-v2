@@ -2,7 +2,7 @@
 
 Fecha: 26/11/2026  
 Rama: `feat/f2-t2-persistence-foundation-20261125`  
-Estado: **módulo aislado implementado; validación offline pendiente de GitHub Actions; ejecución Graph conectada bloqueada por precondiciones externas**.
+Estado: **PASS offline en GitHub Actions; ejecución Graph conectada BLOQUEADA por precondiciones externas**.
 
 ## Objetivo
 
@@ -98,3 +98,15 @@ El handoff SharePoint mantiene `remote_scope_verification_pending`, el grant efe
 ## Siguiente paso después de la prueba conectada
 
 Si ambas listas completan baseline y una segunda consulta incremental con cambios de prueba autorizados, registrar tiempos, páginas, elementos, 429 y comportamiento de cursor. Sólo entonces cerrar 07.3B.2 y pasar al contrato de persistencia normalizada, incidencias y trazabilidad. La persistencia de cursores y pedidos corresponde a una fase posterior y requiere su propio diseño transaccional.
+
+
+## Resultado CI offline — 26/11/2026
+
+- SHA validado: \`ed6cfaa286e3dfcb57abb29344c49cea8151e618\`.
+- Workflow: [PERSIST-07.3B.2 SharePoint Graph Delta offline QA](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45861729559) — **SUCCESS**.
+- Pasos confirmados: instalación locked dependencies, contrato offline, Deno check del módulo compartido, type-check aislado y guardia de ausencia de cambios remotos.
+- Marcador de prueba: \`PERSIST07_SHAREPOINT_GRAPH_DELTA_OFFLINE_PASS\`.
+- Las primeras ejecuciones detectaron y corrigieron dos defectos del propio arnés CI: ruta relativa del import de pruebas y escape del guard de variables de entorno. No se omitieron escenarios ni se relajó el contrato.
+
+**Interpretación:** el módulo y su contrato offline quedan validados. Esto no acredita conectividad real a Microsoft Graph, permiso efectivo, identidad app-only ni rendimiento de las dos listas. El estado global del hito es **PASS offline / BLOCKED connected**; no cerrar 07.3B.2 como certificación completa hasta ejecutar la prueba QA-H01 autorizada.
+

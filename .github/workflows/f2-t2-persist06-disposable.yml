@@ -224,6 +224,7 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
           node scripts/qa/persist07OpeningManifest.qa.mjs
           ./node_modules/.bin/tsx scripts/qa/persist07ConnectedReadUi.qa.tsx
+          ./node_modules/.bin/tsx scripts/qa/persist07ConnectedReadAllModules.qa.tsx
           ./node_modules/.bin/tsx scripts/qa/persist07FrontendRpc.qa.ts
           psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_CONTEXT_CATALOG_DISPOSABLE.sql
           ./node_modules/.bin/tsx scripts/qa/persist07PostgrestHttp.qa.mjs

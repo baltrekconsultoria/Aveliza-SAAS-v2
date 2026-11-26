@@ -40,5 +40,5 @@ export function P07ProductivePage({actor,role}:{actor:string;role:string}){
   }catch{return null;}
  },[actor,role,enabled]);
  if(!access)return <main role="status">La consulta T2 no está habilitada para esta sesión.</main>;
- return <P07ReadWorkspace key={actor+":"+role+":"+epoch} access={access} modules={modules}/>;
+ return <P07ReadWorkspace sessionKey={actor+":"+role+":"+epoch} access={access} modules={modules}/>;
 }

@@ -1,6 +1,6 @@
 # PERSIST-07.3B.3.2 — Migración formal de réplica de pedidos
 
-**Estado:** candidata en rama independiente; CI de PostgreSQL desechable pendiente.  
+**Estado:** candidata corregida en rama independiente; CI PostgreSQL 17 con rol Supabase-managed pendiente.  
 **Base de integración:** `development` en `c1076d0c375d8109170eaacef6d9cd8adbce23f0`.  
 **Entorno remoto:** Supabase compartido `tvwjtuotawpamkgtiote`, auditado en lectura; esta entrega no lo modifica.
 
@@ -31,6 +31,11 @@ La migración verifica estas precondiciones y aborta si los esquemas, roles o RP
 3. Los registros con revisión ausente pueden conservar payload y una versión `unversioned:<sha256>`, acompañados por su incidencia.
 4. `REBASELINE` reinicia una sola vez el cursor, invalida la barrera de baseline de esa lista y, al completar la enumeración, crea tombstones versionados para filas no observadas. Una página fallida no ejecuta esa limpieza.
 5. Las ocurrencias de incidencias se incrementan una vez por ejecución, no por cada página que vuelve a reconciliar la misma fila.
+6. El ownership de funciones usa una membresía temporal `SET TRUE / INHERIT FALSE` para el rol de migraciones; se revoca después del `ALTER FUNCTION OWNER`.
+7. El bootstrap de CI reproduce el rol Supabase-managed `postgres` sin SUPERUSER y con `CREATEROLE`, `CREATEDB`, `BYPASSRLS` y `REPLICATION`.
+8. `sync_start` reserva el cursor con `last_run_id`; el mismo run puede reanudar `NEXT_PAGE`, y un run nuevo solo toma el cursor cuando el anterior falló y el tipo coincide.
+9. `sync_apply_page` valida que el run sea propietario del cursor antes de confirmar una página.
+10. Las incidencias fuente se resuelven al revalidar un elemento con revisión presente o tombstone explícito; las incidencias de enlace se resuelven al recuperar un vínculo válido o ser sustituidas por una revisión nueva. No se eliminan filas históricas.
 
 ## Seguridad
 
@@ -43,7 +48,11 @@ La migración verifica estas precondiciones y aborta si los esquemas, roles o RP
 
 ## Certificación pendiente
 
-La Action `persist07-sales-order-replica-migration` prueba la migración en PostgreSQL 17 desechable con una base Supabase-compatible: baseline, dos listas, replay, conflictos, rollback, missing revision, tombstones, rebaseline completo, RLS, roles, RPC y preservación de objetos T1/P07 preexistentes.
+La Action `persist07-sales-order-replica-migration` prueba la migración en PostgreSQL 17 desechable con una base Supabase-compatible y `postgres` no-superusuario: ownership transfer, membresías temporales, reanudación BASELINE/DELTA, takeover de run fallido, resolución de incidencias, baseline, dos listas, replay, conflictos, rollback, missing revision, tombstones, rebaseline completo, RLS, roles, RPC y preservación de objetos T1/P07 preexistentes.
+
+## Resultado de las correcciones del PR #55
+
+Las tres correcciones solicitadas se prueban de forma sintética: transferencia de propietarios con privilegios administrados, recuperación de cursores interrumpidos y resolución de incidencias revalidadas. La Action no aplica cambios al proyecto Supabase alojado.
 
 ## Límite de aplicación remota
 

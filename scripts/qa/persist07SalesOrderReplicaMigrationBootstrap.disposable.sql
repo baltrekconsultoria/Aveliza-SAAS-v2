@@ -35,6 +35,7 @@ GRANT anon,authenticated,service_role,authenticator TO postgres_managed
 GRANT USAGE ON SCHEMA auth TO postgres_managed;
 GRANT USAGE ON SCHEMA extensions TO postgres_managed WITH GRANT OPTION;
 GRANT SELECT ON auth.sessions,public.profiles TO postgres_managed;
+GRANT INSERT ON auth.sessions,public.profiles TO postgres_managed;
 GRANT REFERENCES ON public.profiles TO postgres_managed;
 GRANT USAGE ON SCHEMA persist07_identity_review,persist07_rpc_review TO postgres_managed;
 GRANT SELECT ON persist07_identity_review.sentinel,persist07_rpc_review.sentinel TO postgres_managed;

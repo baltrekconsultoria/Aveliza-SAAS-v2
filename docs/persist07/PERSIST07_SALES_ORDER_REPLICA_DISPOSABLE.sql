@@ -84,7 +84,7 @@ BEGIN
        OR v_claims->>'aud' IS DISTINCT FROM 'authenticated'
        OR v_claims->'is_anonymous' IS DISTINCT FROM 'false'::jsonb
        OR jsonb_typeof(v_claims->'exp') IS DISTINCT FROM 'number'
-       OR (v_claims->>'exp')::numeric <= extract(epoch FROM clock_timestamp())
+       OR (v_claims->>'exp')::numeric <= extract(epoch FROM statement_timestamp())
     THEN
       RETURN false;
     END IF;
@@ -108,7 +108,7 @@ BEGIN
     JOIN public.profiles p ON p.id=s.user_id
     WHERE s.id=v_session
       AND s.user_id=v_actor
-      AND (s.not_after IS NULL OR s.not_after>clock_timestamp())
+      AND (s.not_after IS NULL OR s.not_after>statement_timestamp())
       AND p.is_active
       AND p.role IN ('administrator','buyer')
   );
@@ -129,6 +129,7 @@ CREATE TABLE persist07_sales.source_sync_runs (
   error_code text CHECK (error_code IS NULL OR error_code ~ '^[A-Z0-9_]{1,80}$'),
   started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   completed_at timestamptz,
+  UNIQUE(run_id,scope),
   CONSTRAINT source_sync_run_completion CHECK (
     (status='RUNNING' AND completed_at IS NULL)
     OR (status IN ('COMPLETED','FAILED') AND completed_at IS NOT NULL)
@@ -144,9 +145,11 @@ CREATE TABLE persist07_sales.source_cursors (
   cursor_url text,
   cursor_state text NOT NULL DEFAULT 'INITIAL' CHECK (cursor_state IN ('INITIAL','NEXT_PAGE','DELTA')),
   cursor_version bigint NOT NULL DEFAULT 0 CHECK (cursor_version>=0),
-  last_run_id uuid REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
+  last_run_id uuid,
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY(scope,source_list),
+  CONSTRAINT source_cursor_last_run_scope_fk
+    FOREIGN KEY(last_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT,
   CONSTRAINT source_cursor_state_url CHECK (
     (cursor_state='INITIAL' AND cursor_url IS NULL)
     OR (cursor_state IN ('NEXT_PAGE','DELTA') AND cursor_url IS NOT NULL)
@@ -179,11 +182,14 @@ CREATE TABLE persist07_sales.sales_order_headers (
   source_modified_at timestamptz,
   source_deleted_at timestamptz,
   raw_payload jsonb NOT NULL CHECK (jsonb_typeof(raw_payload)='object'),
-  source_sync_run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
+  source_sync_run_id uuid NOT NULL,
   observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE(scope,source_system,external_id)
+  UNIQUE(scope,source_system,external_id),
+  UNIQUE(id,scope),
+  CONSTRAINT sales_order_header_run_scope_fk
+    FOREIGN KEY(source_sync_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT
 );
 CREATE INDEX sales_order_headers_display_label_idx
   ON persist07_sales.sales_order_headers(scope,display_label);
@@ -192,7 +198,8 @@ CREATE INDEX sales_order_headers_customer_idx
 
 CREATE TABLE persist07_sales.sales_order_header_versions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  header_id uuid NOT NULL REFERENCES persist07_sales.sales_order_headers(id) ON DELETE RESTRICT,
+  scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
+  header_id uuid NOT NULL,
   source_revision text,
   version_key text NOT NULL CHECK (length(version_key) BETWEEN 1 AND 320),
   source_change text NOT NULL CHECK (source_change IN ('snapshot','added','modified','deleted')),
@@ -200,8 +207,12 @@ CREATE TABLE persist07_sales.sales_order_header_versions (
   raw_payload jsonb NOT NULL CHECK (jsonb_typeof(raw_payload)='object'),
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  source_sync_run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
-  UNIQUE(header_id,version_key)
+  source_sync_run_id uuid NOT NULL,
+  UNIQUE(header_id,version_key),
+  CONSTRAINT sales_order_header_version_scope_fk
+    FOREIGN KEY(header_id,scope) REFERENCES persist07_sales.sales_order_headers(id,scope) ON DELETE RESTRICT,
+  CONSTRAINT sales_order_header_version_run_scope_fk
+    FOREIGN KEY(source_sync_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT
 );
 CREATE INDEX sales_order_header_versions_history_idx
   ON persist07_sales.sales_order_header_versions(header_id,observed_at DESC);
@@ -211,7 +222,7 @@ CREATE TABLE persist07_sales.sales_order_lines (
   scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
   source_system text NOT NULL DEFAULT 'SHAREPOINT' CHECK (source_system='SHAREPOINT'),
   external_id text NOT NULL CHECK (length(btrim(external_id)) BETWEEN 1 AND 240),
-  header_id uuid REFERENCES persist07_sales.sales_order_headers(id) ON DELETE RESTRICT,
+  header_id uuid,
   display_label text,
   customer_name text,
   product_name text,
@@ -230,11 +241,16 @@ CREATE TABLE persist07_sales.sales_order_lines (
   source_modified_at timestamptz,
   source_deleted_at timestamptz,
   raw_payload jsonb NOT NULL CHECK (jsonb_typeof(raw_payload)='object'),
-  source_sync_run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
+  source_sync_run_id uuid NOT NULL,
   observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE(scope,source_system,external_id)
+  UNIQUE(scope,source_system,external_id),
+  UNIQUE(id,scope),
+  CONSTRAINT sales_order_line_header_scope_fk
+    FOREIGN KEY(header_id,scope) REFERENCES persist07_sales.sales_order_headers(id,scope) ON DELETE RESTRICT,
+  CONSTRAINT sales_order_line_run_scope_fk
+    FOREIGN KEY(source_sync_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT
 );
 CREATE INDEX sales_order_lines_header_idx
   ON persist07_sales.sales_order_lines(scope,header_id);
@@ -243,7 +259,8 @@ CREATE INDEX sales_order_lines_display_label_idx
 
 CREATE TABLE persist07_sales.sales_order_line_versions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  line_id uuid NOT NULL REFERENCES persist07_sales.sales_order_lines(id) ON DELETE RESTRICT,
+  scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
+  line_id uuid NOT NULL,
   source_revision text,
   version_key text NOT NULL CHECK (length(version_key) BETWEEN 1 AND 320),
   source_change text NOT NULL CHECK (source_change IN ('snapshot','added','modified','deleted')),
@@ -251,8 +268,12 @@ CREATE TABLE persist07_sales.sales_order_line_versions (
   raw_payload jsonb NOT NULL CHECK (jsonb_typeof(raw_payload)='object'),
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  source_sync_run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
-  UNIQUE(line_id,version_key)
+  source_sync_run_id uuid NOT NULL,
+  UNIQUE(line_id,version_key),
+  CONSTRAINT sales_order_line_version_scope_fk
+    FOREIGN KEY(line_id,scope) REFERENCES persist07_sales.sales_order_lines(id,scope) ON DELETE RESTRICT,
+  CONSTRAINT sales_order_line_version_run_scope_fk
+    FOREIGN KEY(source_sync_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT
 );
 CREATE INDEX sales_order_line_versions_history_idx
   ON persist07_sales.sales_order_line_versions(line_id,observed_at DESC);
@@ -278,7 +299,9 @@ CREATE TABLE persist07_sales.sales_order_sync_issues (
   first_seen_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   last_seen_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   resolved_at timestamptz,
-  source_sync_run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
+  source_sync_run_id uuid NOT NULL,
+  CONSTRAINT sales_order_issue_run_scope_fk
+    FOREIGN KEY(source_sync_run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT,
   CONSTRAINT sync_issue_resolution CHECK (
     (status='OPEN' AND resolved_at IS NULL)
     OR (status='RESOLVED' AND resolved_at IS NOT NULL)
@@ -291,21 +314,23 @@ CREATE INDEX sales_order_sync_issues_external_idx
 
 CREATE TABLE persist07_sales.sync_page_receipts (
   request_key uuid PRIMARY KEY,
-  run_id uuid NOT NULL REFERENCES persist07_sales.source_sync_runs(run_id) ON DELETE RESTRICT,
+  run_id uuid NOT NULL,
   scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
   source_list text NOT NULL CHECK (source_list IN ('TBR_CLIENTES','TBR_CLIENTES_DETALLE')),
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   cursor_version_before bigint NOT NULL CHECK (cursor_version_before>=0),
   cursor_version_after bigint NOT NULL CHECK (cursor_version_after>cursor_version_before),
   result_json jsonb NOT NULL CHECK (jsonb_typeof(result_json)='object'),
-  committed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  committed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT sync_page_receipt_run_scope_fk
+    FOREIGN KEY(run_id,scope) REFERENCES persist07_sales.source_sync_runs(run_id,scope) ON DELETE RESTRICT
 );
 
 CREATE TABLE persist07_sales.sales_order_overrides (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
-  header_id uuid REFERENCES persist07_sales.sales_order_headers(id) ON DELETE RESTRICT,
-  line_id uuid REFERENCES persist07_sales.sales_order_lines(id) ON DELETE RESTRICT,
+  header_id uuid,
+  line_id uuid,
   field_key text NOT NULL CHECK (length(btrim(field_key)) BETWEEN 1 AND 120),
   original_value jsonb NOT NULL,
   corrected_value jsonb NOT NULL,
@@ -316,6 +341,11 @@ CREATE TABLE persist07_sales.sales_order_overrides (
   revoked_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   revoked_at timestamptz,
   revocation_reason text,
+  UNIQUE(id,scope),
+  CONSTRAINT sales_order_override_header_scope_fk
+    FOREIGN KEY(header_id,scope) REFERENCES persist07_sales.sales_order_headers(id,scope) ON DELETE RESTRICT,
+  CONSTRAINT sales_order_override_line_scope_fk
+    FOREIGN KEY(line_id,scope) REFERENCES persist07_sales.sales_order_lines(id,scope) ON DELETE RESTRICT,
   CONSTRAINT sales_order_override_target CHECK (
     (header_id IS NOT NULL AND line_id IS NULL)
     OR (header_id IS NULL AND line_id IS NOT NULL)
@@ -335,13 +365,15 @@ CREATE UNIQUE INDEX sales_order_line_override_active_idx
 CREATE TABLE persist07_sales.sales_order_override_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   scope text NOT NULL CHECK (scope IN ('PRODUCTIVE','SYNTHETIC_QA')),
-  override_id uuid NOT NULL REFERENCES persist07_sales.sales_order_overrides(id) ON DELETE RESTRICT,
+  override_id uuid NOT NULL,
   event_type text NOT NULL CHECK (event_type IN ('CREATED','REVOKED')),
   actor_profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
   before_value jsonb,
   after_value jsonb,
-  occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  CONSTRAINT sales_order_override_event_scope_fk
+    FOREIGN KEY(override_id,scope) REFERENCES persist07_sales.sales_order_overrides(id,scope) ON DELETE RESTRICT
 );
 CREATE INDEX sales_order_override_events_history_idx
   ON persist07_sales.sales_order_override_events(override_id,occurred_at DESC);
@@ -673,10 +705,10 @@ BEGIN
       END IF;
 
       INSERT INTO persist07_sales.sales_order_header_versions(
-        header_id,source_revision,version_key,source_change,source_modified_at,
+        scope,header_id,source_revision,version_key,source_change,source_modified_at,
         raw_payload,payload_sha256,source_sync_run_id
       ) VALUES(
-        v_entity_id,v_revision,v_version_key,v_change,v_modified_at,v_raw,v_raw_hash,p_run_id
+        v_scope,v_entity_id,v_revision,v_version_key,v_change,v_modified_at,v_raw,v_raw_hash,p_run_id
       )
       ON CONFLICT(header_id,version_key) DO NOTHING;
 
@@ -741,10 +773,10 @@ BEGIN
       END IF;
 
       INSERT INTO persist07_sales.sales_order_line_versions(
-        line_id,source_revision,version_key,source_change,source_modified_at,
+        scope,line_id,source_revision,version_key,source_change,source_modified_at,
         raw_payload,payload_sha256,source_sync_run_id
       ) VALUES(
-        v_entity_id,v_revision,v_version_key,v_change,v_modified_at,v_raw,v_raw_hash,p_run_id
+        v_scope,v_entity_id,v_revision,v_version_key,v_change,v_modified_at,v_raw,v_raw_hash,p_run_id
       )
       ON CONFLICT(line_id,version_key) DO NOTHING;
 
@@ -841,14 +873,15 @@ BEGIN
     v_issue_revision := nullif(v_issue->>'source_revision','');
     v_issue_details := coalesce(v_issue->'details','{}'::jsonb);
 
-    IF v_issue_code NOT IN (
+    IF v_issue_code IS NULL OR v_issue_list IS NULL
+    OR v_issue_severity NOT IN ('BLOCKING','REVIEW')
+    OR v_issue_code NOT IN (
       'duplicate_header_title','blank_header_title','blank_header_customer',
       'blank_detail_title','orphan_detail_title','customer_mismatch',
       'missing_source_revision','invalid_source_revision','missing_graph_item_id',
       'invalid_graph_item_id_type','invalid_graph_field_type'
     )
     OR v_issue_list NOT IN ('TBR_CLIENTES','TBR_CLIENTES_DETALLE','CROSS_LIST')
-    OR v_issue_severity NOT IN ('BLOCKING','REVIEW')
     OR jsonb_typeof(v_issue_details) IS DISTINCT FROM 'object'
     THEN
       RAISE EXCEPTION 'P07_SALES_BAD_ISSUE' USING ERRCODE='22023';

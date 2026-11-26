@@ -36,6 +36,8 @@ GRANT USAGE ON SCHEMA auth TO postgres_managed;
 GRANT USAGE ON SCHEMA extensions TO postgres_managed WITH GRANT OPTION;
 GRANT SELECT ON auth.sessions,public.profiles TO postgres_managed;
 GRANT REFERENCES ON public.profiles TO postgres_managed;
+GRANT USAGE ON SCHEMA persist07_identity_review,persist07_rpc_review TO postgres_managed;
+GRANT SELECT ON persist07_identity_review.sentinel,persist07_rpc_review.sentinel TO postgres_managed;
 GRANT EXECUTE ON FUNCTION auth.uid() TO postgres_managed;
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO postgres_managed WITH GRANT OPTION;
 ALTER DATABASE aveliza_persist07_sales_migration_disposable OWNER TO postgres_managed;

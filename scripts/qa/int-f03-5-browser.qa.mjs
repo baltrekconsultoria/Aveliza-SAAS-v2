@@ -58,6 +58,12 @@ try {
   await evaljs(()=>{const e=document.querySelector('[aria-label="Cantidad a"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'5');e.dispatchEvent(new Event('input',{bubbles:true}));const r=document.querySelector('[aria-label="Motivo de corrección"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(r,'Reconteo QA');r.dispatchEvent(new Event('input',{bubbles:true}));});
   await delay(150); await click('Guardar borrador QA'); await click('Historial de versiones QA');
   assert.match(await evaljs(()=>document.querySelector('[aria-label="Registro multijaba QA"]').innerText),/Versión 2 · Reemplaza 1 · Reconteo QA/);
+  await evaljs(()=>{const e=document.querySelector('[aria-label="Cantidad b"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'6');e.dispatchEvent(new Event('input',{bubbles:true}));const r=document.querySelector('[aria-label="Motivo de corrección"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(r,'Conteo completo');r.dispatchEvent(new Event('input',{bubbles:true}));});
+  await delay(150); await click('Guardar borrador QA');
+  await evaljs(()=>{const e=document.querySelector('[aria-label="Conteo independiente QA"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'11');e.dispatchEvent(new Event('input',{bubbles:true}));});
+  await delay(150); await click('Confirmar registro QA'); await click('Sí, confirmar QA');
+  assert.match(await evaljs(()=>document.querySelector('[aria-label="Registro multijaba QA"]').innerText),/Registro confirmado solo en memoria/);
+  assert.equal(await evaljs(()=>[...document.querySelectorAll('[aria-label="Registro multijaba QA"] button')].find(b=>b.textContent.includes('Cerrar recepción')).disabled),true);
   await click('Pesaje HMI');
   await capture('pesaje','[aria-label="Contextos sintéticos de pesaje"]');
   await touch('[aria-label="Seleccionar PC-QA-01, linea-a"]');

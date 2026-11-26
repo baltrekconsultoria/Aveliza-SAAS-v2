@@ -13,6 +13,7 @@ assert.equal(subtotal(syntheticRows,groupKey(d)),null);
 assert.equal(subtotal([...syntheticRows,{...b,id:'extra',coverage:'partial'}],groupKey(a)),null);
 const state:State={ingresos:[{id:'i',label:'QA',provenance:'QA',validation:'pendiente'}],records:[{id:'a',ingresoId:'i',type:'A',original:null,edited:0,unit:'jabas'},{id:'b',ingresoId:'i',type:'B',original:null,edited:null,unit:'jabas'}]};
 assert.deepEqual([multicrateGate(state,'i').known,multicrateGate(state,'i').definitive,multicrateGate(state,'i').pending],[0,null,1]);
+assert.equal(multicrateGate({...state,records:[state.records[1]]},'i').known,null);
 const completed=edit(state,'i','b','B',3);
 assert.equal(multicrateGate(completed,'i').definitive,3);
 assert.equal(multicrateGate(completed,'i').canClose,false);

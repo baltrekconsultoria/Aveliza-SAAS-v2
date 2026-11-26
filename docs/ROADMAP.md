@@ -1,42 +1,45 @@
 # Roadmap de Aveliza
 
-**Corte de evidencia. 26/11/2026.** La secuencia sigue dependencias verificables. Consulta [estado](PROJECT_STATUS.md), [decisiones](FUNCTIONAL_DECISIONS.md) y [continuidad](HANDOFF.md).
+**Corte de evidencia: 26/11/2026.** La secuencia prioriza dependencias que bloquean el GO operativo T2. Consultar [estado](PROJECT_STATUS.md), [decisiones funcionales](FUNCTIONAL_DECISIONS.md) y [continuidad](HANDOFF.md).
 
-## Fase 1 · Base operativa de Compras y T1
+## Fase 1 · Base operativa Compras y T1
 
-| Hito | Estado al corte | Dependencia y criterio de cierre |
-| --- | --- | --- |
-| Modularización de la aplicación | Completada según AI_CONTEXT en su alcance histórico. | Sin reabrir salvo regresión. |
-| Línea operativa Compras → T1 → Chofer | Evolución de T1 en development. | Conciliar release y QA del entorno antes del GO integral. |
-| Discrepancias históricas | Pendientes de conciliación funcional/operativa. | Revisar sólo si afectan el corte T1/T2. |
+| Frente | Estado al corte | Dependencia / criterio de cierre |
+|---|---|---|
+| Compras y T1 | Evolución de T1 permanece en \`development\`; los cambios de kilometraje/PostHog y release tienen su propia integración. | Conciliar SHA, migraciones y regresión T1 en el corte final. No mezclar pedidos de venta T2 con compras T1. |
+| Rutas T1 | Rutas existentes representan abastecimiento T1. | No convertirlas automáticamente en reparto T2. |
 
 ## Fase 2 · GO operativo T2
 
 | Frente | Estado al corte | Próximo criterio |
-| --- | --- | --- |
-| SharePoint → réplica operacional | ADR 0008 aceptado: SharePoint es fuente comercial; Supabase conserva copia operacional. Graph Delta tiene PASS offline en Aveliza. Otro programador certifica aplicación independiente, búsqueda/asociación y su integración con Fase 2. | Recibir SHA y contrato certificado; no duplicar su lector ni tocar su rama. Acreditar que el runtime que use Aveliza tiene identidad y grant read-only propios antes de conectar. |
-| Pedidos e incidencias | Contrato puro de réplica 3B.3 implementado; CI pendiente. | Cerrar CI y revisar retención, revisiones, tombstones, overrides y frescura. Después diseñar migración/RLS/RPC aditiva. |
-| Compras y recepción T2 | T1 existe, pero no es pedido de venta. Fuente de compra/línea elegible y vínculo con lote/recepción por confirmar. | Cerrar únicamente el contrato que bloquea la primera operación de recepción/pesada. No importar historia T1 ni inferir stock. |
-| Mi reparto T2 | Rutas T1 no son route_runs T2. Fuente de ruta/paradas/destinatarios por confirmar. | Cerrar contrato mínimo de reparto para el flujo operativo inicial; no copiar rutas T1. |
-| Auth y permisos | Supabase tiene 42 usuarios Auth y 42 perfiles activos en el corte consultado; los roles actuales son administrator, buyer, driver, qa_viewer y t1_programmer. | Probar login real desde el frontend, sesión, perfil activo, autorización por módulo/contexto, revocación y denegación. Auth existente no equivale a GO. |
-| Persistencia y transacciones | Esquemas P06/P07 instalados y probados en CI desechable. En Supabase compartido hay 2 cargas T2, 0 stock, 0 demanda, 0 reservas; gates RO/RW/evidence OFF. No hay tablas de réplica de pedidos. | Implementar scope PRODUCTIVE separado, tablas de réplica y operaciones transaccionales idempotentes. Mantener gates cerrados hasta aceptación. |
-| Frontend / Netlify | El reporte del otro programador indica Fase 2 actualizada publicada en Netlify y avisada al funcional. | Verificar URL, deploy ID, SHA, variables y smoke test antes de considerar esa versión candidato operativo. No inferir backend persistente por deploy frontend. |
-| Release / GO | No aprobado. | Un único corte integral: Auth real, datos autorizados, escrituras atómicas, recarga/sesión, concurrencia, trazabilidad, regresión T1, rollback y aceptación funcional. Apertura general para usuarios elegibles, sin piloto productivo. |
+|---|---|---|
+| SharePoint → réplica operacional | ADR 0008 aceptado: SharePoint/Power Apps es la fuente comercial oficial; Supabase conserva la copia operacional. Graph Delta offline PASS en Aveliza. | Recibir SHA/contrato de la aplicación independiente; acreditar identidad y grant read-only del runtime Aveliza antes de conectarlo. |
+| Pedidos de Venta · mapping | Contrato puro Graph → raw → mapper → issues implementado y validado offline. | Cerrar semántica de cantidades, elegibilidad, asociación, eliminaciones y frescura con Data/funcional. |
+| Pedidos de Venta · persistencia | **PERSIST-07.3B.3.1 PASS**: modelo SQL de 11 tablas, RLS/FORCE RLS, RPC, versiones, cursores independientes, recibos idempotentes, tombstones, overrides y auditoría. PostgreSQL 17 desechable. | Revisar la matriz funcional, retención y DTO del worker. Crear migración formal aditiva con Supabase CLI; después probarla en CI desechable. No aplicar aún en Cloud. |
+| Sync worker Graph | No implementado en el runtime Aveliza. | Consumir Graph sólo server-side, validar identidad/grant, mantener cursor privado y llamar RPC de sincronización con idempotencia y recuperación. |
+| Auth / permisos de lectura | Modelo offline prueba sesión y perfil activo; lectura inicial permite administrator/buyer. | Ratificar roles definitivos por módulo y ejecutar PostgREST con sesión real. Chofer, QA Viewer, T1 Programmer e inactivos quedan denegados por la política inicial. |
+| Despacho / recepción / pesadas / reparto | PERSIST-06/07 y contratos operativos probados en CI desechable. No hay operación productiva inicializada. | Integrar los datos comerciales y operativos sin confundir pedidos de venta, compras T1, stock físico ni rutas T1. |
+| Compras y recepción T2 | Fuente de compra/línea elegible, relación a lote y criterios de recepción aún no cerrados. | Resolver el contrato mínimo con Compras/funcional para el primer flujo; no importar historia T1 ni inferir stock. |
+| Mi reparto T2 | Fuente de rutas, paradas y destinatarios T2 pendiente de ratificación. | Definir el contrato mínimo sin reutilizar rutas T1. |
+| Netlify / frontend | El otro programador reportó una publicación Fase 2; URL, deploy ID, SHA y smoke test no están verificados en este corte. | Recibir el identificador exacto y verificar versión, Auth y conexión contra el backend correspondiente. Un frontend READY no certifica persistencia. |
+| Release / GO | No aprobado. | Aceptación integral, datos autorizados, Auth real, escrituras atómicas, recarga, concurrencia, permisos, regresión T1, respaldo/restauración, rollback y aprobación funcional. |
 
-## Orden acelerado
+## Secuencia acelerada
 
-1. Cerrar CI del contrato 3B.3 y revisar cualquier fallo.
-2. Continuar Auth/permisos y el diseño de réplica en paralelo con la certificación Graph del otro programador.
-3. Recibir SHA/contrato Graph y conectar el worker server-side sólo cuando la identidad/grant de ese runtime estén acreditados.
-4. Materializar modelo de réplica, cursors, issues y overrides con RLS/RPC; no guardar cursores en navegador.
-5. Cerrar fuentes mínimas de recepción y reparto que necesite el primer flujo operativo; inventario físico sólo con acta o certificado válido.
-6. Integrar frontend, ejecutar aceptación integral y publicar/activar en un único corte autorizado.
+1. **Cerrado:** Graph Delta offline y modelo SQL de réplica en PostgreSQL 17 desechable.
+2. Revisar con funcional/Data los permisos de lectura, semántica comercial, frescura, retención y correcciones locales.
+3. Preparar migración formal con \`supabase migration new\`; revisar diferencias con el catálogo actual y probarla en CI desechable. No usar la fixture como migración.
+4. Implementar el worker server-side Graph en el runtime Aveliza, sin modificar la rama ni el lector del otro programador.
+5. Aplicar la migración sólo con autorización de ventana, respaldo y rollback; validar catálogo y advisors.
+6. Conectar la lectura RPC al frontend y completar Auth/PostgREST real.
+7. Integrar las fuentes mínimas de recepción y reparto, ejecutar aceptación integral y hacer el corte general autorizado sin piloto productivo.
 
 ## Restricciones de GO
 
-- No crear un proyecto staging Supabase diferente.
+- Mantener el proyecto Supabase compartido actual; no crear un staging cloud adicional.
 - No modificar las Edge Functions SharePoint activas ni la rama del otro programador.
-- No mezclar SYNTHETIC_QA con PRODUCTIVE.
-- No conceder permisos globales ni reutilizar duties/grants vencidos.
+- No mezclar \`SYNTHETIC_QA\` con \`PRODUCTIVE\`.
+- No conceder permisos globales ni reactivar duties/grants históricos vencidos.
 - No escribir cambios comerciales desde Aveliza a SharePoint.
-- Netlify y Supabase son despliegues separados; un frontend READY no certifica persistencia ni Auth real.
+- No inferir stock físico por ausencia de registros o por cantidades comerciales.
+- No activar gates ni desplegar una migración antes de cerrar los controles de seguridad y reversión.

@@ -3,7 +3,7 @@
 -- least-privilege roles. Does not alter T1, Auth, public.profiles or existing P06/P07 schemas.
 DO $preflight$
 BEGIN
-  IF current_user <> 'postgres'
+  IF current_user NOT IN ('postgres','postgres_managed')
      OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolcanlogin AND NOT rolsuper AND rolcreatedb AND rolcreaterole AND rolbypassrls AND rolreplication)
      OR current_setting('server_version_num')::integer < 170000
      OR current_setting('server_version_num')::integer >= 180000
@@ -1340,13 +1340,13 @@ FROM PUBLIC,anon,authenticated,service_role,aveliza_p07_sales_reader,aveliza_p07
 -- Transfer function ownership under managed Supabase postgres.
 -- Temporarily add SET (without inheritance), perform OWNER changes, then revoke it.
 GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_reader,aveliza_p07_sales_writer;
-GRANT aveliza_p07_sales_reader,aveliza_p07_sales_writer TO postgres
+GRANT aveliza_p07_sales_reader,aveliza_p07_sales_writer TO CURRENT_USER
   WITH INHERIT FALSE, SET TRUE;
 ALTER FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) OWNER TO aveliza_p07_sales_reader;
 ALTER FUNCTION persist07_sales_api.sync_start(uuid,text,text,text) OWNER TO aveliza_p07_sales_writer;
 ALTER FUNCTION persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean) OWNER TO aveliza_p07_sales_writer;
 ALTER FUNCTION persist07_sales_api.sync_fail(uuid,text) OWNER TO aveliza_p07_sales_writer;
-REVOKE aveliza_p07_sales_reader,aveliza_p07_sales_writer FROM postgres;
+REVOKE aveliza_p07_sales_reader,aveliza_p07_sales_writer FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA persist07_sales_api FROM aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
 REVOKE ALL ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) FROM PUBLIC,anon,service_role;

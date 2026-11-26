@@ -1337,6 +1337,19 @@ REVOKE ALL ON FUNCTION persist07_sales_api.audit_override_change(),
   persist07_sales_api.prevent_override_audit_mutation()
 FROM PUBLIC,anon,authenticated,service_role,aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
+-- Set internal ACLs while the migration role still owns these functions.
+-- The ACLs survive the ownership transfer that follows.
+REVOKE ALL ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) TO authenticated;
+REVOKE ALL ON FUNCTION persist07_sales_api.sync_start(uuid,text,text,text),
+  persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
+  persist07_sales_api.sync_fail(uuid,text)
+FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION persist07_sales_api.sync_start(uuid,text,text,text),
+  persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
+  persist07_sales_api.sync_fail(uuid,text)
+TO service_role;
+
 -- Transfer function ownership under managed Supabase postgres.
 -- Temporarily add SET (without inheritance), perform OWNER changes, then revoke it.
 GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_reader,aveliza_p07_sales_writer;
@@ -1349,16 +1362,7 @@ ALTER FUNCTION persist07_sales_api.sync_fail(uuid,text) OWNER TO aveliza_p07_sal
 REVOKE aveliza_p07_sales_reader,aveliza_p07_sales_writer FROM CURRENT_USER;
 REVOKE CREATE ON SCHEMA persist07_sales_api FROM aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
-REVOKE ALL ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) TO authenticated;
-REVOKE ALL ON FUNCTION persist07_sales_api.sync_start(uuid,text,text,text),
-  persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
-  persist07_sales_api.sync_fail(uuid,text)
-FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION persist07_sales_api.sync_start(uuid,text,text,text),
-  persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
-  persist07_sales_api.sync_fail(uuid,text)
-TO service_role;
+
 
 CREATE FUNCTION public.p07_sales_orders_read(
   p_search text DEFAULT NULL,p_limit integer DEFAULT 50,p_offset integer DEFAULT 0

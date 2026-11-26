@@ -107,6 +107,7 @@ $env:VITE_ENABLE_WAREHOUSE_T2_PREVIEW='false'
 if (-not $env:VITE_SUPABASE_URL -or -not $env:VITE_SUPABASE_PUBLISHABLE_KEY) { throw 'Falta configuración pública aprobada' }
 if (Test-Path -LiteralPath 'dist/t1-local') { throw 'Salida anterior presente: revisar y conservar antes de continuar' }
 .\node_modules\.bin\vite.cmd build --config vite.t1-local.config.ts
+if ($LASTEXITCODE -ne 0) { throw 'Build falló; no iniciar preview' }
 .\node_modules\.bin\vite.cmd preview --config vite.t1-local.config.ts --host 127.0.0.1 --port 4178 --strictPort
 ```
 

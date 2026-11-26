@@ -8,9 +8,10 @@ import {createP07RpcTransport} from "./persist07RpcTransport";
 import {isRecord,parseSnapshot} from "../../qaPersistence/dispatchContract";
 import {parseOperationsSnapshot} from "../../qaPersistence/operationsContract";
 import {P07ReadWorkspace,type P07ReadAccess} from "./P07ReadWorkspace";
+import {p07ModulesForRole} from "./persist07AccessPolicy";
 export function P07ProductivePage({actor,role}:{actor:string;role:string}){
  const enabled=import.meta.env.VITE_AUTH_MODE==="supabase"&&import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC==="true"&&import.meta.env.VITE_QA_MODE!=="true";
- const modules:readonly P07Module[]=role==="administrator"?["DISPATCH","RECEPTION","REPARTO"]:role==="driver"?["REPARTO"]:[];
+ const modules:readonly P07Module[]=p07ModulesForRole(role);
  const [epoch,setEpoch]=useState(0);
  useEffect(()=>{
   if(!enabled)return;

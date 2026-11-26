@@ -74,10 +74,11 @@ try{
  // this signed HTTP service. Never send fixture tokens to the hosted project.
  const {createP07OperationalBinding}=await import("../../src/features/warehouseT2/persist07OperationalBinding.ts");
  const {createP07RpcTransport,P07_PROJECT}=await import("../../src/features/warehouseT2/persist07RpcTransport.ts");
+ const {createOperationsController}=await import("../../src/qaPersistence/operationsController.ts");
  let lostAck=false,writes=0,reads=0,currentSession={actor:admin,token:ac};
  const fetcher=async(url,options)=>{
   const target=String(url);
-  assert.ok(target===P07_PROJECT+"/rest/v1/rpc/p07_review_dispatch_read"||target===P07_PROJECT+"/rest/v1/rpc/p07_review_dispatch_write");
+  assert.ok(["dispatch","reception","reparto"].some(module=>target===P07_PROJECT+"/rest/v1/rpc/p07_review_"+module+"_read"||target===P07_PROJECT+"/rest/v1/rpc/p07_review_"+module+"_write"),"unexpected RPC "+target);
   const write=target.endsWith("_write");
   if(write)writes++;else reads++;
   const response=await fetch(base+"/rpc/"+target.slice(target.lastIndexOf("/")+1),options);
@@ -136,6 +137,48 @@ try{
  const ds=u(40),dc=jwt(driver,ds);
  sql("insert into auth.sessions(id,user_id,not_after) values("+vals(ds,driver)+",null); update t2.operational_duties set revoked_at=null,revoked_by=null where profile_id="+q(driver)+" and duty_code='CHOFER'");
  assert.deepEqual(ok(await list("REPARTO",null,50,dc)).items.map(i=>i.id),[old(17)]);
+ // P07.3: all three domain modules cross the same signed PostgREST transport.
+ // The database fixtures are synthetic and remain inside this disposable job.
+ const lot="81000000-0000-4000-8000-000000000001",routeContext=old(17);
+ currentSession={actor:admin,token:ac};
+ const receptionSend=createP07RpcTransport({...config,module:"RECEPTION",context:lot});
+ const receptionStore=new Map(),receptionStorage={getItem:k=>receptionStore.get(k)??null,setItem:(k,v)=>receptionStore.set(k,v),removeItem:k=>receptionStore.delete(k)};
+ const receptionController=createOperationsController({module:"RECEPTION",context:lot,identity:admin,storage:receptionStorage,send:receptionSend});
+ await receptionController.refresh();
+ const receptionState=receptionController.getState().snapshot;
+ assert.ok(receptionState&&"lot_id" in receptionState);
+ assert.equal(receptionState.physical,2);assert.equal(receptionState.ticket_status,"CLOSED");
+ assert.equal(Object.values(receptionState.permissions).every(v=>v===false),true);
+ const beforeDeniedReceptionWrite=writes;
+ await receptionController.correct(receptionState.products[0],"Macho",0,null,"P07.3 no grant");
+ assert.equal(writes,beforeDeniedReceptionWrite);assert.equal(receptionStore.size,0);
+ assert.equal((await createP07RpcTransport({...config,actor:driver,module:"RECEPTION",context:lot,session:async()=>({actor:driver,token:dc})})({module:"RECEPTION",operation:"SNAPSHOT",request_key:u(44),payload:{lot_id:lot}})).status,403);
+ // A second stop on the already-authorized driver route exercises the
+ // P07 operations controller, lost HTTP ACK and receipt recovery end-to-end.
+ const arrivalStop=u(90);
+ sql("insert into "+O+".route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values("+vals(arrivalStop,routeContext,"P07.3-ORDER","P07.3-CUSTOMER")+",2)");
+ currentSession={actor:driver,token:dc};
+ const routeSend=createP07RpcTransport({...config,actor:driver,module:"REPARTO",context:routeContext,session:async()=>currentSession});
+ const routeStore=new Map(),routeStorage={getItem:k=>routeStore.get(k)??null,setItem:(k,v)=>routeStore.set(k,v),removeItem:k=>routeStore.delete(k)};
+ const routeController=createOperationsController({module:"REPARTO",context:routeContext,identity:driver,storage:routeStorage,send:routeSend,now:()=>"2026-11-26T15:00:00.000Z"});
+ await routeController.refresh();
+ const routeState=routeController.getState().snapshot;
+ assert.ok(routeState&&"route_id" in routeState);assert.equal(routeState.permissions.arrive,true);
+ assert.ok(routeState.stops.some(s=>s.id===arrivalStop&&s.actual_sequence===null));
+ const routeEventsBefore=sql("select count(*) from "+O+".route_events where route_id="+q(routeContext));
+ const routeWritesBefore=writes;lostAck=true;
+ await routeController.arrive(arrivalStop,"P07.3 signed HTTP recovery");
+ const routePending=routeController.getState().pending;assert.ok(routePending);
+ assert.equal(writes,routeWritesBefore+1);
+ assert.equal(sql("select count(*) from "+O+".route_events where route_id="+q(routeContext)),String(Number(routeEventsBefore)+1));
+ await routeController.recover();
+ assert.equal(routeController.getState().pending,null);assert.equal(routeController.getState().confirmed,routePending.key);
+ assert.equal(writes,routeWritesBefore+1);assert.equal(routeStore.size,0);
+ assert.ok(routeController.getState().snapshot?.stops.some(s=>s.id===arrivalStop&&s.actual_sequence!==null));
+ assert.equal(sql("select count(*) from "+O+".route_events where route_id="+q(routeContext)),String(Number(routeEventsBefore)+1));
+ currentSession={actor:admin,token:ac};
+ console.log("P07_ALL_MODULES_POSTGREST_PASS: dispatch, reception and reparto signed HTTP snapshots; least-privilege denial; driver ARRIVE controller, lost ACK receipt recovery without duplicate write");
+
  assert.deepEqual(ok(await list("DISPATCH",null,50,dc)).items,[]);
  sql("update public.driver_fleet_assignments set end_date=current_date where id="+q(old(11)));
  assert.deepEqual(ok(await list("REPARTO",null,50,dc)).items,[]);

@@ -51,6 +51,8 @@ CREATE TABLE public.profiles (
 
 CREATE SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO aveliza_p07_sales_writer;
+GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO aveliza_p07_sales_writer;
 
 CREATE SCHEMA persist07_sales;
 CREATE SCHEMA persist07_sales_api;

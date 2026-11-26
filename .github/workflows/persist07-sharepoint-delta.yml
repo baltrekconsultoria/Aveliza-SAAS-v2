@@ -11,7 +11,7 @@ permissions:
 jobs:
   graph-delta-offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 7
     permissions:
       contents: read
     steps:
@@ -26,6 +26,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run SharePoint Graph Delta offline contract tests
         run: npm run qa:persist07-sharepoint-delta
+      - name: Run source-preserving Sales Order replication contract tests
+        run: npm run qa:persist07-sales-order-replication
       - name: Check Deno-compatible shared Edge module
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
@@ -35,5 +37,5 @@ jobs:
       - name: Confirm no hosted Graph or Supabase changes
         run: |
           set -euo pipefail
-          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test -z "\${SUPABASE_DB_URL:-}\${DATABASE_URL:-}"
           echo "Offline-only: no Microsoft Graph credentials, no network fetches, no Supabase writes, no deployment."

@@ -55,7 +55,8 @@
     "build:qa": "vite build",
     "build:hostinger": "node scripts/verify-hostinger-env.mjs && vite build && node scripts/verify-hostinger-dist.mjs && python scripts/package-hostinger.py",
     "qa:hostinger-config": "node --test scripts/hostinger-config.test.mjs",
-    "qa:persist07-sharepoint-delta": "tsx scripts/qa/persist07SharePointGraphDelta.qa.ts"
+    "qa:persist07-sharepoint-delta": "tsx scripts/qa/persist07SharePointGraphDelta.qa.ts",
+    "qa:persist07-sales-order-replication": "tsx scripts/qa/persist07SalesOrderReplication.qa.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

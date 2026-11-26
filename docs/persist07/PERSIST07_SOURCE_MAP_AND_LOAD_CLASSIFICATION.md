@@ -65,7 +65,7 @@ La condición Confirmado sólo satisface el criterio de estado. No resuelve cong
 
 ### 3.2 Compras y pesadas — abastecimiento, lote y recepción
 
-Las tablas T1 public.purchase_orders y public.purchase_order_items son una fuente existente de abastecimiento T1, no el origen del Pedido de Venta. El contrato de apertura propone esas tablas o una fuente SharePoint oficialmente aprobada como referencia de compra/línea, pero la fuente definitiva de recepción T2 y su revisión comercial deben quedar ratificadas por Compras/funcional antes de materializar lotes.
+Las tablas T1 public.purchase_orders y public.purchase_order_items son una fuente existente de abastecimiento T1, no el origen del Pedido de Venta. La fuente definitiva de recepción T2 y su revisión comercial deben quedar ratificadas por Compras/funcional antes de materializar lotes.
 
 Pendiente de cerrar:
 - qué compra/línea y estado comercial son elegibles para recepción T2;
@@ -78,73 +78,43 @@ No importar todas las compras históricas como lotes ni convertir sus cantidades
 
 ### 3.3 Mi reparto T2 — ruta de entrega y paradas
 
-Las tablas public.routes y public.route_lines son parte del flujo T1 de abastecimiento, incluyendo rutas programadas asociadas a compra, granja, unidad y conductor. No equivalen por sí mismas a rutas de reparto comercial T2.
+Las tablas public.routes y public.route_lines son parte del flujo T1 de abastecimiento. No equivalen por sí mismas a rutas de reparto comercial T2.
 
-El modelo conceptual R2 define unidad física T2 -> ruta -> sesiones de carga -> movimientos. La proyección P06/P07 de reparto ya espera un contexto route_run con paradas, líneas, conductor y grants específicos. La fuente de planificación comercial de esas rutas T2, sus paradas y destinatarios sigue pendiente de confirmación funcional; no copiar los 494 registros T1 programados como route_runs.
+El modelo conceptual R2 define unidad física T2 -> ruta -> sesiones de carga -> movimientos. La fuente de planificación comercial de esas rutas T2, sus paradas y destinatarios sigue pendiente de confirmación funcional; no copiar rutas T1 programadas como route_runs.
 
 La asignación de producto disponible a una ruta T2 debe derivarse de operaciones T2 autorizadas y de la demanda comercial elegible; no inventar demanda a partir de route_lines T1.
 
 ## 4. Arquitectura de integración de Pedidos de Venta
 
-Se conserva ADR 0008 en estado Propuesta:
+ADR 0008 queda aceptado como decisión de fuente y réplica operacional:
 
-- A (Browser -> Graph) descartada para producción: no poner tokens ni secretos Microsoft en el navegador, VITE_*, almacenamiento local o Git.
-- B (Edge server-side -> Graph) sirve para spike read-only y diagnóstico; cada consulta mantiene Microsoft en el camino crítico.
-- C (Graph server-side -> frontera raw -> mapper -> orders + issues -> Supabase -> Aveliza) es la arquitectura objetivo preferida, aún no aprobada para implementación.
-- D (sync + refresh bajo demanda) diferida; no agregarla por defecto.
+- SharePoint/Power Apps es la fuente comercial oficial.
+- Supabase conserva la copia operacional permanente consultada por Aveliza.
+- Graph se consume exclusivamente server-side; no se exponen tokens ni cursores al navegador.
+- El mapper conserva la frontera raw -> orders + issues.
+- Las correcciones de Aveliza son overrides auditados, no escrituras de vuelta a SharePoint.
+- Compras T1 y rutas T1 no se confunden con pedidos de venta ni reparto T2.
 
-Un full scan de TBR_CLIENTES no es viable con la estrategia probada: la evidencia histórica llegó a 269 páginas y al menos 53,800 items antes de agotar el budget; la lectura de detalle no comenzó en esa ejecución. Graph delta / @odata.deltaLink es candidato para un spike read-only, no una capacidad ya implementada.
-
-Antes de persistir la copia operacional se requiere:
-1. validar Graph delta para ambas listas y su continuidad/reinicio seguro;
-2. confirmar identidad técnica, permisos Microsoft mínimos de sólo lectura, ownership y rotación de credenciales;
-3. definir SLA de frescura, watermark y política para pedidos nuevos aún no sincronizados;
-4. definir cómo propagar modificaciones y eliminaciones directas sin dedupe/reparación silenciosa;
-5. conservar raw, issues, origen y versión; correcciones en Aveliza no sobrescriben SharePoint;
-6. validar la semántica de SubmitForm/OnSuccess y el guardado end-to-end en Power Apps.
-
-No incluir secretos, tokens, IDs privados de sitio/lista ni datos de pedidos en Git.
+El baseline Graph debe completarse para ambas listas antes de declarar la primera réplica completa. Las consultas incrementales posteriores siguen los cursores opacos por lista.
 
 ## 5. Próxima secuencia
 
 | Punto | Entrega | Estado |
 |---|---|---|
 | P07.3B.1 | Clasificación de las dos cargas, readiness y permisos históricos; preflight reproducible | COMPLETADO, read-only |
-| P07.3B.2 | Spike read-only de Graph delta para TBR_CLIENTES y TBR_CLIENTES_DETALLE; contrato de frescura y reconciliación | SIGUIENTE |
-| P07.3B.3 | Contrato funcional de fuente de compras/lotes/recepción T2 | PENDIENTE |
-| P07.3B.4 | Contrato de generación de rutas/paradas de reparto T2, sin reutilizar rutas T1 | PENDIENTE |
-| P07.3B.5 | Scope PRODUCTIVE separado de SYNTHETIC_QA, proyección y alta idempotente | PENDIENTE; depende de 3B.2–3B.4 |
-
-P07.3B.2 es una lectura acotada, sin escrituras a SharePoint ni Supabase. Si el delta spike necesita credenciales, se usarán únicamente los secretos server-side existentes y autorizados; nunca se copiarán a Git, frontend o chat. Si falta el permiso de sólo lectura o el ownership, el spike queda bloqueado y se documenta el requisito, sin ampliar privilegios.
+| P07.3B.2 | Módulo Graph Delta y CI offline | PASS offline; Graph conectado/certificación final bajo coordinación con el otro programador |
+| P07.3B.3 | Contrato de réplica de pedidos, raw, proyección, incidencias y tombstones | Implementado en código puro; CI pendiente |
+| P07.3B.4 | Contrato funcional de compras/lotes/recepción y rutas/paradas T2 | PENDIENTE, sólo dependencias necesarias para el GO |
+| P07.3B.5 | Scope PRODUCTIVE separado de SYNTHETIC_QA, persistencia idempotente y lectura autorizada | PENDIENTE |
 
 ## 6. Guardias conservadas
 
-- No DDL/DML remoto, nuevas migraciones, grants, duties, secretos, despliegue ni activación.
+- No DDL/DML remoto, migraciones, grants, duties, secretos, despliegue ni activación por este contrato.
 - No sembrar datos productivos a partir de fixtures, compras históricas o rutas T1.
-- No habilitar un scope PRODUCTIVE reutilizando SYNTHETIC_QA ni cambiando CHECKs de forma masiva.
+- No habilitar PRODUCTIVE reutilizando SYNTHETIC_QA ni cambiar CHECKs de forma masiva.
 - No crear permisos operativos hasta contar con matriz aprobada.
-- La activación general sin piloto sigue siendo objetivo, pero cada usuario debe recibir únicamente las operaciones que su función permita.
+- La activación general sin piloto sigue siendo objetivo, pero cada usuario recibe únicamente operaciones autorizadas.
 
-## Referencias
+## 7. Inventario de Edge Functions SharePoint existente
 
-- docs/WAREHOUSE_T2_SALES_ORDER_SOURCE_DISCOVERY.md
-- docs/WAREHOUSE_T2_SALES_ORDER_ELIGIBILITY.md
-- docs/adr/0008-warehouse-t2-sales-order-integration.md
-- docs/WAREHOUSE_T2_R2_CONCEPTUAL_MODEL.md
-- docs/persist07/PERSIST07_PRODUCTIVE_DATA_ONBOARDING.md
-- docs/persist07/PERSIST07_T1_SOURCE_PREFLIGHT.sql
-- docs/persist07/PERSIST07_LOAD_CLASSIFICATION_PREFLIGHT.sql
-
-## 4.1 Inventario de Edge Functions SharePoint existentes — inspección read-only
-
-Consulta de Supabase Edge Functions y lectura de código desplegado; no se modificaron funciones ni secretos.
-
-| Función | Versión / gateway JWT | Alcance observado | Uso para P07.3B.2 |
-|---|---|---|---|
-| warehouse-t2-sharepoint-spike | v61 / verify_jwt=true | Auth Supabase + perfil administrator; OAuth client_credentials server-side; GET de items de las dos listas; diagnóstico acotado y mapper, sin persistencia | Base técnica existente, pero sigue usando paginación ordinaria; no implementa delta |
-| warehouse-t2-sharepoint-metadata-qa | v56 / verify_jwt=true | Auth Supabase + perfil administrator; Graph GET de sitio, listas y columnas; metadata_only | Útil para confirmar esquema; no lee pedidos ni sincroniza |
-| warehouse-t2-sharepoint-qa-read | v52 / verify_jwt=false | Código desplegado desde el directorio separado Aveliza-SAAS-v2-r7-integrated-qa; valida bearer con /auth/v1/user, perfil administrator activo y origen permitido; sólo GET de Graph en el handler inspeccionado | QA legado; no usar como ruta productiva ni asumir que el gateway valida JWT |
-
-El endpoint QA legado con verify_jwt=false implementa autenticación propia en el handler; esto no equivale a verificación del JWT por el gateway. Se conserva como observación de seguridad y procedencia, sin afirmar acceso anónimo ni cambiarlo en este incremento. Antes de cualquier uso productivo debe revisarse su origen, el contrato de autenticación y la necesidad de mantenerlo. No se reutiliza para P07.3B.2.
-
-Ninguna de las funciones inspeccionadas ejecuta una sincronización incremental Graph delta ni persiste deltaLink. No desplegar una modificación de la función activa como parte de este discovery.
+Consulta anterior de Supabase Edge Functions: warehouse-t2-sharepoint-spike v61, warehouse-t2-sharepoint-metadata-qa v56 y warehouse-t2-sharepoint-qa-read v52. Ninguna se modificó en el presente incremento. La aplicación independiente del otro programador no se considera automáticamente el runtime de estas funciones.

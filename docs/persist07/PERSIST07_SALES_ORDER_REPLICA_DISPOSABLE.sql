@@ -761,6 +761,19 @@ BEGIN
 
   -- Reconcile Title only when exactly one non-deleted header matches.
   -- Customer mismatch is retained as a blocking link state, not silently repaired.
+  WITH header_matches AS (
+    SELECT l.id AS line_id,
+           count(h.id)::integer AS match_count,
+           min(h.id::text)::uuid AS header_id,
+           min(h.customer_name) AS customer_name
+    FROM persist07_sales.sales_order_lines l
+    LEFT JOIN persist07_sales.sales_order_headers h
+      ON h.scope=l.scope
+     AND h.display_label=l.display_label
+     AND h.source_deleted_at IS NULL
+    WHERE l.scope=v_scope AND l.source_deleted_at IS NULL
+    GROUP BY l.id
+  )
   UPDATE persist07_sales.sales_order_lines l
   SET
     header_id = CASE WHEN m.match_count=1 THEN m.header_id ELSE NULL END,
@@ -774,18 +787,8 @@ BEGIN
       ELSE 'LINKED'
     END,
     updated_at=clock_timestamp()
-  FROM LATERAL (
-    SELECT count(*)::integer AS match_count,
-           min(h.id::text)::uuid AS header_id,
-           min(h.customer_name) AS customer_name
-    FROM persist07_sales.sales_order_headers h
-    WHERE h.scope=l.scope
-      AND h.display_label=l.display_label
-      AND h.source_deleted_at IS NULL
-  ) m
-  WHERE l.scope=v_scope
-    AND l.source_deleted_at IS NULL
-    AND l.display_label IS NOT NULL;
+  FROM header_matches m
+  WHERE l.id=m.line_id;
 
   FOR v_item IN
     SELECT jsonb_build_object(
@@ -967,6 +970,7 @@ AS $$
 DECLARE
   v_state persist07_sales.replication_state%ROWTYPE;
   v_total bigint := 0;
+  v_global_blocking_issues bigint := 0;
   v_orders jsonb := '[]'::jsonb;
 BEGIN
   IF NOT persist07_sales_api.can_read_orders() THEN
@@ -992,6 +996,10 @@ BEGIN
       'total',0
     );
   END IF;
+
+  SELECT count(*) INTO v_global_blocking_issues
+  FROM persist07_sales.sales_order_sync_issues i
+  WHERE i.scope='PRODUCTIVE' AND i.status='OPEN' AND i.severity='BLOCKING';
 
   SELECT count(*) INTO v_total
   FROM persist07_sales.sales_order_headers h
@@ -1091,6 +1099,7 @@ BEGIN
     'last_header_sync_at',v_state.last_header_sync_at,
     'last_detail_sync_at',v_state.last_detail_sync_at,
     'baseline_ready_at',v_state.baseline_ready_at,
+    'open_blocking_issue_count',v_global_blocking_issues,
     'orders',v_orders,
     'total',v_total
   );
@@ -1149,6 +1158,9 @@ $$;
 CREATE TRIGGER sales_order_override_events_append_only
 BEFORE UPDATE OR DELETE ON persist07_sales.sales_order_override_events
 FOR EACH ROW EXECUTE FUNCTION persist07_sales_api.prevent_override_audit_mutation();
+REVOKE ALL ON FUNCTION persist07_sales_api.audit_override_change(),
+  persist07_sales_api.prevent_override_audit_mutation()
+FROM PUBLIC,anon,authenticated,service_role,aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
 -- Assign narrowly scoped function ownership. Owners are NOLOGIN/NOBYPASSRLS.
 GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_reader,aveliza_p07_sales_writer;

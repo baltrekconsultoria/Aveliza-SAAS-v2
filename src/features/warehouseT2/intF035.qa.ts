@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {groupKey,subtotal,syntheticRows} from './intF035Synthetic';
+import {multicrateGate} from './intF035MulticrateGate';
+import {edit,type State} from './warehouseT2MulticrateQaModel';
+
+const [a,b,c,d]=syntheticRows;
+assert.notEqual(groupKey(a),groupKey(c));
+assert.equal(groupKey({...a,plate:null,trailer:'otro'}),groupKey(a));
+assert.equal(groupKey(d),null);
+assert.equal(subtotal(syntheticRows,groupKey(a)),24);
+assert.equal(subtotal(syntheticRows,groupKey(c)),8);
+assert.equal(subtotal(syntheticRows,groupKey(d)),null);
+assert.equal(subtotal([...syntheticRows,{...b,id:'extra',coverage:'partial'}],groupKey(a)),null);
+const state:State={ingresos:[{id:'i',label:'QA',provenance:'QA',validation:'pendiente'}],records:[{id:'a',ingresoId:'i',type:'A',original:null,edited:0,unit:'jabas'},{id:'b',ingresoId:'i',type:'B',original:null,edited:null,unit:'jabas'}]};
+assert.deepEqual([multicrateGate(state,'i').known,multicrateGate(state,'i').definitive,multicrateGate(state,'i').pending],[0,null,1]);
+const completed=edit(state,'i','b','B',3);
+assert.equal(multicrateGate(completed,'i').definitive,3);
+assert.equal(multicrateGate(completed,'i').canClose,false);
+assert.equal(multicrateGate({...state,records:[...state.records,{...state.records[0],id:'c'}]},'i').known,null);
+console.log('INT-F03.5 pure QA PASS');

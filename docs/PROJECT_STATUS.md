@@ -1,45 +1,64 @@
 # Estado del proyecto Aveliza
 
-**Corte de evidencia. 26/11/2026.** Estado del candidato de persistencia T2 y del entorno compartido. No equivale a GO productivo.
+**Corte de evidencia: 26/11/2026.** Este estado describe el candidato F2/T2 y el proyecto Supabase compartido. No equivale a GO productivo.
 
-## Candidato GitHub
+## Referencias de integración
 
 - Repositorio: \`baltrekconsultoria/Aveliza-SAAS-v2\`.
-- Rama: \`feat/f2-t2-persistence-foundation-20261125\`.
-- SHA base del corte documental: \`823bb76c996095a371c5241335c4c3d6f6802c77\`.
-- PR #53 continúa Draft hacia \`qa/f2-t2-standalone-consolidated-20261125\`; no se integra a development.
-- PERSIST-01..05, PERSIST-06 y PERSIST-07.3B.2 offline aparecen SUCCESS en SHA 823bb76. El nuevo contrato 3B.3 requiere su propio CI antes de declararse validado.
+- Rama candidata: \`feat/f2-t2-persistence-foundation-20261125\`.
+- PR #53 permanece Draft hacia \`qa/f2-t2-standalone-consolidated-20261125\`.
+- \`development\` no se modificó ni se integró esta rama.
+- El SHA de evidencia SQL PERSIST-07.3B.3.1 es \`7ca5b900b3374fbb89bad4dd514ea60aeba7d76c\`; los commits documentales posteriores conservan la misma evidencia de ejecución.
 
-## Estado de entorno Supabase compartido — SELECT-only, 26/11/2026
+## Validación CI
 
-Proyecto existente, estado ACTIVE_HEALTHY, PostgreSQL 17.6.1.147.
+| Frente | Resultado | Alcance |
+|---|---|---|
+| PERSIST-01..05 | PASS | Contratos aislados, sin deploy |
+| PERSIST-06 | PASS | PostgreSQL desechable |
+| PERSIST-07.3B.2 Graph Delta | PASS offline | Módulo y contratos offline; no certifica runtime Graph conectado |
+| PERSIST-07.3B.3 proyección de réplica | PASS offline | Proyección pura Graph → raw → pedidos/incidencias |
+| PERSIST-07.3B.3.1 modelo SQL | **PASS** | 11 tablas, RLS/FORCE RLS, RPC, cursores, idempotencia, rollback, versiones, tombstones, overrides y auditoría en PostgreSQL 17 desechable |
+
+Evidencia específica: [PERSIST-07.3B.3.1 SQL model](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45871680352).
+
+## Supabase compartido — SELECT-only
+
+Proyecto actual: \`tvwjtuotawpamkgtiote\`, PostgreSQL 17.6.1.147, estado ACTIVE_HEALTHY.
 
 | Indicador | Observado | Interpretación |
 |---|---:|---|
-| Auth users / profiles | 42 / 42 | Cuentas y perfiles existen; no acredita login frontend ni autorización operativa |
-| Profiles activos administrator / buyer / driver / qa_viewer / t1_programmer | 4 / 4 / 30 / 1 / 3 | Roles registrados; no conceder permisos T2 por rol solamente |
-| P07 public RPC wrappers | 8 | No equivale a autorización ni habilitación de gates |
-| Cloud read / write / evidence | OFF / OFF / OFF | Operaciones productivas permanecen cerradas |
-| P06 active bindings / admissions / write admissions | 0 / 0 / 0 | No hay admisiones vigentes |
-| T2 loads / stock / demand / reservations | 2 / 0 / 0 / 0 | Las dos cargas existentes no acreditan stock ni operación comercial |
-| P06 Cloud loads / lots / routes | 2 / 0 / 0 | Sin lotes/rutas operativas |
-| Tablas de réplica SharePoint / pedidos | Ninguna identificada | El modelo persistente de pedidos aún no está materializado |
+| Auth users / profiles | 42 / 42 | Las cuentas existen; no certifica login frontend ni permisos operativos |
+| Profiles administrator / buyer / driver / qa_viewer / t1_programmer activos | 4 / 4 / 30 / 1 / 3 | Roles actuales; no conceder T2 por rol solamente |
+| RPC públicas P07 preexistentes | 8 | No son las RPC de réplica de pedidos creadas en la fixture |
+| Cloud read / write / evidence | OFF / OFF / OFF | Gates P06 siguen cerrados |
+| P06 active bindings / admissions / write admissions | 0 / 0 / 0 | Sin admisiones vigentes |
+| T2 loads / stock / demand / reservations | 2 / 0 / 0 / 0 | Las dos cargas no acreditan operación ni inventario |
+| P06 Cloud loads / lots / routes | 2 / 0 / 0 | Sin lotes ni rutas operativas |
+| Tablas de réplica SharePoint | Ninguna identificada | El modelo nuevo aún no está instalado en Cloud |
 
-No se ejecutó DDL/DML, migración, grant, cambio de secreto, despliegue ni activación en Supabase durante este corte.
+El modelo SQL nuevo y sus cuatro wrappers de prueba existen sólo en el entorno PostgreSQL desechable de CI. No se crearon tablas, funciones, grants, políticas, secretos ni migraciones en Supabase alojado durante PERSIST-07.3B.3.1.
 
 ## Estado por frente
 
-| Frente | Implementación/validación | Integración | Despliegue | Bloqueo |
-|---|---|---|---|---|
-| PERSIST-07.3B.1 | PASS read-only | Rama candidata | No aplica | Cerrado |
-| PERSIST-07.3B.2 Delta | PASS offline en Actions; módulo aislado | Rama candidata | Sin despliegue | Certificación conectada y entrega del otro programador |
-| PERSIST-07.3B.3 réplica pedidos | Contrato puro y tests añadidos | Pendiente CI | No desplegado | CI y revisión funcional de retención/frescura |
-| Auth y permisos | Auth/profile presentes; P07/P06 desechable PASS | Código candidato | Sin aceptación frontend real | Login, sesión, revocación y permisos reales |
-| Compras/recepción | Estructura T1 existente; contratos T2 parciales | Pendiente | Sin operación T2 | Fuente elegible y relación compra/lote/recepción |
-| Reparto T2 | Proyección P06/P07 | Pendiente | Sin operación T2 | Fuente de rutas/paradas/destinatarios |
-| Netlify | Reporte externo indica Fase 2 publicada | SHA/deploy por verificar | Deploy reportado, no verificado aquí | URL, ID, SHA y smoke test |
-| GO operativo | No aprobado | No integrado a development | No activado | Aceptación integral y autorización de corte |
+| Frente | Implementación / validación | Despliegue | Bloqueo actual |
+|---|---|---|---|
+| SharePoint → Supabase | ADR 0008 aceptado; Delta offline PASS; réplica SQL desechable PASS | Sin worker conectado | Identidad/grant del runtime Aveliza, SLA y certificación Graph |
+| Pedidos de Venta | Cabeceras, detalles, versiones, issues, cursores, overrides y RPC modelados | No migrado | Revisión funcional, retención y migración formal |
+| Auth / lectura | Prueba desechable permite administrator/buyer y deniega otros perfiles | Sin E2E alojado | Ratificar matriz y validar PostgREST/Auth real |
+| Despacho / recepción / reparto | Contratos P06/P07 y CI desechable PASS | Gates OFF | Fuentes operativas y permisos efectivos |
+| Compras / recepción T2 | Fuente T1 no equivale a pedido de venta | No iniciado en producción | Fuente de compra/línea y vínculo a lote por confirmar |
+| Reparto T2 | Rutas T1 excluidas del modelo de reparto T2 | No iniciado en producción | Fuente de rutas/paradas/destinatarios |
+| Netlify / frontend | Otro programador reportó publicación Fase 2 | No verificado en este corte | URL, deploy ID, SHA y smoke test |
+| GO operativo | No aprobado | No activado | Aceptación integral, respaldo, rollback y aprobación funcional |
 
 ## Guardias
 
-No habilitar PRODUCTIVE por sustitución masiva de literales QA. No reactivar duties/grants históricos. No derivar stock de compras, pedidos o ausencia de filas. No convertir rutas T1 en reparto T2. No activar gates hasta que las pruebas reales, la matriz de permisos, las fuentes y la reversión estén aprobadas.
+- No aplicar la fixture SQL ni copiarla a \`supabase/migrations\`.
+- No crear tablas, migraciones, grants o funciones en Cloud sin revisión y autorización.
+- No habilitar PRODUCTIVE por sustitución masiva de literales QA.
+- No reactivar duties/grants históricos.
+- No exponer raw payload, cursores Graph ni credenciales Microsoft al navegador.
+- No escribir cambios comerciales desde Aveliza a SharePoint.
+- No inferir stock físico ni convertir rutas T1 en rutas T2.
+- No activar gates hasta completar Auth, permisos, datos, pruebas integrales y reversión.

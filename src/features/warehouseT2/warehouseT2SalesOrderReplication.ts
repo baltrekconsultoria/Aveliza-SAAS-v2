@@ -48,11 +48,20 @@ export interface WarehouseT2SalesOrderReplicationIssue {
   displayLabel: string | null;
 }
 
+export interface WarehouseT2SalesOrderSourceDeletion {
+  sourceSystem: "SHAREPOINT";
+  sourceList: WarehouseT2SalesOrderSourceList;
+  externalId: string;
+  observedAt: string;
+  tombstone: WarehouseT2GraphDeltaChange["item"];
+}
+
 export interface WarehouseT2SalesOrderReplicationBatch {
   sourceSystem: "SHAREPOINT";
   observedAt: string;
   headers: WarehouseT2SalesOrderSourceSnapshot[];
   details: WarehouseT2SalesOrderSourceSnapshot[];
+  deletions: WarehouseT2SalesOrderSourceDeletion[];
   orders: WarehouseT2SalesOrder[];
   issues: WarehouseT2SalesOrderReplicationIssue[];
   counts: {
@@ -83,6 +92,10 @@ export function buildWarehouseT2SalesOrderReplicationBatch(
     throw new TypeError("observedAt must be a valid ISO timestamp.");
   }
 
+  if (options.headerChanges.some((change) => change.list !== "header")
+    || options.detailChanges.some((change) => change.list !== "detail")) {
+    throw new TypeError("Delta changes must be passed to their matching source list.");
+  }
   const headerItems = options.headerChanges.filter((change) => change.kind !== "deleted");
   const detailItems = options.detailChanges.filter((change) => change.kind !== "deleted");
   const headerRawItems = headerItems.map((change) => change.item as WarehouseT2GraphListItem);
@@ -130,10 +143,23 @@ export function buildWarehouseT2SalesOrderReplicationBatch(
     }
   }
 
-  const sourceDeletes = [
-    ...options.headerChanges,
-    ...options.detailChanges,
-  ].filter((change) => change.kind === "deleted").length;
+  const deletions: WarehouseT2SalesOrderSourceDeletion[] = [
+    ...options.headerChanges.filter((change) => change.kind === "deleted").map((change) => ({
+      sourceSystem: "SHAREPOINT" as const,
+      sourceList: "TBR_CLIENTES" as const,
+      externalId: change.itemId,
+      observedAt: options.observedAt,
+      tombstone: change.item,
+    })),
+    ...options.detailChanges.filter((change) => change.kind === "deleted").map((change) => ({
+      sourceSystem: "SHAREPOINT" as const,
+      sourceList: "TBR_CLIENTES_DETALLE" as const,
+      externalId: change.itemId,
+      observedAt: options.observedAt,
+      tombstone: change.item,
+    })),
+  ];
+  const sourceDeletes = deletions.length;
 
   const blockingIssues = issues.filter((issue) => issue.severity === "blocking").length;
   return {
@@ -141,6 +167,7 @@ export function buildWarehouseT2SalesOrderReplicationBatch(
     observedAt: options.observedAt,
     headers,
     details,
+    deletions,
     orders: mapped.orders,
     issues,
     counts: {
@@ -169,6 +196,7 @@ function toSourceSnapshot(
 ): WarehouseT2SalesOrderSourceSnapshot {
   const item = change.item as WarehouseT2GraphListItem & {
     eTag?: unknown;
+    cTag?: unknown;
     lastModifiedDateTime?: unknown;
   };
   return {

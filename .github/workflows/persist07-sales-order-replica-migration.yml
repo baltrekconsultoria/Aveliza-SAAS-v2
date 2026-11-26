@@ -65,7 +65,7 @@ jobs:
           target="$(find supabase/migrations -maxdepth 1 -type f -name '*_persist07_sales_order_replica.sql' -print | sort | tail -n 1)"
           test -s "$target"
           echo "PERSIST07_MIGRATION_PATH=$target" >> "$GITHUB_ENV"
-      - name: Bootstrap Supabase-compatible prerequisites and downgrade postgres to managed privileges
+      - name: Bootstrap Supabase-compatible prerequisites and create a managed non-superuser migration login
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
       - name: Apply migration as managed postgres (NOSUPERUSER, CREATEROLE, BYPASSRLS)
         env:

@@ -2,8 +2,8 @@
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
-CREATE ROLE authenticator NOLOGIN NOINHERIT;
-GRANT anon,authenticated,service_role TO authenticator;
+CREATE ROLE authenticator LOGIN NOINHERIT PASSWORD 'p07-authenticator-disposable';
+GRANT anon,authenticated,service_role TO authenticator WITH INHERIT FALSE, SET TRUE;
 CREATE SCHEMA auth;
 CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);
 ALTER TABLE auth.sessions ENABLE ROW LEVEL SECURITY;
@@ -24,3 +24,9 @@ CREATE TABLE public.purchase_orders(id uuid PRIMARY KEY,marker text NOT NULL);
 CREATE TABLE public.purchase_order_items(id uuid PRIMARY KEY,purchase_order_id uuid NOT NULL REFERENCES public.purchase_orders(id),marker text NOT NULL);
 INSERT INTO public.purchase_orders VALUES('b0722000-0000-4000-8000-000000000901','T1_SENTINEL');
 INSERT INTO public.purchase_order_items VALUES('b0722000-0000-4000-8000-000000000902','b0722000-0000-4000-8000-000000000901','T1_ITEM_SENTINEL');
+
+-- Reproduce the connected Supabase managed postgres attributes, not Docker's
+-- default SUPERUSER. Migration runs in a fresh psql session after this downgrade.
+GRANT anon,authenticated,service_role,authenticator TO postgres
+  WITH INHERIT TRUE, SET TRUE;
+ALTER ROLE postgres NOSUPERUSER CREATEDB CREATEROLE LOGIN BYPASSRLS REPLICATION;

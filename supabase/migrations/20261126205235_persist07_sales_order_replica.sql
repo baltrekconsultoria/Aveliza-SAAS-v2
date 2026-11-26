@@ -1013,7 +1013,7 @@ BEGIN
           v_scope||'|'||coalesce(issue.value->>'source_list',v_list)||'|'||
           coalesce(nullif(issue.value->>'external_id',''),'')||'|'||
           coalesce(nullif(issue.value->>'external_line_id',''),'')||'|'||
-          issue.value->>'code'||'|'||
+          (issue.value->>'code')||'|'||
           coalesce(nullif(issue.value->>'source_revision',''),''),
           'UTF8'),'sha256'),'hex')
     );

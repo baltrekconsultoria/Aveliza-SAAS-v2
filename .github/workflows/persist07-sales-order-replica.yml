@@ -51,4 +51,4 @@ jobs:
       - name: Exercise ingestion, cursor atomicity, versions, overrides and authenticated read RLS
         run: node scripts/qa/persist07SalesOrderReplica.qa.mjs
       - name: Confirm no hosted services or deploy steps were configured
-        run: echo "Disposable PostgreSQL only: no Microsoft Graph credentials, no hosted Supabase URL, no migration and no deployment."
+        run: 'echo "Disposable PostgreSQL only: no Microsoft Graph credentials, no hosted Supabase URL, no migration and no deployment."'

@@ -34,6 +34,7 @@ GRANT anon,authenticated,service_role,authenticator TO postgres_managed
   WITH INHERIT TRUE, SET TRUE;
 GRANT USAGE ON SCHEMA auth,extensions TO postgres_managed;
 GRANT SELECT ON auth.sessions,public.profiles TO postgres_managed;
+GRANT REFERENCES ON public.profiles TO postgres_managed;
 GRANT EXECUTE ON FUNCTION auth.uid() TO postgres_managed;
 GRANT EXECUTE ON FUNCTION extensions.digest(bytea,text) TO postgres_managed WITH GRANT OPTION;
 ALTER DATABASE aveliza_persist07_sales_migration_disposable OWNER TO postgres_managed;

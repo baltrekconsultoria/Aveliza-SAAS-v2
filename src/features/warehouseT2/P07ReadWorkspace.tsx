@@ -12,13 +12,19 @@ export type P07ReadAccess={
  snapshot:(module:P07Module,id:string)=>Promise<P07Projection>;
 };
 const titles:Record<P07Module,string>={DISPATCH:"Despacho",RECEPTION:"Compras y pesadas",REPARTO:"Mi reparto T2"};
-export function P07ReadWorkspace({access,modules}:{access:P07ReadAccess;modules:readonly P07Module[]}){
+export function P07ReadWorkspace({access,modules,sessionKey}:{access:P07ReadAccess;modules:readonly P07Module[];sessionKey?:string}){
  const [module,setModule]=useState<P07Module>(modules[0]??"DISPATCH");
  const [items,setItems]=useState<P07ContextItem[]>([]),[cursor,setCursor]=useState<string|null>(null);
  const [selection,setSelection]=useState<P07ContextItem|null>(null),[projection,setProjection]=useState<P07Projection|null>(null);
  const [busy,setBusy]=useState(false),[status,setStatus]=useState("Consulta los registros autorizados para iniciar.");
  const generation=useRef(0);
  useEffect(()=>()=>{generation.current++;},[]);
+ useEffect(()=>{
+  generation.current++;
+  setModule(modules[0]??"DISPATCH");
+  setItems([]);setCursor(null);setSelection(null);setProjection(null);
+  setBusy(false);setStatus("Consulta los registros autorizados para iniciar.");
+ },[sessionKey]);
  const reset=(m:P07Module)=>{generation.current++;setModule(m);setItems([]);setCursor(null);setSelection(null);setProjection(null);setBusy(false);setStatus("Consulta los registros autorizados para iniciar.");};
  async function list(after:string|null){
   if(!modules.includes(module)||busy)return;

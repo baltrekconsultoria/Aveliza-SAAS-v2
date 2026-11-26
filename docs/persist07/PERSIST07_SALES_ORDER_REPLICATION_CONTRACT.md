@@ -2,7 +2,7 @@
 
 Fecha: 26/11/2026  
 Rama: `feat/f2-t2-persistence-foundation-20261125`  
-Estado: contrato y proyección pura implementados; pruebas offline pendientes de GitHub Actions. No hay migración ni escritura alojada.
+Estado: proyección pura y modelo SQL PASS en PostgreSQL 17 desechable; sin migración ni escritura alojada.
 
 ## Decisión arquitectónica confirmada
 
@@ -54,7 +54,7 @@ El siguiente diseño de migración deberá separar al menos:
 6. **sales_order_sync_issues**: incidencias reproducibles y trazables; no se resuelven silenciosamente.
 7. **sales_order_overrides**: correcciones autorizadas en Aveliza, separadas del valor original y con actor, fecha, motivo y valores anteriores/nuevos.
 
-Este es un modelo lógico, no nombres SQL aprobados ni DDL. Antes de migrar hay que fijar retención de raw, unicidad, cascada/no-cascada de tombstones, auditoría y permisos de cada tabla.
+El diseño y sus nombres SQL quedaron materializados en la fixture desechable [PERSIST07_SALES_ORDER_REPLICA_DISPOSABLE.sql](PERSIST07_SALES_ORDER_REPLICA_DISPOSABLE.sql) y documentados en [PERSIST07_SALES_ORDER_REPLICA_MODEL.md](PERSIST07_SALES_ORDER_REPLICA_MODEL.md). La fixture no es migración. Antes de migrar hay que aprobar retención de raw, unicidad, tombstones, auditoría, permisos y matriz funcional.
 
 ## Reglas de sincronización e idempotencia
 
@@ -107,16 +107,22 @@ La lectura operacional debe mostrar el estado de última sincronización y su an
 
 ## Evidencia de implementación en este corte
 
-- `warehouseT2SalesOrderReplication.ts`: proyección pura, sin I/O ni persistencia.
+- `warehouseT2SalesOrderReplication.ts`: proyección pura desde Graph Delta, sin I/O ni persistencia.
 - `persist07SalesOrderReplication.qa.ts`: baseline, modificación, tombstones, identidad externa, revisión faltante, huérfanos y mismatch.
-- Workflow offline amplía la suite Delta con la prueba del contrato.
-- No se creó migración, no se ejecutó DDL/DML, no se desplegó una función y no se cambió Netlify.
+- [PERSIST07_SALES_ORDER_REPLICA_DISPOSABLE.sql](PERSIST07_SALES_ORDER_REPLICA_DISPOSABLE.sql): modelo de 11 tablas, RLS/FORCE RLS, roles mínimos, RPC de worker y lectura, cursores, recibos idempotentes, versiones, tombstones, overrides y auditoría.
+- [PERSIST07_SALES_ORDER_REPLICA_MODEL.md](PERSIST07_SALES_ORDER_REPLICA_MODEL.md): diccionario, transacciones, permisos y pendientes.
+- [GitHub Actions 45871680352](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45871680352): `PERSIST07_SALES_ORDER_REPLICA_SQL_PASS` en PostgreSQL 17 desechable.
+- PERSIST-01..05, PERSIST-06 y Graph Delta offline también PASS en el mismo SHA.
+- No se creó migración formal, no se ejecutó DDL/DML alojado, no se desplegó función, no se modificaron secretos ni gates y no se cambió Netlify.
 
 ## Criterios de cierre de 3B.3
 
-- [ ] CI offline PASS del contrato.
+- [x] CI offline PASS de la proyección Graph Delta.
+- [x] Modelo SQL y transacciones idempotentes probados en PostgreSQL desechable.
 - [ ] Revisión funcional de la semántica de cantidades y elegibilidad.
 - [ ] Retención de raw/revisiones y tratamiento de eliminación aprobados.
-- [ ] Modelo SQL y transacciones idempotentes revisados.
-- [ ] Auth/RLS/RPC y separación QA/PRODUCTIVE revisadas.
-- [ ] No hay sincronización conectada productiva ni escritura operativa hasta completar el GO integral.
+- [ ] Matriz final de lectura, correcciones y permisos aprobada.
+- [ ] Migración formal aditiva revisada y creada con Supabase CLI.
+- [ ] Worker Graph server-side conectado y certificado para el runtime de Aveliza.
+- [ ] Auth/PostgREST alojado y RLS/RPC validados con sesión real.
+- [x] No se habilitó sincronización conectada productiva ni escritura operativa en este incremento.

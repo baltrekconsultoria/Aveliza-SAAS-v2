@@ -134,3 +134,17 @@ P07.3B.2 es una lectura acotada, sin escrituras a SharePoint ni Supabase. Si el 
 - docs/persist07/PERSIST07_PRODUCTIVE_DATA_ONBOARDING.md
 - docs/persist07/PERSIST07_T1_SOURCE_PREFLIGHT.sql
 - docs/persist07/PERSIST07_LOAD_CLASSIFICATION_PREFLIGHT.sql
+
+## 4.1 Inventario de Edge Functions SharePoint existentes — inspección read-only
+
+Consulta de Supabase Edge Functions y lectura de código desplegado; no se modificaron funciones ni secretos.
+
+| Función | Versión / gateway JWT | Alcance observado | Uso para P07.3B.2 |
+|---|---|---|---|
+| warehouse-t2-sharepoint-spike | v61 / verify_jwt=true | Auth Supabase + perfil administrator; OAuth client_credentials server-side; GET de items de las dos listas; diagnóstico acotado y mapper, sin persistencia | Base técnica existente, pero sigue usando paginación ordinaria; no implementa delta |
+| warehouse-t2-sharepoint-metadata-qa | v56 / verify_jwt=true | Auth Supabase + perfil administrator; Graph GET de sitio, listas y columnas; metadata_only | Útil para confirmar esquema; no lee pedidos ni sincroniza |
+| warehouse-t2-sharepoint-qa-read | v52 / verify_jwt=false | Código desplegado desde el directorio separado Aveliza-SAAS-v2-r7-integrated-qa; valida bearer con /auth/v1/user, perfil administrator activo y origen permitido; sólo GET de Graph en el handler inspeccionado | QA legado; no usar como ruta productiva ni asumir que el gateway valida JWT |
+
+El endpoint QA legado con verify_jwt=false implementa autenticación propia en el handler; esto no equivale a verificación del JWT por el gateway. Se conserva como observación de seguridad y procedencia, sin afirmar acceso anónimo ni cambiarlo en este incremento. Antes de cualquier uso productivo debe revisarse su origen, el contrato de autenticación y la necesidad de mantenerlo. No se reutiliza para P07.3B.2.
+
+Ninguna de las funciones inspeccionadas ejecuta una sincronización incremental Graph delta ni persiste deltaLink. No desplegar una modificación de la función activa como parte de este discovery.

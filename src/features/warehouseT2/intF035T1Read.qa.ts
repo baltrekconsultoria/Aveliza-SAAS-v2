@@ -18,4 +18,10 @@ version=4;rows=await source.read(purchase);assert.equal(rows[0].coverage,'partia
 const missingVersion={...ports,route:async()=>({...route,version:undefined}) as unknown as RouteDetail};rows=await createT1ReadCandidate({enabled:true,actor,ports:missingVersion}).read(purchase);assert.equal(rows[0].coverage,'partial');assert.match(rows[0].diagnostics!.join(),/ausente/);
 const bad={...ports,route:async()=>{throw Error('offline')}};rows=await createT1ReadCandidate({enabled:true,actor,ports:bad}).read(purchase);assert.equal(rows[0].coverage,'partial');assert.equal(rows[0].tripId,null);assert.equal(rows[0].crates,null);
 const revoked={...ports,order:async()=>{active=false;return order;}};await assert.rejects(createT1ReadCandidate({enabled:true,actor,ports:revoked}).read(purchase));
+active=true;let release!:(order:OperationalPurchaseOrder)=>void;let delayedCalls=0;
+const delayed={...ports,order:()=>{delayedCalls++;return new Promise<OperationalPurchaseOrder>(resolve=>{release=resolve;});}};
+const signal=new AbortController(), pending=createT1ReadCandidate({enabled:true,actor,ports:delayed}).read(purchase,signal.signal);
+await new Promise(resolve=>setTimeout(resolve,0));
+await assert.rejects(createT1ReadCandidate({enabled:true,actor,ports:delayed}).read(purchase),/READ_IN_FLIGHT/);assert.equal(delayedCalls,1);
+signal.abort();release(order);await assert.rejects(pending,/READ_CANCELLED/);assert.equal(delayedCalls,1);
 console.log('INT-F03.5C T1 injected read PASS');

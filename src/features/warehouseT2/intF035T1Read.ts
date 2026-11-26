@@ -5,11 +5,16 @@ import type { PurchaseRow } from './intF035PurchaseTypes';
 // Una compra explícita y un máximo de 20 rutas. Sin lectura previa ni fallback.
 export type T1ReadPorts={ session:()=>Promise<{actor:string;role:string;sessionKey:string}|null>; order:(id:string)=>Promise<OperationalPurchaseOrder>; routes:(purchaseId:string,limit:number)=>Promise<RouteOperationalListResult>; route:(id:string)=>Promise<RouteDetail> };
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Compartido entre montajes de la candidata en esta pestaña; no es bloqueo entre pestañas.
+let readInFlight=false;
 export function createT1ReadCandidate({enabled,actor,ports}:{enabled:boolean;actor:string;ports:T1ReadPorts}) {
- return {async read(purchaseId:string):Promise<PurchaseRow[]> {
+ return {async read(purchaseId:string,signal?:AbortSignal):Promise<PurchaseRow[]> {
   if(!enabled || !uuid.test(purchaseId))throw Error('READ_DISABLED_OR_INVALID_ID');
+  if(readInFlight)throw Error('READ_IN_FLIGHT');
+  readInFlight=true;
+  try {
   let initialKey:string|null=null;
-  const check=async()=>{if(!uuid.test(actor))throw Error('READ_DISABLED');const s=await ports.session();if(!s || s.actor!==actor || !s.sessionKey || !['administrator','t1_programmer'].includes(s.role) || initialKey!==null && initialKey!==s.sessionKey)throw Error('SESSION_DENIED');initialKey=s.sessionKey;};
+  const check=async()=>{if(signal?.aborted)throw Error('READ_CANCELLED');if(!uuid.test(actor))throw Error('READ_DISABLED');const s=await ports.session();if(signal?.aborted)throw Error('READ_CANCELLED');if(!s || s.actor!==actor || !s.sessionKey || !['administrator','t1_programmer'].includes(s.role) || initialKey!==null && initialKey!==s.sessionKey)throw Error('SESSION_DENIED');initialKey=s.sessionKey;};
   await check(); const order=await ports.order(purchaseId); await check();
   if(order.supabaseId!==purchaseId)throw Error('ORDER_MISMATCH');
   const page=await ports.routes(purchaseId,20); await check();
@@ -40,5 +45,6 @@ export function createT1ReadCandidate({enabled,actor,ports}:{enabled:boolean;act
   const rows:PurchaseRow[]=details.flatMap(detail=>detail.lines.map(line=>({ ...common,id:detail.supabaseId+':'+line.supabaseId,route:detail.code,routeId:detail.supabaseId,orderLineId:line.purchaseOrderItemId,unitId:detail.fleetUnitId,plate:detail.fleetUnitPlate,trailerId:detail.trailerId,trailer:detail.trailerPlate,product:line.productName,productId:line.productId,crates:line.assignedCrates,actualCrates:line.actualCrates,density:line.birdsPerCrate,routeStatus:detail.status,routeVersion:detail.version??null,sourceCommercialVersion:detail.sourceCommercialVersion??null })));
   for(const item of order.items.filter(item=>!details.some(d=>d.lines.some(l=>l.purchaseOrderItemId===item.id)))) rows.push({...common,id:'pending:'+item.id,route:'Sin ruta acreditada',routeId:null,orderLineId:item.id,unitId:null,plate:null,trailer:null,trailerId:null,product:item.productName,productId:item.productId,crates:null,actualCrates:null,density:null,routeStatus:null,routeVersion:null,sourceCommercialVersion:null});
   return rows;
+  } finally {readInFlight=false;}
  }};
 }

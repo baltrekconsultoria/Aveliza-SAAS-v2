@@ -37,5 +37,5 @@ jobs:
       - name: Confirm no hosted Graph or Supabase changes
         run: |
           set -euo pipefail
-          test -z "\${SUPABASE_DB_URL:-}\${DATABASE_URL:-}"
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
           echo "Offline-only: no Microsoft Graph credentials, no network fetches, no Supabase writes, no deployment."

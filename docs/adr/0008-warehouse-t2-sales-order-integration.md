@@ -4,7 +4,7 @@
 
 ## Decisión
 
-1. SharePoint Lists alimentadas por Power Apps son la fuente oficial de los Pedidos de Venta: \`TBR_CLIENTES\` (cabeceras) y \`TBR_CLIENTES_DETALLE\` (líneas).
+1. SharePoint Lists alimentadas por Power Apps son la fuente oficial de los Pedidos de Venta: `TBR_CLIENTES` (cabeceras) y `TBR_CLIENTES_DETALLE` (líneas).
 2. Supabase conserva una copia operacional permanente, sincronizada server-side, para que Aveliza consulte los pedidos sin depender de Graph en cada interacción.
 3. El navegador nunca consume Graph directamente ni recibe tokens Microsoft, credenciales app-only o cursores Delta.
 4. Las modificaciones comerciales continúan en SharePoint. Aveliza no sobrescribe el origen.
@@ -14,18 +14,18 @@
 
 ## Identidad y mapping
 
-- Cabecera: Graph item ID / TBR_CLIENTES.ID como \`externalId\`.
-- Detalle: Graph item ID como \`externalLineId\`.
-- \`Title\` es referencia funcional literal y opaca; la asociación detalle/cabecera exige coincidencia exacta con una única cabecera.
+- Cabecera: Graph item ID / TBR_CLIENTES.ID como `externalId`.
+- Detalle: Graph item ID como `externalLineId`.
+- `Title` es referencia funcional literal y opaca; la asociación detalle/cabecera exige coincidencia exacta con una única cabecera.
 - No deduplicar por Title, cliente, producto o cantidades.
 - Conservar la semántica de cantidades confirmadas y preventa según la lógica de Power Apps/Data; no inferirla por nombres de columnas ni aplicar fallback.
-- \`Estado_venta=Confirmado\` satisface el criterio comercial de estado, pero no concede autorización logística, permiso de carga ni salida.
+- `Estado_venta=Confirmado` satisface el criterio comercial de estado, pero no concede autorización logística, permiso de carga ni salida.
 
 ## Arquitectura y límites
 
 La arquitectura objetivo es:
 
-\`SharePoint Graph (server-side, read-only) -> raw source snapshot -> mapper -> orders + issues -> Supabase -> Aveliza\`
+`SharePoint Graph (server-side, read-only) -> raw source snapshot -> mapper -> orders + issues -> Supabase -> Aveliza`
 
 El sync es incremental por Graph Delta después del baseline. Cada lista mantiene su propio cursor opaco. La persistencia de página, raw, proyección, incidencias y avance de cursor debe ser atómica. Una falla revierte el lote y conserva el cursor anterior.
 

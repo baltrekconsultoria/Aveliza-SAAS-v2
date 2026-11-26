@@ -4,6 +4,7 @@
 DO $preflight$
 BEGIN
   IF current_user <> 'postgres'
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolcanlogin AND NOT rolsuper AND rolcreatedb AND rolcreaterole AND rolbypassrls AND rolreplication)
      OR current_setting('server_version_num')::integer < 170000
      OR current_setting('server_version_num')::integer >= 180000
      OR to_regclass('public.profiles') IS NULL
@@ -450,6 +451,7 @@ AS $$
 DECLARE
   v_run persist07_sales.source_sync_runs%ROWTYPE;
   v_cursor persist07_sales.source_cursors%ROWTYPE;
+  v_previous_run persist07_sales.source_sync_runs%ROWTYPE;
   v_inserted integer := 0;
 BEGIN
   IF current_setting('role',true) IS DISTINCT FROM 'service_role'
@@ -464,33 +466,90 @@ BEGIN
   ON CONFLICT(run_id) DO NOTHING;
   GET DIAGNOSTICS v_inserted = ROW_COUNT;
 
-  SELECT * INTO v_run FROM persist07_sales.source_sync_runs WHERE run_id=p_run_id FOR UPDATE;
-  IF NOT FOUND OR v_run.scope IS DISTINCT FROM p_scope OR v_run.source_list IS DISTINCT FROM p_source_list OR v_run.run_kind IS DISTINCT FROM p_run_kind
+  SELECT * INTO v_run FROM persist07_sales.source_sync_runs
+  WHERE run_id=p_run_id FOR UPDATE;
+  IF NOT FOUND OR v_run.scope IS DISTINCT FROM p_scope
+     OR v_run.source_list IS DISTINCT FROM p_source_list
+     OR v_run.run_kind IS DISTINCT FROM p_run_kind
   THEN RAISE EXCEPTION 'P07_SALES_SYNC_RUN_CONFLICT' USING ERRCODE='23505'; END IF;
-  IF v_run.status IS DISTINCT FROM 'RUNNING' THEN RAISE EXCEPTION 'P07_SALES_SYNC_RUN_NOT_ACTIVE' USING ERRCODE='55000'; END IF;
+  IF v_run.status IS DISTINCT FROM 'RUNNING' THEN
+    RAISE EXCEPTION 'P07_SALES_SYNC_RUN_NOT_ACTIVE' USING ERRCODE='55000';
+  END IF;
 
-  INSERT INTO persist07_sales.source_cursors(scope,source_list) VALUES(p_scope,p_source_list)
-  ON CONFLICT(scope,source_list) DO NOTHING;
-  INSERT INTO persist07_sales.replication_state(scope) VALUES(p_scope)
-  ON CONFLICT(scope) DO NOTHING;
+  INSERT INTO persist07_sales.source_cursors(scope,source_list)
+  VALUES(p_scope,p_source_list) ON CONFLICT(scope,source_list) DO NOTHING;
+  INSERT INTO persist07_sales.replication_state(scope)
+  VALUES(p_scope) ON CONFLICT(scope) DO NOTHING;
+
   SELECT * INTO v_cursor FROM persist07_sales.source_cursors
   WHERE scope=p_scope AND source_list=p_source_list FOR UPDATE;
 
-  IF p_run_kind='REBASELINE' AND v_inserted=1 THEN
-    UPDATE persist07_sales.source_cursors
-    SET cursor_url=NULL,cursor_state='INITIAL',cursor_version=cursor_version+1,
-        last_run_id=NULL,updated_at=clock_timestamp()
-    WHERE scope=p_scope AND source_list=p_source_list
-    RETURNING * INTO v_cursor;
-    UPDATE persist07_sales.replication_state
-    SET header_baseline_completed_at=CASE WHEN p_source_list='TBR_CLIENTES' THEN NULL ELSE header_baseline_completed_at END,
-        detail_baseline_completed_at=CASE WHEN p_source_list='TBR_CLIENTES_DETALLE' THEN NULL ELSE detail_baseline_completed_at END,
-        baseline_ready_at=NULL,updated_at=clock_timestamp()
-    WHERE scope=p_scope;
-  ELSIF p_run_kind='DELTA' AND v_cursor.cursor_state IS DISTINCT FROM 'DELTA' THEN
-    RAISE EXCEPTION 'P07_SALES_BASELINE_REQUIRED' USING ERRCODE='55000';
-  ELSIF p_run_kind='BASELINE' AND v_cursor.cursor_state='DELTA' THEN
-    RAISE EXCEPTION 'P07_SALES_REBASELINE_REQUIRED' USING ERRCODE='55000';
+  IF v_cursor.last_run_id IS NOT NULL THEN
+    SELECT * INTO v_previous_run FROM persist07_sales.source_sync_runs
+    WHERE run_id=v_cursor.last_run_id;
+    IF v_previous_run.run_id IS NULL
+       OR v_previous_run.scope IS DISTINCT FROM p_scope
+       OR v_previous_run.source_list IS DISTINCT FROM p_source_list
+    THEN RAISE EXCEPTION 'P07_SALES_CURSOR_RUN_CONFLICT' USING ERRCODE='23505'; END IF;
+  END IF;
+
+  IF p_run_kind='REBASELINE' THEN
+    IF v_inserted=1 THEN
+      UPDATE persist07_sales.source_cursors
+      SET cursor_url=NULL,cursor_state='INITIAL',cursor_version=cursor_version+1,
+          last_run_id=p_run_id,updated_at=clock_timestamp()
+      WHERE scope=p_scope AND source_list=p_source_list
+      RETURNING * INTO v_cursor;
+      UPDATE persist07_sales.replication_state
+      SET header_baseline_completed_at=CASE WHEN p_source_list='TBR_CLIENTES' THEN NULL ELSE header_baseline_completed_at END,
+          detail_baseline_completed_at=CASE WHEN p_source_list='TBR_CLIENTES_DETALLE' THEN NULL ELSE detail_baseline_completed_at END,
+          baseline_ready_at=NULL,updated_at=clock_timestamp()
+      WHERE scope=p_scope;
+    ELSIF v_cursor.last_run_id IS DISTINCT FROM p_run_id
+       OR v_cursor.cursor_state NOT IN ('INITIAL','NEXT_PAGE') THEN
+      RAISE EXCEPTION 'P07_SALES_CURSOR_OWNED_BY_OTHER_RUN' USING ERRCODE='55000';
+    END IF;
+
+  ELSIF v_cursor.cursor_state='INITIAL' THEN
+    IF p_run_kind='DELTA' THEN
+      RAISE EXCEPTION 'P07_SALES_BASELINE_REQUIRED' USING ERRCODE='55000';
+    ELSIF v_cursor.last_run_id IS NULL AND v_inserted=1 THEN
+      UPDATE persist07_sales.source_cursors
+      SET last_run_id=p_run_id,updated_at=clock_timestamp()
+      WHERE scope=p_scope AND source_list=p_source_list RETURNING * INTO v_cursor;
+    ELSIF v_cursor.last_run_id IS DISTINCT FROM p_run_id THEN
+      IF v_inserted=1 AND v_previous_run.status='FAILED' AND v_previous_run.run_kind=p_run_kind THEN
+        UPDATE persist07_sales.source_cursors
+        SET last_run_id=p_run_id,updated_at=clock_timestamp()
+        WHERE scope=p_scope AND source_list=p_source_list RETURNING * INTO v_cursor;
+      ELSE
+        RAISE EXCEPTION 'P07_SALES_CURSOR_OWNED_BY_OTHER_RUN' USING ERRCODE='55000';
+      END IF;
+    END IF;
+
+  ELSIF v_cursor.cursor_state='NEXT_PAGE' THEN
+    IF v_cursor.last_run_id IS DISTINCT FROM p_run_id THEN
+      IF v_inserted=1 AND v_previous_run.status='FAILED' AND v_previous_run.run_kind=p_run_kind THEN
+        UPDATE persist07_sales.source_cursors
+        SET last_run_id=p_run_id,updated_at=clock_timestamp()
+        WHERE scope=p_scope AND source_list=p_source_list RETURNING * INTO v_cursor;
+      ELSE
+        RAISE EXCEPTION 'P07_SALES_CURSOR_OWNED_BY_OTHER_RUN' USING ERRCODE='55000';
+      END IF;
+    END IF;
+
+  ELSIF v_cursor.cursor_state='DELTA' THEN
+    IF p_run_kind='BASELINE' THEN
+      RAISE EXCEPTION 'P07_SALES_REBASELINE_REQUIRED' USING ERRCODE='55000';
+    ELSIF v_cursor.last_run_id IS DISTINCT FROM p_run_id THEN
+      IF v_inserted=1 AND (v_cursor.last_run_id IS NULL OR v_previous_run.status IN ('COMPLETED','FAILED')) THEN
+        UPDATE persist07_sales.source_cursors
+        SET last_run_id=p_run_id,updated_at=clock_timestamp()
+        WHERE scope=p_scope AND source_list=p_source_list RETURNING * INTO v_cursor;
+      ELSE
+        RAISE EXCEPTION 'P07_SALES_CURSOR_OWNED_BY_OTHER_RUN' USING ERRCODE='55000';
+      END IF;
+    END IF;
   END IF;
 
   RETURN jsonb_build_object('run_id',v_run.run_id,'scope',v_run.scope,'source_list',v_run.source_list,
@@ -602,7 +661,11 @@ BEGIN
   WHERE scope=v_scope AND source_list=v_list
   FOR UPDATE;
 
-  IF NOT FOUND OR v_cursor.cursor_version IS DISTINCT FROM p_expected_cursor_version THEN
+  IF NOT FOUND THEN RAISE EXCEPTION 'P07_SALES_CURSOR_NOT_FOUND' USING ERRCODE='55000'; END IF;
+  IF v_cursor.last_run_id IS DISTINCT FROM p_run_id THEN
+    RAISE EXCEPTION 'P07_SALES_SYNC_RUN_NOT_CURSOR_OWNER' USING ERRCODE='55000';
+  END IF;
+  IF v_cursor.cursor_version IS DISTINCT FROM p_expected_cursor_version THEN
     RAISE EXCEPTION 'P07_SALES_CURSOR_VERSION_CONFLICT' USING ERRCODE='40001';
   END IF;
 
@@ -924,9 +987,65 @@ BEGIN
     v_issues_count := v_issues_count+1;
   END LOOP;
 
+  -- Resolve source diagnostics only after the source item has a usable
+  -- revision or is tombstoned. Keep the exact current-page fingerprint OPEN.
+  UPDATE persist07_sales.sales_order_sync_issues i
+  SET status='RESOLVED',resolved_at=clock_timestamp()
+  WHERE i.scope=v_scope AND i.source_list=v_list AND i.status='OPEN'
+    AND NOT (i.source_list='TBR_CLIENTES_DETALLE'
+      AND i.issue_code IN ('orphan_detail_title','duplicate_header_title','customer_mismatch'))
+    AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_items) item(value)
+      WHERE (item.value->>'source_change'='deleted'
+             OR nullif(item.value->>'source_revision','') IS NOT NULL)
+        AND (
+          (v_list='TBR_CLIENTES' AND i.external_id=item.value->>'external_id')
+          OR (v_list='TBR_CLIENTES_DETALLE'
+              AND (i.external_line_id=item.value->>'external_id'
+                   OR i.external_id=item.value->>'external_id'))
+        )
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_issues) issue(value)
+      WHERE coalesce(issue.value->>'source_list',v_list)=i.source_list
+        AND issue.value->>'code'=i.issue_code
+        AND i.issue_fingerprint=encode(extensions.digest(convert_to(
+          v_scope||'|'||coalesce(issue.value->>'source_list',v_list)||'|'||
+          coalesce(nullif(issue.value->>'external_id',''),'')||'|'||
+          coalesce(nullif(issue.value->>'external_line_id',''),'')||'|'||
+          issue.value->>'code'||'|'||
+          coalesce(nullif(issue.value->>'source_revision',''),''),
+          'UTF8'),'sha256'),'hex')
+    );
+
+  -- Mapping issues are reconciled against current normalized links. A valid
+  -- link/tombstone resolves them; a newer fingerprint supersedes the old one.
+  UPDATE persist07_sales.sales_order_sync_issues i
+  SET status='RESOLVED',resolved_at=clock_timestamp()
+  WHERE i.scope=v_scope AND i.source_list='TBR_CLIENTES_DETALLE'
+    AND i.issue_code IN ('orphan_detail_title','duplicate_header_title','customer_mismatch')
+    AND i.status='OPEN'
+    AND (
+      EXISTS (
+        SELECT 1 FROM persist07_sales.sales_order_lines l
+        WHERE l.scope=i.scope AND l.external_id=i.external_line_id
+          AND (l.source_deleted_at IS NOT NULL OR l.link_status='LINKED')
+      )
+      OR EXISTS (
+        SELECT 1 FROM persist07_sales.sales_order_sync_issues current_issue
+        WHERE current_issue.scope=i.scope
+          AND current_issue.source_list=i.source_list
+          AND current_issue.external_line_id=i.external_line_id
+          AND current_issue.issue_code=i.issue_code
+          AND current_issue.status='OPEN'
+          AND current_issue.source_sync_run_id=p_run_id
+          AND current_issue.issue_fingerprint<>i.issue_fingerprint
+      )
+    );
+
   SELECT count(*)::integer INTO v_run_issues_count
   FROM persist07_sales.sales_order_sync_issues
-  WHERE scope=v_scope AND source_sync_run_id=p_run_id;
+  WHERE scope=v_scope AND source_sync_run_id=p_run_id AND status='OPEN';
 
   UPDATE persist07_sales.source_sync_runs
   SET page_count=page_count+1,
@@ -1218,12 +1337,16 @@ REVOKE ALL ON FUNCTION persist07_sales_api.audit_override_change(),
   persist07_sales_api.prevent_override_audit_mutation()
 FROM PUBLIC,anon,authenticated,service_role,aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
--- Assign narrowly scoped function ownership. Owners are NOLOGIN/NOBYPASSRLS.
+-- Transfer function ownership under managed Supabase postgres.
+-- Temporarily add SET (without inheritance), perform OWNER changes, then revoke it.
 GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_reader,aveliza_p07_sales_writer;
+GRANT aveliza_p07_sales_reader,aveliza_p07_sales_writer TO postgres
+  WITH INHERIT FALSE, SET TRUE;
 ALTER FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) OWNER TO aveliza_p07_sales_reader;
 ALTER FUNCTION persist07_sales_api.sync_start(uuid,text,text,text) OWNER TO aveliza_p07_sales_writer;
 ALTER FUNCTION persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean) OWNER TO aveliza_p07_sales_writer;
 ALTER FUNCTION persist07_sales_api.sync_fail(uuid,text) OWNER TO aveliza_p07_sales_writer;
+REVOKE aveliza_p07_sales_reader,aveliza_p07_sales_writer FROM postgres;
 REVOKE CREATE ON SCHEMA persist07_sales_api FROM aveliza_p07_sales_reader,aveliza_p07_sales_writer;
 
 REVOKE ALL ON FUNCTION persist07_sales_api.sales_orders_read(text,integer,integer) FROM PUBLIC,anon,service_role;

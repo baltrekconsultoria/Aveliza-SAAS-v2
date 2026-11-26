@@ -47,7 +47,7 @@ const next=name=>"https://graph.microsoft.com/v1.0/sites/qa-site/lists/"+name+"/
 const delta=name=>"https://graph.microsoft.com/v1.0/sites/qa-site/lists/"+name+"/items/delta?token="+name+"-delta";
 
 assert.equal(sql("select current_database()"),"aveliza_persist07_sales_migration_disposable");
-assert.equal(sql("select (rolcanlogin and not rolsuper and rolcreatedb and rolcreaterole and rolbypassrls and rolreplication)::text from pg_roles where rolname='postgres'"),"true");
+assert.equal(sql("select (rolcanlogin and not rolsuper and rolcreatedb and rolcreaterole and rolbypassrls and rolreplication)::text from pg_roles where rolname='postgres_managed'"),"true");
 assert.equal(sql("select rolcanlogin::text from pg_roles where rolname='authenticator'"),"true");
 const migrationSql=readFileSync(process.env.PERSIST07_MIGRATION_PATH,"utf8");
 assert.equal((migrationSql.match(/CREATE TABLE persist07_sales\./g)||[]).length,11);
@@ -57,7 +57,7 @@ assert.equal(sql("select count(*)::text from pg_class c join pg_namespace n on n
 assert.equal(sql("select count(*)::text from pg_roles where rolname in ('aveliza_p07_sales_reader','aveliza_p07_sales_writer') and not rolcanlogin and not rolbypassrls and not rolsuper"),"2");
 assert.equal(sql("select pg_get_userbyid(proowner) from pg_proc where oid='persist07_sales_api.sales_orders_read(text,integer,integer)'::regprocedure"),"aveliza_p07_sales_reader");
 assert.equal(sql("select count(*)::text from pg_proc where oid in ('persist07_sales_api.sync_start(uuid,text,text,text)'::regprocedure,'persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean)'::regprocedure,'persist07_sales_api.sync_fail(uuid,text)'::regprocedure) and pg_get_userbyid(proowner)='aveliza_p07_sales_writer'"),"3");
-assert.equal(sql("select count(*)::text from pg_roles r where r.rolname in ('aveliza_p07_sales_reader','aveliza_p07_sales_writer') and pg_has_role('postgres',r.oid,'SET')"),"0");
+assert.equal(sql("select count(*)::text from pg_roles r where r.rolname in ('aveliza_p07_sales_reader','aveliza_p07_sales_writer') and pg_has_role('postgres_managed',r.oid,'SET')"),"0");
 assert.equal(sql("select count(*)::text from persist07_identity_review.sentinel where id=701"),"1");
 assert.equal(sql("select count(*)::text from persist07_rpc_review.sentinel where id=702"),"1");
 assert.equal(sql("select marker from public.purchase_orders where id='b0722000-0000-4000-8000-000000000901'"),"T1_SENTINEL");

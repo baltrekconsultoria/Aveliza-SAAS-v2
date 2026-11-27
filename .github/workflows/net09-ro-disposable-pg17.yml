@@ -27,6 +27,7 @@ jobs:
       PGDATABASE: net09_ro_disposable
       PGPASSWORD: synthetic-ci-only
       PGOPTIONS: '-c net09.local_test=yes'
+      NET09_CONTAINER_ID: ${{ job.services.postgres.id }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -43,14 +44,21 @@ jobs:
           cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
           echo "Commit: $(git rev-parse HEAD)"
           psql -X -v ON_ERROR_STOP=1 -c 'select version()'
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/fixture_local.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/fixture_f3a.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_f3a_antes.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/enum_transaccion_local.sql
-          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/backend_candidate.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_local.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_f3a.sql
-          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/desactivacion_local.sql
-          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/reactivacion_local.sql
-          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/reversion_local.sql
-          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/regresion_local.sql
+          # Conectar dentro del contenedor: la barrera SQL exige servidor loopback.
+          docker cp docs/f2/net09-ro "$NET09_CONTAINER_ID:/tmp/net09-ro"
+          pg() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$NET09_CONTAINER_ID" \
+              psql -h 127.0.0.1 -U qa_ephemeral -d net09_ro_disposable -X -v ON_ERROR_STOP=1 "$@"
+          }
+          test "$(pg -Atqc "select inet_server_addr() = '127.0.0.1'::inet")" = t
+          pg -f /tmp/net09-ro/fixture_local.sql
+          pg -f /tmp/net09-ro/fixture_f3a.sql
+          pg -f /tmp/net09-ro/pruebas_f3a_antes.sql
+          pg -f /tmp/net09-ro/enum_transaccion_local.sql
+          pg -c 'SET ROLE postgres' -f /tmp/net09-ro/backend_candidate.sql
+          pg -f /tmp/net09-ro/pruebas_local.sql
+          pg -f /tmp/net09-ro/pruebas_f3a.sql
+          pg -c 'SET ROLE postgres' -f /tmp/net09-ro/desactivacion_local.sql
+          pg -c 'SET ROLE postgres' -f /tmp/net09-ro/reactivacion_local.sql
+          pg -c 'SET ROLE postgres' -f /tmp/net09-ro/reversion_local.sql
+          pg -f /tmp/net09-ro/regresion_local.sql

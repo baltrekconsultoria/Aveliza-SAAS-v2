@@ -6,7 +6,7 @@ import { readSupabaseProfile } from "./readSupabaseProfile";
 type SupabaseClient = typeof import("../../lib/supabase").supabase;
 
 export function isAppRole(role: unknown): role is AppRole {
-  return role === "administrator" || role === "buyer" || role === "t1_programmer" || role === "driver" || role === "qa_viewer";
+  return role === "administrator" || role === "buyer" || role === "t1_programmer" || role === "driver" || role === "qa_viewer" || role === "net09_viewer";
 }
 
 export class SupabaseAuthAdapter implements AuthAdapter {

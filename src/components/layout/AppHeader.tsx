@@ -73,6 +73,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     t1_programmer: "Buscar ruta, chofer o unidad…",
     driver: "Buscar en mi carga…",
     qa_viewer: "Consulta de QA Warehouse T2…",
+    net09_viewer: "Consulta T1…",
   };
   const roleBadgeClasses: Record<AppRole, string> = {
     administrator: "bg-pink-950/80 text-pink-300 border border-pink-700/50",
@@ -80,6 +81,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     t1_programmer: "bg-fuchsia-950/45 text-fuchsia-300 border border-fuchsia-800/30",
     driver: "bg-orange-950/40 text-orange-300 border border-orange-900/30",
     qa_viewer: "bg-amber-950/50 text-amber-300 border border-amber-800/50",
+    net09_viewer: "bg-slate-950/50 text-slate-300 border border-slate-700",
   };
 
   return (

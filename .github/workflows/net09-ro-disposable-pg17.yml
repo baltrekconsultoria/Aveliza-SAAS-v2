@@ -1,0 +1,44 @@
+name: NET09 PostgreSQL 17 disposable
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: qa_ephemeral
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: net09_ro_disposable
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qa_ephemeral -d net09_ro_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: qa_ephemeral
+      PGDATABASE: net09_ro_disposable
+      PGPASSWORD: synthetic-ci-only
+      PGOPTIONS: '-c net09.local_test=yes'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run synthetic installation and rollback
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = net09_ro_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(psql -Atqc 'show server_version_num' | cut -c1-2)" = 17
+          test "$(psql -Atqc 'select current_database()')" = net09_ro_disposable
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/fixture_local.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/backend_candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_local.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/desactivacion_local.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/reversion_local.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/regresion_local.sql

@@ -18,8 +18,30 @@ grant aveliza_net09_reader to current_user with set true, inherit false;
 create schema net09_t1_private;
 revoke all on schema net09_t1_private from public,anon,authenticated,service_role;
 grant usage on schema net09_t1_private to authenticated,aveliza_net09_reader;
-grant usage on schema public,auth to aveliza_net09_reader;
-grant execute on function auth.uid(),auth.jwt() to aveliza_net09_reader;
+grant usage on schema public to aveliza_net09_reader;
+-- Las funciones Auth son de supabase_auth_admin; postgres no puede delegar USAGE.
+-- Un perfil dedicado existe solo localmente hasta autorizar una instalación.
+alter type public.app_role add value if not exists 'net09_viewer';
+-- La antigua puerta de usuarios activos queda cerrada para el perfil dedicado.
+-- Se conserva exactamente el comportamiento de todos los roles previos.
+create or replace function public.is_active_user() returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce((select p.is_active and p.role::text is distinct from 'net09_viewer' from public.profiles p where p.id=auth.uid()),false)
+$$;
+-- Única capacidad privilegiada: validar sesión/perfil y devolver su propio UUID.
+-- Se mantiene bajo postgres por las ACL administradas de auth, nunca acepta un actor.
+create function net09_t1_private.verified_actor() returns uuid language plpgsql stable security definer set search_path='' as $$
+declare a uuid; sid uuid; c jsonb;
+begin
+ if session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated' then return null;end if;
+ begin
+  c:=auth.jwt(); a:=auth.uid();sid:=(c->>'session_id')::uuid;
+  if a is null or sid is null or c->'is_anonymous' is distinct from 'false'::jsonb or c->>'role' is distinct from 'authenticated' or c->>'aud' is distinct from 'authenticated' or c->>'sub' is distinct from a::text or jsonb_typeof(c->'exp') is distinct from 'number' or (c->>'exp')::numeric<=extract(epoch from statement_timestamp()) then return null;end if;
+ exception when invalid_text_representation or numeric_value_out_of_range then return null;end;
+ if not exists(select 1 from auth.sessions ss join public.profiles p on p.id=ss.user_id where ss.id=sid and ss.user_id=a and (ss.not_after is null or ss.not_after>statement_timestamp()) and p.is_active and p.role::text='net09_viewer') then return null;end if;
+ return a;
+end $$;
+revoke all on function net09_t1_private.verified_actor() from public,anon,authenticated,service_role;
+grant execute on function net09_t1_private.verified_actor() to aveliza_net09_reader;
 
 -- Ninguna asignación se crea aquí. Data debe definir quién y cómo administra concesiones.
 create table net09_t1_private.route_grants(
@@ -36,14 +58,12 @@ grant select(profile_id,route_id,purchase_order_id,expires_at,revoked_at) on net
 -- Administrador de BD mantiene concesiones únicamente fuera de la API y bajo autorización separada.
 create policy net09_grant_maintainer on net09_t1_private.route_grants for all to postgres using(true) with check(true);
 create policy net09_reader_grants on net09_t1_private.route_grants for select to aveliza_net09_reader
- using(profile_id=(select auth.uid()) and revoked_at is null and (expires_at is null or expires_at>statement_timestamp()));
+ using(profile_id=(select net09_t1_private.verified_actor()) and revoked_at is null and (expires_at is null or expires_at>statement_timestamp()));
 
-grant select(id,is_active) on public.profiles to aveliza_net09_reader;
 grant select(id,code,route_date,departure_order,created_at,status,version,purchase_order_id,purchase_order_code_snapshot,supplier_name_snapshot,fleet_unit_id,fleet_unit_code_snapshot,fleet_unit_plate_snapshot,trailer_plate_snapshot,source_commercial_version) on public.routes to aveliza_net09_reader;
 grant select(id,operational_status,commercial_version,synced_commercial_version) on public.purchase_orders to aveliza_net09_reader;
 grant select(id,purchase_order_id) on public.purchase_order_items to aveliza_net09_reader;
 grant select(id,route_id,purchase_order_item_id,display_order,product_code_snapshot,product_name_snapshot,assigned_crates,actual_crates,birds_per_crate_snapshot) on public.route_lines to aveliza_net09_reader;
-create policy net09_reader_profile on public.profiles for select to aveliza_net09_reader using(id=(select auth.uid()));
 create policy net09_reader_route on public.routes for select to aveliza_net09_reader using(exists(select 1 from net09_t1_private.route_grants g where g.route_id=routes.id and g.purchase_order_id=routes.purchase_order_id));
 create policy net09_reader_order on public.purchase_orders for select to aveliza_net09_reader using(exists(select 1 from net09_t1_private.route_grants g where g.purchase_order_id=purchase_orders.id));
 create policy net09_reader_order_item on public.purchase_order_items for select to aveliza_net09_reader using(exists(select 1 from net09_t1_private.route_grants g where g.purchase_order_id=purchase_order_items.purchase_order_id));
@@ -54,8 +74,7 @@ do $$ declare x record; begin
  for x in select c.oid,n.nspname,c.relname,a.attname from pg_catalog.pg_class c
  join pg_catalog.pg_namespace n on n.oid=c.relnamespace join pg_catalog.pg_attribute a on a.attrelid=c.oid
  where n.nspname='public' and c.relname in ('profiles','routes','purchase_orders','purchase_order_items','route_lines') and a.attnum>0 and not a.attisdropped
- and not ((c.relname='profiles' and a.attname=any(array['id','is_active']))
- or (c.relname='routes' and a.attname=any(array['id','code','route_date','departure_order','created_at','status','version','purchase_order_id','purchase_order_code_snapshot','supplier_name_snapshot','fleet_unit_id','fleet_unit_code_snapshot','fleet_unit_plate_snapshot','trailer_plate_snapshot','source_commercial_version']))
+ and not ((c.relname='routes' and a.attname=any(array['id','code','route_date','departure_order','created_at','status','version','purchase_order_id','purchase_order_code_snapshot','supplier_name_snapshot','fleet_unit_id','fleet_unit_code_snapshot','fleet_unit_plate_snapshot','trailer_plate_snapshot','source_commercial_version']))
  or (c.relname='purchase_orders' and a.attname=any(array['id','operational_status','commercial_version','synced_commercial_version']))
  or (c.relname='purchase_order_items' and a.attname=any(array['id','purchase_order_id']))
  or (c.relname='route_lines' and a.attname=any(array['id','route_id','purchase_order_item_id','display_order','product_code_snapshot','product_name_snapshot','assigned_crates','actual_crates','birds_per_crate_snapshot'])))
@@ -66,18 +85,7 @@ end $$;
 grant create on schema net09_t1_private to aveliza_net09_reader;
 set local role aveliza_net09_reader;
 create function net09_t1_private.assert_actor() returns uuid language plpgsql stable security invoker set search_path='' as $$
-declare a uuid; c jsonb;
-begin
- c:=auth.jwt(); a:=auth.uid();
- if session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated'
- or a is null or c->'is_anonymous' is distinct from 'false'::jsonb or c->>'role' is distinct from 'authenticated'
- or c->>'aud' is distinct from 'authenticated' or c->>'sub' is distinct from a::text
- or jsonb_typeof(c->'exp') is distinct from 'number' then raise exception 'NET09_DENIED' using errcode='42501'; end if;
- begin if (c->>'exp')::numeric<=extract(epoch from statement_timestamp()) then raise exception 'NET09_DENIED' using errcode='42501'; end if;
- exception when invalid_text_representation or numeric_value_out_of_range then raise exception 'NET09_DENIED' using errcode='42501'; end;
- if not exists(select 1 from public.profiles p where p.id=a and p.is_active) then raise exception 'NET09_DENIED' using errcode='42501'; end if;
- return a;
-end $$;
+declare a uuid;begin a:=net09_t1_private.verified_actor();if a is null then raise exception 'NET09_DENIED' using errcode='42501';end if;return a;end $$;
 create function net09_t1_private.list_routes(p_route_date date,p_limit integer,p_offset integer) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare actor uuid; result jsonb;
 begin

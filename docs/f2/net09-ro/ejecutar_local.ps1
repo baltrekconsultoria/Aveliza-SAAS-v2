@@ -32,6 +32,8 @@ try {
  if ($LASTEXITCODE -ne 0) { throw 'Falló instalación local candidata' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'pruebas_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Fallaron pruebas locales' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'desactivacion_local.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló desactivación local' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'reversion_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló reversión local' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'regresion_local.sql')

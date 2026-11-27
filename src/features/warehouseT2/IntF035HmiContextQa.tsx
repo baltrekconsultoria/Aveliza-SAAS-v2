@@ -5,7 +5,7 @@ export function IntF035HmiContextQa({rows, mode='synthetic'}:{rows:readonly Purc
  const [tab,setTab]=useState<'providers'|'modules'>('providers');
  const [selected,setSelected]=useState<string | null>(null);
  const selectedRow=rows.find(row => row.id===selected);
- return <section aria-label="Contextos sintéticos de pesaje" className="rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
+ return <section aria-label={mode==='synthetic'?'Contextos sintéticos de pesaje':'Proveedores y módulos de programación'} className="rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
   <h2 className="font-bold">Proveedores · Módulos — {mode==='synthetic'?'QA':'solo lectura'}</h2><p className="text-xs">Selección visual de programación, sin asociación a capturas.</p>
   <div role="tablist" aria-label="Contextos QA" className="flex gap-2 py-2">{([['providers','Proveedores'],['modules','Módulos']] as const).map(([key,label])=><button key={key} role="tab" type="button" aria-selected={tab===key} onClick={()=>setTab(key)} className={`rounded border px-3 py-2 font-semibold ${tab===key?'border-cyan-800 bg-cyan-800 text-white':'border-zinc-400 bg-white text-zinc-800'}`}>{label}</button>)}</div>
   {mode==='synthetic' && tab==='providers' && rows.length===0 && <p>Seleccione una ruta sintética en Compras y Balance QA para mostrar su contexto.</p>}

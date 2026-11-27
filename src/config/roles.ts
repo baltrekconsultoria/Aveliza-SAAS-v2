@@ -6,6 +6,7 @@ const LEGACY_ROLE_MAP: Record<string, AppRole> = {
   t1_programmer: "t1_programmer",
   driver: "driver",
   qa_viewer: "qa_viewer",
+  net09_viewer: "net09_viewer",
   Administrador: "administrator",
   "Usuario Comprador": "buyer",
   "Programador T1": "t1_programmer",

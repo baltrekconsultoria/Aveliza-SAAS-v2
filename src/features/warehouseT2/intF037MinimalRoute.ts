@@ -15,7 +15,7 @@ const nullableId=(x:unknown)=>x===null || typeof x==='string' && uuid.test(x);
 let inFlight=false;
 export function createMinimalRouteCandidate(actor:string,port:MinimalRoutePort){
  let selectedPage:MinimalPage|null=null,key:string|null=null;
- const check=async(signal?:AbortSignal)=>{if(signal?.aborted)throw Error('READ_CANCELLED');const s=await port.session();if(signal?.aborted)throw Error('READ_CANCELLED');if(!uuid.test(actor)||!s||s.actor!==actor||s.role!=='administrator'||!s.sessionKey||key!==null&&key!==s.sessionKey)throw Error('SESSION_DENIED');return s.sessionKey;};
+ const check=async(signal?:AbortSignal)=>{if(signal?.aborted)throw Error('READ_CANCELLED');const s=await port.session();if(signal?.aborted)throw Error('READ_CANCELLED');if(!uuid.test(actor)||!s||s.actor!==actor||s.role!=='net09_viewer'||!s.sessionKey||key!==null&&key!==s.sessionKey)throw Error('SESSION_DENIED');return s.sessionKey;};
  const exclusive=async<T>(action:()=>Promise<T>)=>{if(inFlight)throw Error('READ_IN_FLIGHT');inFlight=true;try{return await action();}finally{inFlight=false;}};
  return {
  async list(date:string,offset:number,signal?:AbortSignal){return exclusive(async()=>{

@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
-import type {RouteOperationalListResult} from '../../types/routesCloud';
+type RoutePage={items:{supabaseId:string;code:string;purchaseOrderCode:string;fleetUnitPlate:string|null;status:string}[];pagination:{limit:number;offset:number;returned:number;hasMore:boolean}};
 import {IntF035PurchasesTable} from './IntF035PurchasesTable';
 import {IntF035HmiContextQa} from './IntF035HmiContextQa';
 import type {PurchaseRow} from './intF035PurchaseTypes';
-import type {createT1RouteBrowser} from './intF035RouteBrowser';
-export function P07T1ReadPanel({source}:{source:ReturnType<typeof createT1RouteBrowser>}) {
- const [date,setDate]=useState(''),[page,setPage]=useState<RouteOperationalListResult|null>(null),[rows,setRows]=useState<PurchaseRow[]|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('Seleccione una fecha de ruta.');
+
+export function P07T1ReadPanel({source}:{source:{list:(date:string,offset:number,signal?:AbortSignal)=>Promise<RoutePage>;select:(id:string,signal?:AbortSignal)=>Promise<PurchaseRow[]>}}) {
+ const [date,setDate]=useState(''),[page,setPage]=useState<RoutePage|null>(null),[rows,setRows]=useState<PurchaseRow[]|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('Seleccione una fecha de ruta.');
  const generation=useRef(0),inFlight=useRef(false),controller=useRef<AbortController|null>(null);
  useEffect(()=>{setPage(null);setRows(null);setBusy(false);setMessage('Seleccione una fecha de ruta.');return ()=>{generation.current++;controller.current?.abort();};},[source]);
  async function run<T>(operation:(signal:AbortSignal)=>Promise<T>,success:(value:T)=>void){if(inFlight.current)return;inFlight.current=true;const abort=new AbortController();controller.current=abort;const seq=++generation.current;setRows(null);setBusy(true);setMessage('Consultando…');try{const result=await operation(abort.signal);if(seq===generation.current){success(result);setMessage('Consulta de solo lectura.');}}catch{if(seq===generation.current){setPage(null);setRows(null);setMessage('Consulta no autorizada o no disponible. No se muestran datos de reemplazo.');}}finally{inFlight.current=false;if(controller.current===abort)controller.current=null;if(seq===generation.current)setBusy(false);}}

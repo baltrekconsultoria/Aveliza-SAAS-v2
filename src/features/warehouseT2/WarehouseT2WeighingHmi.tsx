@@ -344,7 +344,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
     </div>
 
     <aside aria-label="Contexto operativo QA" className="hmi-context min-w-0 space-y-2">
-      {props.syntheticPanel && <IntF035HmiContextQa rows={props.syntheticRouteRows} />}
+      {props.syntheticPanel && <IntF035HmiContextQa rows={props.syntheticRouteRows ?? []} />}
       {!props.syntheticPanel && <section aria-label="Proveedores módulos y contexto QA" className="min-w-0 rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
         <h2 className="text-sm font-bold">Proveedores · Módulos</h2>
         <p className="mt-0.5 text-xs text-zinc-700">Contexto T1 · solo lectura · pedidos de compra</p>

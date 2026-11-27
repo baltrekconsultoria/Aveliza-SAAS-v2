@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { syntheticRows } from './intF035Synthetic';
 import type { PurchaseRow } from './intF035PurchaseTypes';
 
-export function IntF035HmiContextQa({rows=syntheticRows, mode='synthetic'}:{rows?:readonly PurchaseRow[];mode?:'synthetic'|'connected'}) {
+export function IntF035HmiContextQa({rows, mode='synthetic'}:{rows:readonly PurchaseRow[];mode?:'synthetic'|'connected'}) {
  const [tab,setTab]=useState<'providers'|'modules'>('providers');
  const [selected,setSelected]=useState<string | null>(null);
  const selectedRow=rows.find(row => row.id===selected);

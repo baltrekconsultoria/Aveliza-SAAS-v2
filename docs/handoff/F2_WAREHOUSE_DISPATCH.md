@@ -22,3 +22,7 @@ Certificación offline de extremo a extremo y capturas sintéticas en [lectura T
 ## Continuidad INT-F03.5C.6 — 27/11/2026
 
 Candidata estática sintética NET-08-QA preparada localmente para aceptación funcional, sin publicación ni cambios en NET-07. Consulta por rutas y contexto visual compartido documentados en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md#int-f035c6--candidata-estática-net-08-qa). Verificar `build-info.json` y SHA256 del paquete antes de cualquier publicación manual. La aceptación funcional, contrato mínimo y autorización de servidor siguen pendientes; SP-12 NO-GO.
+
+## Continuidad INT-F03.7 — 27/11/2026
+
+El operador reporta NET-08-QA publicado y verificado, deploy y artefactos de reversión en [checkpoint NET-09-RO](../f2/INT_F03_7_NET09_RO.md). Puerto mínimo de dos lecturas, propuesta SQL y casos preparados solo localmente para Data; no hay funciones instaladas ni transporte conectado al contrato nuevo. Entrada aislada previa conserva RPC amplias y no está lista para publicación protegida. Data y Alexis deben aprobar permisos, campos, límites, semántica y entorno antes de instalación y certificación. Sin despliegue nuevo; SP-12 NO-GO.

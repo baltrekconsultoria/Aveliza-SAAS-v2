@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createMinimalRouteCandidate,type MinimalRoutePort,type MinimalRouteDetail,type MinimalPage} from './intF037MinimalRoute';
+const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const actor=id(1),route=id(2);let key='one',calls:string[]=[],denied=false,version=1,sourceVersion=1;
+const page:MinimalPage={items:[{id:route,code:'R-SIM',date:'2030-01-15',purchaseCode:'PC-SIM',plate:null,status:'scheduled',version:1}],limit:20,offset:0,hasMore:false};
+const detail=():MinimalRouteDetail=>({id:route,code:'R-SIM',status:'scheduled',version,purchaseCode:'PC-SIM',purchaseStatus:'scheduled',supplier:'Proveedor ficticio',plate:null,trailer:null,commercialVersion:1,syncedCommercialVersion:0,sourceCommercialVersion:sourceVersion,lines:[{id:id(3),productCode:'P-SIM',product:'Producto ficticio',assigned:0,actual:null,density:0}],linesHasMore:false});
+const port:MinimalRoutePort={session:async()=>({actor,role:'administrator',sessionKey:key}),list:async()=>{calls.push('list');return page;},detail:async()=>{calls.push('detail');if(denied)throw Error('403');return detail();}};
+const source=createMinimalRouteCandidate(actor,port);
+await assert.rejects(source.list('2030-02-30',0));await assert.rejects(source.select(route));assert.deepEqual(calls,[]);
+await source.list('2030-01-15',0);assert.deepEqual(calls,['list']);let rows=await source.select(route);assert.deepEqual(calls,['list','detail']);assert.equal(rows[0].crates,0);assert.equal(rows[0].actualCrates,null);assert.equal(rows[0].density,0);assert.equal(rows[0].tripId,null);assert.equal(rows[0].coverage,'partial');assert.match(rows[0].diagnostics!.join(),/no sincronizada/);assert.doesNotMatch(rows[0].diagnostics!.join(),/divergente/);
+sourceVersion=2;rows=await source.select(route);assert.match(rows[0].diagnostics!.join(),/origen de ruta divergente/);sourceVersion=1;version=2;rows=await source.select(route);assert.match(rows[0].diagnostics!.join(),/Resumen y detalle/);version=1;
+key='two';await assert.rejects(source.select(route),/SESSION_DENIED/);await source.list('2030-01-15',0);denied=true;await assert.rejects(source.select(route),/403/);denied=false;
+const partial=createMinimalRouteCandidate(actor,{...port,detail:async()=>({...detail(),linesHasMore:true,commercialVersion:null})});await partial.list('2030-01-15',0);rows=await partial.select(route);assert.match(rows[0].diagnostics!.join(),/Líneas incompletas/);assert.match(rows[0].diagnostics!.join(),/compra ausente/);
+const bad=createMinimalRouteCandidate(actor,{...port,detail:async()=>({...detail(),lines:[{...detail().lines[0],assigned:-1}]})});await bad.list('2030-01-15',0);await assert.rejects(bad.select(route),/DETAIL_INVALID/);
+let release!:(value:MinimalPage)=>void;let count=0;const wait=createMinimalRouteCandidate(actor,{...port,list:()=>{count++;return new Promise(resolve=>release=resolve);}});const abort=new AbortController(),pending=wait.list('2030-01-15',0,abort.signal);await new Promise(resolve=>setTimeout(resolve,0));await assert.rejects(wait.list('2030-01-15',0),/READ_IN_FLIGHT/);abort.abort();release(page);await assert.rejects(pending,/READ_CANCELLED/);assert.equal(count,1);await assert.rejects(wait.select(route));
+console.log('INT-F03.7 proposed minimal port synthetic PASS');

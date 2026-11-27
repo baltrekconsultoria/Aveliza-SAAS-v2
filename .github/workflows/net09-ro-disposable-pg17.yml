@@ -27,12 +27,13 @@ jobs:
       PGDATABASE: net09_ro_disposable
       PGPASSWORD: synthetic-ci-only
       PGOPTIONS: '-c net09.local_test=yes'
-      NET09_CONTAINER_ID: ${{ job.services.postgres.id }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Run synthetic installation and rollback
+        env:
+          NET09_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1

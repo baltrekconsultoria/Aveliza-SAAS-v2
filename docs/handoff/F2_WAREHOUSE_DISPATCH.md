@@ -14,3 +14,7 @@
 ## Continuidad INT-F03.5C.5 — 27/11/2026
 
 Trabajo local en `feat/f2-int-f03-5-local-20261126`, base `0768b99d9d4ea4cd65615cc5f80f0c9b4a904d8b`; candidata y pruebas en el worktree, sin integración ni despliegue. Detalle, evidencia saneada, límites y próxima revisión en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md). Responsable de validación y aceptación: por confirmar. El resultado conectado C.4B es puntual y el conteo Network exacto está pendiente. Data debe definir contrato mínimo y autorización del servidor antes de entrega conectada; funcional debe revisar presentación y semántica. Sin autorización de nuevas lecturas remotas, cambios alojados, despliegue, P07 ni persistencia. SP-12 NO-GO.
+
+## Continuidad INT-F03.5C.5A — 27/11/2026
+
+Certificación offline de extremo a extremo y capturas sintéticas en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md#int-f035c5a--certificación-offline-de-extremo-a-extremo). Se corrigieron controles de navegación e invalidación por evento duplicado de sesión. El recorrido interceptado no certifica autorización ni minimización de servidor; aprobación funcional y publicación siguen pendientes. NET-07 permanece sintético y SP-12 NO-GO. Responsable de aceptación: por confirmar.

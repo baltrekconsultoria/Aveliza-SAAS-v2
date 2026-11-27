@@ -25,3 +25,41 @@ Para preparar una publicación conectada protegida faltan contrato mínimo y aut
 ## Verificación local de esta candidata
 
 Con fixtures inventadas: QA del navegador de rutas y adaptador T1, panel montado, regresión pura INT-F03.5 y TypeScript sin errores. Las pruebas cubren fecha inválida, página y selección explícita, error, cancelación/concurrencia, cambio de clave de sesión, cero y desconocido, sincronización pendiente y divergencia. El build aislado T1 y el build standalone pasaron en carpetas nuevas; la auditoría del grafo standalone excluyó Supabase, repositorios, Graph y RPC. No se ha inspeccionado en navegador la red de extremo a extremo de esta versión ni su presentación visual: queda para la siguiente revisión local. Los builds se ejecutaron sin configuración conectada y no son artefactos de publicación.
+
+## INT-F03.5C.5A — certificación offline de extremo a extremo
+
+**Dictamen técnico:** recorrido sintético de lectura aprobado para revisión local; no equivale a aceptación funcional, autorización de servidor ni publicación conectada. Código de partida `35d7cd0cdf42e625b4534b9e91daf56a6ac9627b`; pruebas del 27/11/2026 sobre candidata local con las correcciones de este hito. Se compiló la entrada aislada con configuración inventada y directorio de entorno vacío; no se leyeron credenciales. Edge usó perfil temporal, proxy local de bloqueo, resolución DNS externa denegada y CDP para interceptar antes de navegar: solo loopback continuó; Auth, perfil y RPC recibieron respuestas inventadas. No se observaron peticiones de página fuera del conjunto interceptado, solicitudes de mutación ni excepciones. El perfil temporal se eliminó al cerrar. Esta evidencia no certifica la red o permisos de un entorno real.
+
+| Acción o fase | Auth | Perfil | Lista | Compra | Detalle ruta | OPTIONS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inicio de sesión administrador | 2 | 2 | 0 | 0 | 0 | 4 |
+| Introducir fecha | 0 | 0 | 0 | 0 | 0 | 0 |
+| Consultar primera página | 0 | 0 | 1 | 0 | 0 | 1 |
+| Siguiente página | 0 | 0 | 1 | 0 | 0 | 1 |
+| Seleccionar ruta | 0 | 0 | 0 | 1 | 1 | 2 |
+| Repetir selección con divergencia inventada | 0 | 0 | 0 | 1 | 1 | 2 |
+| Proveedores / Módulos | 0 | 0 | 0 | 0 | 0 | 0 |
+| Cambiar fecha y consultar fecha vacía | 0 | 0 | 1 | 0 | 0 | 1 |
+| Denegación: nueva lista y compra denegada | 0 | 0 | 1 | 1 | 0 | 2 |
+| Cambio de sesión: lista, compra en vuelo y logout | 1 | 0 | 1 | 1 | 0 | 3 |
+| Inicio con perfil sin acceso | 2 | 2 | 0 | 0 | 0 | 4 |
+
+Las cifras son solicitudes observadas en este recorrido, no límites generales ni una medición conectada. La fase de cambio de sesión dejó terminar la respuesta inventada ya enviada, pero no produjo detalle de ruta ni mostró el resultado anterior. Ni el listado ni la paginación consultaron detalles automáticamente. El 403 de compra retiró el contexto previo y no produjo fallback. El perfil no autorizado no montó el panel. La edición de fecha limpió la ruta y las tablas antes de consultar.
+
+Se revisaron las siete columnas `Cód.`, `T. Pedido`, `Jaba`, `Ave`, `Densidad`, `Placa`, `Prov.` y el cambio a Módulos. Las tablas principales presentaron código funcional, proveedor, producto, placa y cantidades y densidad de la fixture, sin UUID. Las equivalencias no acreditadas permanecen como guion; el viaje y el subtotal aparecen no acreditados. La sincronización pendiente se observó sin contradicción de ruta; al cambiar la versión de origen inventada se mostró además la divergencia comercial. La prueba no acredita semántica de negocio para datos reales.
+
+Se corrigieron dos defectos observados: los controles de ruta y paginación no eran visualmente reconocibles como acciones; y un evento duplicado de la misma sesión al recuperar foco podía limpiar la consulta. La invalidación sigue aplicándose cuando cambia el token o se cierra la sesión. Pasaron nuevamente TypeScript, el panel montado y el recorrido completo con transporte interceptado; se comprobó también la vista interactiva y su cierre normal. No se repitieron las pruebas unitarias de módulos ajenos a estas correcciones.
+
+Capturas, solo datos inventados: [navegador de rutas](evidencia-int-f03-5c5a/01-rutas.png), [Compras programadas](evidencia-int-f03-5c5a/02-compras.png), [Proveedores/Módulos](evidencia-int-f03-5c5a/03-hmi.png).
+
+### Procedimiento del operador, exclusivamente sintético
+
+Requisitos: Windows, Node.js, dependencias ya instaladas en el worktree y Microsoft Edge en su ubicación estándar. Abrir PowerShell en `Aveliza-SAAS-v2-f2-integration-local` y ejecutar:
+
+```powershell
+node scripts/qa/int-f03-5c5a-browser.mjs --view
+```
+
+El script recompila en `dist/int-f03-5c5a-offline`, arranca un servidor exclusivo de loopback y abre Edge con perfil temporal y transporte interceptado. Inicia sesión y navega automáticamente con identidad inventada; no se introducen claves reales. Esperar el mensaje `Vista sintética lista`. La fecha inventada `01/01/2026` tiene dos páginas, `02/01/2026` no tiene rutas; explorar **Anterior**, **Siguiente**, una ruta, **Proveedores** y **Módulos**. El visor solo simula esos casos y no sustituye el servicio. Pulsar Enter en la consola o cerrar el navegador para terminar; se cierra el servidor y se elimina el perfil temporal. El script no sobrescribe las capturas en modo `--view`. No servir el bundle por separado: su aislamiento depende del interceptador activo. Para repetir el ensayo automatizado y regenerar las tres capturas, ejecutar el mismo comando sin `--view`.
+
+NET-07 se conserva como publicación exclusivamente sintética previa. No se despliega esta candidata ni se modifica Supabase; SP-12 continúa **NO-GO**. Permanecen los bloqueos de contrato mínimo y autorización de servidor, validación funcional y autorización de publicación descritos arriba.

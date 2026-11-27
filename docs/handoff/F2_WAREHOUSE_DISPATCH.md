@@ -34,3 +34,7 @@ Contrato ajustado según hallazgos administrativos reportados; prototipo y prueb
 ## Continuidad INT-F03.7A.2 — 27/11/2026
 
 Transporte RPC provisional solo por cliente inyectado, desactivado y sin enlace productivo; tres suites QA pendientes y TypeScript pasaron. Detalle, comandos y supuestos de firmas en [checkpoint NET-09-RO](../f2/INT_F03_7_NET09_RO.md#int-f037a2--transporte-provisional-y-deuda-qa). Data debe aprobar contrato, autorización y campos antes de instalar o conectar. NET-08-QA intacto; SP-12 NO-GO.
+
+## Continuidad NET-09-RO F0–F3 — 27/11/2026
+
+Candidata SQL local por concesión explícita de perfil/ruta/compra, sin instalación ni usuarios reales; instalación y reversión aprobadas en PostgreSQL 18 desechable con rol postgres NOSUPERUSER simulado. La compatibilidad 17, privilegios del catálogo alojado, regresión T1 completa y vías alternativas siguen pendientes. Siguiente F3/F4 y resultados en [checkpoint central](../f2/INT_F03_7_NET09_RO.md#net-09-ro--f0-f1-f2-y-avance-f3). NET-08-QA conservado; SP-12 NO-GO.

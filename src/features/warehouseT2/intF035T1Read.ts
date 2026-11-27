@@ -32,7 +32,10 @@ export function createT1ReadCandidate({enabled,actor,ports}:{enabled:boolean;act
    {
     if(detail.supabaseId!==summary.supabaseId || detail.purchaseOrderId!==purchaseId){issues.push('Identidad de ruta incoherente');continue;}
     if(!Number.isSafeInteger(summary.version)||!Number.isSafeInteger(detail.version)||!Number.isSafeInteger(detail.sourceCommercialVersion))issues.push('Versión de ruta ausente');
-    else if(summary.version!==detail.version || summary.status!==detail.status || detail.sourceCommercialVersion!==order.syncedCommercialVersion)issues.push('Versión o estado de ruta contradictorio');
+    else {
+     if(summary.version!==detail.version || summary.status!==detail.status)issues.push('Versión o estado de ruta contradictorio');
+     if(Number.isSafeInteger(order.commercialVersion) && detail.sourceCommercialVersion!==order.commercialVersion)issues.push('Versión comercial de origen de ruta divergente');
+    }
     if(!detail.lines.length || detail.lines.reduce((n,x)=>n+x.assignedCrates,0)!==summary.assignedCratesTotal)issues.push('Detalle de ruta incompleto');
     details.push(detail);
    }

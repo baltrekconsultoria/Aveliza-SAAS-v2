@@ -10,3 +10,7 @@
 | Bloqueos | Aceptación del flujo operativo, datos maestros y reglas de [despacho](../FUNCTIONAL_DECISIONS.md#pendientes-de-confirmación). Sustitución de fixtures sujeta a aprobación del contrato transaccional y de las fuentes. |
 | Siguiente acción | El funcional debe revisar y aceptar por escenario el guion sintético, y el equipo debe registrar la evidencia según los [criterios QA](../qa/README.md). Fecha de ejecución y responsable técnico pendientes de actualización. |
 | Autorizaciones y restricciones | Los acuerdos funcionales parciales tienen el alcance de sus fuentes. Autorización de pruebas conectadas, escrituras operativas o despliegue pendiente de acreditar por su responsable. |
+
+## Continuidad INT-F03.5C.5 — 27/11/2026
+
+Trabajo local en `feat/f2-int-f03-5-local-20261126`, base `0768b99d9d4ea4cd65615cc5f80f0c9b4a904d8b`; candidata y pruebas en el worktree, sin integración ni despliegue. Detalle, evidencia saneada, límites y próxima revisión en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md). Responsable de validación y aceptación: por confirmar. El resultado conectado C.4B es puntual y el conteo Network exacto está pendiente. Data debe definir contrato mínimo y autorización del servidor antes de entrega conectada; funcional debe revisar presentación y semántica. Sin autorización de nuevas lecturas remotas, cambios alojados, despliegue, P07 ni persistencia. SP-12 NO-GO.

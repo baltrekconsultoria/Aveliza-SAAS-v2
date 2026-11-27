@@ -30,3 +30,7 @@ El operador reporta NET-08-QA publicado y verificado, deploy y artefactos de rev
 ## Continuidad INT-F03.7A.1 — 27/11/2026
 
 Contrato ajustado según hallazgos administrativos reportados; prototipo y pruebas de PostgreSQL 18.6 ejecutados solo en clúster inventado efímero y eliminado, con resultados y límites en [contrato](../f2/propuestas-int-f03-7/CONTRATO.md#resultado-técnico-local-int-f037a1). La autorización por usuario y recurso es sintética; Data debe definir el predicado real y revisar accesos directos, campos de unidad, densidad y significado del cero. Sin migración instalable ni transporte productivo. NET-08-QA conservado; SP-12 NO-GO.
+
+## Continuidad INT-F03.7A.2 — 27/11/2026
+
+Transporte RPC provisional solo por cliente inyectado, desactivado y sin enlace productivo; tres suites QA pendientes y TypeScript pasaron. Detalle, comandos y supuestos de firmas en [checkpoint NET-09-RO](../f2/INT_F03_7_NET09_RO.md#int-f037a2--transporte-provisional-y-deuda-qa). Data debe aprobar contrato, autorización y campos antes de instalar o conectar. NET-08-QA intacto; SP-12 NO-GO.

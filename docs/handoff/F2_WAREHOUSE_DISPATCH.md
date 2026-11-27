@@ -18,3 +18,7 @@ Trabajo local en `feat/f2-int-f03-5-local-20261126`, base `0768b99d9d4ea4cd65615
 ## Continuidad INT-F03.5C.5A — 27/11/2026
 
 Certificación offline de extremo a extremo y capturas sintéticas en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md#int-f035c5a--certificación-offline-de-extremo-a-extremo). Se corrigieron controles de navegación e invalidación por evento duplicado de sesión. El recorrido interceptado no certifica autorización ni minimización de servidor; aprobación funcional y publicación siguen pendientes. NET-07 permanece sintético y SP-12 NO-GO. Responsable de aceptación: por confirmar.
+
+## Continuidad INT-F03.5C.6 — 27/11/2026
+
+Candidata estática sintética NET-08-QA preparada localmente para aceptación funcional, sin publicación ni cambios en NET-07. Consulta por rutas y contexto visual compartido documentados en [lectura T1 por ruta](../f2/INT_F03_5C5_RUTAS_T1.md#int-f035c6--candidata-estática-net-08-qa). Verificar `build-info.json` y SHA256 del paquete antes de cualquier publicación manual. La aceptación funcional, contrato mínimo y autorización de servidor siguen pendientes; SP-12 NO-GO.

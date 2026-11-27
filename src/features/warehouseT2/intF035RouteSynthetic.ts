@@ -1,0 +1,6 @@
+import type {PurchaseRow} from './intF035PurchaseTypes';
+export const QA_ROUTE_DATE='2030-01-15';
+export type QaRoute={id:string;date:string;code:string;order:string;plate:string;rows:readonly PurchaseRow[]};
+const route=(n:number,diagnostics:readonly string[]):QaRoute=>{const code=`R-SIM-0${n}`,order=`PC-SIM-0${n}`,plate=`QA-00${n}`;return {id:`route-sim-${n}`,date:QA_ROUTE_DATE,code,order,plate,rows:[{id:`line-sim-${n}`,unitId:`unit-sim-${n}`,tripId:null,plate,trailer:null,order,route:code,supplier:`Proveedor ficticio ${n}`,product:`Producto ficticio ${n}`,crates:n===2?0:10*n,actualCrates:null,density:n===3?null:10+n,observedDensity:null,coverage:'partial',commercialVersion:1,syncedCommercialVersion:0,routeVersion:1,sourceCommercialVersion:n===2?2:1,diagnostics}]};};
+const routes:readonly QaRoute[]=[route(1,['Versión comercial no sincronizada']),route(2,['Versión comercial no sincronizada','Versión comercial de origen de ruta divergente']),route(3,['Versión comercial no sincronizada'])];
+export function listSyntheticRoutes(date:string,page:number){if(!date || !Number.isSafeInteger(page) || page<0)return {items:[],hasMore:false};const matched=routes.filter(r=>r.date===date);return {items:matched.slice(page*2,page*2+2),hasMore:(page+1)*2<matched.length};}

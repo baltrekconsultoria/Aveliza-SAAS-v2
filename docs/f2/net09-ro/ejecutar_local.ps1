@@ -28,12 +28,22 @@ try {
  if ($LASTEXITCODE -ne 0) { throw 'No se creó la base temporal' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'fixture_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló fixture local' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'fixture_f3a.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló fixture F3A' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'pruebas_f3a_antes.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló referencia F3A previa' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'enum_transaccion_local.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló verificación de enum' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'backend_candidate.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló instalación local candidata' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'pruebas_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Fallaron pruebas locales' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'pruebas_f3a.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló regresión F3A' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'desactivacion_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló desactivación local' }
+ & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'reactivacion_local.sql')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló recuperación local' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c 'SET ROLE postgres' -f (Join-Path $PSScriptRoot 'reversion_local.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló reversión local' }
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'regresion_local.sql')

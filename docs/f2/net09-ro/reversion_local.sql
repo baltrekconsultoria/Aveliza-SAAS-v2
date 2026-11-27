@@ -9,6 +9,7 @@ drop policy net09_reader_order_item on public.purchase_order_items;
 drop policy net09_reader_line on public.route_lines;
 drop policy net09_reader_grants on net09_t1_private.route_grants;
 -- El rol pertenece exclusivamente a esta base desechable. Retira sus funciones y grants.
+grant aveliza_net09_reader to current_user with set true, inherit false;
 set local role aveliza_net09_reader;
 drop function net09_t1_private.list_routes(date,integer,integer),net09_t1_private.route_detail(uuid,integer),net09_t1_private.assert_actor();
 set local role postgres;
@@ -19,6 +20,8 @@ revoke select(id,route_id,purchase_order_item_id,display_order,product_code_snap
 revoke select(profile_id,route_id,purchase_order_id,expires_at,revoked_at) on net09_t1_private.route_grants from aveliza_net09_reader;
 revoke usage on schema public,net09_t1_private from aveliza_net09_reader;
 drop function net09_t1_private.verified_actor();
+drop policy net09_notifications_guard on public.notifications;
+\ir helpers_heredados_local.sql
 -- Solo en base desechable sin usuarios reales: restaurar helper de referencia.
 create or replace function public.is_active_user() returns boolean language sql stable security definer set search_path='' as $$select coalesce((select p.is_active from public.profiles p where p.id=auth.uid()),false)$$;
 drop table net09_t1_private.route_grants;

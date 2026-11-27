@@ -1,5 +1,8 @@
 name: NET09 PostgreSQL 17 disposable
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-ro-f3b-pg17]
 permissions:
   contents: read
 jobs:
@@ -36,9 +39,18 @@ jobs:
           test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
           test "$(psql -Atqc 'show server_version_num' | cut -c1-2)" = 17
           test "$(psql -Atqc 'select current_database()')" = net09_ro_disposable
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
+          echo "Commit: $(git rev-parse HEAD)"
+          psql -X -v ON_ERROR_STOP=1 -c 'select version()'
           psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/fixture_local.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/fixture_f3a.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_f3a_antes.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/enum_transaccion_local.sql
           psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/backend_candidate.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_local.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/pruebas_f3a.sql
           psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/desactivacion_local.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/reactivacion_local.sql
           psql -X -v ON_ERROR_STOP=1 -c 'SET ROLE postgres' -f docs/f2/net09-ro/reversion_local.sql
           psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/regresion_local.sql

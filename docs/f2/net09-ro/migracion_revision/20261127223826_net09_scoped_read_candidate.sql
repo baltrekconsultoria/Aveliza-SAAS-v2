@@ -27,6 +27,76 @@ alter type public.app_role add value if not exists 'net09_viewer';
 create or replace function public.is_active_user() returns boolean language sql stable security definer set search_path='' as $$
  select coalesce((select p.is_active and p.role::text is distinct from 'net09_viewer' from public.profiles p where p.id=auth.uid()),false)
 $$;
+-- La política restrictiva cierra notificaciones solo para NET09.
+create policy net09_notifications_guard on public.notifications as restrictive for all to authenticated
+ using ((select public.current_user_role())::text is distinct from 'net09_viewer')
+ with check ((select public.current_user_role())::text is distinct from 'net09_viewer');
+-- Helpers legados conservan su comportamiento para todos los demás roles.
+create or replace function public.farm_driver_has_route_to_farm(p_farm_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select public.current_user_role())::text is distinct from 'net09_viewer' and exists (
+    select 1
+    from public.routes r
+    join public.drivers d on d.id = r.driver_id
+    where d.profile_id = auth.uid()
+      and r.farm_id = p_farm_id
+  );
+$$;
+
+create or replace function public.farm_driver_can_upload_media(p_farm_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select public.current_user_role())::text is distinct from 'net09_viewer' and exists (
+    select 1
+    from public.routes r
+    join public.drivers d on d.id = r.driver_id
+    where d.profile_id = auth.uid()
+      and r.farm_id = p_farm_id
+      and r.arrived_farm_at is not null
+  );
+$$;
+
+create or replace function public.mileage_log_owned_by_current_driver(p_log_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select public.current_user_role())::text is distinct from 'net09_viewer' and exists (
+    select 1
+    from public.vehicle_mileage_fuel_logs l
+    join public.drivers d on d.id = l.driver_id
+    where l.id = p_log_id
+      and d.profile_id = auth.uid()
+  );
+$$;
+
+create or replace function public.mileage_log_photo_path_authorized(p_log_id uuid, p_path_fleet_unit_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select public.current_user_role())::text is distinct from 'net09_viewer' and exists (
+    select 1
+    from public.vehicle_mileage_fuel_logs l
+    join public.drivers d on d.id = l.driver_id
+    where l.id = p_log_id
+      and l.fleet_unit_id = p_path_fleet_unit_id
+      and d.profile_id = auth.uid()
+  );
+$$;
 -- Única capacidad privilegiada: validar sesión/perfil y devolver su propio UUID.
 -- Se mantiene bajo postgres por las ACL administradas de auth, nunca acepta un actor.
 create function net09_t1_private.verified_actor() returns uuid language plpgsql stable security definer set search_path='' as $$
@@ -127,4 +197,6 @@ create function public.t1_ro_routes_by_date_v1(p_route_date date,p_limit integer
 create function public.t1_ro_route_detail_v1(p_route_id uuid,p_line_limit integer) returns jsonb language sql stable security invoker set search_path='' as $$ select net09_t1_private.route_detail(p_route_id,p_line_limit) $$;
 revoke all on function public.t1_ro_routes_by_date_v1(date,integer,integer),public.t1_ro_route_detail_v1(uuid,integer) from public,anon,service_role;
 grant execute on function public.t1_ro_routes_by_date_v1(date,integer,integer),public.t1_ro_route_detail_v1(uuid,integer) to authenticated;
+-- Conservar solo ADMIN para administración posterior; retirar SET y herencia.
+grant aveliza_net09_reader to current_user with set false, inherit false;
 commit;

@@ -20,3 +20,6 @@ do $$ begin raise exception 'PROPOSAL_ONLY: implementar pruebas en entorno sint�
 10. Ensayar plan y límites con datos sintéticos de volumen representativo, sin EXPLAIN
     sobre datos reales; comprobar tiempos, autorización por recurso y ausencia de N+1.
 */
+
+-- Para pruebas ejecutables exclusivamente desechables consultar experimental_local/.
+-- Estos casos siguen siendo el plan protegido para Data; no son migración instalable.

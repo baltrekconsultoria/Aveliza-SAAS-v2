@@ -17,7 +17,7 @@ Los marcadores de autorización son obligatorios y Data debe implementar su pred
 
 with limited as (
  select r.id, r.code, r.route_date, r.purchase_order_code_snapshot,
-        r.fleet_unit_plate_snapshot, r.status, r.version, r.departure_order, r.created_at
+        r.fleet_unit_id, r.fleet_unit_code_snapshot, r.fleet_unit_plate_snapshot, r.status, r.version, r.departure_order, r.created_at
  from public.routes r
  where r.route_date = :route_date
    and <PREDICADO_DE_AUTORIZACION_POR_RUTA>
@@ -30,9 +30,10 @@ with limited as (
 select jsonb_build_object(
  'items', coalesce(jsonb_agg(jsonb_build_object(
    'id',id,'code',code,'date',route_date,'purchaseCode',purchase_order_code_snapshot,
-   'plate',fleet_unit_plate_snapshot,'status',status,'version',version)
+   'vehicleId',fleet_unit_id,'vehicleCode',fleet_unit_code_snapshot,'plate',fleet_unit_plate_snapshot,'status',status,'version',version)
    order by rn) filter (where rn <= :limit), '[]'::jsonb),
- 'limit',:limit,'offset',:offset,'hasMore',coalesce(bool_or(rn > :limit),false))
+ 'limit',:limit,'offset',:offset,'hasMore',coalesce(bool_or(rn > :limit),false),
+ 'navigationLimitReached',coalesce(bool_or(rn > :limit),false) and :offset=180)
 from numbered;
 
 BOSQUEJO DETALLE: ejecutar en una transacción de solo lectura, :route_id explícito,
@@ -41,7 +42,7 @@ antes de consultar cualquier línea. Data debe validar nombres y joins en esquem
 
 with authorized_route as (
  select r.id,r.code,r.status,r.version,r.purchase_order_id,r.purchase_order_code_snapshot,
-        r.supplier_name_snapshot,r.fleet_unit_plate_snapshot,r.trailer_plate_snapshot,
+        r.supplier_name_snapshot,r.fleet_unit_id,r.fleet_unit_code_snapshot,r.fleet_unit_plate_snapshot,r.trailer_plate_snapshot,
         r.source_commercial_version
  from public.routes r where r.id=:route_id and <PREDICADO_DE_AUTORIZACION_POR_RUTA>
 ), limited_lines as (
@@ -61,7 +62,8 @@ with authorized_route as (
 select jsonb_build_object(
  'id',r.id,'code',r.code,'status',r.status,'version',r.version,
  'purchaseCode',r.purchase_order_code_snapshot,'purchaseStatus',o.operational_status,
- 'supplier',r.supplier_name_snapshot,'plate',r.fleet_unit_plate_snapshot,
+ 'supplier',r.supplier_name_snapshot,'vehicleId',r.fleet_unit_id,
+ 'vehicleCode',r.fleet_unit_code_snapshot,'plate',r.fleet_unit_plate_snapshot,
  'trailer',r.trailer_plate_snapshot,'commercialVersion',o.commercial_version,
  'syncedCommercialVersion',o.synced_commercial_version,
  'sourceCommercialVersion',r.source_commercial_version,

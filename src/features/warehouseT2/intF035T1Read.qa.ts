@@ -12,7 +12,7 @@ await assert.rejects(createT1ReadCandidate({enabled:false,actor,ports}).read(pur
 active=false;await assert.rejects(createT1ReadCandidate({enabled:true,actor,ports}).read(purchase));assert.equal(calls,0);active=true;
 await assert.rejects(createT1ReadCandidate({enabled:true,actor,ports:{...ports,session:async()=>({actor,role:'buyer',sessionKey:'synthetic'})}}).read(purchase));assert.equal(calls,0);
 const source=createT1ReadCandidate({enabled:true,actor,ports});let rows=await source.read(purchase);
-assert.equal(calls,3);assert.equal(rows[0].coverage,'complete');assert.equal(rows[0].crates,0);assert.equal(rows[0].actualCrates,0);assert.equal(rows[0].observedDensity,null);assert.equal(rows[0].tripId,null);assert.equal(subtotal(rows,null),null);assert.equal(rows[0].trailerId,'trailer');
+assert.equal(calls,3);assert.equal(rows[0].coverage,'complete');assert.equal(rows[0].crates,0);assert.equal(rows[0].actualCrates,null);assert.equal(rows[0].storedActualCrates,0);assert.equal(rows[0].observedDensity,null);assert.equal(rows[0].tripId,null);assert.equal(subtotal(rows,null),null);assert.equal(rows[0].trailerId,'trailer');
 hasMore=true;rows=await source.read(purchase);assert.equal(rows[0].coverage,'partial');hasMore=false;
 version=4;rows=await source.read(purchase);assert.equal(rows[0].coverage,'partial');assert.match(rows[0].diagnostics!.join(),/contradictorio/);version=3;
 const missingVersion={...ports,route:async()=>({...route,version:undefined}) as unknown as RouteDetail};rows=await createT1ReadCandidate({enabled:true,actor,ports:missingVersion}).read(purchase);assert.equal(rows[0].coverage,'partial');assert.match(rows[0].diagnostics!.join(),/ausente/);

@@ -26,3 +26,7 @@ Candidata estática sintética NET-08-QA preparada localmente para aceptación f
 ## Continuidad INT-F03.7 — 27/11/2026
 
 El operador reporta NET-08-QA publicado y verificado, deploy y artefactos de reversión en [checkpoint NET-09-RO](../f2/INT_F03_7_NET09_RO.md). Puerto mínimo de dos lecturas, propuesta SQL y casos preparados solo localmente para Data; no hay funciones instaladas ni transporte conectado al contrato nuevo. Entrada aislada previa conserva RPC amplias y no está lista para publicación protegida. Data y Alexis deben aprobar permisos, campos, límites, semántica y entorno antes de instalación y certificación. Sin despliegue nuevo; SP-12 NO-GO.
+
+## Continuidad INT-F03.7A.1 — 27/11/2026
+
+Contrato ajustado según hallazgos administrativos reportados; prototipo y pruebas de PostgreSQL 18.6 ejecutados solo en clúster inventado efímero y eliminado, con resultados y límites en [contrato](../f2/propuestas-int-f03-7/CONTRATO.md#resultado-técnico-local-int-f037a1). La autorización por usuario y recurso es sintética; Data debe definir el predicado real y revisar accesos directos, campos de unidad, densidad y significado del cero. Sin migración instalable ni transporte productivo. NET-08-QA conservado; SP-12 NO-GO.

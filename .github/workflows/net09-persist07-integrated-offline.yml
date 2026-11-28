@@ -37,9 +37,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object docs/persist07/integration_review/20261126205235_persist07_sales_order_replica.sql)" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
           sha256sum -c docs/f2/net09-ro/migracion_revision/SHA256SUMS.txt
-          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 88
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 89
           git ls-files 'supabase/migrations/*.sql' | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort > /tmp/p07-local-versions.txt
-          diff -u docs/persist07/integration_review/hosted_migration_versions_after_install_20261128.txt /tmp/p07-local-versions.txt
+          diff -u docs/persist07/integration_review/hosted_migration_versions_after_control_20261128.txt /tmp/p07-local-versions.txt
           cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
           docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
           node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
@@ -62,7 +62,7 @@ jobs:
           pg -c 'select version()' -f /tmp/net09/f3c_arranque_pg17.sql
           for f in supabase/migrations/*.sql; do
             # Legacy NET09 matrix intentionally replays the pre-install 87-version baseline.
-            [ "$(basename "$f")" != "20261128181532_persist07_sales_order_replica.sql" ] || continue
+            case "$(basename "$f")" in 20261128181532_persist07_sales_order_replica.sql|20261128190329_persist07_worker_control.sql) continue ;; esac
             echo "Applying $(basename "$f")"
             # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
             # ejecutarse en una transacción, como en el migrador.
@@ -231,7 +231,7 @@ jobs:
           enabled = false
           TOML
           cp -R supabase/migrations "$RUNNER_TEMP/net09-stack/supabase/migrations"
-          rm "$RUNNER_TEMP/net09-stack/supabase/migrations/20261128181532_persist07_sales_order_replica.sql"
+          rm "$RUNNER_TEMP/net09-stack/supabase/migrations/20261128181532_persist07_sales_order_replica.sql" "$RUNNER_TEMP/net09-stack/supabase/migrations/20261128190329_persist07_worker_control.sql"
           node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
           cp /tmp/net09-sanitized-migrations/*.sql "$RUNNER_TEMP/net09-stack/supabase/migrations/"
           if ! npx --yes supabase@2.117.0 start --workdir "$RUNNER_TEMP/net09-stack" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/net09-stack-start.log" 2>&1; then
@@ -311,7 +311,7 @@ jobs:
           test "$(git hash-object "$p/20261126205235_persist07_sales_order_replica.sql")" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
           test "$(git hash-object "$p/WORKER_RECOVERY_INSTALL_CANDIDATE.sql")" = 2fc157d3c03e378578656b515dae65010f085eaf
           { cat "$p/20261126205235_persist07_sales_order_replica.sql"; printf '\n'; cat "$p/WORKER_RECOVERY_INSTALL_CANDIDATE.sql"; } | cmp - "$p/release_candidate/20261126205235_persist07_sales_order_replica.sql"
-          git ls-files 'supabase/migrations/*.sql' | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort | diff -u "$p/hosted_migration_versions_after_install_20261128.txt" -
+          git ls-files 'supabase/migrations/*.sql' | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort | diff -u "$p/hosted_migration_versions_after_control_20261128.txt" -
           cmp "$p/release_candidate/20261126205235_persist07_sales_order_replica.sql" "supabase/migrations/20261128181532_persist07_sales_order_replica.sql"
       - name: Bootstrap disposable database
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
@@ -374,7 +374,8 @@ jobs:
           PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261128181532_persist07_sales_order_replica.sql
       - name: Install closed control gate and validate effective permissions
         run: |
-          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist07/integration_review/WORKER_CONTROL_INSTALL_CANDIDATE.sql
+          cmp docs/persist07/integration_review/WORKER_CONTROL_INSTALL_CANDIDATE.sql supabase/migrations/20261128190329_persist07_worker_control.sql
+          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261128190329_persist07_worker_control.sql
           psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07WorkerControl.disposable.sql
       - name: Exercise controlled enable and emergency close
         run: |

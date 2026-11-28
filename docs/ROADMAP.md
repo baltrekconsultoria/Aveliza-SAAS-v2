@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## F5B — avance 28/11/2026
+
+Gate y migration list PASS comunicados, excepción sin respaldo aceptada por Data según respuesta al operador; recuperación coordinada con Data, sin garantía de restauración. Referencia individual saneada Advisors disponible en rama de coordinación. Pendientes exposición y runtime, revisión de columnas, dry-run único, aplicación y postflight. Mantener cierre P07 y planificación independiente. No repetir QA.
+
 ## F5B — 28/11/2026
 
 Diagnóstico administrativo SELECT favorable; falta conexión del instalador, gate, dry-run, revisión completa de configuración/exposición y cierre de recuperación. Data declara ausencia de cambios y worker desactivado; solicita omitir respaldo inexistente. La excepción no constituye mecanismo de recuperación. Registrar aceptación y responsable explícitos, preferir respaldo privado verificable si viable. No instalar todavía. Mantener F5A y F3D certificados; no repetir QA.

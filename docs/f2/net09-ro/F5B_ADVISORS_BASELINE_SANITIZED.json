@@ -1,0 +1,623 @@
+{
+  "scope": "security advisors pre-installation F5B; sanitized individual keys only; no raw responses or credentials",
+  "observed_at": "2026-11-28T23:05:36.944Z",
+  "historical_comparison": "not available at individual level",
+  "findings": [
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "persist06_cloud_identity",
+      "object": "fleet_units",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "persist06_cloud_inventory",
+      "object": "action_grants",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "persist06_cloud_inventory",
+      "object": "load_readiness",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "persist06_cloud_inventory",
+      "object": "permission_audit_events",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "persist06_cloud_inventory",
+      "object": "permission_operations",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "public",
+      "object": "fleet_unit_fuel_types",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "public",
+      "object": "fuel_types",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "public",
+      "object": "route_operation_requests",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_arrivals",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_audit_events",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_buckets",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_demands",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_operation_receipts",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_receipts",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_reservation_lines",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_reservations",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2",
+      "object": "inventory_returns",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_inventory_qa",
+      "object": "assertion_key",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_p06_qa",
+      "object": "action_grants",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_p06_qa",
+      "object": "assignments",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_p06_qa",
+      "object": "audit_events",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_p06_qa",
+      "object": "loads",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "rls_enabled_no_policy",
+      "level": "INFO",
+      "schema": "t2_p06_qa",
+      "object": "principals",
+      "arguments": null,
+      "type": "table"
+    },
+    {
+      "rule": "anon_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "farm_reference_media_prevent_reassignment",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "anon_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "vehicle_mileage_fuel_logs_compute_reading",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "admin_fleet_unit_fuel_config",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "admin_monthly_mileage_fuel_report",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "admin_set_fleet_unit_fuel_types",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "admin_set_user_active",
+      "arguments": "target_user_id uuid, active boolean, correlation_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "admin_set_user_role",
+      "arguments": "target_user_id uuid, new_role public.app_role, correlation_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "annul_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "arrive_at_farm",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "assign_purchase_order_purchasing_company",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "cancel_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "complete_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "create_purchase_order_commercial",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "create_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "current_user_role",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_add_farm_note",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_create_mileage_fuel_log",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_mileage_log_vehicle_options",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_my_mileage_fuel_logs",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_my_routes",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "driver_route_detail",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "farm_driver_can_upload_media",
+      "arguments": "p_farm_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "farm_driver_has_route_to_farm",
+      "arguments": "p_farm_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "farm_reference_media_prevent_reassignment",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "file_asset_can_finalize",
+      "arguments": "p_file_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "file_asset_can_upload",
+      "arguments": "p_entity_type text, p_entity_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "file_asset_can_view",
+      "arguments": "p_entity_type text, p_entity_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "finish_loading_and_depart",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "is_active_user",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "is_admin",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "list_routes_operational",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "mileage_log_owned_by_current_driver",
+      "arguments": "p_log_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "mileage_log_photo_path_authorized",
+      "arguments": "p_log_id uuid, p_path_fleet_unit_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "next_route_departure_order",
+      "arguments": "p_route_date date, p_check_departure_order integer",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "preview_route_allocation",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "purchase_order_commercial_detail",
+      "arguments": "p_purchase_order_id text",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "purchase_order_commercial_list",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "purchase_order_latest_supplier_product_price",
+      "arguments": "p_supplier_id uuid, p_product_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "purchase_order_operational_detail",
+      "arguments": "p_purchase_order_id text",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "purchase_order_operational_list",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "reactivate_driver_fleet_assignment",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "route_detail",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "set_display_name",
+      "arguments": "new_display_name text",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "start_loading",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "start_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "update_completed_route_actuals",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "update_purchase_order_commercial",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "update_purchase_order_logistics",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "update_route",
+      "arguments": "p_payload jsonb",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "vehicle_mileage_fuel_logs_compute_reading",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "warehouse_t2_qa_get_context",
+      "arguments": "p_purchase_order_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "warehouse_t2_qa_get_route_context",
+      "arguments": "p_route_id uuid",
+      "type": null
+    },
+    {
+      "rule": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "schema": "public",
+      "object": "warehouse_t2_qa_list_contexts",
+      "arguments": "",
+      "type": null
+    },
+    {
+      "rule": "auth_leaked_password_protection",
+      "level": "WARN",
+      "schema": null,
+      "object": "Auth",
+      "arguments": null,
+      "type": "auth"
+    }
+  ]
+}

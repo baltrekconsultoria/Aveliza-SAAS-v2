@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## F5B — 28/11/2026
+
+Diagnóstico administrativo SELECT favorable; falta conexión del instalador, gate, dry-run, revisión completa de configuración/exposición y cierre de recuperación. Data declara ausencia de cambios y worker desactivado; solicita omitir respaldo inexistente. La excepción no constituye mecanismo de recuperación. Registrar aceptación y responsable explícitos, preferir respaldo privado verificable si viable. No instalar todavía. Mantener F5A y F3D certificados; no repetir QA.
+
 ## C4 — autorización general comunicada, 28/11/2026
 
 Proceder directamente sobre producción, sin repetir QA ya certificada, según respuesta de Data comunicada por el operador. Orden preferente NET-09 y luego PERSIST-07; delegación operativa general, no omisión de controles. F5B preflight/dry-run y, solo con ventana exclusiva y recuperación acreditadas, instalación/postflight. F5C/F6 requieren identidad, recursos, vencimiento y sitio expresamente delimitados. No activar worker durante cambio de esquema; cerrar certificación P07.3B.5C.1E.4 antes de primera página. D3 separada, sin scheduler hasta conciliación. Mantener las secciones anteriores como evidencia histórica.

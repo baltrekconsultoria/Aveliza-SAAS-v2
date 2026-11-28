@@ -4,6 +4,10 @@ Fecha: 26/11/2026
 Rama: `feat/f2-t2-persistence-foundation-20261125`  
 Estado: proyección pura y modelo SQL PASS en PostgreSQL 17 desechable; sin migración ni escritura alojada.
 
+## Contexto operativo comunicado por Data — 28/11/2026
+
+La sincronización de pedidos de venta tiene frecuencia objetivo de **5 minutos**. Una antigüedad superior a **15 minutos** debe bloquear nuevas operaciones dependientes de esos pedidos. La secuencia prevista es certificación inicial QA y, posteriormente, lectura productiva sujeta a su autorización. La conservación del historial original sigue pendiente de aprobación específica. Estas decisiones no autorizan instalación, acceso productivo ni activación del worker. El umbral de la réplica de ventas no se incorpora automáticamente a NET-09-RO, que consulta rutas y compras T1.
+
 ## Decisión arquitectónica confirmada
 
 - SharePoint Lists alimentadas por Power Apps siguen siendo la fuente oficial de los pedidos de venta y de sus modificaciones comerciales.

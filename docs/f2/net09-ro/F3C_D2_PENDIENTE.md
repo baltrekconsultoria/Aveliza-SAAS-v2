@@ -1,6 +1,8 @@
-# NET-09-RO: paquete D2 en preparación — NO AUTORIZAR INSTALACIÓN
+# NET-09-RO: paquete D2 preparado — instalación aún no autorizada
 
 Destino previsto: proyecto Aveliza comunicado por el operador. La candidata versionada fuera del flujo automático está identificada y certificada parcialmente; no está autorizada para instalación. Los controles y vías pendientes se detallan más abajo.
+
+La sección de dictamen más reciente sustituye los estados históricos de preparación cuando difieren; la instalación sigue sin autorización.
 
 Referencia de integridad de los **archivos Git de ensayo** en el SHA `f7c997ac1a6ced611920d1a54c44178322a5e397` (SHA256 de los bytes del blob Git, con LF):
 
@@ -43,3 +45,11 @@ La solicitud futura consolidada identificará proyecto, hash, responsable y vent
 Preparación F5: `t1-read-local.html` tiene build separada `dist/t1-local`, requiere flags explícitos, perfil dedicado y sesión en memoria; `netlify.toml` actual corresponde al simulador QA e ignora builds, no configura el sitio conectado. Preparar CSP específica que limite `connect-src` al origen Supabase aprobado y cabeceras de seguridad; revisar caché y que el artefacto sintético y NET-08 queden separados. Comprobar que el canal administrativo permite alta y activación sin rol temporal. El guion real debe limitar fecha, página y ruta concedida, probar otra no concedida y revocación, y no registrar datos comerciales. No hay build conectada ni deploy.
 
 Reanudación: [configuración conectada propuesta](netlify.conectado.propuesta.toml) separada y deshabilitada con `ignore`, pendiente de validación CSP y de sitio; no es configuración activa ni despliegue. Los tres inventarios se ejecutaron en fixture PG18; falta validación PG17 de sus resultados y del catálogo real. El [run 46155486699](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46155486699) pasó la aplicación y registro de la candidata con el migrador normal 2.117.0 en stack local, más repetición sin duplicar historial; el flujo alojado sigue sin ensayar y no se usó `migration repair`. El [run 46155091259](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46155091259) pasó Storage local real de kilometraje, con límites en la [matriz](F3C_EDGE_ALCANCE.md).
+
+## Dictamen para solicitud D2 — 28/11/2026
+
+**GO para presentar la solicitud D2 consolidada**, sujeto a los controles y decisiones de la ventana. No es autorización de instalación, de acceso real ni de publicación. La [matriz de vías](F3C_EDGE_ALCANCE.md) documenta los ensayos PG17, las reconstrucciones y las dependencias simuladas. El gate de parada automática de catálogo pasó en [46161274239](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46161274239); la [preparación de ventana](F3C_PREFLIGHT_POSTFLIGHT.md) exige detenerse también ante cualquier discrepancia de las revisiones manuales. Los ensayos previos sobre la candidata intacta conservan su alcance.
+
+La solicitud única deberá identificar proyecto, SHA-256 `1b468a923ee7811876cefb8097b13646cc40eb19b27c3c6741ff0d7bdca1382a`, responsable, ventana, responsable de recuperación, estrategia y condición de parada; alta individual nueva sin rol operativo temporal ni asociaciones históricas; concesiones mínimas por ruta/compra con vencimiento y revocación; certificación real acotada y tratamiento privado de evidencias; configuración conectada y deploy borrador. Debe confirmar que el canal Auth administrativo permite la secuencia de alta prevista y que la configuración y CSP del sitio cumplen el checklist antes de usarla. El dry-run y el preflight conectados se ejecutan solo en el alcance aprobado; instalación y consulta real requieren autorización explícita en D2.
+
+No se identificó una dependencia de despliegue Edge para estas correcciones SQL. Antes de la ventana deben cotejarse de nuevo versiones, hashes y configuración efectiva; cualquier cambio invalida la evidencia afectada y detiene la instalación. La promoción definitiva del artefacto es una decisión posterior y separada de la certificación real.

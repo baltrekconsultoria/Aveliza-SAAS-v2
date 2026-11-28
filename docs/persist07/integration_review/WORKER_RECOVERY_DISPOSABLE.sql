@@ -96,4 +96,11 @@ RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.p07_sales_worker_step(text,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.p07_sales_worker_step(text,text,uuid,text,jsonb) TO service_role;
+-- Worker is the sole service_role ingestion entrypoint in this review.
+REVOKE EXECUTE ON FUNCTION public.p07_sales_sync_start(uuid,text,text,text),
+ public.p07_sales_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
+ public.p07_sales_sync_fail(uuid,text),
+ persist07_sales_api.sync_start(uuid,text,text,text),
+ persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
+ persist07_sales_api.sync_fail(uuid,text) FROM service_role;
 COMMIT;

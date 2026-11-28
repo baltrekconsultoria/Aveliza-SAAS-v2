@@ -1,5 +1,37 @@
 # Estado del proyecto Aveliza
 
+**Corte de coordinación: 28/11/2026.** Documento de seguimiento; no es autorización de instalación, activación ni publicación. Se conserva la fotografía del 26/11 más abajo como histórica.
+
+## Situación actual y evidencia
+
+| Frente | Estado | Siguiente gate |
+|---|---|---|
+| NET-08-QA | Publicación QA sintética conservada, según operador | No modificar; no confundir con datos reales |
+| NET-09-RO (rutas/compras T1) | F4 offline y F3C.3E PASS en alcance ensayado; D2 preparado según Codex | Conciliar historial real de 89 versiones y vías nuevas P07; D2 no concedida |
+| PERSIST-07.3B.5A | Conectividad productiva Graph Delta acreditada por Data; diagnóstico de 600 cabeceras + 600 detalles, cero errores de adaptador, 3.836 s | Conciliación tras baseline; 149 incidencias de muestra (134 detalles sin cabecera en muestra, 14 títulos duplicados, 1 cabecera sin cliente); no asumir huérfanos definitivos |
+| PERSIST-07.3B.5B / 5C.1E.3 | Infraestructura productiva instalada y barrera de emergencia cerrada; 13 tablas actuales | Certificación final de concurrencia/recuperación/límites; autorización exclusiva de activación |
+| PERSIST-07.3B.5C.2 / 5D / 6 / 7 | Carga histórica, conciliación, scheduler y consumo SaaS pendientes | Data/TI dirige; no anticipar consumo productivo |
+| SP-12 / GO operativo general | NO-GO | Gates específicos y aceptación funcional |
+
+### Referencias verificadas
+- NET-09: rama [review/net09-ro-f3b-pg17](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/tree/review/net09-ro-f3b-pg17), HEAD observado `e69e39f0d906247d6dcab26f954842b1012bc61b`. Runs [46161274219](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46161274219) (NET09_R2_HANDLERS_REAL_SQL_PG17_PASS) y [46161274239](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46161274239) (NET09_PG17_PREFLIGHT_GATE_STOP_PASS), ambos SHA `e6375135fe01db0290671e70f262b8e594733a4d`. Piloto sintético, P06 y barreras Edge adicionales: resultados locales reportados por Codex, con reconstrucción parcial del catálogo y dependencias simuladas. [Paquete D2](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/e69e39f0d906247d6dcab26f954842b1012bc61b/docs/f2/net09-ro/F3C_D2_PENDIENTE.md).
+- Data: rama [review/net09-persist07-integrated-20261128](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/tree/review/net09-persist07-integrated-20261128), HEAD observado `55aea0dcd5d8784455a7cafaf1237f998b8be01e`, [run 46179186291](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46179186291) 11/11 jobs SUCCESS. No equivale a certificar NET-09 sobre las 89 migraciones: el replay NET-09 de esa rama usa el historial antiguo y candidata anterior.
+- Supabase SELECT-only: 89 migraciones, MD5 de lista ordenada `89b720a5218e6a3374cece9edd474168`; dos nuevas versiones: `20261128181532_persist07_sales_order_replica` (blob `bfbd2e9c74a90d271bf871be1144c847bf4fc06c`) y `20261128190329_persist07_worker_control` (blob `ae65c1016af944aa27e76f2a561afe877bb6bf6b`). 13 tablas en persist07_sales, worker_control.enabled=false, 0 EXECUTE efectivos service_role sobre funciones worker_step identificadas, 0 RPC NET-09 instaladas. No se verificaron valores de secretos ni se hizo ingestión.
+- 15 Edge Functions activas: los 13 paquetes previamente auditados conservan ezbr_sha256 según cotejo con F3C3_EDGE_PAQUETES.txt aunque sus números de versión difieren. Dos nuevas: persist07-graph-delta-probe y persist07-sales-worker (ambas v4 en catálogo consultado, JWT=true). Inspección estática: probe exige administrador activo; worker exige flag e invoke key server-side y utiliza control SQL. No se invocaron. Verificar configuración efectiva y pruebas negativas antes de D2.
+- Candidata NET-09 anterior: blob `8900aea5e0c03f9773989e853b651ba4d5e8e607`, SHA256 `1b468a923ee7811876cefb8097b13646cc40eb19b27c3c6741ff0d7bdca1382a`. Preflight solo admite 87 o un historial específico de 88: **NO-GO para instalar ese hash sobre 89**. Certificación local anterior conservada en su alcance; no es necesario repetir todos los ensayos sin cambio material.
+
+## Decisiones y responsabilidades
+- SharePoint/Power Apps fuente comercial oficial; Supabase réplica; frecuencia objetivo 5 min, antigüedad máxima 15 min antes de nuevas operaciones dependientes de ventas, QA antes de lectura productiva autorizada.
+- Retención: Data comunica aprobación, sin eliminación automática; duración y alcance exactos no incluidos en el traspaso, obtener del contrato de Data antes de implementar.
+- Data/TI mantiene worker, migraciones productivas, ingestión y conciliación; desarrollo NET-09 mantiene interfaz, transporte, SQL de lectura acotada y certificación. Una única coordinación de ventanas y un único historial versionado, sin operaciones concurrentes de cambio en Supabase.
+- NET-09 T1 no consume la réplica de ventas ni debe incorporar el umbral de frescura P07. No sustituir fuentes, no ampliar roles.
+- Próximos pasos en [Roadmap](ROADMAP.md). Este corte documental no altera código, ramas activas, Supabase ni Netlify.
+
+---
+
+## Fotografía histórica del 26/11/2026 (no vigente para los estados anteriores)
+
+
 **Corte de evidencia: 26/11/2026.** Este estado describe el candidato F2/T2 y el proyecto Supabase compartido. No equivale a GO productivo.
 
 ## Referencias de integración

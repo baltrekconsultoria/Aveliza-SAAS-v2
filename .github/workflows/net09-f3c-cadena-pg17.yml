@@ -48,6 +48,7 @@ jobs:
           cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
           docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
           docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
+          docker cp scripts/qa/db02nG4RealCascade.local.sql "$CONTAINER_ID:/tmp/g4_data.sql"
           docker cp _f3c_sales/supabase/migrations/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
           dbname=postgres
           pg() {
@@ -79,3 +80,5 @@ jobs:
           if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql
+          docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
+          pg -f /tmp/g4_integral.sql

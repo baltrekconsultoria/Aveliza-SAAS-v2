@@ -1,5 +1,16 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## F5B — revisión manual consolidada; dry-run aún no ejecutado
+
+ChatGPT comunica nueva lectura: 89 versiones y MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL cerrado, cero leases vigentes, cero tablas sin RLS en public/storage, 62 políticas y ausencia del rol y las dos RPC NET-09; exposición efectiva no obtenida del catálogo. No se interpreta el conteo de políticas como comparación semántica ni cero leases como prueba de drenaje externo. Permanecen vigentes el gate `NET09_PREFLIGHT_GATE_PASS` y `migration list` 89 remotas más única candidata pendiente, comunicados por el operador.
+
+[Revisión manual unificada](net09-ro/F5B_REVISION_MANUAL.md) y [consultas de catálogo preparadas](net09-ro/F5B_REVISION_MANUAL_SELECT.sql): ACL, membresías, RLS, propietarios, funciones y vistas; matriz de nombres de flags y allowlists derivada de handlers certificados sin valores secretos; evidencia Dashboard de exposición y comparación individual de Advisors; planes de parada y recuperación. Las consultas nuevas no se han ejecutado y la comparación humana no está cerrada. Se verificaron los hashes de los archivos Edge disponibles y 14 del handoff privado sin publicar bundles.
+
+[Dry-run preparado](net09-ro/F5B_DRY_RUN_PREPARADO.ps1) ahora exige salida exacta `NET09_F5A_CUT_VERIFIED_PASS count=90` y código 0 antes de solicitar contraseña o invocar CLI. Prueba focalizada con mocks locales: rechaza 89, marcador alterado y salida de error, acepta 90 hasta el punto de contraseña; no se invocó CLI ni red. La copia usada por migration list contenía un único metadato temporal `cli-latest`; se retiraron ese archivo y su directorio vacío tras verificar su contenido, y la copia real volvió a pasar con 90. La candidata permanece intacta y no se hizo dry-run o instalación.
+
+Data/TI gestiona ventana/exclusividad, confirmación de Alexis, estrategia de recuperación y aceptación del riesgo de la excepción de respaldo solicitada. No ejecutar dry-run hasta cerrar los controles correspondientes ni instalar mientras falte cualquier condición de parada. No activar worker, crear usuarios, consultar datos comerciales ni desplegar. NET-08 intacto; SP-12 NO-GO.
+
+
 ## F5B — migrador de lectura verificado; dry-run preparado
 
 El operador comunica `NET09_PREFLIGHT_GATE_PASS` y código 0 en PSQL Session pooler con la identidad prevista; separadamente ejecutó [migration list](net09-ro/F5B_PRUEBA_MIGRADOR.ps1), informó `F5B_MIGRATION_LIST_EXIT=0`, 89 versiones remotas coincidentes y `20261128194132` como única pendiente local. La CLI 2.117.0 aceptó el canal Session pooler/TLS y autenticación temporal para esa lectura. No es ejecución de Codex, no es dry-run, no acredita por sí sola la identidad interna de la sesión de CLI ni garantiza aplicación.

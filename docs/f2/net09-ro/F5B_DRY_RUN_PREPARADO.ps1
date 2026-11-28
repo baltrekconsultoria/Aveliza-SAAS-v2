@@ -11,8 +11,9 @@ if (-not (Test-Path -LiteralPath $taskCA -PathType Leaf)) { throw 'F5B_CA_NO_DIS
 Push-Location $taskRoot
 $taskBstr = [IntPtr]::Zero
 try {
-  node scripts/qa/net09F5aInstallCut.mjs verify
-  if ($LASTEXITCODE -ne 0) { throw 'F5B_CORTE_INVALIDO' }
+  $taskVerification = @(node scripts/qa/net09F5aInstallCut.mjs verify)
+  if ($LASTEXITCODE -ne 0 -or $taskVerification.Count -ne 1 -or $taskVerification[0].Trim() -cne 'NET09_F5A_CUT_VERIFIED_PASS count=90') { throw 'F5B_CORTE_INVALIDO' }
+  Write-Host 'NET09_F5A_CUT_VERIFIED_PASS count=90'
   $taskSecure = Read-Host 'Contraseña de base de datos (entrada oculta, no se guarda)' -AsSecureString
   if ($taskSecure.Length -eq 0) { throw 'F5B_CONTRASENA_VACIA' }
   $taskBstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($taskSecure)

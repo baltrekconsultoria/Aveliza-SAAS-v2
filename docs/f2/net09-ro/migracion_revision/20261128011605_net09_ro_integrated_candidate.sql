@@ -13,16 +13,16 @@ BEGIN
  IF NOT ((n=87 AND h='72e5949ca6d470e2707ab819c5218938') OR (n=88 AND h='295b8434bd4679d86d1d6f62992b574e')) THEN RAISE EXCEPTION 'NET09_HISTORY_DRIFT'; END IF;
  IF NOT has_schema_privilege(current_user,'auth','USAGE') OR NOT has_function_privilege(current_user,'auth.uid()','EXECUTE') OR NOT has_function_privilege(current_user,'auth.jwt()','EXECUTE') OR NOT has_table_privilege(current_user,'auth.sessions','SELECT') THEN RAISE EXCEPTION 'NET09_AUTH_ACL_DRIFT'; END IF;
  IF (SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace ns ON ns.oid=c.relnamespace WHERE ns.nspname='public' AND c.relname IN ('profiles','routes','purchase_orders','purchase_order_items','route_lines','notifications') AND c.relkind='r' AND c.relrowsecurity AND pg_get_userbyid(c.relowner)='postgres')<>6 THEN RAISE EXCEPTION 'NET09_TABLES_DRIFT'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='aveliza_net09_reader') OR EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='net09_t1_private')
+ OR to_regprocedure('public.t1_ro_routes_by_date_v1(date,integer,integer)') IS NOT NULL OR to_regprocedure('public.t1_ro_route_detail_v1(uuid,integer)') IS NOT NULL
+ OR EXISTS(SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace ns ON ns.oid=t.typnamespace WHERE ns.nspname='public' AND t.typname='app_role' AND e.enumlabel='net09_viewer')
+ THEN RAISE EXCEPTION 'NET09_ALREADY_EXISTS'; END IF;
  IF md5(pg_get_functiondef(to_regprocedure('public.is_active_user()'))) IS DISTINCT FROM 'd806d459b187bafd1a9caf68d00aecac'
  OR md5(pg_get_functiondef(to_regprocedure('public.farm_driver_has_route_to_farm(uuid)'))) IS DISTINCT FROM '96af5a301b0613aa3a742c2653752bad'
  OR md5(pg_get_functiondef(to_regprocedure('public.farm_driver_can_upload_media(uuid)'))) IS DISTINCT FROM '7fc5f6aa546f0506dd7a09dd01b9f382'
  OR md5(pg_get_functiondef(to_regprocedure('public.mileage_log_owned_by_current_driver(uuid)'))) IS DISTINCT FROM '999eada228a9d6b5c71bec7af0dfffe0'
  OR md5(pg_get_functiondef(to_regprocedure('public.mileage_log_photo_path_authorized(uuid,uuid)'))) IS DISTINCT FROM '600358bf379745ca39dc26321684281c'
  THEN RAISE EXCEPTION 'NET09_LEGACY_FUNCTION_DRIFT'; END IF;
- IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='aveliza_net09_reader') OR EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='net09_t1_private')
- OR to_regprocedure('public.t1_ro_routes_by_date_v1(date,integer,integer)') IS NOT NULL OR to_regprocedure('public.t1_ro_route_detail_v1(uuid,integer)') IS NOT NULL
- OR EXISTS(SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace ns ON ns.oid=t.typnamespace WHERE ns.nspname='public' AND t.typname='app_role' AND e.enumlabel='net09_viewer')
- THEN RAISE EXCEPTION 'NET09_ALREADY_EXISTS'; END IF;
 END
 $preflight$;
 create role aveliza_net09_reader nologin noinherit nosuperuser nocreatedb nocreaterole nobypassrls noreplication;

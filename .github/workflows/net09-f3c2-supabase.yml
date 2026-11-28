@@ -20,13 +20,14 @@ jobs:
     env:
       SUPABASE_TELEMETRY_DISABLED: '1'
       SUPABASE_NO_UPDATE_NOTIFIER: '1'
-      SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
-      npm_config_cache: ${{ runner.temp }}/net09-npm-cache
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Start isolated local stack and test Auth and PostgREST
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
@@ -53,6 +54,9 @@ jobs:
           node scripts/qa/net09SupabaseServices.qa.mjs
       - name: Stop and discard local stack
         if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
         run: |
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
           npx --yes supabase@2.117.0 stop --workdir "$RUNNER_TEMP/net09-stack" --no-backup >/dev/null 2>&1 || true

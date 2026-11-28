@@ -1,5 +1,18 @@
 # Continuidad por frente
 
+## NET-09-RO F5A — preparación local, 28/11/2026
+
+Responsable de ejecución, recuperación y ventana: por designar por TI/Data. Base `7ee8a9d0e9dd5c830b589f061a34aff283e6867d`, rama de revisión `review/net09-ro-f3b-pg17`; coordinación de solo lectura `e5c2810ba7d3cca5a504f4fe3b12a291a9623162` con C1/C2 cerrados y C4 actual. **Preparado para coordinación de D2; no autorizado para ejecutarla.** No se instaló en alojamiento, consultaron datos comerciales ni desplegó.
+
+[Corte/manifiesto y ventana](f2/net09-ro/F5A_PAQUETE_OPERATIVO.md) ([manifiesto](f2/net09-ro/F5A_MANIFIESTO_CORTE.txt)): 89 migraciones canónicas exactas y una candidata promovida solo en copia aislada, hash LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`; alteración deliberada del archivo rechazada. Copia sin vínculo productivo ni publicación. CLI 2.117.0 confirma `--dry-run` y `--skip-vault`; no se ejecutaron conectados.
+
+Alta y grants sintéticos: Auth/PostgREST local PG17, perfil nuevo inactivo/sin asociaciones ni grants, rol dedicado directo, activación, concesión individual con vencimiento, alcance cruzado denegado, vencimiento finito/duplicado/revocación y recuperación: PASS. Plantillas probadas solo con valores sintéticos. TI debe confirmar canal Auth que permita la secuencia y nombrar responsables; si no existe, parar y decidir cambio mínimo.
+
+Hosting separado propuesto: `vite.t1-local.config.ts` excluye el adaptador mock y usuarios de ejemplo solo del build aislado; no cambia Auth compartido ni NET-08. Navegador con origen sustituido por loopback solo en build QA y servicios externos bloqueados: PASS de Auth ficticio, siete columnas, una RPC por acción, denegación y respuesta tardía. Escáner sintético PASS y CSP/cabeceras preparadas, sin desplegar. TypeScript focalizado pasó; `tsc --noEmit` global falla en fixture Deno P06 preexistente. El build QA no certifica el artefacto conectado futuro. [Guion F6](f2/net09-ro/F6_GUION_CERTIFICACION.md).
+
+Próxima acción: presentar D2 consolidada y coordinar responsable/ventana, worker detenido y configuración efectiva. Dry-run y aplicación solo tras autorización; preflight/postflight y recuperación según el paquete. NET-08-QA intacto; SP-12 NO-GO; D3 independiente.
+
+
 ## NET-09 F3D.1 — cierre de evidencia y solicitud D2
 
 **GO para presentar D2, sin autorización de ejecución.** ChatGPT comunica historial alojado de 89 versiones (MD5 `89b720a5218e6a3374cece9edd474168`), worker SQL cerrado, sin EXECUTE de service_role sobre worker_step y sin RPC NET-09 instaladas; 13 hashes de paquete anteriores sin cambios, verify_jwt de 15 funciones, y seis archivos P07 alojados iguales al corte Data. Se cotejaron localmente los seis blobs Git del commit `55aea0dcd5d8784455a7cafaf1237f998b8be01e`; F3D ejecutó las barreras de tres archivos y sustituyó tres módulos posteriores por espías. El dictamen NO-GO de F3D más abajo queda como historial.

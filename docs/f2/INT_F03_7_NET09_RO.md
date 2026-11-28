@@ -1,5 +1,18 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## NET-09-RO F5A — preparación local, 28/11/2026
+
+Responsable de ejecución, recuperación y ventana: por designar por TI/Data. Base `7ee8a9d0e9dd5c830b589f061a34aff283e6867d`, rama de revisión `review/net09-ro-f3b-pg17`; coordinación de solo lectura `e5c2810ba7d3cca5a504f4fe3b12a291a9623162` con C1/C2 cerrados y C4 actual. **Preparado para coordinación de D2; no autorizado para ejecutarla.** No se instaló en alojamiento, consultaron datos comerciales ni desplegó.
+
+[Corte/manifiesto y ventana](net09-ro/F5A_PAQUETE_OPERATIVO.md) ([manifiesto](net09-ro/F5A_MANIFIESTO_CORTE.txt)): 89 migraciones canónicas exactas y una candidata promovida solo en copia aislada, hash LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`; alteración deliberada del archivo rechazada. Copia sin vínculo productivo ni publicación. CLI 2.117.0 confirma `--dry-run` y `--skip-vault`; no se ejecutaron conectados.
+
+Alta y grants sintéticos: Auth/PostgREST local PG17, perfil nuevo inactivo/sin asociaciones ni grants, rol dedicado directo, activación, concesión individual con vencimiento, alcance cruzado denegado, vencimiento finito/duplicado/revocación y recuperación: PASS. Plantillas probadas solo con valores sintéticos. TI debe confirmar canal Auth que permita la secuencia y nombrar responsables; si no existe, parar y decidir cambio mínimo.
+
+Hosting separado propuesto: `vite.t1-local.config.ts` excluye el adaptador mock y usuarios de ejemplo solo del build aislado; no cambia Auth compartido ni NET-08. Navegador con origen sustituido por loopback solo en build QA y servicios externos bloqueados: PASS de Auth ficticio, siete columnas, una RPC por acción, denegación y respuesta tardía. Escáner sintético PASS y CSP/cabeceras preparadas, sin desplegar. TypeScript focalizado pasó; `tsc --noEmit` global falla en fixture Deno P06 preexistente. El build QA no certifica el artefacto conectado futuro. [Guion F6](net09-ro/F6_GUION_CERTIFICACION.md).
+
+Próxima acción: presentar D2 consolidada y coordinar responsable/ventana, worker detenido y configuración efectiva. Dry-run y aplicación solo tras autorización; preflight/postflight y recuperación según el paquete. NET-08-QA intacto; SP-12 NO-GO; D3 independiente.
+
+
 Actualizado el 27/11/2026. Responsable de aprobación funcional y Data: por confirmar. Trabajo local sobre `feat/f2-int-f03-5-local-20261126`; el commit del presente documento identifica este corte. Sin integración remota, instalación ni despliegue de NET-09.
 
 ## Referencia publicada NET-08-QA

@@ -18,10 +18,13 @@ insert into net09_t1_private.route_grants(profile_id,route_id,purchase_order_id)
 set local session authorization authenticator;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000008","role":"authenticated","aud":"authenticated","is_anonymous":false,"exp":4102444800,"session_id":"90000000-0000-4000-8000-000000000008"}',true);
-do $$ declare p jsonb;d jsonb;begin
+do $$ declare p jsonb;d jsonb;k text[];begin
  p:=public.t1_ro_routes_by_date_v1('2031-02-03',20,0);if jsonb_array_length(p->'items')<>20 or (p->>'hasMore')::boolean is not true then raise exception 'F3C2_FIRST_PAGE';end if;
+ select array_agg(x order by x) into k from jsonb_object_keys(p->'items'->0) x;if k<>array['code','date','id','plate','purchaseCode','status','vehicleCode','vehicleId','version'] then raise exception 'F3C2_LIST_PROJECTION';end if;
  p:=public.t1_ro_routes_by_date_v1('2031-02-03',20,20);if jsonb_array_length(p->'items')<>1 or (p->>'hasMore')::boolean then raise exception 'F3C2_SECOND_PAGE';end if;
  d:=public.t1_ro_route_detail_v1('15000000-0000-4000-8000-000000000001',50);if jsonb_array_length(d->'lines')<>1 or (d->'lines'->0->>'assigned')::int<>5 or (d->'lines'->0->>'actual')::int<>0 or d ? 'price' then raise exception 'F3C2_DETAIL';end if;
+ select array_agg(x order by x) into k from jsonb_object_keys(d) x;if k<>array['code','commercialVersion','id','lines','linesHasMore','plate','purchaseCode','purchaseStatus','sourceCommercialVersion','status','supplier','syncedCommercialVersion','trailer','vehicleCode','vehicleId','version'] then raise exception 'F3C2_DETAIL_PROJECTION';end if;
+ select array_agg(x order by x) into k from jsonb_object_keys(d->'lines'->0) x;if k<>array['actual','assigned','density','id','product','productCode'] then raise exception 'F3C2_LINE_PROJECTION';end if;
  begin perform public.t1_ro_route_detail_v1('15000000-0000-4000-8000-000000000022',50);raise exception 'F3C2_CROSS_SCOPE';exception when sqlstate 'P0002' then null;end;
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000009","role":"authenticated","aud":"authenticated","is_anonymous":false,"exp":4102444800,"session_id":"90000000-0000-4000-8000-000000000009"}',true);

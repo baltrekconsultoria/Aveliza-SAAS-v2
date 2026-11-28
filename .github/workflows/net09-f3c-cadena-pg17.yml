@@ -8,6 +8,8 @@ on:
       - 'docs/f2/net09-ro/f3c_*.sql'
       - 'docs/f2/net09-ro/f3c2_*.sql'
       - 'docs/f2/net09-ro/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql'
+      - 'docs/f2/net09-ro/desactivacion_candidata.sql'
+      - 'docs/f2/net09-ro/recuperacion_candidata.sql'
       - 'docs/f2/net09-ro/backend_candidate.sql'
       - 'scripts/qa/db02nG4RealCascade.local.sql'
       - 'scripts/qa/net09F3cInventoryHandler.qa.ts'
@@ -85,6 +87,10 @@ jobs:
             app -c "insert into supabase_migrations.schema_migrations(version) values ('20261126205235')"
           fi
           app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql
+          if app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql >/tmp/net09-reinstall.log 2>&1; then echo 'Reinstallation should fail' >&2; exit 1; fi
+          grep -q NET09_ALREADY_EXISTS /tmp/net09-reinstall.log
+          app -f /tmp/net09/desactivacion_candidata.sql
+          app -f /tmp/net09/recuperacion_candidata.sql
           # El guard histórico exige postgres; la candidata NET09 exige otro nombre.
           docker exec -e PGPASSWORD=synthetic-ci-only "$CONTAINER_ID" psql -h 127.0.0.1 -U qa_ephemeral -d template1 -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE postgres RENAME TO net09_ro_disposable'
           dbname=net09_ro_disposable
@@ -92,6 +98,8 @@ jobs:
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql
           pg -f /tmp/net09/f3c2_rutas_positivas.sql
+          pg -f /tmp/net09/f3c2_training_verifier.sql
+          pg -f /tmp/net09/f3c2_p06_firmas.sql
           docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
           pg -f /tmp/g4_integral.sql 2>&1 | tee /tmp/f3c-g4.log
           grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' /tmp/f3c-g4.log

@@ -1,0 +1,3 @@
+96607ef2bcd9925b203d666202eb0129c3c50efebbf85bcdbca98d4d4b3cbd6c  docs/f2/net09-ro/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql
+70dba5f7e6949f09555f8b407c6958400d6878b765fd9bb4cf2058276023eed8  docs/f2/net09-ro/desactivacion_candidata.sql
+4b3a0475d81a6876a06920599cc9df9d1b2ee65af6c1a067f8157e8cebd9000a  docs/f2/net09-ro/recuperacion_candidata.sql

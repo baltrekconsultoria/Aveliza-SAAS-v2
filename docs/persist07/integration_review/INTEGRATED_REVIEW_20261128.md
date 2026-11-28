@@ -21,3 +21,11 @@ Estado: NO-GO instalación/publicación. SP-12 NO-GO. Sin worker, cron, secretos
 3. Pruebas de frescura: 0, 5, 15 y >15 minutos; ausencia de baseline; una lista atrasada; delta vacío exitoso; error 429/410; página parcial; reinicio, replay y concurrencia; timestamps futuros o inválidos; separación QA/productivo. El límite exacto se interpreta como permitido hasta 15 minutos inclusive, sujeto a ratificación funcional. No se implementa todavía el gate.
 4. Cerrar Edge divergentes, Storage/R2 y alta segura net09_viewer. Confirmar denegación de lectura ventas y acciones T2 a ese perfil.
 5. Entra app-only y permisos Graph efectivos, baseline/delta QA, identidad del worker, retención, dry-run CLI, autorización D2 y D3 quedan pendientes. No activar sincronización ni publicar.
+
+## 3B.3.4C — Política de frescura
+- Operador confirma 6/6 jobs del corte anterior PASS; Run ID no suministrado ni verificado independientemente.
+- La réplica existente mantiene last_header_sync_at y last_detail_sync_at sólo al completar la página final; baseline_ready_at se invalida en REBASELINE.
+- Se añade src/features/warehouseT2/persist07SalesFreshness.mjs y scripts/qa/persist07SalesFreshness.qa.mjs. Constantes 300000/900000 ms. Usa la menor de las dos marcas de sincronización, valida baseline, scope, coherencia temporal y fechas futuras. No usa updated_at.
+- Se añade séptimo job sales-freshness-policy al workflow integrado. Resultado pendiente; no se declara PASS de este SHA.
+- Política pura, aún no conectada a RPC, UI ni comandos de negocio. Para el enforcement, leer replication_state PRODUCTIVE desde servidor y verificar en la misma transacción del nuevo comando dependiente de pedidos. No confiar en reloj del navegador ni en estado enviado por el cliente. Un error o rebaseline no debe refrescar marcas por sí mismo. Evaluar publicación parcial/consistencia de las dos listas en el diseño del worker.
+- Sin cambios en los blobs de migraciones candidatas, sin DDL/DML alojado, sin despliegue, cron, credenciales o acceso Graph conectado.

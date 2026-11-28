@@ -16,6 +16,7 @@ LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS $$
 DECLARE s persist07_sales.replication_state%ROWTYPE; t timestamptz;
 BEGIN
  PERFORM pg_catalog.pg_advisory_xact_lock(260625, 7347);
+ IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'P07_FRESHNESS_ISOLATION'; END IF;
  t:=clock_timestamp();
  SELECT * INTO s FROM persist07_sales.replication_state WHERE scope='SYNTHETIC_QA';
  IF NOT FOUND OR s.baseline_ready_at IS NULL OR s.header_baseline_completed_at IS NULL OR s.detail_baseline_completed_at IS NULL

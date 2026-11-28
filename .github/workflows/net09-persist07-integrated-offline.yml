@@ -1,0 +1,213 @@
+name: Integrated NET09 PERSIST07 offline review
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-persist07-integrated-20261128]
+permissions:
+  contents: read
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [base-net09, base-sales-net09, base-net09-sales]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: qa_ephemeral
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U qa_ephemeral -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Rebuild versioned migrations and exercise security gate
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object docs/persist07/integration_review/20261126205235_persist07_sales_order_replica.sql)" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
+          sha256sum -c docs/f2/net09-ro/migracion_revision/SHA256SUMS.txt
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 87
+          cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
+          docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          for f in /tmp/net09-sanitized-migrations/*.sql; do docker cp "$f" "$CONTAINER_ID:/tmp/migrations/$(basename "$f")"; done
+          docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
+          docker cp scripts/qa/db02nG4RealCascade.local.sql "$CONTAINER_ID:/tmp/g4_data.sql"
+          docker cp docs/persist07/integration_review/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
+          dbname=postgres
+          pg() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U qa_ephemeral -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
+          }
+          app() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U postgres -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
+          }
+          test "$(pg -Atqc "select inet_server_addr() = '127.0.0.1'::inet")" = t
+          test "$(pg -Atqc 'show server_version_num' | cut -c1-2)" = 17
+          echo "Candidate $GITHUB_SHA, order $ORDER, replica 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf"
+          pg -c 'select version()' -f /tmp/net09/f3c_arranque_pg17.sql
+          for f in supabase/migrations/*.sql; do
+            echo "Applying $(basename "$f")"
+            # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
+            # ejecutarse en una transacción, como en el migrador.
+            app --single-transaction -f "/tmp/migrations/$(basename "$f")"
+            version="$(basename "$f" | cut -c1-14)"
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('$version')"
+          done
+          echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
+          if [ "$ORDER" = base-sales-net09 ]; then
+            app --single-transaction -f /tmp/sales.sql
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('20261126205235')"
+          fi
+          app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql
+          if app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql >/tmp/net09-reinstall.log 2>&1; then echo 'Reinstallation should fail' >&2; exit 1; fi
+          grep -q NET09_ALREADY_EXISTS /tmp/net09-reinstall.log
+          app -f /tmp/net09/desactivacion_candidata.sql
+          app -f /tmp/net09/recuperacion_candidata.sql
+          # El guard histórico exige postgres; la candidata NET09 exige otro nombre.
+          docker exec -e PGPASSWORD=synthetic-ci-only "$CONTAINER_ID" psql -h 127.0.0.1 -U qa_ephemeral -d template1 -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE postgres RENAME TO net09_ro_disposable'
+          dbname=net09_ro_disposable
+          if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
+          echo 'F3C_INSTALL_ORDER_APPLIED'
+          pg -f /tmp/net09/f3c_cadena_completa.sql
+          pg -f /tmp/net09/f3c2_rutas_positivas.sql
+          pg -f /tmp/net09/f3c2_training_verifier.sql
+          pg -f /tmp/net09/f3c2_p06_firmas.sql
+          docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
+          pg -f /tmp/g4_integral.sql 2>&1 | tee /tmp/f3c-g4.log
+          grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' /tmp/f3c-g4.log
+          test "$(pg -Atqc 'select count(*) from t2.loads')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.action_grants')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.permission_audit_events')" = 0
+  postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p07-migration-disposable
+          POSTGRES_DB: aveliza_persist07_sales_migration_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist07_sales_migration_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist07_sales_migration_disposable
+      PGPASSWORD: p07-migration-disposable
+      P07_AUTHENTICATOR_PASSWORD: p07-authenticator-disposable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify staged migration and isolated environment
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          target=docs/persist07/integration_review/20261126205235_persist07_sales_order_replica.sql
+          test "$(git hash-object "$target")" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
+          echo "PERSIST07_MIGRATION_PATH=$target" >> "$GITHUB_ENV"
+      - name: Bootstrap Supabase-compatible prerequisites and create a managed non-superuser migration login
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
+      - name: Apply migration as managed postgres (NOSUPERUSER, CREATEROLE, BYPASSRLS)
+        env:
+          PGUSER: postgres_managed
+        run: psql -X -v ON_ERROR_STOP=1 -f "$PERSIST07_MIGRATION_PATH"
+      - name: Verify migration, RLS, identity, replay, rollback and rebaseline
+        env:
+          PGUSER: postgres_managed
+        run: node scripts/qa/persist07SalesOrderReplicaMigration.qa.mjs
+  graph-delta-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run SharePoint Graph Delta offline contract tests
+        run: npm run qa:persist07-sharepoint-delta
+      - name: Run source-preserving Sales Order replication contract tests
+        run: npm run qa:persist07-sales-order-replication
+      - name: Check Deno-compatible shared Edge module
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.5.6
+      - name: Type-check isolated Graph Delta module
+        run: deno check --no-config supabase/functions/_shared/warehouseT2SharePointDelta.ts
+      - name: Confirm no hosted Graph or Supabase changes
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          echo "Offline-only: no Microsoft Graph credentials, no network fetches, no Supabase writes, no deployment."
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Start isolated local stack and test Auth and PostgREST
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/net09-stack/supabase" "$SUPABASE_HOME"
+          cat > "$RUNNER_TEMP/net09-stack/supabase/config.toml" <<'TOML'
+          project_id = "net09-f3c2-disposable"
+          [db]
+          major_version = 17
+          [db.seed]
+          enabled = false
+          TOML
+          cp -R supabase/migrations "$RUNNER_TEMP/net09-stack/supabase/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          cp /tmp/net09-sanitized-migrations/*.sql "$RUNNER_TEMP/net09-stack/supabase/migrations/"
+          if ! npx --yes supabase@2.117.0 start --workdir "$RUNNER_TEMP/net09-stack" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/net09-stack-start.log" 2>&1; then
+            echo 'LOCAL_SUPABASE_START_FAILED: el stack o una migración no inició; revisar soporte de infraestructura.' >&2
+            grep -oE '[0-9]{14}_[a-z0-9_]+\.sql' "$RUNNER_TEMP/net09-stack-start.log" | tail -1 || true
+            exit 1
+          fi
+          npx --yes supabase@2.117.0 status --workdir "$RUNNER_TEMP/net09-stack" -o env >"$RUNNER_TEMP/net09-status.env" 2>/dev/null
+          set -a; . "$RUNNER_TEMP/net09-status.env"; set +a
+          export NET09_LOCAL_STACK=yes
+          node scripts/qa/net09SupabaseServices.qa.mjs
+      - name: Stop and discard local stack
+        if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
+        run: |
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          npx --yes supabase@2.117.0 stop --workdir "$RUNNER_TEMP/net09-stack" --no-backup >/dev/null 2>&1 || true

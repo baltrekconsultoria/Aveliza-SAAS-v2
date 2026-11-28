@@ -3,7 +3,7 @@ const lists=['TBR_CLIENTES','TBR_CLIENTES_DETALLE'];
 const strings={display_label:'Title',customer_name:'cliente',sales_status:'Estado_venta',product_name:'Producto0',bird_type:'Ave',supplier_name:'Proveedor',unit:'unidades'};
 const numbers={quantity:'cantidad',female_quantity:'cantidadhembra',male_quantity:'cantidadmacho',presale_quantity:'Cantidad_confirmada',presale_female_quantity:'Hembra_Confirmado',presale_male_quantity:'Macho_confirmado'};
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
-const safe=(value,endpoint)=>{try{const u=new URL(value),e=new URL(endpoint);return u.origin==='https://graph.microsoft.com'&&e.origin===u.origin&&u.pathname===e.pathname&&/^\/v1\.0\/sites\/[^/]+\/lists\/[^/]+\/items\/delta$/.test(u.pathname)&&!u.username&&!u.password&&!u.hash&&!u.port&&value.length<=32768}catch{return false}};
+const safe=(value,endpoint)=>{try{const u=new URL(value),e=new URL(endpoint);return u.origin==='https://graph.microsoft.com'&&e.origin===u.origin&&decodeURIComponent(u.pathname)===decodeURIComponent(e.pathname)&&/^\/v1\.0\/sites\/[^/]+\/lists\/[^/]+\/items\/delta$/.test(u.pathname)&&!u.username&&!u.password&&!u.hash&&!u.port&&value.length<=32768}catch{return false}};
 export function projectPage(value,list,kind){
  if(!Array.isArray(value)||!lists.includes(list)||!['BASELINE','DELTA','REBASELINE'].includes(kind))throw Error('GRAPH_INVALID_PAGE');
  const latest=new Map();

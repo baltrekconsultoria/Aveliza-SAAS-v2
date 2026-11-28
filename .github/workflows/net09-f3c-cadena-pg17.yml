@@ -75,6 +75,7 @@ jobs:
           dbname=net09_ro_disposable
           app -f /tmp/net09/backend_candidate.sql
           app -f /tmp/net09/f3c_t2_correccion_local.sql
+          app -f /tmp/net09/f3c_p07_correccion_local.sql
           if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql

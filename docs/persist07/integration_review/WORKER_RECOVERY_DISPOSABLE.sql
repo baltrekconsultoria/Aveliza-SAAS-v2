@@ -50,6 +50,13 @@ BEGIN
   IF r.error_code='GRAPH_410' OR r.run_kind='REBASELINE' AND r.status='FAILED' THEN RAISE EXCEPTION 'P07_WORKER_MANUAL_REBASELINE'; END IF;
   k:=CASE WHEN c.cursor_state='DELTA' THEN 'DELTA' WHEN c.cursor_state='NEXT_PAGE' THEN r.run_kind ELSE 'BASELINE' END;
   RETURN persist07_sales_api.sync_start(gen_random_uuid(),p_scope,p_list,k);
+ ELSIF p_op='GRAPH_EXPIRED' THEN
+  IF w.pending IS NOT NULL THEN RAISE EXCEPTION 'P07_WORKER_PENDING'; END IF;
+  SELECT * INTO r FROM persist07_sales.source_sync_runs WHERE run_id=(p_payload->>'runId')::uuid AND scope=p_scope AND source_list=p_list AND status='RUNNING';
+  IF NOT FOUND THEN RAISE EXCEPTION 'P07_WORKER_RUN_MISMATCH'; END IF;
+  PERFORM persist07_sales_api.sync_fail(r.run_id,'GRAPH_410');
+  UPDATE persist07_sales.replication_state SET baseline_ready_at=NULL,updated_at=clock_timestamp() WHERE scope=p_scope;
+  RETURN '{}'::jsonb;
  ELSIF p_op='SAVE' THEN
   IF w.pending IS NOT NULL OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
    OR octet_length(p_payload::text)>8388608 OR p_payload->>'scope' IS DISTINCT FROM p_scope OR p_payload->>'list' IS DISTINCT FROM p_list

@@ -1,5 +1,7 @@
 # NET-09 F5A — paquete operativo de ventana, aún no autorizado
 
+El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.
+
 Estado: preparación local, sin enlace ni dry-run conectado. C1/C2 cerrados en planificación de coordinación `e5c2810ba7d3cca5a504f4fe3b12a291a9623162`; C4 requiere coordinación Data/TI. El operador informó 89 versiones y worker cerrado; repetir la comprobación en la ventana. D2 sigue sin conceder.
 
 ## Corte reproducible y aislamiento

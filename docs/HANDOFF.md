@@ -1,5 +1,7 @@
 # Continuidad por frente
 
+El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.
+
 ## NET-09-RO F5A — preparación local, 28/11/2026
 
 Responsable de ejecución, recuperación y ventana: por designar por TI/Data. Base `7ee8a9d0e9dd5c830b589f061a34aff283e6867d`, rama de revisión `review/net09-ro-f3b-pg17`; coordinación de solo lectura `e5c2810ba7d3cca5a504f4fe3b12a291a9623162` con C1/C2 cerrados y C4 actual. **Preparado para coordinación de D2; no autorizado para ejecutarla.** No se instaló en alojamiento, consultaron datos comerciales ni desplegó.

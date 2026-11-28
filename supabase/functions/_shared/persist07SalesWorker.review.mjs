@@ -25,7 +25,9 @@ export function createSalesWorker({scope,endpoints,port,graph,journal,productive
           !['INITIAL','NEXT_PAGE','DELTA'].includes(run.cursor_state)) throw Error('WORKER_RUN_MISMATCH');
         const url=run.cursor_url??endpoints[list];
         if((run.cursor_state==='INITIAL') !== (run.cursor_url==null) || !safe(url,endpoints[list])) throw Error('WORKER_CURSOR_DENIED');
-        const page=await graph.readProjectedPage({scope,list,url,run});
+        let page;
+        try{page=await graph.readProjectedPage({scope,list,url,run})}
+        catch(error){if(error?.message==='GRAPH_410'&&port.graphExpired)await port.graphExpired({lease,runId:run.run_id});throw error}
         if(page.scope!==scope || page.list!==list || !safe(page.nextCursor,endpoints[list]) ||
           typeof page.final!=='boolean' || (!page.final && page.nextCursor===url) ||
           !Array.isArray(page.items) || !Array.isArray(page.issues)) throw Error('WORKER_PAGE_DENIED');

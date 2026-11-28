@@ -21,6 +21,7 @@ end $$;
 -- Solo en este ensayo, forzar control ON y exponer el helper para verificar
 -- su predicado directamente; ambos cambios se revierten con ROLLBACK.
 update persist06_cloud_gate.control set enabled=true,expires_at=now()+interval '1 hour' where singleton;
+grant usage on schema persist07_identity_review to authenticated;
 grant execute on function persist07_identity_review.live_actor(boolean) to authenticated;
 set local session authorization authenticator;
 set local role authenticated;

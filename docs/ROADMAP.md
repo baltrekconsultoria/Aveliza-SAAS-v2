@@ -2,12 +2,16 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## Actualización F3D.1 — 28/11/2026
+
+C1 y C2 cerrados en el alcance certificado; C2 equivale a F3D/F3D.1 (no repetir). C3 permanece a cargo de Data y C4 es el siguiente hito de NET-09. [Solicitud D2](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/7ee8a9d0e9dd5c830b589f061a34aff283e6867d/docs/f2/net09-ro/F3D1_SOLICITUD_D2.md) lista para presentar, aún no concedida. Priorizar NET-09 antes de activar P07 si ambas ventanas pueden coordinarse; no bloquear Data indefinidamente. Confirmar responsable de instalación/recuperación, ventana, estrategia de respaldo y recuperación, identidad, recursos, vencimiento y sitio aislado; autorización expresa y controles de parada antes de cualquier acción correspondiente. Preflight, dry-run, postflight, F5/F6 y D3 no ejecutados. No repetir certificaciones sin cambio material.
+
 ## Plan vigente de convergencia
 
 | Orden / frente | Actividad | Criterio de cierre |
 |---|---|---|
-| C1 — NET-09 / Data | Conciliación del corte remoto de ambos trabajos; preservar 89 migraciones canónicas, no aplicar versiones reservadas antiguas | Historial exacto y blobs, comparación de ramas y conflictos, sin merge de ramas activas ni despliegue |
-| C2 — NET-09 | Adaptar únicamente la precondición de historial a la base real; revisar nuevas RPC, roles, RLS, worker_control y Edge P07 | Nueva versión asignada por CLI posterior a la última migración, hash nuevo, prueba de 89→90 en PG17 desechable; gate rechaza historial distinto, rollback/desactivación/recuperación, denegación NET-09 en vías nuevas y regresiones afectadas |
+| C1 — NET-09 / Data (PASS) | Conciliación del corte remoto de ambos trabajos; preservar 89 migraciones canónicas, no aplicar versiones reservadas antiguas | Historial exacto y blobs, comparación de ramas y conflictos, sin merge de ramas activas ni despliegue |
+| C2 — NET-09 (PASS F3D/F3D.1) | Adaptar únicamente la precondición de historial a la base real; revisar nuevas RPC, roles, RLS, worker_control y Edge P07 | Nueva versión asignada por CLI posterior a la última migración, hash nuevo, prueba de 89→90 en PG17 desechable; gate rechaza historial distinto, rollback/desactivación/recuperación, denegación NET-09 en vías nuevas y regresiones afectadas |
 | C3 — Data / PERSIST-07.3B.5C.1E.4 | Certificación final previa a activar | Evidencia de concurrencia, recuperación, CAS/replay, límites y parada; retención documentada sin borrado automático; preflight actualizado; no cambiar flag ni grants por inferencia |
 | C4 — TI | Coordinar ventana exclusiva y orden efectivo. Si cambia el catálogo o las migraciones después de C2/C3, recertificar diferencial antes de ejecutar | D2 NET-09 y autorización de activación/carga P07 diferenciadas; responsable, alcance, hash, recuperación, parada y procedimiento exactos |
 | C5a — NET-09 F5/F6 | Solo con D2: migrador normal, dry-run de una única pendiente, postflight, nuevas identidades individuales net09_viewer sin rol operativo temporal, concesiones ruta/compra con vencimiento, prueba real acotada, hosting conectado aislado y borrador | Sin discrepancias ACL/RLS, versiones, advisors ni datos fuera de ámbito; una RPC por página y una por selección; denegación y revocación; NET-08 intacto |
@@ -15,7 +19,7 @@
 | C6 — Data 3B.6/7 | Programación cada 5 min y consumo de pedidos SaaS | Baseline y conciliación conformes, publicación consistente y bloqueo server-side de nuevas operaciones dependientes al superar 15 min; contrato y aceptación |
 | C7 — NET-09 F7 | Promoción del artefacto exacto certificado | D3 separada, aceptación funcional, smoke y rollback; no implica GO operativo T2 |
 
-C2 y C3 pueden avanzar localmente en paralelo; C5a y C5b se ejecutan serialmente bajo coordinación TI. No activar worker mientras se modifica esquema compartido. Si Data instala otra migración, actualizar preflight NET-09 y verificar de nuevo. El umbral de 15 minutos se refiere a ventas, no al lector de rutas/compras T1; medir frescura coherente de ambas listas y no el último intento (propuesta a ratificar). Mantener datos y bundles privados fuera de Git; registrar en GitHub SHA, hash, run, alcance de prueba, resultado, pendiente y responsable en cada corte. Las decisiones de retención y autorización se documentan por Data/TI, no se extrapolan desde una captura.
+C2 finalizado; C3 puede continuar mientras se coordina C4; C5a y C5b se ejecutan serialmente bajo coordinación TI. No activar worker mientras se modifica esquema compartido. Si Data instala otra migración, actualizar preflight NET-09 y verificar de nuevo. El umbral de 15 minutos se refiere a ventas, no al lector de rutas/compras T1; medir frescura coherente de ambas listas y no el último intento (propuesta a ratificar). Mantener datos y bundles privados fuera de Git; registrar en GitHub SHA, hash, run, alcance de prueba, resultado, pendiente y responsable en cada corte. Las decisiones de retención y autorización se documentan por Data/TI, no se extrapolan desde una captura.
 
 ## Metodología
 - GitHub es fuente de verdad de código, planning y evidencias; catálogo alojado de solo lectura para estado efectivo.

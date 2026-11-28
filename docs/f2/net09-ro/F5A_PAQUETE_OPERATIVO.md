@@ -1,5 +1,7 @@
 # NET-09 F5A — paquete operativo de ventana, aún no autorizado
 
+[Run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554), SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`: **PASS** focalizado de tipos Vite, navegador con origen sintético/red bloqueada e inspección del bundle y cabeceras propuestas; no se desplegó.
+
 El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.
 
 Estado: preparación local, sin enlace ni dry-run conectado. C1/C2 cerrados en planificación de coordinación `e5c2810ba7d3cca5a504f4fe3b12a291a9623162`; C4 requiere coordinación Data/TI. El operador informó 89 versiones y worker cerrado; repetir la comprobación en la ventana. D2 sigue sin conceder.
@@ -9,6 +11,9 @@ Estado: preparación local, sin enlace ni dry-run conectado. C1/C2 cerrados en p
 Desde la raíz del worktree y con los objetos Git de Data `55aea0dcd5d8784455a7cafaf1237f998b8be01e` disponibles, ejecutar:
 
 ```powershell
+# Si falta el commit Data, recuperar solo su referencia de auditoría:
+git fetch --no-tags https://github.com/baltrekconsultoria/Aveliza-SAAS-v2.git refs/heads/review/net09-persist07-integrated-20261128
+git cat-file -e '55aea0dcd5d8784455a7cafaf1237f998b8be01e^{commit}'
 node scripts/qa/net09F5aInstallCut.mjs prepare
 node scripts/qa/net09F5aInstallCut.mjs promote
 node scripts/qa/net09F5aInstallCut.mjs verify

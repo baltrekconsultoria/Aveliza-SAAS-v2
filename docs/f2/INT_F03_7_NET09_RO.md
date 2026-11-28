@@ -1,5 +1,7 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+[Run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554), SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`: **PASS** focalizado de tipos Vite, navegador con origen sintético/red bloqueada e inspección del bundle y cabeceras propuestas; no se desplegó.
+
 El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.
 
 ## NET-09-RO F5A — preparación local, 28/11/2026

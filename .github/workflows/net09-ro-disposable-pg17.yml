@@ -3,6 +3,21 @@ on:
   workflow_dispatch:
   push:
     branches: [review/net09-ro-f3b-pg17]
+    paths:
+      - 'docs/f2/net09-ro/backend_candidate.sql'
+      - 'docs/f2/net09-ro/migracion_revision/**'
+      - 'docs/f2/net09-ro/fixture_local.sql'
+      - 'docs/f2/net09-ro/fixture_f3a.sql'
+      - 'docs/f2/net09-ro/pruebas_local.sql'
+      - 'docs/f2/net09-ro/pruebas_f3a*.sql'
+      - 'docs/f2/net09-ro/enum_transaccion_local.sql'
+      - 'docs/f2/net09-ro/desactivacion_local.sql'
+      - 'docs/f2/net09-ro/reactivacion_local.sql'
+      - 'docs/f2/net09-ro/reversion_local.sql'
+      - 'docs/f2/net09-ro/regresion_local.sql'
+      - 'docs/f2/net09-ro/helpers_heredados_local.sql'
+      - 'docs/f2/net09-ro/file_assets_heredado_local.sql'
+      - 'docs/f2/net09-ro/rpc_heredadas_local.sql'
 permissions:
   contents: read
 jobs:

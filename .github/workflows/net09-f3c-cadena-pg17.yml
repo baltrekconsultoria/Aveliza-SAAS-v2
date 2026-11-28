@@ -1,0 +1,70 @@
+name: NET09 F3C versioned chain on disposable PG17
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-ro-f3b-pg17]
+    paths:
+      - '.github/workflows/net09-f3c-cadena-pg17.yml'
+      - 'docs/f2/net09-ro/f3c_*.sql'
+permissions:
+  contents: read
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [base-net09, base-sales-net09, base-net09-sales]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: qa_ephemeral
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: net09_ro_disposable
+        options: >-
+          --health-cmd "pg_isready -U qa_ephemeral -d net09_ro_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf
+          path: _f3c_sales
+          persist-credentials: false
+      - name: Rebuild versioned migrations and exercise security gate
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _f3c_sales rev-parse HEAD)" = 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 87
+          cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
+          docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
+          docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
+          docker cp _f3c_sales/supabase/migrations/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
+          pg() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U qa_ephemeral -d net09_ro_disposable -X -v ON_ERROR_STOP=1 "$@"
+          }
+          test "$(pg -Atqc "select inet_server_addr() = '127.0.0.1'::inet")" = t
+          test "$(pg -Atqc 'show server_version_num' | cut -c1-2)" = 17
+          echo "Candidate $GITHUB_SHA, order $ORDER, replica 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf"
+          pg -c 'select version()' -f /tmp/net09/f3c_arranque_pg17.sql
+          for f in supabase/migrations/*.sql; do
+            echo "Applying $(basename "$f")"
+            pg -c 'SET ROLE postgres' -f "/tmp/migrations/$(basename "$f")"
+          done
+          echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
+          if [ "$ORDER" = base-sales-net09 ]; then pg -c 'SET ROLE postgres' -f /tmp/sales.sql; fi
+          pg -c 'SET ROLE postgres' -f /tmp/net09/backend_candidate.sql
+          pg -c 'SET ROLE postgres' -f /tmp/net09/f3c_t2_correccion_local.sql
+          if [ "$ORDER" = base-net09-sales ]; then pg -c 'SET ROLE postgres' -f /tmp/sales.sql; fi
+          echo 'F3C_INSTALL_ORDER_APPLIED'
+          pg -f /tmp/net09/f3c_cadena_completa.sql

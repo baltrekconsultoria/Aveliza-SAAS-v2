@@ -1,5 +1,8 @@
 # NET-09-RO: paquete D2 preparado — instalación aún no autorizada
 
+[Run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816), SHA `f1c89524cc893d6834a1fe5363855caefb3b2234`: **PASS** del workflow diferencial en Supabase local PG17/CLI 2.117.0; confirmó SHA-256 de la candidata, 89→90, gates y Auth/PostgREST con denegación P07 y alcance T1. Se sustituyeron 14 semillas históricas por valores sintéticos en la copia temporal. Marcadores `NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS` y `NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS`. No verifica despliegue alojado.
+
+
 ## F3D — dictamen vigente de conciliación, 28/11/2026
 
 **NO-GO para solicitar D2 de instalación por ahora:** falta contrastar las dos Edge PERSIST-07 y la configuración efectiva de las 13 anteriores contra el despliegue actual. La consulta administrativa desde esta sesión devolvió HTTP 403. Las evidencias estáticas y las pruebas offline del corte Git no acreditan la identidad del paquete desplegado ni su configuración. El corte observado de 89 versiones también debe confirmarse de nuevo en la ventana; cualquier cambio detiene el proceso.

@@ -38,6 +38,8 @@ jobs:
           test "$(git hash-object docs/persist07/integration_review/20261126205235_persist07_sales_order_replica.sql)" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
           sha256sum -c docs/f2/net09-ro/migracion_revision/SHA256SUMS.txt
           test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 87
+          git ls-files 'supabase/migrations/*.sql' | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort > /tmp/p07-local-versions.txt
+          diff -u docs/persist07/integration_review/hosted_migration_versions_20261128.txt /tmp/p07-local-versions.txt
           cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
           docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
           node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
@@ -163,6 +165,13 @@ jobs:
         env:
           PGUSER: postgres_managed
         run: node scripts/qa/persist07SalesOrderReplicaMigration.qa.mjs
+      - name: Install recovery candidate as managed postgres
+        env:
+          PGUSER: postgres_managed
+        run: psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist07/integration_review/WORKER_RECOVERY_INSTALL_CANDIDATE.sql
+      - name: Verify installed infrastructure remains closed
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07InstallPostflight.disposable.sql
   graph-delta-offline:
     runs-on: ubuntu-latest
     timeout-minutes: 7

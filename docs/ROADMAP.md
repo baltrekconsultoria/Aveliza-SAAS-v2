@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## C4 — autorización general comunicada, 28/11/2026
+
+Proceder directamente sobre producción, sin repetir QA ya certificada, según respuesta de Data comunicada por el operador. Orden preferente NET-09 y luego PERSIST-07; delegación operativa general, no omisión de controles. F5B preflight/dry-run y, solo con ventana exclusiva y recuperación acreditadas, instalación/postflight. F5C/F6 requieren identidad, recursos, vencimiento y sitio expresamente delimitados. No activar worker durante cambio de esquema; cerrar certificación P07.3B.5C.1E.4 antes de primera página. D3 separada, sin scheduler hasta conciliación. Mantener las secciones anteriores como evidencia histórica.
+
 ## Actualización F5A — 28/11/2026
 
 F5A (preparación local de C5a) completada en el alcance ensayado. [Paquete operativo](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F5A_PAQUETE_OPERATIVO.md), [guion F6](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F6_GUION_CERTIFICACION.md), [CI frontend](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554) SUCCESS; HEAD `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d`. D2 enviada a Data por el operador; respuesta pendiente. C4 sigue abierto: no iniciar F5 conectado sin autorización, ventana y controles de parada. No generar nueva fase local sin cambio material. F5A no certifica hosting efectivo ni canal de alta alojado. TypeScript global pendiente en fixture Deno P06: resolver antes de integración general y revisar gate de CI antes de D3; tipos focalizados PASS. C3 sigue independiente bajo Data; coordinar orden, no bloquear su avance indefinidamente.

@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Documento de seguimiento; no es autorización de instalación, activación ni publicación. Se conserva la fotografía del 26/11 más abajo como histórica.
 
+## C4/D2 — autorización general comunicada por el operador, 28/11/2026
+
+Data respondió afirmativamente a la propuesta de delegación y orden NET-09 primero, PERSIST-07 después, indicando proceder directamente en producción y no repetir QA. Fuente: comunicación de Data reproducida por el operador; no se adjuntan credenciales. La autorización general no acredita por sí sola respaldo utilizable, ventana exclusiva, ausencia de ejecuciones en curso, responsables de recuperación, configuración runtime ni recursos/identidad/sitio concretos de F6. Antes de cualquier escritura, documentar estas condiciones según su alcance y detenerse si falta evidencia. D3/promoción definitiva, scheduler P07 y cambios fuera del alcance permanecen separados. Mantener NET-08-QA intacto y SP-12 NO-GO. SELECT-only reconfirmó 89 versiones, MD5 `89b720a5218e6a3374cece9edd474168`, worker_control.enabled=false, cero EXECUTE efectivos service_role sobre worker_step identificadas y cero RPC NET-09 instaladas; no se realizó el preflight integral ni dry-run. HEAD NET-09 `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d` conservado. Siguiente acción: F5B, preflight conectado y dry-run de la única candidata F3D, instalación solo si todas las precondiciones de la ventana y recuperación se acreditan. P07 continúa su planning existente, con certificación final obligatoria antes de activar el worker.
+
 ## Actualización F5A — 28/11/2026
 
 - F5A preparada localmente; D2 solicitada a Data por el operador, respuesta pendiente. No implica autorización de instalación ni consulta. HEAD NET-09 verificado `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d`; [run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554) SUCCESS, SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`, job isolated-frontend; marcadores de navegador offline y NET09_F5A_SYNTHETIC_BUNDLE_AND_HEADERS_PASS verificados en logs. Desde ese SHA solo cambiaron tres documentos.
@@ -21,7 +25,7 @@
 | Frente | Estado | Siguiente gate |
 |---|---|---|
 | NET-08-QA | Publicación QA sintética conservada, según operador | No modificar; no confundir con datos reales |
-| NET-09-RO (rutas/compras T1) | F4 offline, F3C/F3D cerrados en alcance certificado; F5A preparada; D2 solicitada a Data, respuesta pendiente | C4: autorización expresa y ventana exclusiva; preflight conectado pendiente |
+| NET-09-RO (rutas/compras T1) | F4 offline, F3C/F3D cerrados en alcance certificado; F5A preparada; autorización general D2 comunicada | C4/F5B: documentar ventana y recuperación, preflight conectado y dry-run; instalación condicionada |
 | PERSIST-07.3B.5A | Conectividad productiva Graph Delta acreditada por Data; diagnóstico de 600 cabeceras + 600 detalles, cero errores de adaptador, 3.836 s | Conciliación tras baseline; 149 incidencias de muestra (134 detalles sin cabecera en muestra, 14 títulos duplicados, 1 cabecera sin cliente); no asumir huérfanos definitivos |
 | PERSIST-07.3B.5B / 5C.1E.3 | Infraestructura productiva instalada y barrera de emergencia cerrada; 13 tablas actuales | Certificación final de concurrencia/recuperación/límites; autorización exclusiva de activación |
 | PERSIST-07.3B.5C.2 / 5D / 6 / 7 | Carga histórica, conciliación, scheduler y consumo SaaS pendientes | Data/TI dirige; no anticipar consumo productivo |

@@ -35,6 +35,7 @@ REVOKE ALL ON FUNCTION persist07_sales_api.assert_qa_fresh() FROM PUBLIC,anon,au
 GRANT EXECUTE ON FUNCTION persist07_sales_api.assert_qa_fresh() TO aveliza_p06_cloud_writer;
 -- Temporary membership to replace existing owned functions; no public API changes.
 GRANT aveliza_p07_sales_writer TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
+GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_writer;
 SET LOCAL ROLE aveliza_p07_sales_writer;
 CREATE OR REPLACE FUNCTION persist07_sales_api.sync_start(
   p_run_id uuid,p_scope text,p_source_list text,p_run_kind text
@@ -734,6 +735,7 @@ BEGIN
 END
 $$;
 RESET ROLE;
+REVOKE CREATE ON SCHEMA persist07_sales_api FROM aveliza_p07_sales_writer;
 REVOKE aveliza_p07_sales_writer FROM CURRENT_USER;
 CREATE OR REPLACE FUNCTION persist06_cloud_ops.command(a uuid,op text,p jsonb,k uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE l uuid; target uuid; aid uuid; rid uuid; lv bigint; tv bigint; cr text; tc text; av bigint; rv bigint; why text; h text;

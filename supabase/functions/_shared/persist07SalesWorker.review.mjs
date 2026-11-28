@@ -4,7 +4,7 @@ const scopes=['SYNTHETIC_QA','PRODUCTIVE'];
 function safe(url, endpoint) {
   try {const u=new URL(url), e=new URL(endpoint);
     return u.origin==='https://graph.microsoft.com' && e.origin===u.origin &&
-      u.pathname===e.pathname && /^\/v1\.0\/sites\/[^/]+\/lists\/[^/]+\/items\/delta$/.test(u.pathname) &&
+      decodeURIComponent(u.pathname)===decodeURIComponent(e.pathname) && /^\/v1\.0\/sites\/[^/]+\/lists\/[^/]+\/items\/delta$/.test(u.pathname) &&
       !u.username && !u.password && !u.hash && !u.port;
   } catch {return false;}
 }

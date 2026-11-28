@@ -1,0 +1,22 @@
+# SHA-256 de bytes descargados por CLI 2.117.0; parcial; no es hash del paquete del proveedor.
+# SharePoint spike: extracción incompleta (protección de ruta).
+10be430c3be9eff67a31fc83a7400f98a288aae4ab43920ec93cfde5783008d3  persist06-qa/supabase/functions/persist06-qa/index.js
+3faba08a34f6c36aa913f3781d8167549ba1b6b406ce786b224ba9247b5ec6a2  r2-access/supabase/functions/_shared/r2Client.ts
+40ce53e338e58c7d72578ebc637fcc515e3c66377d58d93a77ee1dab82d3b9b8  r2-access/supabase/functions/r2-access/index.ts
+0a039525d3580c02b34b9dae19f9556a343be2ed7f65026b370f0fa1c4527d48  r2-health/supabase/functions/_shared/r2Client.ts
+fb18ce93eb471a38ef044d894ec64a1684cdbcc066661c37db941a9b7d940885  r2-health/supabase/functions/r2-health/index.ts
+e74ea09c60d12714f60a1392f611048ccf59f43eac9e4215f67a38d59a8fa705  r2-upload-finalize/supabase/functions/_shared/r2Client.ts
+e48e76d5892734db7964fe0d840bab6977965a49747c53aaba9e660b8e010b8a  r2-upload-finalize/supabase/functions/r2-upload-finalize/index.ts
+e74ea09c60d12714f60a1392f611048ccf59f43eac9e4215f67a38d59a8fa705  r2-upload-init/supabase/functions/_shared/r2Client.ts
+b1e5738dd0919f47aaea47a4b4fe9f819be703af693401deaf9bfa02c0416fc9  r2-upload-init/supabase/functions/r2-upload-init/index.ts
+64995c8953f1f1d778f91697e7eaff3c7494f076fa06e12493a4f86f3d262c9f  t2-inventory-pilot/supabase/functions/t2-inventory-pilot/handler.ts
+337b3b9201f00485e2ff0327ce7ea87fcaa0b892567d0afc57f961d99d296ed8  t2-inventory-pilot/supabase/functions/t2-inventory-pilot/index.ts
+8fc671b8b22d78fbcdabdc70a338ca4baa4cf14185d32fe9fac3ef9a402cc075  t2-inventory-synthetic-pilot/supabase/functions/t2-inventory-synthetic-pilot/adapter.ts
+6a468c28aa890f0ebac3b9326e39109af00e9ae7f6ebfe0c495aed2feb242be9  t2-inventory-synthetic-pilot/supabase/functions/t2-inventory-synthetic-pilot/assertion.ts
+6c1e5d41c09d8d55171bf47f257b6658caf6371e75fd156d864cd77579ca90d7  t2-inventory-synthetic-pilot/supabase/functions/t2-inventory-synthetic-pilot/handler.ts
+f199ec8a635ff2fcfe5264d781f0d67185ef7e7fc1c7a1ff42d9ee642b78f84c  t2-inventory-synthetic-pilot/supabase/functions/t2-inventory-synthetic-pilot/index.ts
+fd98c59afa434179e4b77e9619385eba687f3e8520ae5127bd1d84010b5d720f  t2-permissions/supabase/functions/t2-permissions/index.ts
+b7e10ea455296f18d9179f91c2754acd0aafe39f71476b9f969e9ba2392b5dc4  warehouse-t2-sharepoint-qa-read/supabase/functions/warehouse-t2-sharepoint-qa-read/handler.ts
+7e61fe71be49578e459c0febd41c6ad128bdfbdf5a2bb40d917b20bba991a409  warehouse-t2-sharepoint-qa-read/supabase/functions/warehouse-t2-sharepoint-qa-read/index.ts
+ccac063e22ddeafa09a356c9c8a48dbc7dbd9506c33e96fb0b6f592dc26ff39d  warehouse-t2-sharepoint-spike/supabase/functions/_shared/warehouseT2SharePointSpike.ts
+353bba75a5b264c9536aab3f89ac27f84afa13d064bca56cadb772408dbb96a7  warehouse-t2-sharepoint-spike/supabase/functions/warehouse-t2-sharepoint-spike/index.ts

@@ -96,6 +96,11 @@ jobs:
             docker cp scripts/qa/persist07ServerFreshness.disposable.sql "$CONTAINER_ID:/tmp/freshness-test.sql"
             app -f /tmp/freshness.sql
             pg -f /tmp/freshness-test.sql
+            docker cp docs/persist07/integration_review/WORKER_RECOVERY_DISPOSABLE.sql "$CONTAINER_ID:/tmp/worker-recovery.sql"
+            docker cp scripts/qa/persist07WorkerRecovery.disposable.sql "$CONTAINER_ID:/tmp/worker-recovery-test.sql"
+            app -f /tmp/worker-recovery.sql
+            pg -f /tmp/worker-recovery-test.sql
+
           fi
   postgres-migration:
     runs-on: ubuntu-latest

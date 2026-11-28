@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## F5B — gate de operador superado; migrador y recuperación pendientes
+
+El operador comunica que configuró y verificó `net09_f5b` mediante Session pooler IPv4/TLS verify-full y CA oficial; PSQL 18.6, servidor 17.6, `current_user=session_user=postgres`, base postgres, 89 versiones/MD5 esperado y worker SQL cerrado. Informó después `NET09_PREFLIGHT_GATE_PASS`, `EXIT_CODE=0`, desde su terminal con contraseña interactiva. Es evidencia reportada por el operador de esa sesión, no una ejecución de Codex ni validación automática de la conexión que use Supabase CLI.
+
+Se preparó [lectura separada del migrador](f2/net09-ro/F5B_PRUEBA_MIGRADOR.ps1) para ejecución local por el operador: `supabase migration list`, Session pooler, certificado verificado y contraseña temporal en entorno del proceso, sin contraseña en URL ni argumentos. Sintaxis revisada; **aún no ejecutada**. Si falla o requiere autenticación inesperada, parar y no insistir. Debe confirmarse historial remoto de 89 y candidata única local pendiente. No hay dry-run ni instalación.
+
+Data solicitó omitir respaldo inexistente; no consta respaldo verificable ni recuperación integral. Alexis continúa propuesto, no confirmado. Es indispensable acordar responsable, estrategia posterior al commit y aceptación explícita del riesgo o un respaldo utilizable, además de exposición de esquemas, ACL/RLS, flags/allowlists y drenaje. La [guía de conexión y riesgo](f2/net09-ro/F5B_CONEXION_Y_RIESGO.md) distingue backup, dump parcial y desactivación. No instalar, activar worker, crear usuarios ni desplegar; NET-08 intacto y SP-12 NO-GO.
+
+
 ## F5B — diagnóstico comunicado y conexión del instalador pendiente
 
 Data comunica ausencia de cambios, worker desactivado por variable y solicitud de omitir respaldo inexistente. No hay respaldo acreditado; la excepción solicitada no es recuperación. Juan Antonio Méndez Arteaga es instalador; Alexis Casas sigue propuesto, sin confirmación de responsabilidad. La aplicación permanece detenida hasta resolver responsable, estrategia y aceptación de riesgo/respaldo, ventana/exclusividad y preflight completo.

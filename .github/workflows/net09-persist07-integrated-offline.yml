@@ -274,3 +274,52 @@ jobs:
         run: |
           node scripts/qa/persist07SalesWorker.review.qa.mjs
           node scripts/qa/persist07GraphWorkerIntegration.qa.mjs
+  closed-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p07-migration-disposable
+          POSTGRES_DB: aveliza_persist07_sales_migration_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist07_sales_migration_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist07_sales_migration_disposable
+      PGPASSWORD: p07-migration-disposable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable inputs and atomic release bytes
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          p=docs/persist07/integration_review
+          test "$(git hash-object "$p/20261126205235_persist07_sales_order_replica.sql")" = bf24c34c2684e4ac99028b802c5fc86bb3a36279
+          test "$(git hash-object "$p/WORKER_RECOVERY_INSTALL_CANDIDATE.sql")" = 2fc157d3c03e378578656b515dae65010f085eaf
+          { cat "$p/20261126205235_persist07_sales_order_replica.sql"; printf '\n'; cat "$p/WORKER_RECOVERY_INSTALL_CANDIDATE.sql"; } | cmp - "$p/release_candidate/20261126205235_persist07_sales_order_replica.sql"
+          git ls-files 'supabase/migrations/*.sql' | sed -E 's|.*/([0-9]{14})_.*|\1|' | sort | diff -u "$p/hosted_migration_versions_20261128.txt" -
+      - name: Bootstrap disposable database
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
+      - name: Install exact release atomically as managed postgres
+        env:
+          PGUSER: postgres_managed
+        run: psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist07/integration_review/release_candidate/20261126205235_persist07_sales_order_replica.sql
+      - name: Verify closed installation and no commercial rows
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07InstallPostflight.disposable.sql
+          for t in sales_order_headers sales_order_lines source_sync_runs sync_page_receipts worker_recovery; do
+            test "$(psql -X -Atqc "select count(*) from persist07_sales.$t")" = 0
+          done
+          echo P07_ATOMIC_CLOSED_RELEASE_PASS

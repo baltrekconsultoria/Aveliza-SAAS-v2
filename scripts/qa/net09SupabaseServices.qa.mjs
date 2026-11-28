@@ -53,6 +53,15 @@ try{
  x=await detail(a,'15000000-0000-4000-8000-000000000001');must(x.status===200&&x.data?.lines?.length===1&&x.data.lines[0].assigned===5,'DETAIL_ALLOWED');
  x=await detail(b,'15000000-0000-4000-8000-000000000001');must(x.status>=400,'DETAIL_CROSS_SCOPE');
  x=await request('/rest/v1/rpc/warehouse_t2_qa_list_contexts','POST',{},anon,a);must(x.status>=400,'LEGACY_QA_ACCESS');
+ // Asociacion historica de conductor y objeto privado inventado, usando Storage real local.
+ sql(`insert into public.drivers(id,profile_id,full_name,document_number,license_number,license_category,status) values('16000000-0000-4000-8000-000000000001','${users[1].id}'::uuid,'Conductor sintetico','DOC-QA','LIC-QA','QA','active'); update public.routes set driver_id='16000000-0000-4000-8000-000000000001' where id='15000000-0000-4000-8000-000000000001';`);
+ const objectPath='/storage/v1/object/farm-reference-media/farms/11000000-0000-4000-8000-000000000001/references/synthetic.png';
+ const payload=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+ const storage=async(method,token,path=objectPath)=>fetch(new URL(path,api),{method,headers:{apikey:token===service?service:anon,Authorization:`Bearer ${token}`,'Content-Type':'image/png'},...(method==='POST'?{body:payload}:{})});
+ let storageResult=await storage('POST',service);must(storageResult.ok,'STORAGE_SEED');
+ storageResult=await storage('GET',admin,objectPath.replace('/object/','/object/authenticated/'));must(storageResult.ok,'STORAGE_ADMIN');
+ storageResult=await storage('GET',a,objectPath.replace('/object/','/object/authenticated/'));must(!storageResult.ok,'STORAGE_HISTORICAL_DRIVER_READ');
+ storageResult=await storage('POST',a,objectPath.replace('synthetic.png','unauthorized.png'));must(!storageResult.ok,'STORAGE_HISTORICAL_DRIVER_WRITE');
  sql(readFileSync('docs/f2/net09-ro/desactivacion_candidata.sql','utf8'));
  x=await list(a,0);must(x.status>=400,'DISABLED_ACCESS');
  must(sql(`select count(*) from net09_t1_private.route_grants where profile_id='${users[1].id}'::uuid and revoked_at is null`)==='21','GRANTS_PRESERVED');

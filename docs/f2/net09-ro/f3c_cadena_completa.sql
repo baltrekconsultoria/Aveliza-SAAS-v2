@@ -6,7 +6,7 @@ do $$ begin
 end $$;
 begin;
 insert into auth.users(id) select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,7) n;
-insert into auth.sessions(id,user_id) values('90000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001'),('90000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002');
+insert into auth.sessions(id,user_id) select ('90000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,6) n;
 update public.profiles set role='net09_viewer',is_active=true where id='00000000-0000-4000-8000-000000000001';
 update public.profiles set role='administrator',is_active=true where id='00000000-0000-4000-8000-000000000002';
 update public.profiles set role=case id::text when '00000000-0000-4000-8000-000000000003' then 'buyer'::public.app_role when '00000000-0000-4000-8000-000000000004' then 't1_programmer'::public.app_role when '00000000-0000-4000-8000-000000000005' then 'driver'::public.app_role else 'qa_viewer'::public.app_role end,is_active=true where id::text in ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000006');
@@ -46,6 +46,14 @@ do $$ declare n integer;begin
  for n in 2..7 loop
   perform set_config('request.jwt.claims',json_build_object('sub',('00000000-0000-4000-8000-'||lpad(n::text,12,'0')))::text,true);
   if public.is_active_user() is distinct from (n<>7) then raise exception 'F3C_LEGACY_ROLE_REGRESSION %',n;end if;
+ end loop;
+end $$;
+do $$ declare n integer;actor uuid;got uuid;begin
+ for n in 2..6 loop
+  actor:=('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid;
+  perform set_config('request.jwt.claims',json_build_object('sub',actor,'role','authenticated','aud','authenticated','is_anonymous',false,'exp',4102444800,'session_id',('90000000-0000-4000-8000-'||lpad(n::text,12,'0')))::text,true);
+  got:=persist07_identity_review.live_actor(false);
+  if (n=6 and got is not null) or (n<>6 and got is distinct from actor) then raise exception 'F3C_P07_LEGACY_ROLE_REGRESSION %',n;end if;
  end loop;
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated","is_anonymous":false,"exp":4102444800,"session_id":"90000000-0000-4000-8000-000000000002"}',true);

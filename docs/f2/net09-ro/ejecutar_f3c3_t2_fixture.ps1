@@ -58,7 +58,7 @@ end $$;
  & $psql -X --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_f3c_disposable -v ON_ERROR_STOP=1 -q -f $seed
  if ($LASTEXITCODE -ne 0) { throw 'Falló semilla Edge' }
  $env:NET09_EDGE_LOCAL='yes';$env:NET09_EDGE_PORT="$port"
- $env:NET09_EDGE_AUDIT='C:/Users/jama2/AppData/Local/Temp/net09-edge-audit-098093b4416f48b79755cd87cd384c43'
+ if (-not $env:NET09_EDGE_AUDIT) { throw 'Definir NET09_EDGE_AUDIT con el directorio privado de cortes descargados' }
  & node (Join-Path $root 'scripts/qa/net09F3c3eEdge.cjs')
  if ($LASTEXITCODE -ne 0) { throw 'Falló handler Edge' }
 } finally {

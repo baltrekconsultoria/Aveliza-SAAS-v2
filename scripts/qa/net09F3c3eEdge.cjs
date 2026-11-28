@@ -89,6 +89,28 @@ async function req(token,operation,payload,request_key){const r=await handler(ne
  let q=await qaReq('synthetic-viewer');assert.equal(q.status,403);assert.equal(q.body.code,'forbidden');assert.equal(profileReads,1);assert.equal(graphCalls,0);
  q=await qaReq('synthetic-admin');assert.equal(q.status,503);assert.equal(profileReads,2);assert.equal(graphCalls,1);
  console.log('F3C3E_SHAREPOINT_QA_READ_EXACT_HANDLER_PG18_PASS');
+ // La entrada spike se recuperó byte por byte; las dependencias de Graph y
+ // administración se sustituyen solo después del gate por espías inertes.
+ let adminEffects=0;const adminClient=(url,key)=>{
+  if(key==='synthetic-service')return {auth:{admin:{inviteUserByEmail:async()=>{adminEffects++;return {data:null,error:{message:'synthetic'}}}}}};
+  return {auth:auth.auth,from:table=>{assert.equal(table,'profiles');return {select:()=>({eq:(_column,id)=>({maybeSingle:async()=>{
+   assert.ok([viewer,admin].includes(id));const raw=query("select row_to_json(p) from (select role,is_active from public.profiles where id='"+id+"') p");return {data:raw?JSON.parse(raw):null,error:null};
+  }})})};}};
+ };
+ const adminEnv={SUPABASE_URL:'http://127.0.0.1',SUPABASE_ANON_KEY:'synthetic',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',AVELIZA_APP_URL:'https://qa.example.invalid'};
+ const inviteSrc=fs.readFileSync('supabase/functions/admin-invite-user/index.ts','utf8').replace(/\r\n/g,'\n');
+ assert.equal(crypto.createHash('sha256').update(inviteSrc).digest('hex'),'75532e8f327beabfedc2fa05e8beab2da65926f815f43754a11e5f2d34d10687');
+ let inviteHandler;vm.runInNewContext(transpile(inviteSrc),{require:id=>{assert.equal(id,'npm:@supabase/supabase-js@2');return {createClient:adminClient}},exports:{},Deno:{env:{get:k=>adminEnv[k]},serve:f=>{inviteHandler=f}},Request,Response,crypto:crypto.webcrypto,URL},{timeout:5000});
+ const inviteReq=async token=>inviteHandler(new Request('http://offline.invalid/',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.invalid',displayName:'Synthetic',role:'buyer'})}));
+ assert.equal((await inviteReq('synthetic-viewer')).status,403);assert.equal(adminEffects,0);assert.equal((await inviteReq('synthetic-admin')).status,500);assert.equal(adminEffects,1);
+ console.log('F3C3E_ADMIN_INVITE_NORMALIZED_MATCH_PG18_PASS');
+ let spikeHandler,spikeCalls=0;const spikeSrc=fs.readFileSync(audit+'/warehouse-t2-sharepoint-spike/supabase/functions/warehouse-t2-sharepoint-spike/index.ts','utf8');
+ assert.equal(crypto.createHash('sha256').update(spikeSrc).digest('hex'),'353bba75a5b264c9536aab3f89ac27f84afa13d064bca56cadb772408dbb96a7');
+ const spikeRequire=id=>{if(id==='npm:@supabase/supabase-js@2.110.8')return {createClient:adminClient};if(id.includes('warehouseT2SharePointSpike'))return {readWarehouseT2SharePointSpikeConfig:()=>({tenantId:'synthetic',clientId:'synthetic',clientSecret:'synthetic'}),WAREHOUSE_T2_GRAPH_TOTAL_BUDGET_MS:10000,WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS:1000,WarehouseT2GraphReadError:class extends Error{},WarehouseT2SharePointSpikeConfigurationError:class extends Error{},classifyMicrosoftRequestFailure:()=> 'unexpected'};if(id.includes('warehouseT2SharePointSalesOrderAdapter'))return {};if(id.includes('mappingDiagnostic'))return {emptyMappingMetrics:()=>({orders:0,issues:0,issue_counts:{}})};throw Error('UNEXPECTED_IMPORT')};
+ vm.runInNewContext(transpile(spikeSrc),{require:spikeRequire,exports:{},Deno:{env:{get:k=>adminEnv[k]},serve:f=>{spikeHandler=f}},Request,Response,crypto:crypto.webcrypto,URL,URLSearchParams,AbortSignal,DOMException,performance,console:{log:()=>{}},fetch:async()=>{spikeCalls++;return new Response('{}',{status:400})}},{timeout:5000});
+ const spikeReq=async token=>spikeHandler(new Request('http://offline.invalid/',{method:'GET',headers:{Authorization:'Bearer '+token}}));
+ assert.equal((await spikeReq('synthetic-viewer')).status,403);assert.equal(spikeCalls,0);assert.equal((await spikeReq('synthetic-admin')).status,500);assert.equal(spikeCalls,1);
+ console.log('F3C3E_SHAREPOINT_SPIKE_EXACT_ENTRY_PG18_PASS');
  // Cobertura parcial A3: el handler y firmador desplegados son reales, así
  // como hosted_session_eligible. execute_training_command no está disponible;
  // no se afirma que se haya ejecutado ni se simula su lógica de autorización.

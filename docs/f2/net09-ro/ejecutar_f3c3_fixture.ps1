@@ -48,7 +48,7 @@ values ('31000000-0000-4000-8000-000000000001','mileage_fuel_log',md5('old-log')
  & $psql -X --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c $edgeSeed
  if ($LASTEXITCODE -ne 0) { throw 'Falló fixture Edge R2' }
  $env:NET09_EDGE_LOCAL='yes';$env:NET09_EDGE_MODE='r2';$env:NET09_EDGE_PORT="$port"
- $env:NET09_EDGE_AUDIT='C:/Users/jama2/AppData/Local/Temp/net09-edge-audit-098093b4416f48b79755cd87cd384c43'
+ if (-not $env:NET09_EDGE_AUDIT) { throw 'Definir NET09_EDGE_AUDIT con el directorio privado de cortes descargados' }
  & node (Join-Path $root 'scripts/qa/net09F3c3eEdge.cjs')
  if ($LASTEXITCODE -ne 0) { throw 'Falló handler Edge R2' }
 } finally {

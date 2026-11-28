@@ -59,7 +59,9 @@ jobs:
           pg -c 'select version()' -f /tmp/net09/f3c_arranque_pg17.sql
           for f in supabase/migrations/*.sql; do
             echo "Applying $(basename "$f")"
-            pg -c 'SET ROLE postgres' -f "/tmp/migrations/$(basename "$f")"
+            # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
+            # ejecutarse en una transacción, como en el migrador.
+            pg --single-transaction -c 'SET ROLE postgres' -f "/tmp/migrations/$(basename "$f")"
           done
           echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
           if [ "$ORDER" = base-sales-net09 ]; then pg -c 'SET ROLE postgres' -f /tmp/sales.sql; fi

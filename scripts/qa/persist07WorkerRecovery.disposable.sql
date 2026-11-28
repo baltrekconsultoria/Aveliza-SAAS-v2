@@ -34,7 +34,7 @@ BEGIN
  PERFORM public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES',g,'CLEAR',jsonb_build_object('requestKey',k));
  IF public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES',g,'LOAD') IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'PENDING_NOT_CLEARED'; END IF;
 END $$;
-DO $
+DO $worker_expiry$
 DECLARE r jsonb; f uuid:='00000000-0000-4000-8000-000000000002';
 BEGIN
  IF has_function_privilege('service_role','public.p07_sales_sync_start(uuid,text,text,text)','EXECUTE') OR

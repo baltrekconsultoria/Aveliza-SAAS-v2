@@ -70,6 +70,49 @@ async function req(token,operation,payload,request_key){const r=await handler(ne
  let c=await canaryReq('synthetic-viewer');assert.equal(c.status,403);assert.equal(c.body.code,'FORBIDDEN');assert.equal(profileQueries,1);assert.equal('schema_present' in c.body,false);
  c=await canaryReq('synthetic-admin');assert.equal(c.status,200);assert.equal(c.body.code,'PREFLIGHT_ONLY');assert.equal(profileQueries,2);
  console.log('F3C3E_T2_INVENTORY_PILOT_EXACT_HANDLER_PG18_PASS');
+ const qaPath=audit+'/warehouse-t2-sharepoint-qa-read/supabase/functions/warehouse-t2-sharepoint-qa-read/';
+ const qaSrc=fs.readFileSync(qaPath+'handler.ts','utf8'),qaIndex=fs.readFileSync(qaPath+'index.ts','utf8');
+ assert.equal(crypto.createHash('sha256').update(qaSrc).digest('hex'),'b7e10ea455296f18d9179f91c2754acd0aafe39f71476b9f969e9ba2392b5dc4');
+ assert.equal(crypto.createHash('sha256').update(qaIndex).digest('hex'),'7e61fe71be49578e459c0febd41c6ad128bdfbdf5a2bb40d917b20bba991a409');
+ let qaHandler,graphCalls=0,profileReads=0;
+ const qaEnv={WAREHOUSE_T2_QA_ALLOWED_ORIGIN:'https://qa.example.invalid',SUPABASE_URL:'http://127.0.0.1',SUPABASE_ANON_KEY:'synthetic',WAREHOUSE_T2_QA_ALLOWED_USER_IDS:viewer+','+admin,WAREHOUSE_T2_QA_HEADER_ITEM_IDS:'1',WAREHOUSE_T2_QA_HEADER_LIST_ID:'10000000-0000-4000-8000-000000000001',WAREHOUSE_T2_QA_HEADER_TITLE_COLUMN_ID:'10000000-0000-4000-8000-000000000002',WAREHOUSE_T2_QA_DETAIL_LIST_ID:'10000000-0000-4000-8000-000000000003',WAREHOUSE_T2_QA_DETAIL_TITLE_COLUMN_ID:'10000000-0000-4000-8000-000000000004',WAREHOUSE_T2_MS_SITE_ID:'synthetic',WAREHOUSE_T2_MS_TENANT_ID:'10000000-0000-4000-8000-000000000005',WAREHOUSE_T2_MS_CLIENT_ID:'10000000-0000-4000-8000-000000000006',WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'};
+ const fakeFetch=async(url,init)=>{const u=new URL(url);const token=init.headers.Authorization?.slice(7);const id=token==='synthetic-viewer'?viewer:token==='synthetic-admin'?admin:null;
+  if(u.origin==='http://127.0.0.1'&&u.pathname==='/auth/v1/user')return new Response(JSON.stringify({id,role:'authenticated',is_anonymous:false}),{status:id?200:401});
+  if(u.origin==='http://127.0.0.1'&&u.pathname==='/rest/v1/profiles'){profileReads++;assert.ok(id);const raw=query("select row_to_json(p) from (select role,is_active from public.profiles where id='"+id+"') p");return new Response('['+raw+']',{status:200})}
+  graphCalls++;assert.equal(u.origin,'https://login.microsoftonline.com');return new Response('{}',{status:400});
+ };
+ const qaRequire=id=>{if(id.includes('warehouseT2SalesRecordAdapter')||id.includes('warehouseT2SalesOrderMapping'))return {};if(id.includes('warehouseT2SharePointSpike'))return {WAREHOUSE_T2_GRAPH_ORIGIN:'https://graph.microsoft.com',WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS:5000,classifyMicrosoftHttpStatus:()=>{throw Error('OUT_OF_SCOPE')},classifyMicrosoftRequestFailure:()=>{throw Error('OUT_OF_SCOPE')}};throw Error('UNEXPECTED_IMPORT')};
+ const qaExports={};const qaContext={require:qaRequire,exports:qaExports,Request,Response,Headers,TextEncoder,crypto:crypto.webcrypto,URL,URLSearchParams,AbortSignal,DOMException,performance,fetch:fakeFetch,console:{error:()=>{}}};
+ vm.runInNewContext(transpile(qaSrc),qaContext,{timeout:5000});
+ vm.runInNewContext(transpile(qaIndex),{...qaContext,exports:{},require:id=>{if(id==='./handler.ts')return qaExports;throw Error('UNEXPECTED_IMPORT')},Deno:{env:{get:k=>qaEnv[k]},serve:f=>{qaHandler=f}}},{timeout:5000});
+ const qaReq=async token=>{const res=await qaHandler(new Request('http://offline.invalid/',{method:'GET',headers:{Origin:'https://qa.example.invalid',Authorization:'Bearer '+token}}));return {status:res.status,body:await res.json()}};
+ let q=await qaReq('synthetic-viewer');assert.equal(q.status,403);assert.equal(q.body.code,'forbidden');assert.equal(profileReads,1);assert.equal(graphCalls,0);
+ q=await qaReq('synthetic-admin');assert.equal(q.status,503);assert.equal(profileReads,2);assert.equal(graphCalls,1);
+ console.log('F3C3E_SHAREPOINT_QA_READ_EXACT_HANDLER_PG18_PASS');
+ // Cobertura parcial A3: el handler y firmador desplegados son reales, así
+ // como hosted_session_eligible. execute_training_command no está disponible;
+ // no se afirma que se haya ejecutado ni se simula su lógica de autorización.
+ const synthPath=audit+'/t2-inventory-synthetic-pilot/supabase/functions/t2-inventory-synthetic-pilot/';
+ const synthSrc=fs.readFileSync(synthPath+'handler.ts','utf8'),signSrc=fs.readFileSync(synthPath+'assertion.ts','utf8'),adapterSrc=fs.readFileSync(synthPath+'adapter.ts','utf8');
+ for(const [src,hash] of [[synthSrc,'6c1e5d41c09d8d55171bf47f257b6658caf6371e75fd156d864cd77579ca90d7'],[signSrc,'6a468c28aa890f0ebac3b9326e39109af00e9ae7f6ebfe0c495aed2feb242be9'],[adapterSrc,'8fc671b8b22d78fbcdabdc70a338ca4baa4cf14185d32fe9fac3ef9a402cc075']])assert.equal(crypto.createHash('sha256').update(src).digest('hex'),hash);
+ const makeExports=src=>{const e={};vm.runInNewContext(transpile(src),{exports:e,crypto:crypto.webcrypto,TextEncoder,TextDecoder,Uint8Array,URL,Request,Response},{timeout:5000});return e};
+ const synth=makeExports(synthSrc),signer=makeExports(signSrc),adapter=makeExports(adapterSrc);
+ const verifierFile=fs.readFileSync('docs/f2/net09-ro/f3c2_training_verifier.sql','utf8');const vStart=verifierFile.indexOf('create function t2_inventory_qa.hosted_session_eligible('),vEnd=verifierFile.indexOf('$function$;',vStart);
+ assert.ok(vStart>=0&&vEnd>vStart);query('create role aveliza_t2_pilot_rw nologin; create schema auth; create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz); create schema t2_inventory_qa; '+verifierFile.slice(vStart,vEnd+'$function$;'.length)+'; grant usage on schema t2_inventory_qa to aveliza_t2_pilot_rw; grant execute on function t2_inventory_qa.hosted_session_eligible(uuid,uuid) to aveliza_t2_pilot_rw');
+ const sid1='90000000-0000-4000-8000-000000000001',sid2='90000000-0000-4000-8000-000000000002';query(`insert into auth.sessions values ('${sid1}','${viewer}',null),('${sid2}','${admin}',null)`);
+ let signed=0,verifications=0;const key='ab'.repeat(32),issuer='https://tvwjtuotawpamkgtiote.supabase.co/auth/v1';
+ const synthHandler=synth.createHandler({enabled:true,allowedActors:new Set([viewer,admin]),allowedOrigins:new Set(['https://qa.example.invalid']),authenticate:async token=>{const actor=token==='synthetic-viewer'?viewer:admin,session=actor===viewer?sid1:sid2;return adapter.verifiedIdentity({id:actor,is_anonymous:false},{sub:actor,role:'authenticated',iss:issuer,aud:'authenticated',exp:Math.floor(Date.now()/1000)+120,session_id:session})},execute:async(id,cmd)=>{
+  const body=JSON.stringify(cmd.payload),sig=await signer.signTrainingCommand(key,id.actor,id.session,cmd.operation,body,cmd.request_key);signed++;
+  const msg=[id.actor,id.session,cmd.operation,cmd.request_key,String(sig.expiry),body].join(':');assert.equal(sig.signature,crypto.createHmac('sha256',Buffer.from(key,'hex')).update(msg).digest('hex'));
+  const eligible=query(`set session authorization aveliza_t2_pilot_rw; select t2_inventory_qa.hosted_session_eligible('${id.actor}','${id.session}')`)==='t';verifications++;
+  if(!eligible)return false;
+  // Solo control del adaptador; no ejecuta execute_training_command.
+  return cmd.operation==='READ'?{snapshot:{synthetic:true}}:true;
+ }});
+ const synthReq=async(token,operation)=>{const res=await synthHandler(new Request('http://offline.invalid',{method:'POST',headers:{Origin:'https://qa.example.invalid',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({operation,request_key:'50000000-0000-4000-8000-000000000001',payload:{}})}));return {status:res.status,body:await res.json()}};
+ const synthBefore=fingerprint();let x=await synthReq('synthetic-viewer','READ');assert.equal(x.status,403);assert.equal('snapshot' in x.body,false);x=await synthReq('synthetic-viewer','ARRIVAL');assert.equal(x.status,403);assert.equal('snapshot' in x.body,false);assert.equal(signed,2);assert.equal(verifications,2);assert.equal(fingerprint(),synthBefore);
+ x=await synthReq('synthetic-admin','READ');assert.equal(x.status,200);assert.equal(signed,3);assert.equal(verifications,3);
+ console.log('F3C3E_SYNTHETIC_PILOT_HANDLER_VERIFIER_PARTIAL_PG18_PASS');
  const denoEnv={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,TMP:process.env.TMP,DENO_DIR:process.cwd()+'/dist/deno-f3c3e',NET09_EDGE_LOCAL:'yes'};
  const p06=spawnSync('deno',['run','--no-prompt','--deny-net','--allow-read','--allow-env','scripts/qa/net09F3c3eP06.ts',audit+'/persist06-qa/supabase/functions/persist06-qa/index.js'],{env:denoEnv,encoding:'utf8'});
  assert.equal(p06.status,0,'P06_BUNDLE_RUN_FAILED');assert.ok(p06.stdout.includes('F3C3E_P06_EXACT_BUNDLE_WRITE_DISABLED_PASS'));console.log('F3C3E_P06_EXACT_BUNDLE_WRITE_DISABLED_PASS');

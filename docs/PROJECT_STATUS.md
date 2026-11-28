@@ -2,6 +2,13 @@
 
 **Corte de coordinación: 28/11/2026.** Documento de seguimiento; no es autorización de instalación, activación ni publicación. Se conserva la fotografía del 26/11 más abajo como histórica.
 
+## Actualización F5A — 28/11/2026
+
+- F5A preparada localmente; D2 solicitada a Data por el operador, respuesta pendiente. No implica autorización de instalación ni consulta. HEAD NET-09 verificado `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d`; [run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554) SUCCESS, SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`, job isolated-frontend; marcadores de navegador offline y NET09_F5A_SYNTHETIC_BUNDLE_AND_HEADERS_PASS verificados en logs. Desde ese SHA solo cambiaron tres documentos.
+- Candidata F3D conserva blob `10298f4b0f81c6936dc1cae17468f4962b9f423d` y SHA-256 LF certificado anterior. [Paquete operativo](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F5A_PAQUETE_OPERATIVO.md), [manifiesto](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F5A_MANIFIESTO_CORTE.txt), [guion F6](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F6_GUION_CERTIFICACION.md) y [hosting propuesto](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/netlify.conectado.propuesta.toml). Corte 89+1, alta inactiva sin rol temporal, concesiones/vencimiento/revocación y rechazo de alteración: PASS local reportado; no se repitió localmente en esta revisión. Configuración aislada excluye adaptador mock. CSP efectiva y canal de alta alojado aún deben verificarse. El corte a instalar debe verificarse como 90 archivos antes de dry-run.
+- Tipos Vite focalizados PASS; `tsc --noEmit` global falla en fixture Deno `scripts/qa/net09F3c3eP06.ts`, según Codex. Registrar como pendiente de integración y revisar requisitos CI antes de D3; no equivale a fallo SQL ni a PASS global. No modificar candidata por este motivo.
+- Siguiente hito C4/D2: esperar respuesta de Data/TI, fijar responsables, ventana exclusiva, recuperación, alcance individual, sitio y caso real. Revalidar en ventana historial, paquetes/configuración Edge, ACL/RLS/Advisors y worker detenido sin ejecuciones activas; ningún dry-run conectado ni intervención productiva efectuados en F5A. Sin nuevo incremento de certificación si no hay cambio material. NET-08 intacto y SP-12 NO-GO.
+
 ## Actualización F3D.1 — 28/11/2026
 
 - HEAD NET-09 verificado: `7ee8a9d0e9dd5c830b589f061a34aff283e6867d`; desde el SHA CI `f1c89524cc893d6834a1fe5363855caefb3b2234` solo cambiaron cuatro documentos. [Run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816) SUCCESS; PG17 desechable 89→90, Auth/PostgREST y aislamiento P07. Evidencia Edge focalizada: tres archivos de barreras ensayados/cotejados y tres módulos posteriores sustituidos por espías; no acredita ejecución real del worker.
@@ -14,7 +21,7 @@
 | Frente | Estado | Siguiente gate |
 |---|---|---|
 | NET-08-QA | Publicación QA sintética conservada, según operador | No modificar; no confundir con datos reales |
-| NET-09-RO (rutas/compras T1) | F4 offline, F3C.3E y F3D/F3D.1 cerrados en alcance certificado; GO para presentar D2 | C4: autorización expresa y ventana exclusiva; preflight conectado pendiente |
+| NET-09-RO (rutas/compras T1) | F4 offline, F3C/F3D cerrados en alcance certificado; F5A preparada; D2 solicitada a Data, respuesta pendiente | C4: autorización expresa y ventana exclusiva; preflight conectado pendiente |
 | PERSIST-07.3B.5A | Conectividad productiva Graph Delta acreditada por Data; diagnóstico de 600 cabeceras + 600 detalles, cero errores de adaptador, 3.836 s | Conciliación tras baseline; 149 incidencias de muestra (134 detalles sin cabecera en muestra, 14 títulos duplicados, 1 cabecera sin cliente); no asumir huérfanos definitivos |
 | PERSIST-07.3B.5B / 5C.1E.3 | Infraestructura productiva instalada y barrera de emergencia cerrada; 13 tablas actuales | Certificación final de concurrencia/recuperación/límites; autorización exclusiva de activación |
 | PERSIST-07.3B.5C.2 / 5D / 6 / 7 | Carga histórica, conciliación, scheduler y consumo SaaS pendientes | Data/TI dirige; no anticipar consumo productivo |

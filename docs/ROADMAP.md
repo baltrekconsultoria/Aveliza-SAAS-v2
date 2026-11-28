@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## Actualización F5A — 28/11/2026
+
+F5A (preparación local de C5a) completada en el alcance ensayado. [Paquete operativo](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F5A_PAQUETE_OPERATIVO.md), [guion F6](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/6b3ea827f9c473afc024e70f9bd8f0ea35b8735d/docs/f2/net09-ro/F6_GUION_CERTIFICACION.md), [CI frontend](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554) SUCCESS; HEAD `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d`. D2 enviada a Data por el operador; respuesta pendiente. C4 sigue abierto: no iniciar F5 conectado sin autorización, ventana y controles de parada. No generar nueva fase local sin cambio material. F5A no certifica hosting efectivo ni canal de alta alojado. TypeScript global pendiente en fixture Deno P06: resolver antes de integración general y revisar gate de CI antes de D3; tipos focalizados PASS. C3 sigue independiente bajo Data; coordinar orden, no bloquear su avance indefinidamente.
+
 ## Actualización F3D.1 — 28/11/2026
 
 C1 y C2 cerrados en el alcance certificado; C2 equivale a F3D/F3D.1 (no repetir). C3 permanece a cargo de Data y C4 es el siguiente hito de NET-09. [Solicitud D2](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/7ee8a9d0e9dd5c830b589f061a34aff283e6867d/docs/f2/net09-ro/F3D1_SOLICITUD_D2.md) lista para presentar, aún no concedida. Priorizar NET-09 antes de activar P07 si ambas ventanas pueden coordinarse; no bloquear Data indefinidamente. Confirmar responsable de instalación/recuperación, ventana, estrategia de respaldo y recuperación, identidad, recursos, vencimiento y sitio aislado; autorización expresa y controles de parada antes de cualquier acción correspondiente. Preflight, dry-run, postflight, F5/F6 y D3 no ejecutados. No repetir certificaciones sin cambio material.

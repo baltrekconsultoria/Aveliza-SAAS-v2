@@ -89,6 +89,11 @@ GRANT aveliza_p07_sales_writer TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
 GRANT CREATE ON SCHEMA persist07_sales_api TO aveliza_p07_sales_writer;
 ALTER FUNCTION persist07_sales_api.worker_step(text,text,uuid,text,jsonb) OWNER TO aveliza_p07_sales_writer;
 REVOKE CREATE ON SCHEMA persist07_sales_api FROM aveliza_p07_sales_writer;
+SET LOCAL ROLE aveliza_p07_sales_writer;
+REVOKE EXECUTE ON FUNCTION persist07_sales_api.sync_start(uuid,text,text,text),
+ persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
+ persist07_sales_api.sync_fail(uuid,text) FROM service_role;
+RESET ROLE;
 REVOKE aveliza_p07_sales_writer FROM CURRENT_USER;
 CREATE FUNCTION public.p07_sales_worker_step(p_scope text,p_list text,p_fence uuid,p_op text,p_payload jsonb DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
@@ -99,8 +104,5 @@ GRANT EXECUTE ON FUNCTION public.p07_sales_worker_step(text,text,uuid,text,jsonb
 -- Worker is the sole service_role ingestion entrypoint in this review.
 REVOKE EXECUTE ON FUNCTION public.p07_sales_sync_start(uuid,text,text,text),
  public.p07_sales_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
- public.p07_sales_sync_fail(uuid,text),
- persist07_sales_api.sync_start(uuid,text,text,text),
- persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean),
- persist07_sales_api.sync_fail(uuid,text) FROM service_role;
+ public.p07_sales_sync_fail(uuid,text) FROM service_role;
 COMMIT;

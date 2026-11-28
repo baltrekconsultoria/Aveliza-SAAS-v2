@@ -1,5 +1,25 @@
 # F3C.4 — preparación de ventana, no ejecutada
 
+## F3D — procedimiento futuro; no ejecutado contra el alojamiento
+
+Esta sección prevalece sobre las condiciones históricas de 87/88 de abajo. La ventana requiere autorización D2, coordinación exclusiva con Data y worker detenido. Verificar que el proyecto, las 89 versiones ordenadas y su MD5 `89b720a5218e6a3374cece9edd474168`, los blobs Data y el hash de la candidata coinciden; confirmar Edge y configuración, exposición, Advisors y privilegios efectivos. Ejecutar con conexión proporcionada por un canal seguro:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/preflight_f3d_gate_solo_lectura.sql
+```
+
+Detenerse si no aparece `NET09_PREFLIGHT_GATE_PASS`, ante cualquier error, diferencia de inventarios o revisión manual inconclusa. Preparar una **copia aislada** de proyecto con las 89 migraciones exactas y añadir allí la candidata F3D como la única pendiente; verificar SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Tras autorización para la ventana, usar los siguientes comandos con referencias facilitadas por TI (CLI 2.117.0; `--skip-vault` evita actualizar Vault):
+
+```sh
+supabase db push --project-ref <PROYECTO_AUTORIZADO> --skip-vault --dry-run --workdir <COPIA_AISLADA>
+# Parar salvo que figure exclusivamente 20261128194132_net09_ro_f3d_candidate.sql.
+supabase db push --project-ref <PROYECTO_AUTORIZADO> --skip-vault --workdir <COPIA_AISLADA>
+psql -X -v ON_ERROR_STOP=1 -f docs/f2/net09-ro/postflight_f3d_gate_solo_lectura.sql
+```
+
+No ejecutar los comandos reales sin autorización. Exigir `NET09_F3D_POSTFLIGHT_GATE_PASS`, historial de 90 versiones MD5 `b2213366de1c171b29a4ea7e1ce423fe`, ningún perfil/concesión inicial, worker todavía cerrado y comprobaciones complementarias de funciones, RLS, exposición y Advisors. Ante discrepancia aplicar la estrategia de recuperación aprobada; los scripts de desactivación y recuperación preservan las concesiones. No usar `migration repair`. El dry-run conectado y el postflight conectado no se han realizado.
+
+
 **Preparado, sin autorización de instalación:** los inventarios se ejercitaron en PostgreSQL 17 desechable en [46158650477](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46158650477). El gate de parada se ensayó en [46161274239](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46161274239), tanto en el estado esperado como con un hash deliberadamente incorrecto. Nada de ello constituye preflight conectado. Las salidas de catálogos y configuración deben conservarse en el canal privado, no en Git.
 
 1. Identificar proyecto, responsable, ventana, conexión y procedimiento de recuperación. Confirmar que el acceso de solo lectura está autorizado; registrar versión del cliente y de PostgreSQL. Capturar Security Advisors y configuración efectiva de esquemas expuestos por canal administrativo: `pg_settings` puede no mostrar PostgREST. Revisar también vistas, todas las políticas y ACL efectivas, incluyendo herencia y `PUBLIC`; el inventario no interpreta automáticamente los resultados.

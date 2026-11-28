@@ -1,5 +1,18 @@
 # NET-09-RO: paquete D2 preparado — instalación aún no autorizada
 
+## F3D — dictamen vigente de conciliación, 28/11/2026
+
+**NO-GO para solicitar D2 de instalación por ahora:** falta contrastar las dos Edge PERSIST-07 y la configuración efectiva de las 13 anteriores contra el despliegue actual. La consulta administrativa desde esta sesión devolvió HTTP 403. Las evidencias estáticas y las pruebas offline del corte Git no acreditan la identidad del paquete desplegado ni su configuración. El corte observado de 89 versiones también debe confirmarse de nuevo en la ventana; cualquier cambio detiene el proceso.
+
+Candidata: `migracion_revision/20261128194132_net09_ro_f3d_candidate.sql`, SHA-256 LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Difiere de la candidata histórica únicamente en el historial admitido: exactamente 89 versiones, MD5 de versiones ordenadas `89b720a5218e6a3374cece9edd474168`. Tras su registro la lista esperada contiene 90 versiones, MD5 `b2213366de1c171b29a4ea7e1ce423fe`. Las migraciones Data canónicas son `20261128181532` y `20261128190329`; sus blobs coinciden con los acreditados. La candidata sigue fuera de migraciones automáticas.
+
+Ensayo diferencial local sobre Supabase CLI 2.117.0 y PG17: la candidata antigua se detiene por `NET09_HISTORY_DRIFT`; la nueva rechaza historial alterado, pasa el gate y se aplica con el migrador normal 89→90. Worker cerrado, RLS forzada y ACL críticas conservadas; Auth y PostgREST locales confirman denegación NET-09 de ventas y worker, lectura permitida al administrador, ámbito T1 y desactivación/recuperación con concesiones sintéticas. Las pruebas históricas mantienen su alcance original; no certifican automáticamente el catálogo actual. La evidencia conectada aún no existe.
+
+La futura solicitud única a TI incluirá proyecto, candidata y hash exactos, responsable y ventana exclusiva coordinada con Data, worker detenido, preflight con gate F3D de solo lectura y revisión de ACL/RLS/exposición/Advisors, respaldo y recuperación, una sola migración pendiente y migrador normal; postflight con gate F3D antes de altas, identidades nuevas individuales, concesiones acotadas con vencimiento y prueba real mínima, configuración conectada y deploy borrador. La promoción requiere autorización posterior separada. El gate de preflight y el de postflight abortan si el worker no está cerrado o el historial difiere. Ante cualquier discrepancia, error, falta de acceso o resultado ambiguo se detiene la ventana. No usar migration repair.
+
+Para la ventana, preparar una copia aislada que contenga el conjunto canónico y el archivo candidato exacto en `supabase/migrations`, comprobar SHA-256 y que el dry-run conectado muestra exclusivamente la versión aprobada; usar el mecanismo normal de Supabase CLI autorizado, sin ejecutarlo antes de D2. Los comandos concretos y credenciales deben suministrarse por canal seguro y apuntar al proyecto confirmado; no se ha hecho dry-run conectado. El canal de alta individual debe permitir crear perfil inactivo y asignar el rol dedicado sin rol operativo transitorio. Las funciones Edge nuevas no exigen por sí solas un deploy NET-09, pero su identidad y configuración actuales siguen pendientes de comprobación.
+
+
 Destino previsto: proyecto Aveliza comunicado por el operador. La candidata versionada fuera del flujo automático está identificada y certificada parcialmente; no está autorizada para instalación. Los controles y vías pendientes se detallan más abajo.
 
 La sección de dictamen más reciente sustituye los estados históricos de preparación cuando difieren; la instalación sigue sin autorización.

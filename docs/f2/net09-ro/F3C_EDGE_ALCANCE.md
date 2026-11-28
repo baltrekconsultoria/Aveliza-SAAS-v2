@@ -1,5 +1,16 @@
 # F3C: cotejo de Edge Functions — pendiente de cierre
 
+## F3D — nuevas vías PERSIST-07, corte Git 55aea0d
+
+| Vía | Evidencia offline nueva y límite |
+|---|---|
+| `persist07-graph-delta-probe` | Código Git SHA-256 `c8a63351cdb3a365bb7d132b7a21e2920018c85edcfceb79d54bcb18ae134b4e`: perfil net09_viewer autenticado sintético recibe 403 antes de token/Graph; administrador activo alcanza la comprobación de configuración. Cero llamadas externas. Auth y perfil simulados; no cotejado con el paquete desplegado por 403 administrativo. |
+| `persist07-sales-worker` | Entrada Git SHA-256 `6e7db915d48df0d053179231c40feb7b0cbbf0c82727d921257ddc1464c32dad`; handler compartido `c86b6afe43cfdc6879c2ab0638fddb209779a3d3a4fa89e20ba6aa68febd164e`. Flag deshabilitado devuelve 503 y clave sintética incorrecta 403 sin llamadas; clave correcta sintética alcanza comprobación de configuración. No es autorización por perfil: depende de flag, clave de servidor y SQL. No cotejado con el paquete/configuración desplegados por 403 administrativo. |
+| SQL de réplica/worker | Stack Supabase local PG17 con 89 migraciones: RLS/FORCE RLS en tablas privadas; perfiles autenticados sin lectura directa; worker cerrado y sin EXECUTE de service_role en las dos funciones de worker. Auth/PostgREST locales: net09_viewer no accede a ventas ni worker; admin activo llega a lectura de réplica sin baseline; SQL NET-09 mantiene el aislamiento. Cero servicios externos. |
+
+Reproducir handlers offline con `NODE_PATH=<node_modules-con-typescript> node scripts/qa/net09F3dEdgeOffline.qa.cjs`, con el commit Data disponible localmente. Este ensayo usa código Git exacto y espías; no usa paquetes privados. Debe contrastarse con los paquetes y configuración desplegados antes de la ventana. El cotejo anterior de las 13 vías, comunicado en el corte de coordinación, no sustituye la comprobación vigente.
+
+
 Se consultó únicamente código desplegado y metadatos, sin invocar funciones ni leer configuración de secretos. Se comparó texto normalizado por saltos de línea con el worktree; no se supone equivalencia cuando falta cualquier archivo. La lista alojada contenía 13 funciones activas.
 
 | Función desplegada | Resultado del cotejo y autorización relevante |

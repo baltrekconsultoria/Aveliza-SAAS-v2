@@ -1,5 +1,35 @@
 # Roadmap de Aveliza
 
+**Actualización F3D:** C1 y la reconstrucción local 89→90 se ejecutaron; C2 sigue abierto por cotejo de funciones y configuración desplegadas (CLI administrativo respondió 403), ver [matriz](f2/net09-ro/F3C_EDGE_ALCANCE.md). No solicitar D2 hasta cerrar la evidencia y reconfirmar el historial. C3 y las autorizaciones de Data son independientes.
+
+**Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
+
+## Plan vigente de convergencia
+
+| Orden / frente | Actividad | Criterio de cierre |
+|---|---|---|
+| C1 — NET-09 / Data | Conciliación del corte remoto de ambos trabajos; preservar 89 migraciones canónicas, no aplicar versiones reservadas antiguas | Historial exacto y blobs, comparación de ramas y conflictos, sin merge de ramas activas ni despliegue |
+| C2 — NET-09 | Adaptar únicamente la precondición de historial a la base real; revisar nuevas RPC, roles, RLS, worker_control y Edge P07 | Nueva versión asignada por CLI posterior a la última migración, hash nuevo, prueba de 89→90 en PG17 desechable; gate rechaza historial distinto, rollback/desactivación/recuperación, denegación NET-09 en vías nuevas y regresiones afectadas |
+| C3 — Data / PERSIST-07.3B.5C.1E.4 | Certificación final previa a activar | Evidencia de concurrencia, recuperación, CAS/replay, límites y parada; retención documentada sin borrado automático; preflight actualizado; no cambiar flag ni grants por inferencia |
+| C4 — TI | Coordinar ventana exclusiva y orden efectivo. Si cambia el catálogo o las migraciones después de C2/C3, recertificar diferencial antes de ejecutar | D2 NET-09 y autorización de activación/carga P07 diferenciadas; responsable, alcance, hash, recuperación, parada y procedimiento exactos |
+| C5a — NET-09 F5/F6 | Solo con D2: migrador normal, dry-run de una única pendiente, postflight, nuevas identidades individuales net09_viewer sin rol operativo temporal, concesiones ruta/compra con vencimiento, prueba real acotada, hosting conectado aislado y borrador | Sin discrepancias ACL/RLS, versiones, advisors ni datos fuera de ámbito; una RPC por página y una por selección; denegación y revocación; NET-08 intacto |
+| C5b — Data 3B.5C.2/5D | Solo con autorización: carga piloto de una página, cabeceras completas, detalles completos, conciliación | Cursores/recibos recuperables, duplicados y ausentes gestionados; no publicar snapshot parcial como completo; no scheduler aún |
+| C6 — Data 3B.6/7 | Programación cada 5 min y consumo de pedidos SaaS | Baseline y conciliación conformes, publicación consistente y bloqueo server-side de nuevas operaciones dependientes al superar 15 min; contrato y aceptación |
+| C7 — NET-09 F7 | Promoción del artefacto exacto certificado | D3 separada, aceptación funcional, smoke y rollback; no implica GO operativo T2 |
+
+C2 y C3 pueden avanzar localmente en paralelo; C5a y C5b se ejecutan serialmente bajo coordinación TI. No activar worker mientras se modifica esquema compartido. Si Data instala otra migración, actualizar preflight NET-09 y verificar de nuevo. El umbral de 15 minutos se refiere a ventas, no al lector de rutas/compras T1; medir frescura coherente de ambas listas y no el último intento (propuesta a ratificar). Mantener datos y bundles privados fuera de Git; registrar en GitHub SHA, hash, run, alcance de prueba, resultado, pendiente y responsable en cada corte. Las decisiones de retención y autorización se documentan por Data/TI, no se extrapolan desde una captura.
+
+## Metodología
+- GitHub es fuente de verdad de código, planning y evidencias; catálogo alojado de solo lectura para estado efectivo.
+- Chat NET-09 mantiene metodología Codex local + revisión independiente + CI; chat SharePoint/Supabase mantiene el control de PERSIST-07. Usar un hilo de coordinación para las ventanas; no duplicar desarrollo.
+- Priorizar pruebas diferenciales y entregables ejecutables, no repetir pruebas de código idéntico. Sin cambios remotos de producción en el corte de documentación.
+- Mantener NET-08 y SP-12 en sus estados previos. No merge ni publicación implícita.
+
+---
+
+## Roadmap histórico del 26/11/2026 (conservado como registro)
+
+
 **Corte de evidencia: 26/11/2026.** La secuencia prioriza dependencias que bloquean el GO operativo T2. Consultar [estado](PROJECT_STATUS.md), [decisiones funcionales](FUNCTIONAL_DECISIONS.md) y [continuidad](HANDOFF.md).
 
 ## Fase 1 · Base operativa Compras y T1

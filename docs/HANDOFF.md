@@ -1,5 +1,16 @@
 # Continuidad por frente
 
+## F5B — diagnóstico comunicado y conexión del instalador pendiente
+
+Data comunica ausencia de cambios, worker desactivado por variable y solicitud de omitir respaldo inexistente. No hay respaldo acreditado; la excepción solicitada no es recuperación. Juan Antonio Méndez Arteaga es instalador; Alexis Casas sigue propuesto, sin confirmación de responsabilidad. La aplicación permanece detenida hasta resolver responsable, estrategia y aceptación de riesgo/respaldo, ventana/exclusividad y preflight completo.
+
+ChatGPT comunica PG17.6, 89/MD5 `89b720a5218e6a3374cece9edd474168`, 12/12 hashes previos, ausencia de objetos/perfiles NET-09, worker SQL cerrado con cero EXECUTE de service_role, cero leases no vencidos y consultas activas identificadas; 13 tablas P07 RLS/FORCE RLS, roles/ACL Auth revisados, y conexión administrativa postgres/postgres. Las 15 Edge conservan hashes de paquete; 14 JWT=true y la excepción QA-read=false; Advisors 0 ERROR, 54 WARN, 23 INFO, solo cotejo de recuentos. No se infiere exposición ni configuración runtime completa por esos hashes, y cero actividad identificada no prueba drenaje externo absoluto.
+
+Esta sesión no ha accedido a PostgreSQL alojado ni ejecutado gate o dry-run. La CLI 2.117.0 admite `--db-url`, `--skip-vault` y `--dry-run`; `pg_dump` 18.6 está instalado pero no se generó ni verificó un dump. La [guía de conexión y riesgo](f2/net09-ro/F5B_CONEXION_Y_RIESGO.md) recoge Session pooler IPv4 y autenticación local privada sin secretos en chat, y distingue backup físico, dump lógico parcial y desactivación NET-09. No se ha verificado que la CLI migradora utilice el servicio/contraseña de libpq sin exposición. La candidata conserva SHA-256 LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`; corte aislado 90 verificado. Coordinación leída en `7dada0e531a7760c170c0fb77f4c5305e9fc84f5`.
+
+Siguiente acción: el operador prepara conexión privada Session pooler y confirma su disponibilidad sin comunicar credenciales; Data/TI resuelve recuperación y riesgo. Después ejecutar gate como instalador y completar exposición, ACL/RLS, configuración y worker drenado; dry-run solo cuando correspondan sus precondiciones. No aplicar migración, activar worker, crear usuarios, consultar datos comerciales ni desplegar. NET-08 intacto y SP-12 NO-GO.
+
+
 ## NET-09 F5B — intervención detenida antes de preflight conectado
 
 Data/TI comunicó autorización general para proceder directamente en producción en el orden NET-09 y luego PERSIST-07; F5B comprende solo preflight, instalación exacta y postflight. Juan Antonio Méndez Arteaga es responsable de instalación mediante Codex; Alexis Casas es responsable de recuperación **propuesto, pendiente de confirmación**. La ventana comienza solo cuando estén acreditadas exclusividad y condiciones; aún no se ha confirmado ventana efectiva. Se requiere respaldo utilizable y plan de recuperación, configuración efectiva del worker, ausencia de ejecuciones activas y cambios concurrentes. La autorización no sustituye esos gates ni incluye F5C/F6 o D3.

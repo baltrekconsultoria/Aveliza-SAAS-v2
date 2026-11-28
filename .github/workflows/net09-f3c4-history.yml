@@ -1,0 +1,58 @@
+name: NET09 F3C4 local migration history
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-ro-f3b-pg17]
+    paths:
+      - '.github/workflows/net09-f3c4-history.yml'
+      - 'scripts/qa/net09MigrationHistory.qa.mjs'
+permissions:
+  contents: read
+jobs:
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Start isolated local stack and test Auth and PostgREST
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo '1b468a923ee7811876cefb8097b13646cc40eb19b27c3c6741ff0d7bdca1382a  docs/f2/net09-ro/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql' | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/net09-stack/supabase" "$SUPABASE_HOME"
+          cat > "$RUNNER_TEMP/net09-stack/supabase/config.toml" <<'TOML'
+          project_id = "net09-f3c2-disposable"
+          [db]
+          major_version = 17
+          [db.seed]
+          enabled = false
+          TOML
+          cp -R supabase/migrations "$RUNNER_TEMP/net09-stack/supabase/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          cp /tmp/net09-sanitized-migrations/*.sql "$RUNNER_TEMP/net09-stack/supabase/migrations/"
+          if ! npx --yes supabase@2.117.0 start --workdir "$RUNNER_TEMP/net09-stack" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/net09-stack-start.log" 2>&1; then
+            echo 'LOCAL_SUPABASE_START_FAILED: el stack o una migración no inició; revisar soporte de infraestructura.' >&2
+            grep -oE '[0-9]{14}_[a-z0-9_]+\.sql' "$RUNNER_TEMP/net09-stack-start.log" | tail -1 || true
+            exit 1
+          fi
+          npx --yes supabase@2.117.0 status --workdir "$RUNNER_TEMP/net09-stack" -o env >"$RUNNER_TEMP/net09-status.env" 2>/dev/null
+          set -a; . "$RUNNER_TEMP/net09-status.env"; set +a
+          export NET09_LOCAL_STACK=yes NET09_STACK_DIR="$RUNNER_TEMP/net09-stack"
+          node scripts/qa/net09MigrationHistory.qa.mjs
+      - name: Stop and discard local stack
+        if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+          npm_config_cache: ${{ runner.temp }}/net09-npm-cache
+        run: |
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          npx --yes supabase@2.117.0 stop --workdir "$RUNNER_TEMP/net09-stack" --no-backup >/dev/null 2>&1 || true

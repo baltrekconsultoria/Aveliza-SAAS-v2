@@ -2,6 +2,16 @@
 
 Destino previsto: proyecto Aveliza comunicado por el operador. Ningún SQL de esta carpeta es todavía una migración instalable; todos los candidatos mantienen sus barreras desechables. La versión, hash y SHA exactos de una migración para D2 están **pendientes**. El PASS de F3B corresponde al fixture anterior, no al conjunto F3C.
 
+Referencia de integridad de los **archivos Git de ensayo** en el SHA `f7c997ac1a6ced611920d1a54c44178322a5e397` (SHA256 de los bytes del blob Git, con LF):
+
+| Archivo de ensayo | SHA256 |
+|---|---|
+| `backend_candidate.sql` | `b95b282c431a02fd4b7a832bc4ca1831750143ee2a1e4535e71622b4a2b3edc1` |
+| `f3c_t2_correccion_local.sql` | `3cb9a6a331e8f5f33c7492c8aed5755c51680eaeda4f9fc97a34b6ce878c27f9` |
+| `f3c_p07_correccion_local.sql` | `8deee7ee83b2d623d122243561eb37be1165855d568cd5a4e67ac0e62b0d472f` |
+
+No son el hash de una migración aprobada; los archivos del worktree Windows pueden tener otra terminación de línea.
+
 - Objetos previstos: `app_role` y helpers públicos; política restrictiva de notificaciones; esquema privado de lectura, rol ejecutor sin login, concesiones por perfil/ruta/compra y dos RPC. La corrección local además modifica dos funciones T2 y dos verificadores privados P07 existentes. Se requiere revisión de impacto y regresión de Data.
 - Autorización necesaria: instalación concreta por responsable de base, identidades individuales y concesiones acotadas con vencimiento, consultas reales mínimas, origen de Auth y hosting. Ninguna de estas decisiones está concedida por este documento.
 - Alta propuesta, aún no ejecutada: responsable Auth crea o invita individualmente mediante un canal administrativo aprobado que **no** asigne roles operativos; el trigger crea perfil inactivo sin rol. Un administrador activo establece `net09_viewer` mediante `admin_set_user_role` y solo después activa mediante `admin_set_user_active`; verificar auditoría y que no existan asociaciones/grants ajenos. El Edge `admin-invite-user` actual no admite el rol nuevo y no debe usarse con un rol temporal. Antes de aplicar, comprobar que el mecanismo Auth administrativo disponible permite esa secuencia y que el frontend ofrece un canal administrativo seguro para las RPC; si no, preparar un cambio mínimo y autorizar su despliegue.

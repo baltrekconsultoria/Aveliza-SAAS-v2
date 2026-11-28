@@ -6,6 +6,12 @@ on:
     paths:
       - '.github/workflows/net09-f3c-cadena-pg17.yml'
       - 'docs/f2/net09-ro/f3c_*.sql'
+      - 'docs/f2/net09-ro/f3c2_*.sql'
+      - 'docs/f2/net09-ro/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql'
+      - 'docs/f2/net09-ro/backend_candidate.sql'
+      - 'scripts/qa/db02nG4RealCascade.local.sql'
+      - 'scripts/qa/net09F3cInventoryHandler.qa.ts'
+      - 'scripts/qa/net09SanitizeHistory.mjs'
 permissions:
   contents: read
 jobs:
@@ -47,6 +53,8 @@ jobs:
           test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 87
           cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
           docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          for f in /tmp/net09-sanitized-migrations/*.sql; do docker cp "$f" "$CONTAINER_ID:/tmp/migrations/$(basename "$f")"; done
           docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
           docker cp scripts/qa/db02nG4RealCascade.local.sql "$CONTAINER_ID:/tmp/g4_data.sql"
           docker cp _f3c_sales/supabase/migrations/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
@@ -68,18 +76,22 @@ jobs:
             # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
             # ejecutarse en una transacción, como en el migrador.
             app --single-transaction -f "/tmp/migrations/$(basename "$f")"
+            version="$(basename "$f" | cut -c1-14)"
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('$version')"
           done
           echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
-          if [ "$ORDER" = base-sales-net09 ]; then app --single-transaction -f /tmp/sales.sql; fi
+          if [ "$ORDER" = base-sales-net09 ]; then
+            app --single-transaction -f /tmp/sales.sql
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('20261126205235')"
+          fi
+          app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql
           # El guard histórico exige postgres; la candidata NET09 exige otro nombre.
           docker exec -e PGPASSWORD=synthetic-ci-only "$CONTAINER_ID" psql -h 127.0.0.1 -U qa_ephemeral -d template1 -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE postgres RENAME TO net09_ro_disposable'
           dbname=net09_ro_disposable
-          app -f /tmp/net09/backend_candidate.sql
-          app -f /tmp/net09/f3c_t2_correccion_local.sql
-          app -f /tmp/net09/f3c_p07_correccion_local.sql
           if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql
+          pg -f /tmp/net09/f3c2_rutas_positivas.sql
           docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
           pg -f /tmp/g4_integral.sql 2>&1 | tee /tmp/f3c-g4.log
           grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' /tmp/f3c-g4.log

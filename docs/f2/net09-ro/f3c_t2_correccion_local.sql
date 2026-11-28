@@ -81,6 +81,7 @@ BEGIN
    v_reason:=p_payload->>'reason';
    IF v_profile IS NULL OR v_duty NOT IN ('AUXILIAR','CHOFER')
      OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=v_profile AND p.is_active
+       AND p.role::text IS DISTINCT FROM 'net09_viewer'
        AND (v_duty='AUXILIAR' OR p.role::text='driver'))
    THEN RAISE EXCEPTION 'T2_INVALID_SUBJECT'; END IF;
    IF v_duty='CHOFER' AND NOT EXISTS(
@@ -195,6 +196,7 @@ BEGIN
      OR v_ready.balance_zero_verified IS DISTINCT FROM true
      OR NOT EXISTS(
        SELECT 1 FROM public.profiles rp WHERE rp.id=v_ready.reviewed_by AND rp.is_active
+         AND rp.role::text IS DISTINCT FROM 'net09_viewer'
          AND EXISTS(SELECT 1 FROM t2.operational_duties d
            WHERE d.profile_id=rp.id AND d.duty_code='AUXILIAR' AND d.revoked_at IS NULL
            AND (d.valid_until IS NULL OR d.valid_until>v_now))

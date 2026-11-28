@@ -29,6 +29,8 @@ grant references,trigger,select on auth.users to postgres;
 grant select on auth.sessions to postgres with grant option;
 grant execute on function auth.uid(),auth.jwt() to public;
 set role postgres;
+create schema supabase_migrations authorization postgres;
+create table supabase_migrations.schema_migrations(version text primary key);
 create schema extensions authorization postgres;
 create extension pgcrypto with schema extensions;
 create schema storage authorization postgres;

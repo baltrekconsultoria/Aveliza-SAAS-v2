@@ -7,19 +7,29 @@ end $$;
 begin;
 insert into auth.users(id) select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,7) n;
 insert into auth.sessions(id,user_id) select ('90000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,6) n;
-update public.profiles set role='net09_viewer',is_active=true where id='00000000-0000-4000-8000-000000000001';
+update public.profiles set role='buyer',is_active=true where id='00000000-0000-4000-8000-000000000001';
 update public.profiles set role='administrator',is_active=true where id='00000000-0000-4000-8000-000000000002';
 update public.profiles set role=case id::text when '00000000-0000-4000-8000-000000000003' then 'buyer'::public.app_role when '00000000-0000-4000-8000-000000000004' then 't1_programmer'::public.app_role when '00000000-0000-4000-8000-000000000005' then 'driver'::public.app_role else 'qa_viewer'::public.app_role end,is_active=true where id::text in ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000006');
 insert into public.fleet_units(id,plate,status,vehicle_type) values('10000000-0000-4000-8000-000000000001','QA-777','active','truck');
 insert into t2.loads(id,fleet_unit_id) values('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
 insert into t2.operational_duties(profile_id,duty_code,assigned_by) values('00000000-0000-4000-8000-000000000001','AUXILIAR','00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000002','AUXILIAR','00000000-0000-4000-8000-000000000002');
 insert into t2.action_grants(profile_id,load_id,action_code,grant_mode,granted_by) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','load.create_next','MANUAL','00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','load.create_next','MANUAL','00000000-0000-4000-8000-000000000002');
+insert into t2.permission_operations(request_key,operation_type,payload_sha256,actor_profile_id,result_json,committed_at) values('30000000-0000-4000-8000-000000000001','load.create_next',encode(extensions.digest(convert_to('load.create_next|{}','UTF8'),'sha256'),'hex'),'00000000-0000-4000-8000-000000000001','{"ok":true}'::jsonb,now());
+insert into t2.load_readiness(load_id,physically_empty_certified,balance_zero_verified,customer_certificate_ref,reconciliation_evidence_ref,reviewed_by) values('20000000-0000-4000-8000-000000000001',true,true,'SINTETICO','SINTETICO','00000000-0000-4000-8000-000000000001');
+-- Simula conversión con concesiones, deber y recibo ya existentes.
+update public.profiles set role='net09_viewer' where id='00000000-0000-4000-8000-000000000001';
 insert into persist06_cloud_identity.profiles(id,is_active,role) values('40000000-0000-4000-8000-000000000001',true,'net09_viewer'),('40000000-0000-4000-8000-000000000002',true,'administrator');
 insert into persist06_cloud_gate.actor_bindings(auth_actor,principal_id,expires_at) values('00000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001',now()+interval '1 hour'),('00000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002',now()+interval '1 hour');
 do $$ begin
  if t2.private_permission_allowed('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','load.create_next') then raise exception 'F3C_NET09_T2_PERMISSION_LEAK';end if;
  if not t2.private_permission_allowed('00000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','load.create_next') then raise exception 'F3C_ADMIN_REGRESSION';end if;
  begin perform t2.private_permission_command('00000000-0000-4000-8000-000000000001','load.create_next','{}'::jsonb,'30000000-0000-4000-8000-000000000001');raise exception 'F3C_COMMAND_LEAK';exception when raise_exception then if sqlerrm<>'T2_FORBIDDEN' then raise;end if;end;
+ begin perform t2.private_permission_command('00000000-0000-4000-8000-000000000002','duty.assign','{"profile_id":"00000000-0000-4000-8000-000000000001","duty_code":"AUXILIAR"}'::jsonb,'30000000-0000-4000-8000-000000000002');raise exception 'F3C_DUTY_ASSIGN_LEAK';exception when raise_exception then if sqlerrm<>'T2_INVALID_SUBJECT' then raise;end if;end;
+ begin perform t2.private_permission_command('00000000-0000-4000-8000-000000000002','load.create_next','{"previous_load_id":"20000000-0000-4000-8000-000000000001","driver_profile_id":"00000000-0000-4000-8000-000000000005"}'::jsonb,'30000000-0000-4000-8000-000000000003');raise exception 'F3C_READINESS_LEAK';exception when raise_exception then if sqlerrm<>'T2_READINESS_NOT_VERIFIED' then raise;end if;end;
+ update t2.load_readiness set reviewed_by='00000000-0000-4000-8000-000000000002' where load_id='20000000-0000-4000-8000-000000000001';
+ begin perform t2.private_permission_command('00000000-0000-4000-8000-000000000002','load.create_next','{"previous_load_id":"20000000-0000-4000-8000-000000000001","driver_profile_id":"00000000-0000-4000-8000-000000000005"}'::jsonb,'30000000-0000-4000-8000-000000000004');raise exception 'F3C_READINESS_LEGACY_REGRESSION';exception when raise_exception then if sqlerrm<>'T2_DRIVER_ASSIGNMENT_REQUIRED' then raise;end if;end;
+ perform t2.private_permission_command('00000000-0000-4000-8000-000000000002','duty.revoke',jsonb_build_object('duty_id',(select id from t2.operational_duties where profile_id='00000000-0000-4000-8000-000000000001'),'reason','SINTETICO'),'30000000-0000-4000-8000-000000000005');
+ if not exists(select 1 from t2.operational_duties where profile_id='00000000-0000-4000-8000-000000000001' and revoked_at is not null) then raise exception 'F3C_REVOKE_REGRESSION';end if;
 end $$;
 -- Solo en este ensayo, forzar control ON y exponer el helper para verificar
 -- su predicado directamente; ambos cambios se revierten con ROLLBACK.

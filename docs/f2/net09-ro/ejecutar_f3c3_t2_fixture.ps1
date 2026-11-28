@@ -48,8 +48,21 @@ end $$;
   & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_f3c_disposable -v ON_ERROR_STOP=1 -q -f $(if ([System.IO.Path]::IsPathRooted($file)) {$file} else {Join-Path $root $file})
   if ($LASTEXITCODE -ne 0) { throw "Falló $file" }
  }
+ # El mismo fixture, sin el bloque de aserciones con ROLLBACK, deja solo
+ # identidades, asociaciones y recibo sintéticos para ejecutar el handler real.
+ $seed=Join-Path $base ($name+'.seed.sql')
+ $fixture=[System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'f3c3_t2_fixture.sql'))
+ $cut=$fixture.IndexOf('do $$ declare a uuid:')
+ if ($cut -lt 0) { throw 'Fixture T2 inesperado' }
+ [System.IO.File]::WriteAllText($seed,$fixture.Substring(0,$cut)+"`ncommit;`n",[System.Text.UTF8Encoding]::new($false))
+ & $psql -X --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_f3c_disposable -v ON_ERROR_STOP=1 -q -f $seed
+ if ($LASTEXITCODE -ne 0) { throw 'Falló semilla Edge' }
+ $env:NET09_EDGE_LOCAL='yes';$env:NET09_EDGE_PORT="$port"
+ $env:NET09_EDGE_AUDIT='C:/Users/jama2/AppData/Local/Temp/net09-edge-audit-098093b4416f48b79755cd87cd384c43'
+ & node (Join-Path $root 'scripts/qa/net09F3c3eEdge.cjs')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló handler Edge' }
 } finally {
  if ($started) { & (Join-Path $pgBin 'pg_ctl.exe') -D $cluster -m fast -w -t 15 stop; if ($LASTEXITCODE -ne 0) { throw 'Servidor temporal no detenido' } }
  if (Test-Path -LiteralPath $cluster) { $resolved=(Resolve-Path -LiteralPath $cluster).Path; if (-not $resolved.Equals((Join-Path $base $name),[StringComparison]::OrdinalIgnoreCase)) { throw 'Ruta temporal inesperada' }; Remove-Item -LiteralPath $resolved -Recurse -Force }
- foreach($file in @($log,$pass,$correction,$preview)){if($file -and (Test-Path -LiteralPath $file)){Remove-Item -LiteralPath $file -Force}}
+ foreach($file in @($log,$pass,$correction,$preview,$seed)){if($file -and (Test-Path -LiteralPath $file)){Remove-Item -LiteralPath $file -Force}}
 }

@@ -39,6 +39,18 @@ try {
  if ($LASTEXITCODE -ne 0) { throw 'Falló asociación sintética' }
  & $psql -X --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $PSScriptRoot 'f3c3_file_assets_fixture.sql')
  if ($LASTEXITCODE -ne 0) { throw 'Falló ensayo focalizado' }
+ $edgeSeed=@'
+alter table public.file_assets add column object_key text, add column mime_type text, add column original_filename text, add column purpose text;
+update public.file_assets set object_key='assets/'||id||'/00000000-0000-4000-8000-000000000001.png',mime_type='image/png',original_filename='synthetic.png',purpose='odometer';
+insert into public.file_assets(id,entity_type,entity_id,uploaded_by,status,object_key,mime_type,original_filename,purpose)
+values ('31000000-0000-4000-8000-000000000001','mileage_fuel_log',md5('old-log')::uuid,'00000000-0000-4000-8000-000000000001','ready','assets/31000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000001.png','image/png','synthetic.png','odometer');
+'@
+ & $psql -X --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_ro_disposable -v ON_ERROR_STOP=1 -q -c $edgeSeed
+ if ($LASTEXITCODE -ne 0) { throw 'Falló fixture Edge R2' }
+ $env:NET09_EDGE_LOCAL='yes';$env:NET09_EDGE_MODE='r2';$env:NET09_EDGE_PORT="$port"
+ $env:NET09_EDGE_AUDIT='C:/Users/jama2/AppData/Local/Temp/net09-edge-audit-098093b4416f48b79755cd87cd384c43'
+ & node (Join-Path $root 'scripts/qa/net09F3c3eEdge.cjs')
+ if ($LASTEXITCODE -ne 0) { throw 'Falló handler Edge R2' }
 } finally {
  if ($started) { & (Join-Path $pg 'pg_ctl.exe') -D $cluster -m fast -w -t 15 stop; if ($LASTEXITCODE -ne 0) { throw 'Servidor temporal no detenido' } }
  if (Test-Path -LiteralPath $cluster) { $resolved=(Resolve-Path -LiteralPath $cluster).Path; if (-not $resolved.Equals((Join-Path $base $name),[StringComparison]::OrdinalIgnoreCase)) { throw 'Ruta temporal inesperada' }; Remove-Item -LiteralPath $resolved -Recurse -Force }

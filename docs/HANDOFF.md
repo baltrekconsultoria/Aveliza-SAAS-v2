@@ -1,5 +1,29 @@
 # Continuidad por frente
 
+## F5B — corte de revisión comunicado y línea base Advisors
+
+Data/TI aceptó el riesgo sin respaldo según respuesta al operador; Juan Antonio instala y Alexis Casas coordina recuperación. No se ha acreditado restauración integral. Mantener worker cerrado y exclusividad; ante resultado incierto detener escrituras y consultar catálogo/historial; postflight fallido detiene altas/grants/deploy. Sin fechas o garantías inventadas.
+
+ChatGPT informa que ejecutó la consulta de relaciones con la corrección `ORDER BY 1,2,9` (264 filas) y revisó políticas relevantes; el archivo [corregido](f2/net09-ro/F5B_REVISION_MANUAL_SELECT.sql) modifica solo esa ordenación. Consultas complementarias confirmaron 2 funciones SECURITY DEFINER `RETURNS trigger`, con un trigger no interno cada una; privileges de columnas authenticated SELECT/UPDATE incluyen notifications 10/1 y farm_reference_media 13/13. No se identificó nueva discrepancia material que requiera modificar candidata. Los grants de anon en farm_reference_media no demuestran acceso a filas: revisar RLS efectiva. La [consulta exacta adicional](f2/net09-ro/F5B_COLUMNAS_ADVISORS_SELECT.sql) queda publicada, pendiente de ejecución independiente.
+
+Línea base individual [Advisors saneada](f2/net09-ro/F5B_ADVISORS_BASELINE_SANITIZED.json) recuperada byte por byte de coordinación `05ff7b3ea328d4087fcab551438329cc40c927fc`, 77 hallazgos (0 ERROR/54 WARN/23 INFO), SHA-256 `7303128357f9bfdbb0a4cc80128a53ddb8f929c7c9926050535c6a64f868e229`. Es referencia previa a instalar, no comparación individual histórica. P06 y T2 fallback de entorno contrastados con handler exacto. [Matriz y evidencias](f2/net09-ro/F5B_REVISION_MANUAL.md).
+
+Pendiente agrupado: operador confirma nombres de dos esquemas y una tabla expuestos; Data/TI atestigua flags/allowlists actuales sin revelar secretos; ChatGPT ejecuta el SQL exacto publicado y concluye revisión de columnas/triggers/ACL y riesgos NET-09 en Advisors. No volver a pedir aceptación de riesgo concedida. Gate y migration list siguen PASS comunicados; no dry-run/instalación aún. No modificar candidata, worker, usuarios ni hosting; NET-08 intacto y SP-12 NO-GO.
+
+
+## F5B — aceptación de riesgo y revisión manual en curso
+
+El operador comunica que Data respondió «Si correcto acepta el riesgo» y «Claro pasame al final hasta que punto llegaste del plan inicial» a la propuesta de responsables, recuperación sin respaldo y ventana. Se registra a Juan Antonio Méndez Arteaga como instalador y Alexis Casas, Data/TI, como coordinador de recuperación, con aceptación de riesgo residual sin respaldo acreditado. No se afirma restauración integral ni plazo. Ante resultado incierto se detienen escrituras y se consulta historial/catálogo; postflight fallido bloquea altas, grants y despliegue; contención NET-09 solo si procede y sus precondiciones pasan. Worker cerrado y exclusividad se mantienen. La propuesta y aceptación sustituyen los estados previos de responsable/riesgo pendientes, sin requerir repetir esa autorización.
+
+ChatGPT comunica inventario de 7 roles, 28 membresías, 264 relación/rol, 139 políticas, 36 secuencia/rol, 558 función/rol, 9 ACL por defecto; P07/T2/P06 sin acceso directo de roles API en tablas privadas examinadas y sin vistas en el alcance. Corrigió y ejecutó el orden de la consulta relación/rol: de `ORDER BY 1,2,8` a `1,2,9`; el archivo local se corrigió solo en esa línea. No se confunde recuento con PASS semántico ni falta de UPDATE en tabla con ausencia de grant de columna `notifications.read_at`. Se preparó [consulta SELECT de columnas y triggers](f2/net09-ro/F5B_COLUMNAS_ADVISORS_SELECT.sql), no ejecutada por Codex.
+
+Dashboard comunicado: 2/14 esquemas y 1/133 tablas expuestos, 0/177 funciones según contador, autoexposición desactivada, search path `public, extensions`; faltan nombres exactos. Contador de funciones no equivale a EXECUTE efectivo. [Matriz manual](f2/net09-ro/F5B_REVISION_MANUAL.md): `P06_QA_RO_HMAC_HEX` es obligatoria si P06 lectura está habilitada y no tiene fallback; si lectura está deshabilitada no es necesaria. `AVELIZA_T2_QA_ORIGINS` ausente usa `http://localhost:3000`, no sustituye Auth/SQL. Ambos nombres no observados en capturas; no se presume que falten ni se crean secretos. Data/TI debe atestiguar configuración sin revelar valores.
+
+Advisors actuales comunicados: 23 RLS sin política, 2 SECURITY DEFINER ejecutables por anon, 51 por authenticated, 1 protección de contraseñas filtradas y 0 ERROR. Las dos funciones anon versionadas devuelven `trigger` y operan como triggers de granja y kilometraje; no se declaran inocuas sin revisar ACL, CREATE/TRIGGER/TEMP y rutas SQL. Falta snapshot individual histórico: conservar línea base actual y clasificar riesgos relevantes sin afirmar igualdad histórica por recuento. No modificar grants o configuración por estos hallazgos en F5B.
+
+Se mantiene PASS del gate, migration list y corte de 90. No se ejecutó dry-run ni instalación. Evidencia pendiente agrupada: nombres exactos de esquemas/tabla, revisión semántica focalizada de ACL/RLS/columnas/triggers y Advisors, y atestación de flags/allowlists sin secretos. Tras cerrar esos controles y mantener worker/exclusividad, comunicar comando de dry-run; no repetir QA ni pedir nuevamente la aceptación ya concedida. NET-08 intacto; SP-12 NO-GO.
+
+
 ## F5B — revisión manual consolidada; dry-run aún no ejecutado
 
 ChatGPT comunica nueva lectura: 89 versiones y MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL cerrado, cero leases vigentes, cero tablas sin RLS en public/storage, 62 políticas y ausencia del rol y las dos RPC NET-09; exposición efectiva no obtenida del catálogo. No se interpreta el conteo de políticas como comparación semántica ni cero leases como prueba de drenaje externo. Permanecen vigentes el gate `NET09_PREFLIGHT_GATE_PASS` y `migration list` 89 remotas más única candidata pendiente, comunicados por el operador.

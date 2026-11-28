@@ -25,7 +25,7 @@ SELECT n.nspname,c.relname,c.relkind,pg_get_userbyid(c.relowner) AS owner,c.relr
  has_table_privilege(r.oid,c.oid,'UPDATE') AS can_update,has_table_privilege(r.oid,c.oid,'DELETE') AS can_delete,
  CASE WHEN c.relkind IN ('v','m') THEN md5(pg_get_viewdef(c.oid,true)) END AS view_definition_md5
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN pg_roles r
-WHERE n.nspname IN ('public','storage','t2','t2_inventory_qa','persist06_cloud_gate','persist07_identity_review','persist07_rpc_review','persist07_sales','persist07_sales_api','net09_t1_private') AND c.relkind IN ('r','p','v','m') AND r.rolname IN ('anon','authenticated','service_role') ORDER BY 1,2,8;
+WHERE n.nspname IN ('public','storage','t2','t2_inventory_qa','persist06_cloud_gate','persist07_identity_review','persist07_rpc_review','persist07_sales','persist07_sales_api','net09_t1_private') AND c.relkind IN ('r','p','v','m') AND r.rolname IN ('anon','authenticated','service_role') ORDER BY 1,2,9;
 SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check
 FROM pg_policies WHERE schemaname IN ('public','storage','t2','t2_inventory_qa','persist06_cloud_gate','persist07_identity_review','persist07_rpc_review','persist07_sales','persist07_sales_api','net09_t1_private') ORDER BY 1,2,3;
 

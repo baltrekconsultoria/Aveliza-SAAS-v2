@@ -1,5 +1,14 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## F5B — migrador de lectura verificado; dry-run preparado
+
+El operador comunica `NET09_PREFLIGHT_GATE_PASS` y código 0 en PSQL Session pooler con la identidad prevista; separadamente ejecutó [migration list](net09-ro/F5B_PRUEBA_MIGRADOR.ps1), informó `F5B_MIGRATION_LIST_EXIT=0`, 89 versiones remotas coincidentes y `20261128194132` como única pendiente local. La CLI 2.117.0 aceptó el canal Session pooler/TLS y autenticación temporal para esa lectura. No es ejecución de Codex, no es dry-run, no acredita por sí sola la identidad interna de la sesión de CLI ni garantiza aplicación.
+
+El [dry-run](net09-ro/F5B_DRY_RUN_PREPARADO.ps1) está preparado con `--dry-run --skip-vault`, no ejecutado; debe ejecutarse solo tras los controles de ventana y revisión de exposición, ACL/RLS, autorización runtime y drenaje correspondientes. Confirmar salida inequívoca de una sola migración. El dry-run enumera pendientes y no certifica ejecución del SQL. No se efectuó instalación ni cambio productivo.
+
+Data solicitó omitir el respaldo inexistente: excepción solicitada, no respaldo ni recuperación acreditados. Alexis Casas sigue propuesto y sin confirmación como responsable. El [análisis de conexión y riesgo](net09-ro/F5B_CONEXION_Y_RIESGO.md) distingue dump parcial de recuperación de infraestructura y desactivación NET-09. Antes de cualquier aplicación deben resolverse aceptación explícita del riesgo o respaldo utilizable, responsable/estrategia de recuperación, ventana y controles pendientes. No activar worker, dar altas, conceder rutas ni desplegar. NET-08-QA intacto; SP-12 NO-GO.
+
+
 ## F5B — gate de operador superado; migrador y recuperación pendientes
 
 El operador comunica que configuró y verificó `net09_f5b` mediante Session pooler IPv4/TLS verify-full y CA oficial; PSQL 18.6, servidor 17.6, `current_user=session_user=postgres`, base postgres, 89 versiones/MD5 esperado y worker SQL cerrado. Informó después `NET09_PREFLIGHT_GATE_PASS`, `EXIT_CODE=0`, desde su terminal con contraseña interactiva. Es evidencia reportada por el operador de esa sesión, no una ejecución de Codex ni validación automática de la conexión que use Supabase CLI.

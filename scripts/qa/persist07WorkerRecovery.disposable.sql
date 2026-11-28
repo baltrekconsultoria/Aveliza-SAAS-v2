@@ -34,6 +34,18 @@ BEGIN
  PERFORM public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES',g,'CLEAR',jsonb_build_object('requestKey',k));
  IF public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES',g,'LOAD') IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'PENDING_NOT_CLEARED'; END IF;
 END $$;
+DO $
+DECLARE r jsonb; f uuid:='00000000-0000-4000-8000-000000000002';
+BEGIN
+ IF has_function_privilege('service_role','public.p07_sales_sync_start(uuid,text,text,text)','EXECUTE') OR
+ has_function_privilege('service_role','persist07_sales_api.sync_apply_page(uuid,uuid,bigint,text,jsonb,jsonb,boolean)','EXECUTE') THEN RAISE EXCEPTION 'WORKER_BYPASS'; END IF;
+ r:=public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES_DETALLE',f,'RESUME');
+ PERFORM public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES_DETALLE',f,'GRAPH_EXPIRED',jsonb_build_object('runId',r->>'run_id'));
+ BEGIN
+ PERFORM public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES_DETALLE',f,'RESUME');
+ RAISE EXCEPTION 'EXPECTED_MANUAL_REBASELINE';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM <> 'P07_WORKER_MANUAL_REBASELINE' THEN RAISE; END IF; END;
+END $;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 DO $$ BEGIN

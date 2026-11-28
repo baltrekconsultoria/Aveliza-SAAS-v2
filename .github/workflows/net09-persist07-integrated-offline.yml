@@ -341,3 +341,53 @@ jobs:
         run: deno check --no-config supabase/functions/persist07-sales-worker/index.ts
       - name: Exercise HTTP worker with no network or environment permissions
         run: deno test --no-config scripts/qa/persist07WorkerHttp.review.test.ts
+  worker-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p07-migration-disposable
+          POSTGRES_DB: aveliza_persist07_sales_migration_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist07_sales_migration_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist07_sales_migration_disposable
+      PGPASSWORD: p07-migration-disposable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Bootstrap isolated DB and install certified closed replica
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07SalesOrderReplicaMigrationBootstrap.disposable.sql
+          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261128181532_persist07_sales_order_replica.sql
+      - name: Install closed control gate and validate effective permissions
+        run: |
+          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist07/integration_review/WORKER_CONTROL_INSTALL_CANDIDATE.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07WorkerControl.disposable.sql
+      - name: Exercise controlled enable and emergency close
+        run: |
+          set -euo pipefail
+          p=docs/persist07/integration_review
+          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$p/WORKER_CONTROL_ENABLE_CANDIDATE.sql"
+          test "$(psql -X -Atqc "select has_function_privilege('service_role','public.p07_sales_worker_step(text,text,uuid,text,jsonb)','EXECUTE') and has_function_privilege('service_role','persist07_sales_api.worker_step(text,text,uuid,text,jsonb)','EXECUTE') and not has_function_privilege('service_role','public.p07_sales_sync_start(uuid,text,text,text)','EXECUTE') and not has_function_privilege('service_role','persist07_sales_api.sync_start(uuid,text,text,text)','EXECUTE')")" = t
+          psql -X -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES','00000000-0000-4000-8000-000000000099','ACQUIRE');"
+          if psql -X -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.p07_sales_worker_step('SYNTHETIC_QA','TBR_CLIENTES','00000000-0000-4000-8000-000000000099','ACQUIRE');" >/tmp/p07-scope-denied.log 2>&1; then exit 1; fi
+          grep -q P07_WORKER_DENIED /tmp/p07-scope-denied.log
+          PGUSER=postgres_managed psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$p/WORKER_CONTROL_EMERGENCY_STOP_CANDIDATE.sql"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist07WorkerControl.disposable.sql
+          test "$(psql -X -Atqc 'select count(*) from persist07_sales.worker_recovery')" = 1
+          if psql -X -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES','00000000-0000-4000-8000-000000000099','LOAD');" >/tmp/p07-stop-denied.log 2>&1; then exit 1; fi
+          grep -q 'permission denied' /tmp/p07-stop-denied.log
+          echo P07_EMERGENCY_STOP_PASS

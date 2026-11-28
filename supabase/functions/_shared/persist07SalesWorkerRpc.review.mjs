@@ -24,6 +24,7 @@ export function createWorkerRpcAdapters({rpc,uuid,scope}) {
       if(s!==scope||list!==lease.list)throw Error('WORKER_SCOPE_DENIED');
       return call(lease,'RESUME');
     },
+    graphExpired:({lease,runId})=>call(lease,'GRAPH_EXPIRED',{runId}),
     applyPage:({lease,requestKey})=>call(lease,'APPLY',{requestKey})
   };
   return {journal,port};

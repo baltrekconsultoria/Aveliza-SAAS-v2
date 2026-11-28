@@ -91,6 +91,12 @@ jobs:
           test "$(pg -Atqc 'select count(*) from t2.loads')" = 0
           test "$(pg -Atqc 'select count(*) from t2.action_grants')" = 0
           test "$(pg -Atqc 'select count(*) from t2.permission_audit_events')" = 0
+          if [ "$ORDER" = base-net09-sales ] || [ "$ORDER" = base-sales-net09 ]; then
+            docker cp docs/persist07/integration_review/FRESHNESS_SERVER_DISPOSABLE.sql "$CONTAINER_ID:/tmp/freshness.sql"
+            docker cp scripts/qa/persist07ServerFreshness.disposable.sql "$CONTAINER_ID:/tmp/freshness-test.sql"
+            app -f /tmp/freshness.sql
+            pg -f /tmp/freshness-test.sql
+          fi
   postgres-migration:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -223,3 +229,15 @@ jobs:
           node-version: "22"
       - name: Test pure freshness policy
         run: node scripts/qa/persist07SalesFreshness.qa.mjs
+  sales-worker-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Run worker replay and lease contract tests
+        run: node scripts/qa/persist07SalesWorker.review.qa.mjs

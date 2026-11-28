@@ -1,5 +1,14 @@
 # NET-09-RO: paquete D2 preparado — instalación aún no autorizada
 
+## F3D.1 — dictamen vigente: GO para presentar D2
+
+La evidencia administrativa comunicada por ChatGPT cierra el cotejo de las vías desplegadas: historial de 89 y MD5 `89b720a5218e6a3374cece9edd474168`; worker_control.enabled=false; cero EXECUTE efectivos para service_role en las dos funciones worker_step identificadas; cero RPC NET-09 instaladas. Se comunican 13 hashes de paquete anteriores conservados, dos funciones P07 v4 con seis archivos de contenido exactamente igual a Git, y los 15 valores verify_jwt. Esta sesión cotejó los seis blobs con el commit Data y reutiliza el [run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816) sin repetir F3D. Detalle, alcance y separación de hashes en la [matriz](F3C_EDGE_ALCANCE.md).
+
+**GO únicamente para presentar** la [solicitud D2 completa](F3D1_SOLICITUD_D2.md); no es autorización para instalar, consultar datos ni desplegar. La sección F3D antigua con NO-GO se conserva como historia y queda superada por este corte. Antes de ejecutar D2 sigue siendo obligatorio comprobar de nuevo historial, catálogo, flags/allowlists y demás configuración efectiva de autorización, worker desactivado, ACL/RLS, exposición y Advisors; no se conocen valores secretos ni se infiere la configuración runtime del hash del paquete. La falta de evidencia o cualquier deriva detiene la ventana y obliga a revisar el control afectado. El dry-run conectado y el postflight conectado siguen sin realizarse.
+
+La solicitud incluye proyecto, responsable y ventana exclusiva, migración y hash, recuperación, identidad individual, concesiones acotadas, prueba real positiva y negativa, hosting separado y deploy borrador. La promoción definitiva se reserva para D3. PERSIST-07 permanece bajo responsabilidad de Data.
+
+
 [Run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816), SHA `f1c89524cc893d6834a1fe5363855caefb3b2234`: **PASS** del workflow diferencial en Supabase local PG17/CLI 2.117.0; confirmó SHA-256 de la candidata, 89→90, gates y Auth/PostgREST con denegación P07 y alcance T1. Se sustituyeron 14 semillas históricas por valores sintéticos en la copia temporal. Marcadores `NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS` y `NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS`. No verifica despliegue alojado.
 
 

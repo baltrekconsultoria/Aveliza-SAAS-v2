@@ -1,5 +1,43 @@
 # F3C: cotejo de Edge Functions — pendiente de cierre
 
+## F3D.1 — cotejo comunicado del alojamiento, 28/11/2026
+
+Esta sección actualiza el estado F3D anterior. ChatGPT comunica lectura administrativa de 15 funciones activas y cotejo de paquete: las 13 existentes conservan los `ezbr_sha256` del manifiesto histórico. Los números de versión han cambiado; no se infiere identidad de variables de entorno ni configuración de ejecución a partir del hash del paquete. El cotejo de paquetes y la lista alojada son evidencia facilitada por ChatGPT; no son una nueva consulta de esta sesión.
+
+| Función | Versión histórica → observada | SHA-256 de paquete del proveedor | verify_jwt observado |
+|---|---|---|---|
+| r2-health | v60 → v63 | 6722d710c414dd85b65442904ab9fd1be195d797a21f39561b50dcbef8425172 | true |
+| persist06-qa | v22 → v25 | 119e9744c7a5e5e7c7073374fdad1ae6ef611d0e3594d05e5565005d88d14916 | true |
+| admin-create-driver-user | v63 → v66 | ffd57647e874378f67af53ae0d920e05f59e0e6d766c7e12a24b8524de82c4cf | true |
+| r2-access | v59 → v62 | c46b93d571e807b2fb95f478c110a3df12f52d1822f6a4497a94929ae02ede91 | true |
+| warehouse-t2-sharepoint-qa-read | v52 → v55 | b0b74acae240e572c5e07581cacfbddd0ec7f90a5b406a5c193501df761dcc4d | false |
+| warehouse-t2-sharepoint-metadata-qa | v56 → v59 | 576967a6144a84369d37dec132e1ed5dd51f3d98204883ed1c4dae3d7aca6f48 | true |
+| admin-invite-user | v68 → v71 | 6800e999416eaf65c957f29f58515d666cdd77a982ec63afd3fc771ecb57f6d1 | true |
+| t2-permissions | v49 → v52 | 8f362f516d1f04c0dfd94ccf2cb0313b578a251e7d72638153e848defb011e47 | true |
+| r2-upload-finalize | v61 → v64 | 2949fad04e61c8840c407ddb7be25cd3209c3cb4fe82ba415303f05c433a418b | true |
+| r2-upload-init | v61 → v64 | 8709dd13ff116da5d3f2d0adb3528dacad21fe0500127017b94409d2f6b67b7e | true |
+| warehouse-t2-sharepoint-spike | v61 → v64 | 1bb765540ad2e8fe028957736460cdfadb573e61f008af0cd099d659151eb807 | true |
+| t2-inventory-synthetic-pilot | v34 → v37 | 66a33e02d781a884e61f61ff553c9edf212290bce5729bcfef284e4796ea00e5 | true |
+| t2-inventory-pilot | v44 → v47 | a55f96cc9152e771853c6de5880d37eec7e34ad91be4e616f86f012fe0104884 | true |
+
+Nuevas funciones P07, según el mismo corte: `persist07-graph-delta-probe` v4 ACTIVE, verify_jwt=true, paquete `0f72faf7bca24713f00ef710b0bae76f1c8645ffecb3b52d69048bd27644b246`; `persist07-sales-worker` v4 ACTIVE, verify_jwt=true, paquete `9081a4c3d69bb25f5786ddbe4165ea11eb430c3d789c747b82424e655d57ea25`.
+
+ChatGPT comunica que el contenido textual de los seis archivos alojados coincide exactamente, sin normalización de saltos, con el commit Data `55aea0dcd5d8784455a7cafaf1237f998b8be01e`. Esta sesión cotejó independientemente esos seis blobs contra ese commit:
+
+| Archivo en Git | Blob Git SHA-1 | Alcance de F3D |
+|---|---|---|
+| `persist07-graph-delta-probe/index.ts` | `f577bf5d86e3828f4afb558c025471b4696433c0` | Handler ejecutado con Auth/perfil sintéticos y red espía; NET-09 denegado. |
+| `persist07-sales-worker/index.ts` | `7cd9e8c112e20d5386d14838504ac322386e9f39` | Entrada cotejada y vinculación al handler comprobada. |
+| `_shared/persist07SalesWorkerHttp.review.ts` | `fe8c8f39c7e827869effecfdbfbbf60c91ea10ac` | Barreras de flag y clave ejecutadas con valores sintéticos. |
+| `_shared/persist07SalesWorker.review.mjs` | `679d7cd0ce0df572a1ca1d007aa011e0c2239fc3` | Blob cotejado; módulo sustituido por espía en F3D, no se ejecutó. |
+| `_shared/persist07SalesWorkerRpc.review.mjs` | `c37b605f935a062d77a1f1bf6907e140a95c9c88` | Blob cotejado; módulo sustituido por espía en F3D, no se ejecutó. |
+| `_shared/persist07SalesGraphPage.review.mjs` | `550a6d6296bf5e4c31fefed0eec2bb4c4671d5dc` | Blob cotejado; módulo sustituido por espía en F3D, no se ejecutó. |
+
+Los hashes `ezbr_sha256` son del paquete del proveedor; los blobs SHA-1 identifican bytes Git; el cotejo textual administrativo comunicado es otra evidencia. No son hashes intercambiables. El resultado de F3D prueba las barreras previas a los módulos sustituidos y no prueba la ejecución productiva del worker.
+
+**Preflight de ventana — parada efectiva:** volver a comprobar los 15 paquetes y `verify_jwt`, incluida la excepción conocida `warehouse-t2-sharepoint-qa-read=false`; comprobar que su autenticación propia y perfil administrador siguen vigentes, así como Auth/claims y comprobaciones de rol de los demás handlers. El responsable debe atestiguar, sin revelar secretos, que flags y allowlists que afectan autorización conservan el estado aprobado, que P06 sigue exclusivamente en lectura y que el worker está desactivado en configuración y SQL; verificar ACL y gates SQL, exposición y dependencias relevantes. Si la configuración no puede acreditarse o cambió materialmente, detener: revisar y certificar solo la vía afectada antes de instalar. El catálogo de funciones no acredita variables de entorno ni sus valores. La barrera SQL P07 cerrada y la ausencia de EXECUTE de `service_role` fueron comunicadas por ChatGPT; volver a cotejarlas en la ventana.
+
+
 [Run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816), SHA `f1c89524cc893d6834a1fe5363855caefb3b2234`: **PASS** del workflow diferencial en Supabase local PG17/CLI 2.117.0; confirmó SHA-256 de la candidata, 89→90, gates y Auth/PostgREST con denegación P07 y alcance T1. Se sustituyeron 14 semillas históricas por valores sintéticos en la copia temporal. Marcadores `NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS` y `NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS`. No verifica despliegue alojado.
 
 

@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## NET-09 F3D.1 — cierre de evidencia y solicitud D2
+
+**GO para presentar D2, sin autorización de ejecución.** ChatGPT comunica historial alojado de 89 versiones (MD5 `89b720a5218e6a3374cece9edd474168`), worker SQL cerrado, sin EXECUTE de service_role sobre worker_step y sin RPC NET-09 instaladas; 13 hashes de paquete anteriores sin cambios, verify_jwt de 15 funciones, y seis archivos P07 alojados iguales al corte Data. Se cotejaron localmente los seis blobs Git del commit `55aea0dcd5d8784455a7cafaf1237f998b8be01e`; F3D ejecutó las barreras de tres archivos y sustituyó tres módulos posteriores por espías. El dictamen NO-GO de F3D más abajo queda como historial.
+
+Solicitud y límites en [D2](f2/net09-ro/F3D1_SOLICITUD_D2.md); [matriz Edge](f2/net09-ro/F3C_EDGE_ALCANCE.md). No se realizó dry-run conectado. En la ventana detener ante historial/código/configuración distintos, control SQL o worker abierto, o evidencia incompleta. Los valores runtime no se infieren de los hashes y no se consultaron secretos. NET-08-QA intacto; SP-12 NO-GO; D3 será independiente.
+
+Para coordinación compartida, conservar como referencia el commit de planificación `0c8c766b5ef33dd6fc2ff73496e87543b95fddab`; no se modifica esa rama. Data comunica como aprobada la retención permanente de cabeceras, detalles, versiones, correcciones y auditoría; 12 meses para incidencias resueltas e historial de sincronización; 90 días para recibos sujetos a recuperación segura; journal pendiente hasta procesarlo y último cursor válido por lista. Data mantiene responsabilidad del worker y retención; no se implementan eliminaciones automáticas ni se activa el worker.
+
+
 [Run 46184247816](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46184247816), SHA `f1c89524cc893d6834a1fe5363855caefb3b2234`: **PASS** del workflow diferencial en Supabase local PG17/CLI 2.117.0; confirmó SHA-256 de la candidata, 89→90, gates y Auth/PostgREST con denegación P07 y alcance T1. Se sustituyeron 14 semillas históricas por valores sintéticos en la copia temporal. Marcadores `NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS` y `NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS`. No verifica despliegue alojado.
 
 

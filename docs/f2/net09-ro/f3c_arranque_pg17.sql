@@ -3,10 +3,10 @@
 -- postgres para poder aplicar la cadena histórica sin el gestor administrado.
 \set ON_ERROR_STOP on
 do $$ begin
- if current_database()<>'net09_ro_disposable' or current_setting('net09.local_test',true) is distinct from 'yes'
+ if current_database()<>'postgres' or current_user<>'qa_ephemeral' or current_setting('net09.local_test',true) is distinct from 'yes'
  or inet_server_addr() is distinct from '127.0.0.1'::inet then raise exception 'NET09_LOCAL_ONLY';end if;
 end $$;
-create role postgres login nosuperuser createdb createrole bypassrls replication noinherit;
+create role postgres login nosuperuser createdb createrole bypassrls replication noinherit password 'synthetic-ci-only';
 create role supabase_admin nologin superuser;
 create role supabase_auth_admin nologin nosuperuser;
 create role anon nologin;
@@ -14,7 +14,7 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 create role authenticator nologin noinherit;
 grant authenticated,anon to authenticator with set true, inherit false;
-alter database net09_ro_disposable owner to postgres;
+alter database postgres owner to postgres;
 alter schema public owner to postgres;
 create schema auth authorization supabase_admin;
 grant usage,create on schema auth to supabase_auth_admin;

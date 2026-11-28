@@ -22,9 +22,9 @@ jobs:
         env:
           POSTGRES_USER: qa_ephemeral
           POSTGRES_PASSWORD: synthetic-ci-only
-          POSTGRES_DB: net09_ro_disposable
+          POSTGRES_DB: postgres
         options: >-
-          --health-cmd "pg_isready -U qa_ephemeral -d net09_ro_disposable"
+          --health-cmd "pg_isready -U qa_ephemeral -d postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -49,9 +49,14 @@ jobs:
           docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
           docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
           docker cp _f3c_sales/supabase/migrations/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
+          dbname=postgres
           pg() {
             docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
-              psql -h 127.0.0.1 -U qa_ephemeral -d net09_ro_disposable -X -v ON_ERROR_STOP=1 "$@"
+              psql -h 127.0.0.1 -U qa_ephemeral -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
+          }
+          app() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U postgres -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
           }
           test "$(pg -Atqc "select inet_server_addr() = '127.0.0.1'::inet")" = t
           test "$(pg -Atqc 'show server_version_num' | cut -c1-2)" = 17
@@ -61,12 +66,15 @@ jobs:
             echo "Applying $(basename "$f")"
             # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
             # ejecutarse en una transacción, como en el migrador.
-            pg --single-transaction -c 'SET ROLE postgres' -f "/tmp/migrations/$(basename "$f")"
+            app --single-transaction -f "/tmp/migrations/$(basename "$f")"
           done
           echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
-          if [ "$ORDER" = base-sales-net09 ]; then pg -c 'SET ROLE postgres' -f /tmp/sales.sql; fi
-          pg -c 'SET ROLE postgres' -f /tmp/net09/backend_candidate.sql
-          pg -c 'SET ROLE postgres' -f /tmp/net09/f3c_t2_correccion_local.sql
-          if [ "$ORDER" = base-net09-sales ]; then pg -c 'SET ROLE postgres' -f /tmp/sales.sql; fi
+          if [ "$ORDER" = base-sales-net09 ]; then app --single-transaction -f /tmp/sales.sql; fi
+          # El guard histórico exige postgres; la candidata NET09 exige otro nombre.
+          docker exec -e PGPASSWORD=synthetic-ci-only "$CONTAINER_ID" psql -h 127.0.0.1 -U qa_ephemeral -d template1 -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE postgres RENAME TO net09_ro_disposable'
+          dbname=net09_ro_disposable
+          app -f /tmp/net09/backend_candidate.sql
+          app -f /tmp/net09/f3c_t2_correccion_local.sql
+          if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql

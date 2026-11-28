@@ -25,7 +25,7 @@ try {
  $psql=Join-Path $pgBin 'psql.exe'
  & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE net09_f3c_disposable'
  if ($LASTEXITCODE -ne 0) { throw 'No se creó la base temporal' }
- $files=@('scripts/qa/int04Bootstrap.disposable.sql','supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql','supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql','docs/f2/net09-ro/f3c_t2_exposicion.sql','docs/f2/net09-ro/f3c_t2_correccion_local.sql','docs/f2/net09-ro/f3c_t2_regresion.sql')
+ $files=@('scripts/qa/int04Bootstrap.disposable.sql','supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql','supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql','supabase/migrations/20261124181213_db02n_g1_forward_reconciliation.sql','docs/f2/net09-ro/f3c_t2_exposicion.sql','docs/f2/net09-ro/f3c_t2_correccion_local.sql','docs/f2/net09-ro/f3c_t2_regresion.sql')
  foreach($file in $files) {
   & $psql --no-psqlrc --no-password -h 127.0.0.1 -p $port -U qa_ephemeral -d net09_f3c_disposable -v ON_ERROR_STOP=1 -q -f (Join-Path $root $file)
   if ($LASTEXITCODE -ne 0) { throw "Falló $file" }

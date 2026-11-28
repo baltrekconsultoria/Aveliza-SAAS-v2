@@ -30,7 +30,7 @@ CREATE OR REPLACE FUNCTION t2.private_subject_eligible(
            WHERE dr.profile_id=p.id AND dr.status='active'
              AND a.fleet_unit_id=l.fleet_unit_id
              AND a.start_date<=current_date
-             AND (a.end_date IS NULL OR a.end_date>=current_date)
+             AND a.end_date IS NULL
         )=1)
   )
  );
@@ -203,7 +203,7 @@ BEGIN
       WHERE d.profile_id=v_driver AND d.status='active'
         AND a.fleet_unit_id=v_parent.fleet_unit_id
         AND a.start_date<=current_date
-        AND (a.end_date IS NULL OR a.end_date>=current_date)
+        AND a.end_date IS NULL
    )<>1 THEN RAISE EXCEPTION 'T2_DRIVER_ASSIGNMENT_REQUIRED'; END IF;
    INSERT INTO t2.loads(fleet_unit_id,previous_load_id,
       assigned_driver_profile_id,created_by)

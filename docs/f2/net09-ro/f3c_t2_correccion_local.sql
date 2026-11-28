@@ -1,6 +1,12 @@
 -- Candidato de corrección T2; SOLO para bases desechables, sin asignaciones reales.
 begin;
 do $$ begin if current_database() not in ('net09_ro_disposable','net09_f3c_disposable') or current_setting('net09.local_test',true) is distinct from 'yes' or inet_server_addr() is distinct from '127.0.0.1'::inet then raise exception 'NET09_LOCAL_ONLY';end if;end $$;
+-- No sobrescribir funciones cuando el esquema difiera del corte G1 revisado.
+do $$ begin
+ if md5(pg_get_functiondef(to_regprocedure('t2.private_subject_eligible(uuid,uuid,text)'))) is distinct from '1b2d4753e95df49f72d2311934e4d0f2'
+ or md5(pg_get_functiondef(to_regprocedure('t2.private_permission_command(uuid,text,jsonb,uuid)'))) is distinct from 'b388a3e7a2ec4fd409988da5780a5b31'
+ then raise exception 'F3C_T2_DEFINITION_DRIFT';end if;
+end $$;
 CREATE OR REPLACE FUNCTION t2.private_subject_eligible(
  p_subject uuid,p_load uuid,p_action text
 ) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $eligible$

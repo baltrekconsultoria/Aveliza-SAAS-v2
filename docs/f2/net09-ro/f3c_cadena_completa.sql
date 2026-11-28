@@ -6,14 +6,29 @@ do $$ begin
 end $$;
 begin;
 insert into auth.users(id) values('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
+insert into auth.sessions(id,user_id) values('90000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
 update public.profiles set role='net09_viewer',is_active=true where id='00000000-0000-4000-8000-000000000001';
 update public.profiles set role='administrator',is_active=true where id='00000000-0000-4000-8000-000000000002';
-insert into public.fleet_units(id,plate,status) values('10000000-0000-4000-8000-000000000001','QA-777','active');
+insert into public.fleet_units(id,plate,status,vehicle_type) values('10000000-0000-4000-8000-000000000001','QA-777','active','truck');
 insert into t2.loads(id,fleet_unit_id) values('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
-insert into t2.operational_duties(profile_id,duty_code,assigned_by) values('00000000-0000-4000-8000-000000000001','AUXILIAR','00000000-0000-4000-8000-000000000002');
-insert into t2.action_grants(profile_id,load_id,action_code,grant_mode,granted_by) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','load.create_next','MANUAL','00000000-0000-4000-8000-000000000002');
+insert into t2.operational_duties(profile_id,duty_code,assigned_by) values('00000000-0000-4000-8000-000000000001','AUXILIAR','00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000002','AUXILIAR','00000000-0000-4000-8000-000000000002');
+insert into t2.action_grants(profile_id,load_id,action_code,grant_mode,granted_by) values('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','load.create_next','MANUAL','00000000-0000-4000-8000-000000000002'),('00000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','load.create_next','MANUAL','00000000-0000-4000-8000-000000000002');
 do $$ begin
  if t2.private_permission_allowed('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','load.create_next') then raise exception 'F3C_NET09_T2_PERMISSION_LEAK';end if;
+ if not t2.private_permission_allowed('00000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000001','load.create_next') then raise exception 'F3C_ADMIN_REGRESSION';end if;
+ begin perform t2.private_permission_command('00000000-0000-4000-8000-000000000001','load.create_next','{}'::jsonb,'30000000-0000-4000-8000-000000000001');raise exception 'F3C_COMMAND_LEAK';exception when raise_exception then if sqlerrm<>'T2_FORBIDDEN' then raise;end if;end;
+end $$;
+set local session authorization authenticator;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated","is_anonymous":false,"exp":4102444800,"session_id":"90000000-0000-4000-8000-000000000001"}',true);
+do $$ begin
+ if not exists(select 1 from public.profiles where id=auth.uid()) then raise exception 'F3C_OWN_PROFILE_DENIED';end if;
+ if jsonb_array_length(public.t1_ro_routes_by_date_v1('2030-01-15',20,0)->'items')<>0 then raise exception 'F3C_UNGRANTED_ROUTES';end if;
+ begin perform public.warehouse_t2_qa_list_contexts();raise exception 'F3C_QA_LEAK';exception when insufficient_privilege then null;end;
+ begin perform public.set_display_name('SYNTHETIC');raise exception 'F3C_PROFILE_WRITE_LEAK';exception when insufficient_privilege then null;end;
+ if to_regprocedure('public.p07_sales_orders_read(text,integer,integer)') is not null then
+  begin execute 'select public.p07_sales_orders_read(null,20,0)';raise exception 'F3C_SALES_LEAK';exception when insufficient_privilege then null;end;
+ end if;
 end $$;
 rollback;
-select 'F3C T2 negative gate PASS' as result;
+select 'F3C T2 and authenticated negative gates PASS' as result;

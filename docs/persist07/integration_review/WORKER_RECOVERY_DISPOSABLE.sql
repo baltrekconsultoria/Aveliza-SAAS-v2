@@ -1,6 +1,5 @@
 -- REVIEW ONLY: disposable database, not automatic migration.
--- Atomic durable inbox: persist exact request before applying, then apply and clear
--- in one transaction. Fencing enforced on every operation by row lock + token.
+-- Durable inbox: persist exact request before applying; acknowledge separately. Fencing enforced on every operation by row lock + token.
 BEGIN;
 DO $$ BEGIN
  IF current_database() <> 'net09_ro_disposable' OR current_setting('net09.local_test',true) IS DISTINCT FROM 'yes' THEN RAISE EXCEPTION 'P07_WORKER_DISPOSABLE_ONLY'; END IF;
@@ -70,11 +69,8 @@ BEGIN
   RETURN result;
  ELSIF p_op='CLEAR' THEN
   IF w.pending IS NULL OR w.pending->>'requestKey' IS DISTINCT FROM p_payload->>'requestKey' THEN RAISE EXCEPTION 'P07_WORKER_PENDING_MISMATCH'; END IF;
-  -- Reapply idempotently before clearing: a receipt is required even if caller lies.
-  j:=w.pending;
-  result:=persist07_sales_api.sync_apply_page((j->>'runId')::uuid,(j->>'requestKey')::uuid,(j->>'version')::bigint,
-   j->'page'->>'nextCursor',j->'page'->'items',j->'page'->'issues',(j->'page'->>'final')::boolean);
-  IF result->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'P07_WORKER_ACK_REQUIRED'; END IF;
+  -- Require an existing receipt, never create a receipt during CLEAR.
+  IF NOT EXISTS(SELECT 1 FROM persist07_sales.sync_page_receipts WHERE request_key=(w.pending->>'requestKey')::uuid AND run_id=(w.pending->>'runId')::uuid) THEN RAISE EXCEPTION 'P07_WORKER_ACK_REQUIRED'; END IF;
   UPDATE persist07_sales.worker_recovery SET pending=NULL WHERE scope=p_scope AND source_list=p_list;
   RETURN '{}'::jsonb;
  END IF;

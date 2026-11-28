@@ -1,5 +1,18 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## NET-09 F5B — intervención detenida antes de preflight conectado
+
+Data/TI comunicó autorización general para proceder directamente en producción en el orden NET-09 y luego PERSIST-07; F5B comprende solo preflight, instalación exacta y postflight. Juan Antonio Méndez Arteaga es responsable de instalación mediante Codex; Alexis Casas es responsable de recuperación **propuesto, pendiente de confirmación**. La ventana comienza solo cuando estén acreditadas exclusividad y condiciones; aún no se ha confirmado ventana efectiva. Se requiere respaldo utilizable y plan de recuperación, configuración efectiva del worker, ausencia de ejecuciones activas y cambios concurrentes. La autorización no sustituye esos gates ni incluye F5C/F6 o D3.
+
+Puntas verificadas: NET-09 `6b3ea827f9c473afc024e70f9bd8f0ea35b8735d`; coordinación `5a150152f7aeb58c6a814ace0a38827d0bb83713`. La candidata conserva blob `10298f4b0f81c6936dc1cae17468f4962b9f423d` y SHA-256 LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`; el blob Git coincide byte a byte con el archivo de la copia aislada de 90 archivos, verificada con `node scripts/qa/net09F5aInstallCut.mjs verify`. No se cambió la candidata ni se repitió QA.
+
+El operador comunica que ChatGPT reconfirmó por lectura 89 migraciones, `worker_control.enabled=false` y cero EXECUTE efectivos de service_role sobre las funciones worker_step identificadas. La observación anterior de MD5 `89b720a5218e6a3374cece9edd474168` se conserva como corte previo, no como nuevo resultado de esta sesión. La CLI administrativa de esta sesión devolvió HTTP 403 al listar Edge y metadatos de backup; `supabase db query --linked --project-ref` no abrió conexión por falta de ruta IPv4 enlazada. No se intentó modificar permisos ni enlazar el proyecto. No se ejecutó el gate F3D, dry-run, migración ni postflight; versión PostgreSQL, ACL/RLS/Advisors, configuración efectiva, respaldo y catálogo de ventana siguen sin acreditar aquí.
+
+Se preparó [diagnóstico SELECT](net09-ro/F5B_DIAGNOSTICO_SELECT.sql) para la conexión administrativa legítima existente de ChatGPT: inventario auxiliar, hashes previos y lease de worker. Cero leases o consultas visibles **no acredita por sí solo** ausencia de actividad; Data/TI confirma drenaje y exclusividad. Ejecutar también el inventario completo y Advisors/Edge por canal autorizado. El diagnóstico no sustituye `preflight_f3d_gate_solo_lectura.sql`, que exige identidad y privilegios del instalador y debe ejecutarse en la conexión prevista antes de cualquier dry-run o instalación. No revelar secretos ni datos comerciales.
+
+Siguiente acción: confirmar formalmente a Alexis, respaldo utilizable y recuperación, ventana exclusiva, worker desactivado en configuración y sin actividad; habilitar al operador un canal administrativo legítimo de lectura y una conexión de instalador para el gate. Si cualquier control difiere, parar y revisar el alcance. No activar worker, crear usuarios, conceder rutas, hacer deploy ni modificar NET-08. SP-12 permanece NO-GO.
+
+
 [Run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554), SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`: **PASS** focalizado de tipos Vite, navegador con origen sintético/red bloqueada e inspección del bundle y cabeceras propuestas; no se desplegó.
 
 El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.

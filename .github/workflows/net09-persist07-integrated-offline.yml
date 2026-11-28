@@ -245,4 +245,6 @@ jobs:
         with:
           node-version: "22"
       - name: Run worker replay and lease contract tests
-        run: node scripts/qa/persist07SalesWorker.review.qa.mjs
+        run: |
+          node scripts/qa/persist07SalesWorker.review.qa.mjs
+          node scripts/qa/persist07GraphWorkerIntegration.qa.mjs

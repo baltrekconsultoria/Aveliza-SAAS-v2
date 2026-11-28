@@ -19,12 +19,13 @@ jobs:
     env:
       SUPABASE_TELEMETRY_DISABLED: '1'
       SUPABASE_NO_UPDATE_NOTIFIER: '1'
-      SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Prepare local stack and run differential checks
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
@@ -53,6 +54,8 @@ jobs:
           node scripts/qa/net09F3dServices.qa.mjs
       - name: Discard local stack
         if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
         run: |
           export PATH="$RUNNER_TEMP/net09-cli/node_modules/.bin:$PATH"
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL

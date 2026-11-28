@@ -100,6 +100,23 @@ jobs:
             docker cp scripts/qa/persist07WorkerRecovery.disposable.sql "$CONTAINER_ID:/tmp/worker-recovery-test.sql"
             app -f /tmp/worker-recovery.sql
             pg -f /tmp/worker-recovery-test.sql
+            # Independent PostgreSQL sessions, not simulated promises.
+            pg -c "BEGIN; SET LOCAL ROLE service_role; SELECT public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES','00000000-0000-4000-8000-000000000011','ACQUIRE'); SELECT pg_sleep(4); COMMIT;" >/tmp/p07-worker-a.log 2>&1 &
+            first_pid=$!
+            observed=0
+            for attempt in $(seq 1 40); do
+              if [ "$(pg -Atqc "select count(*) from pg_locks where locktype='advisory' and classid=260625 and objid=7347 and granted")" -gt 0 ]; then observed=1; break; fi
+              sleep 0.1
+            done
+            test "$observed" = 1
+            if pg -c "SET ROLE service_role; SELECT public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES','00000000-0000-4000-8000-000000000012','ACQUIRE');" >/tmp/p07-worker-b.log 2>&1; then
+              echo 'Unexpected duplicate worker admission' >&2; exit 1
+            fi
+            wait "$first_pid"
+            grep -q P07_WORKER_BUSY /tmp/p07-worker-b.log
+            pg -c "SET ROLE service_role; SELECT public.p07_sales_worker_step('PRODUCTIVE','TBR_CLIENTES','00000000-0000-4000-8000-000000000011','RELEASE');"
+            pg -c "DELETE FROM persist07_sales.worker_recovery WHERE scope='PRODUCTIVE' AND source_list='TBR_CLIENTES';"
+
 
           fi
   postgres-migration:

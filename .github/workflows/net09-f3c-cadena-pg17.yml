@@ -81,4 +81,8 @@ jobs:
           echo 'F3C_INSTALL_ORDER_APPLIED'
           pg -f /tmp/net09/f3c_cadena_completa.sql
           docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
-          pg -f /tmp/g4_integral.sql
+          pg -f /tmp/g4_integral.sql 2>&1 | tee /tmp/f3c-g4.log
+          grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' /tmp/f3c-g4.log
+          test "$(pg -Atqc 'select count(*) from t2.loads')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.action_grants')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.permission_audit_events')" = 0

@@ -1,5 +1,9 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## F5C/F6 — Data autoriza; staging existente por acreditar
+
+El operador comunica «Ok procede» de Data y cambio de hosting: usar sitio existente y staging, sin nuevo sitio; no reemplazar deploy actual ni promover standalone antes de F6 y gate D3. Se mantienen identidad nueva, rol dedicado, ruta/compra y negativo autorizados con vencimiento de dos horas y revocación final. Identificadores concretos y cuenta admin aún no seleccionados. El Netlify presunto `avelizafase2.netlify.app` / `f75f1430-911a-4376-9ed2-bfda2fdf50f2` no pudo cotejarse: no CLI ni navegador disponibles. Verificar equipo, aislamiento y protección efectiva, recuperación del deploy, automatización y variables antes de despliegue. Scripts y pasos en [F5C/F6](net09-ro/F5C_F6_OPERACION_PREPARADA.md). No altas, grants, lecturas comerciales ni deploy ejecutados. P07/P06 cerrados; NET-08 intacto; SP-12 NO-GO; D3 separado.
+
 ## F5B técnico PASS — transición preparada F5C/F6
 
 El operador propone identidad nueva inactiva/sin rol y canal administrativo, asignación por RPC con admin, una fecha y par ruta/compra, un negativo, concesión por dos horas y revocación final, sitio independiente protegido y operador para técnica/hosting sujeto a permisos. Pendiente confirmación definitiva y autorización expresa de certificación conectada; no ejecutar altas, grants, consultas ni deploy previamente. Detalle en [procedimiento F5C/F6](net09-ro/F5C_F6_OPERACION_PREPARADA.md).

@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+## F5C/F6 — autorización y hosting existente
+
+Data comunicó «Ok procede» y pidió usar el Netlify existente/staging, sin sitio nuevo ni links permanentes adicionales. Una identidad, fecha, par ruta/compra, negativo, dos horas y revocación están autorizados en términos generales; identificadores y contexto efectivo aún por seleccionar/cotejar en privado. Proyecto Netlify presunto `avelizafase2.netlify.app`, ID `f75f1430-911a-4376-9ed2-bfda2fdf50f2`: no verificado aquí; CLI Netlify y navegador no disponibles. Pendiente acreditar cuenta/equipo, staging, protección, deploy actual/recuperación, ausencia de publicación automática y variables de contexto antes de subir. No publicar el standalone sobre el sitio existente ni promover antes de F6/D3.
+
+[Procedimiento](f2/net09-ro/F5C_F6_OPERACION_PREPARADA.md) y scripts locales para Auth real `scripts/ops/net09F5cProfile.mjs`, concesión/revocación `F5C_CONCESION_OPERADOR.ps1`, y build/escáner focalizado `F5C_BUILD_LOCAL.ps1`/`scripts/ops/net09F5cScan.mjs`; no ejecutados conectados. `npm ci --no-audit --no-fund` instaló dependencias fijadas localmente; los ensayos nuevos offline del cliente Auth positivo y rechazo de no administrador y los casos sintéticos del escáner pasaron. Los scripts PowerShell pasaron análisis de sintaxis, no se han ensayado contra producción. No se han creado usuarios, grants, consultas comerciales ni deploy. P07/P06 cerrados, SEC-01 pendiente, SP-12 NO-GO, NET-08 intacto.
+
 ## F5B PASS técnico; F5C/F6 preparados
 
 Propuesta posterior del operador para F5C/F6: identidad nueva sin rol/inactiva por Auth administrativo, asignación y activación por RPC con admin autenticado, fecha y par ruta/compra inspeccionados, negativo designado, concesión de dos horas y revocación al cerrar; sitio independiente protegido y operador técnico/hosting sujeto a permisos, Data/TI coordina recuperación. **Pendiente confirmación definitiva** y autorización expresa de certificación conectada; custodiar identificadores en canal privado. No ejecutar alta, grants, consultas comerciales ni deployment antes de esa confirmación.

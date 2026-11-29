@@ -1,5 +1,11 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## F5B — evidencia material y siguiente paso
+
+La revisión de exposición, columnas, triggers, P06 y Advisors comunicada por el operador/ChatGPT se incorpora al [dictamen material](net09-ro/F5B_REVISION_MANUAL.md), que prevalece sobre pendientes históricos de este checkpoint. No se identificó vía de SQL arbitrario alcanzable por NET-09 dentro de las rutas certificadas; TEMP/TRIGGER y funciones SECURITY DEFINER siguen como deuda de mínimos privilegios, no como inocuidad universal. P06 mantiene barreras SQL cerradas; valores Edge runtime no observados. Orígenes/listas de otros módulos no sustituyen sus gates de identidad y quedan sujetos a su certificación. Advisors: 77/77 claves de referencia coinciden, sin afirmar igualdad de descripciones.
+
+Gate instalador y migration list PASS comunicados; corte local 90 PASS y candidata SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Procede dry-run conectado por el operador con `net09-ro/F5B_DRY_RUN_PREPARADO.ps1`, exigiendo solo versión `20261128194132`; no ejecutado aún. No instalar en este incremento. Mantener exclusividad y worker cerrado; Data acepta riesgo sin respaldo y Alexis coordina recuperación, sin garantía de restauración integral. Referencia planning `549133b0f19b5308155f7a26f0c77cfb7effc4fb`. NET-08 intacto; SP-12 NO-GO.
+
 ## F5B — corte de revisión comunicado y línea base Advisors
 
 Data/TI aceptó el riesgo sin respaldo según respuesta al operador; Juan Antonio instala y Alexis Casas coordina recuperación. No se ha acreditado restauración integral. Mantener worker cerrado y exclusividad; ante resultado incierto detener escrituras y consultar catálogo/historial; postflight fallido detiene altas/grants/deploy. Sin fechas o garantías inventadas.

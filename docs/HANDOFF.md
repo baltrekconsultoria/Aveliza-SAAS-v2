@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## F5B — revisión material cerrada para dry-run
+
+El operador confirma exposición `public, graphql_public`, única tabla seleccionada `public.farm_reference_media`, autoexposición OFF y search path `public, extensions`. ChatGPT ejecutó el SQL exacto de columnas blob `4d7a960148a8a22df01920fa53832fd018bfd602` y comparó 77/77 claves Advisors sin altas/bajas. Analizados TEMP/TRIGGER y SECURITY DEFINER: no se identificó vía NET-09 de SQL arbitrario o creación de triggers en el alcance certificado; no es prueba de ausencia universal de vulnerabilidades. ACL generales quedan para backlog, sin cambios F5B. Ver [dictamen y límites](f2/net09-ro/F5B_REVISION_MANUAL.md).
+
+P06: cierre histórico y barreras SQL actuales verificadas por ChatGPT; valores Edge runtime no observados. El wrapper solo permite lectura y fuerza escritura OFF; configuración insuficiente falla cerrada. El estado SQL actual no permite inferir que el flag Edge esté OFF, pero sí cierra las vías observadas. Orígenes y allowlists continúan sin valores observados: Auth/perfil y SQL son barreras independientes, y su configuración para otros módulos corresponde a su certificación. Detener ante deriva que altere barreras NET-09. Coordinación de referencia `549133b0f19b5308155f7a26f0c77cfb7effc4fb`.
+
+PASS comunicados: gate instalador y migration list 89+1. Verificación local `NET09_F5A_CUT_VERIFIED_PASS count=90`; candidata SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Siguiente paso: operador ejecuta `docs/f2/net09-ro/F5B_DRY_RUN_PREPARADO.ps1` en PowerShell, contraseña oculta, y comunica solo código y lista saneada. Exigir exclusivamente `20261128194132_net09_ro_f3d_candidate.sql`. El dry-run no se ha ejecutado; no instalar en este corte. Mantener exclusividad, worker cerrado y drenado; riesgo sin respaldo aceptado por Data no acredita restauración integral. NET-08 intacto; SP-12 NO-GO.
+
 ## F5B — corte de revisión comunicado y línea base Advisors
 
 Data/TI aceptó el riesgo sin respaldo según respuesta al operador; Juan Antonio instala y Alexis Casas coordina recuperación. No se ha acreditado restauración integral. Mantener worker cerrado y exclusividad; ante resultado incierto detener escrituras y consultar catálogo/historial; postflight fallido detiene altas/grants/deploy. Sin fechas o garantías inventadas.

@@ -5,9 +5,11 @@
 ## Decisiones pendientes
 
 - **Data/TI — técnica y seguridad:** respuesta expresa sobre la equivalencia del negativo alojado posterior a revocación más pruebas sintéticas frente al negativo durante grant vigente, respuesta tardía y ausencia de mutaciones en el alcance definido; valorar causa de HTTP 400 Auth si afecta la operación. Pendiente; no inferir por silencio.
-- **Responsable funcional:** aceptación expresa del alcance observado, columnas no acreditadas y escenarios de cero/null/límites no observados en el caso real. Pendiente y separada de seguridad.
+- **Responsable funcional:** operador comunica respuesta aparentemente favorable, como conformidad preliminar de alcance por precisar; aceptación expresa integral del alcance observado, columnas no acreditadas y escenarios no observados permanece pendiente y separada de seguridad.
 - **Cierre de identidad:** desactivación auditada propuesta, sin ejecutar; comprobar antes grants y sesiones. Conservar identidad e historial.
 - **D3:** convivencia, configuración, versión final, seguridad, recuperación, ventana y autorización de publicación; ninguna aceptación F6 la implica automáticamente.
+
+La [conciliación Git completa D3.0](NET09_D3_0_PREFLIGHT_20261129.md) y su inventario sustituyen el límite de 300 archivos de la revisión inicial.
 
 ## Comparación de ramas, solo lectura
 

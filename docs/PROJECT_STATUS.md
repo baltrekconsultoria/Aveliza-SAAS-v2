@@ -1,5 +1,9 @@
 # Estado del proyecto Aveliza
 
+## NET-09 — F6 parcial, 29/11/2026
+
+Identidad y recorrido positivo alojados comunicados PASS; revocación conservada, cero grants activos y cero sesiones antes/después de denegaciones reales del negativo y del positivo revocado. Negativo durante grant vigente no concluyente; limpieza/persistencia y respuesta tardía alojadas no acreditadas. Ver [matriz F6 y gates F7](f2/NET09_F6_MATRIZ_Y_F7_20261129.md). F6 integral y promoción pendientes de evidencias o aceptación explícita; desactivación del viewer preparada, no ejecutada. NET-08 conservado según último cotejo; P07 cerrado, P06 OFF, SEC-01 y D3 separados. Las secciones fechadas inferiores registran cortes históricos.
+
 **Corte de coordinación: 28/11/2026.** Documento de seguimiento; no es autorización de instalación, activación ni publicación. Se conserva la fotografía del 26/11 más abajo como histórica.
 
 ## F5C/F6 — cierre de jornada 28/11/2026 (build local PASS)

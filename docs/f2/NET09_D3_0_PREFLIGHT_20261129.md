@@ -80,7 +80,7 @@ El workflow histórico `.github/workflows/net09-f3d-pg17.yml` exige exactamente 
 
 ## Secuencia propuesta D3.0–D3.5
 
-- **D3.0 — documental:** inventarios y riesgos de este corte; sin candidato. Estado preparado.
+- **D3.0 — documental:** inventarios y riesgos de este corte; sin candidato. Conforme para su alcance de análisis según el usuario; siguiente gate D3.1. No autoriza D3.2 ni posteriores.
 - **D3.1 — decisiones:** precisar conformidad funcional preliminar; recibir aceptación técnica/seguridad y funcional por separado, decidir equivalencias y responsables.
 - **D3.2 — diseño y candidato aislado:** acordar alternativa, rutas y grafo; reconciliar fuentes/migraciones en copia sin tocar ramas activas; revisión y ensayos sintéticos/CI.
 - **D3.3 — integración gobernada:** revisión de cambios y reconciliación con Data y development; cualquier integración o escritura remota requiere el alcance y autorización aplicables. Ninguna activación P07 implícita.

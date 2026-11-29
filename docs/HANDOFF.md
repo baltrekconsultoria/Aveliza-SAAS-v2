@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## F5B PASS técnico; F5C/F6 preparados
+
+Propuesta posterior del operador para F5C/F6: identidad nueva sin rol/inactiva por Auth administrativo, asignación y activación por RPC con admin autenticado, fecha y par ruta/compra inspeccionados, negativo designado, concesión de dos horas y revocación al cerrar; sitio independiente protegido y operador técnico/hosting sujeto a permisos, Data/TI coordina recuperación. **Pendiente confirmación definitiva** y autorización expresa de certificación conectada; custodiar identificadores en canal privado. No ejecutar alta, grants, consultas comerciales ni deployment antes de esa confirmación.
+
+El operador aplicó solo `20261128194132_net09_ro_f3d_candidate.sql` con CLI 2.117.0 y salida 0; ambos postflight PASS/salida 0. ChatGPT verificó por SELECT 90 versiones/MD5 `b2213366de1c171b29a4ea7e1ce423fe`, cero perfiles/grants NET-09, worker SQL OFF/sin leases ni EXECUTE service_role en worker_step, 13 tablas P07 FORCE RLS, RLS public/storage, rol privado y dos wrappers/ACL conformes, siete políticas y P06 SQL OFF. Advisors: 77/77 claves iguales, sin altas/bajas; Edge 15 paquetes iguales sin acreditar valores runtime. F5B PASS técnico en ese alcance, sin afirmar F6 real. La versión instalada se copia íntegra a `supabase/migrations`, blob `10298f4b0f81c6936dc1cae17468f4962b9f423d` y SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`, sin tocar historia remota. Planning `87c96de1f72048a2dddb046804487a37a5690e0a`.
+
+[Procedimiento F5C/F6 preparado](f2/net09-ro/F5C_F6_OPERACION_PREPARADA.md): acordar una sola vez identidad individual, canal Auth y RPC con administrador autenticado, ruta/compra, fecha, negativo, vencimiento y hosting separado/protegido. No usar admin-invite-user con rol temporal. No se crearon usuarios, grants o sitio ni se consultaron datos comerciales; sin certificación F6 o promoción D3. P07/P06 cerrados; SEC-01 pendiente; NET-08 intacto y SP-12 NO-GO. Sin respaldo acreditado, riesgo aceptado por Data. Los scripts históricos que esperan 89 migraciones son evidencia del corte anterior y no deben lanzarse sobre HEAD de 90.
+
 ## F5B — dry-run PASS; aplicación por operador preparada
 
 El operador comunica dry-run CLI 2.117.0 con `NET09_F5A_CUT_VERIFIED_PASS count=90`, exclusivamente `20261128194132_net09_ro_f3d_candidate.sql` y `F5B_DRY_RUN_EXIT=0`. ChatGPT comunica SELECT posterior: 89 versiones/MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL OFF, cero leases, sin EXECUTE de service_role en los worker_step identificados ni RPC NET-09. No se ha instalado. Referencia coordinación `30bedec165d6f451ce75b0b60c3db5ababda2711` registra SEC-01 sin acreditar valores runtime.

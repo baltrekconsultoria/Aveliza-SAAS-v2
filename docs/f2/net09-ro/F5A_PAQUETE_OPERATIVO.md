@@ -1,5 +1,7 @@
 # NET-09 F5A — paquete operativo de ventana, aún no autorizado
 
+> **Actualización posterior F5B:** el operador comunicó instalación de la candidata exacta y dos postflight PASS; ChatGPT comunicó confirmación independiente de 90 versiones y controles de seguridad, según [checkpoint](../INT_F03_7_NET09_RO.md). El corte F5A de 89 y las frases de autorización pendiente que siguen son históricos. La migración instalada se conserva en `supabase/migrations/20261128194132_net09_ro_f3d_candidate.sql` con blob `10298f4b0f81c6936dc1cae17468f4962b9f423d` y SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. No usar el verificador histórico que exige 89 contra el HEAD de 90. F5C/F6 y el alcance propuesto siguen pendientes de confirmación definitiva; ver [procedimiento](F5C_F6_OPERACION_PREPARADA.md).
+
 [Run 46187525554](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187525554), SHA `f70416f1e7416059c41a23f6c62cd91642d50f7f`: **PASS** focalizado de tipos Vite, navegador con origen sintético/red bloqueada e inspección del bundle y cabeceras propuestas; no se desplegó.
 
 El primer run de frontend [46187392970](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/46187392970) falló porque el directorio de inventario `dist` no existía en el runner limpio; se corrigió la creación del directorio de QA. No hubo despliegue.

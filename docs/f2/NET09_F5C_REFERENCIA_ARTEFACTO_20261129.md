@@ -120,3 +120,9 @@ Prueba negativa mediante Edit and resend as fetch quedó bloqueada por CORS/cred
 Rama operativa commit `3f1001ff3871190c6246cf0ea3cd87a13cee77db` prepara F6_VERIFICAR_CIERRE_PRIVADO.ps1 (consulta de grant revocado, grants vigentes y sesiones del viewer, sin UUID en salida), y net09F6Denegacion.mjs (Auth viewer real mediante clave publicable, una RPC por negativo autorizado y positivo revocado, exige P0002/NET09_NOT_FOUND sin datos y logout local). Solo pruebas simuladas y análisis de sintaxis, sin prueba alojada aquí. La denegación de negativo tras revocar no acredita el negativo durante una concesión vigente. Conservación de otros registros históricos no se demuestra sin línea de base independiente.
 
 Fuente local configura persistSession=false para entrada aislada y usa invalidación de generación/abort en panel; esto no acredita aún limpieza real del navegador, ausencia de persistencia ni descarte de respuestas tardías en la ventana conectada. F6 integral pendiente; P07 cerrado, P06 OFF y D3 separada.
+
+## Complemento real posterior a revocación
+
+Operador comunicó dos lecturas privadas, antes y después de la prueba: PERFIL_VIEWER_ACTIVO=true, GRANT_REVOCADO_CONSERVADO=true, SIN_GRANTS_ACTIVOS=true, UN_GRANT_HISTORICO_TOTAL=true y SESIONES_AUTH_CERO=true. Con sesión Auth real viewer: F6_NEGATIVO_POST_REVOCACION_PASS, F6_POSITIVO_REVOCADO_DENEGADO_PASS y F6_VIEWER_LOGOUT_LOCAL_PASS. Alcance: esa identidad y rutas autorizadas, sin afirmar conservación global ni negativo bajo grant vigente. No nueva concesión.
+
+[Matriz F6 y preparación F7](NET09_F6_MATRIZ_Y_F7_20261129.md) reúne pruebas históricas, límites y comprobación Chrome sin grants. F6 integral permanece pendiente de observación/aceptación expresa. Desactivación viewer preparada en rama operativa commit `6769d602ae73d5b2ac4fbe7698279265f7881855`, ensayos simulados PASS, no ejecutada. No modificar CSP/CORS/Netlify, frontend, migraciones, P06 ni P07; D3 separada.

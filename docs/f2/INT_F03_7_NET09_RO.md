@@ -2,7 +2,9 @@
 
 ## F5C/F6 — Data autoriza; staging existente por acreditar
 
-El operador comunica «Ok procede» de Data y cambio de hosting: usar sitio existente y staging, sin nuevo sitio; no reemplazar deploy actual ni promover standalone antes de F6 y gate D3. Se mantienen identidad nueva, rol dedicado, ruta/compra y negativo autorizados con vencimiento de dos horas y revocación final. Identificadores concretos y cuenta admin aún no seleccionados. El Netlify presunto `avelizafase2.netlify.app` / `f75f1430-911a-4376-9ed2-bfda2fdf50f2` no pudo cotejarse: no CLI ni navegador disponibles. Verificar equipo, aislamiento y protección efectiva, recuperación del deploy, automatización y variables antes de despliegue. Scripts y pasos en [F5C/F6](net09-ro/F5C_F6_OPERACION_PREPARADA.md). No altas, grants, lecturas comerciales ni deploy ejecutados. P07/P06 cerrados; NET-08 intacto; SP-12 NO-GO; D3 separado.
+Operador confirma mediante `npx netlify` autenticado CLI 27.20.1: proyecto avelizafase2, ID `f75f1430-911a-4376-9ed2-bfda2fdf50f2`, equipo Baltrek y repositorio/dominio esperados; NET-08-QA publicado, previews anteriores, proyecto **Public**. Protección específica de preview, modalidad de staging, publicación automática, variables y deploy actual/reversión siguen por confirmar. Deploy histórico `6b09a92c27f5016e74ad7399`, código `7ec4db68f95bf0f91184b16fe74bc7d61a3d7205`, no acreditado como actual. Comando draft preparado con `npx netlify`, pero no ejecutar sin protección acreditada; `--context` no demuestra aislamiento ni acceso privado.
+
+El operador comunica «Ok procede» de Data y cambio de hosting: usar sitio existente y staging, sin nuevo sitio; no reemplazar deploy actual ni promover standalone antes de F6 y gate D3. Se mantienen identidad nueva, rol dedicado, ruta/compra y negativo autorizados con vencimiento de dos horas y revocación final. Identificadores concretos y cuenta admin aún no seleccionados. Scripts y pasos en [F5C/F6](net09-ro/F5C_F6_OPERACION_PREPARADA.md). No altas, grants, lecturas comerciales ni deploy ejecutados. P07/P06 cerrados; NET-08 intacto; SP-12 NO-GO; D3 separado.
 
 ## F5B técnico PASS — transición preparada F5C/F6
 

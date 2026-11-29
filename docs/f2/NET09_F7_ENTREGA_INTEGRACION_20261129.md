@@ -40,4 +40,4 @@ La rama publicadora usa build standalone `dist-qa-standalone`, redirect general 
 - Integración operativa T2: contratos y fuentes de compras/recepción, pesadas y despacho, y reparto T2; no convertir rutas T1 ni cantidades comerciales en stock físico. Prioridad y aceptación funcional se ratifican con responsables.
 - Seguridad SEC-01 y revisión de tipos/CI globales permanecen independientes. GO operativo general requiere permisos, concurrencia, rollback, datos autorizados y aceptación de extremo a extremo.
 
-No se cambiaron ramas, aplicaciones, migraciones, Netlify, P06 ni P07 al preparar este informe. Visor de prueba continúa activo hasta decisión separada de cierre; el procedimiento de desactivación auditada permanece preparado y no ejecutado.
+No se fusionaron ramas ni se modificaron aplicaciones, migraciones, Netlify, P06 o P07 al preparar este informe; los cambios documentales se publicaron en coordinación. Visor de prueba continúa activo hasta decisión separada de cierre; el procedimiento de desactivación auditada permanece preparado y no ejecutado.

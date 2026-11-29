@@ -126,3 +126,9 @@ Fuente local configura persistSession=false para entrada aislada y usa invalidac
 Operador comunicó dos lecturas privadas, antes y después de la prueba: PERFIL_VIEWER_ACTIVO=true, GRANT_REVOCADO_CONSERVADO=true, SIN_GRANTS_ACTIVOS=true, UN_GRANT_HISTORICO_TOTAL=true y SESIONES_AUTH_CERO=true. Con sesión Auth real viewer: F6_NEGATIVO_POST_REVOCACION_PASS, F6_POSITIVO_REVOCADO_DENEGADO_PASS y F6_VIEWER_LOGOUT_LOCAL_PASS. Alcance: esa identidad y rutas autorizadas, sin afirmar conservación global ni negativo bajo grant vigente. No nueva concesión.
 
 [Matriz F6 y preparación F7](NET09_F6_MATRIZ_Y_F7_20261129.md) reúne pruebas históricas, límites y comprobación Chrome sin grants. F6 integral permanece pendiente de observación/aceptación expresa. Desactivación viewer preparada en rama operativa commit `6769d602ae73d5b2ac4fbe7698279265f7881855`, ensayos simulados PASS, no ejecutada. No modificar CSP/CORS/Netlify, frontend, migraciones, P06 ni P07; D3 separada.
+
+## Persistencia alojada y entrega F7
+
+Operador comunica ocho controles PASS en Chrome, perfil habitual autorizado: sin claves persistidas antes/después de login; recarga solicita login; segundo login, logout, panel y claves desaparecen; sin consultar rutas ni crear concesiones. Después: PERFIL_VIEWER_ACTIVO, GRANT_REVOCADO_CONSERVADO, SIN_GRANTS_ACTIVOS, UN_GRANT_HISTORICO_TOTAL y SESIONES_AUTH_CERO verdaderos. No acredita limpieza de datos comerciales previos ni respuesta tardía con datos reales.
+
+Aceptación técnica/seguridad de Data/TI y aceptación funcional solicitadas por separado; respuestas definitivas pendientes. [Matriz F6](NET09_F6_MATRIZ_Y_F7_20261129.md) y [entrega F7](NET09_F7_ENTREGA_INTEGRACION_20261129.md) reúnen límites, comparación de ramas y propuesta D3. La desactivación del viewer sigue preparada, no ejecutada. No nueva concesión, merge, deploy ni publicación; P07 cerrado, P06 OFF, SEC-01 y D3 separados.

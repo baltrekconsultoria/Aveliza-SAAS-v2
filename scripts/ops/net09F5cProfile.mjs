@@ -8,9 +8,9 @@ rl._writeToOutput = () => {};
 const ask = prompt => new Promise(resolve => { process.stdout.write(prompt); rl.question('', answer => { process.stdout.write('\n'); resolve(answer.trim()); }); });
 const base = 'https://tvwjtuotawpamkgtiote.supabase.co';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-let token;
+let token, key;
 try {
-  const key = await ask('Clave publicable del proyecto (entrada oculta): ');
+  key = await ask('Clave publicable del proyecto (entrada oculta): ');
   if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) throw new Error('F5C_CLAVE_PUBLICABLE_INVALIDA');
   const email = await ask('Correo del administrador activo (entrada oculta): ');
   const password = await ask('Contraseña del administrador (entrada oculta): ');
@@ -50,4 +50,17 @@ try {
 } catch (error) {
   console.error(error instanceof Error && /^F5C_[A-Z_]+$/.test(error.message) ? error.message : 'F5C_ERROR_DETENER_Y_REVISAR_ESTADO');
   process.exitCode = 1;
-} finally { token = undefined; rl.close(); }
+} finally {
+  if (token && key) {
+    try {
+      const logout = await fetch(`${base}/auth/v1/logout?scope=local`, {method:'POST', redirect:'error', headers:{apikey:key, Authorization:`Bearer ${token}`}});
+      if (!logout.ok) throw new Error('logout failed');
+      console.log('F5C_ADMIN_LOGOUT_LOCAL_PASS');
+    } catch {
+      console.error('F5C_ADMIN_LOGOUT_NO_CONFIRMADO');
+      process.exitCode = 1;
+    }
+  }
+  token = undefined; key = undefined; rl.close();
+}
+

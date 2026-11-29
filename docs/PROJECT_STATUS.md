@@ -2,6 +2,12 @@
 
 **Corte de coordinación: 28/11/2026.** Documento de seguimiento; no es autorización de instalación, activación ni publicación. Se conserva la fotografía del 26/11 más abajo como histórica.
 
+## F5B — dry-run conectado PASS, 28/11/2026
+
+Operador ejecutó F5B_DRY_RUN_PREPARADO.ps1 del corte de revisión `c704ff713a6bdaf5f71f42aab4c7f418aef252eb`: `NET09_F5A_CUT_VERIFIED_PASS count=90`, `DRY RUN: migrations will not be pushed to the database`, única candidata `20261128194132_net09_ro_f3d_candidate.sql`, `F5B_DRY_RUN_EXIT=0`, CLI 2.117.0. SELECT posterior de ChatGPT confirma 89 versiones, MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL false, 0 leases vigentes, 0 EXECUTE efectivos de service_role en worker_step identificadas, 0 RPC NET-09. No aplicación. Candidata blob `10298f4b0f81c6936dc1cae17468f4962b9f423d`, SHA-256 LF `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Dictamen Codex favorable al dry-run con salvedades; siguiente decisión instalación exacta bajo D2, exclusividad vigente, controles materiales evaluados y recuperación coordinada con Data (sin respaldo acreditado). No confundir dry-run con autorización automática de aplicación. No altas, concesiones, deploy ni worker hasta postflight conforme y alcance correspondiente.
+
+Coordinación de seguridad: registrar **SEC-01** como backlog independiente propuesto por chat Data y adoptado en esta rama documental: auditar configuración efectiva de Edge/pilotos, orígenes y fallbacks, allowlists frente a autorizaciones históricas, pruebas positivas/negativas autorizadas, residuos QA y mejoras de mínimos privilegios (incluido TEMP/TRIGGER). P06 Cloud permanece OFF con salvedad de flags Edge no observados. No cambiar secretos ni permisos por este registro; si aparece vulnerabilidad material reevaluar GO correspondiente. No sustituye planificación P07.3B.5C.1E.4 ni D3. La separación del backlog no acredita por sí sola valores runtime ni autoriza instalación.
+
 ## F5B — comprobaciones exactas y exposición confirmada, 28/11/2026
 
 - Operador confirmó Dashboard: `public`, `graphql_public`, única tabla `public.farm_reference_media`, autoexposición OFF, search path public/extensions (captura previa). No se modificó Data API.

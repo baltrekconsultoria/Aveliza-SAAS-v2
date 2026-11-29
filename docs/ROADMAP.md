@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## F5B — dry-run PASS 28/11/2026
+
+Corte 90, CLI 2.117.0, única candidata 20261128194132, salida 0 comunicada por operador. SELECT posterior confirma 89 y worker cerrado. Próximo: decisión de aplicación exacta y postflight con ventana/recuperación vigentes; no instalación automática. SEC-01 backlog independiente de auditoría de configuración Edge/pilotos y mínimos privilegios; no cambios autorizados por el registro. Reevaluar cualquier hallazgo material. Mantener P06 OFF, P07 cerrado y D3 separado.
+
 ## F5B — revisión exacta 28/11/2026
 
 Exposición Data API confirmada por operador; SQL exacto de columnas/triggers ejecutado, Advisors 77/77 claves sin deriva. P06 cierre histórico recuperado y barreras SQL actuales OFF; valores Edge y allowlists aún no atestiguados, alcance TEMP/TRIGGER pendiente dictamen. No dry-run/instalación todavía. HEAD Codex 0c9d251a1ccdef2937066770982e9d031ad49cd8.

@@ -17,7 +17,7 @@ Antes del draft, desde la raíz del worktree de implementación, volver a calcul
 ```powershell
 $artifact = (Resolve-Path -LiteralPath 'dist/t1-local').Path
 Get-ChildItem -LiteralPath $artifact -Recurse -File | Sort-Object FullName | ForEach-Object {
-  $relative = $_.FullName.Substring($artifact.Length + 1).Replace('\\','/')
+  $relative = $_.FullName.Substring($artifact.Length + 1).Replace('\','/')
   $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
   "$hash  $relative"
 }

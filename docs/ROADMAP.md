@@ -2,6 +2,10 @@
 
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
+## F5C/F6 — cierre 28/11/2026
+
+F5B conciliado en Git; F5C build local y escáner focalizado PASS, scripts publicados en 912a1a33f3093d9519d8604487a06fc5cb768fff. Data autoriza reutilizar Netlify existente; previews Private y preview anterior denegado sin sesión; NET-08 publicado, auto publishing ON. Siguiente preparación draft local, coordinación estabilidad, comprobar protección/cabeceras y aislamiento del draft antes de altas/grants/F6. No deploy ni concesiones ejecutados; P07 cerrado, P06 OFF, D3 separada, SEC-01 backlog. Artefacto regenerable; cuota restante comunicada 17%.
+
 ## F5B — instalación y postflight PASS 28/11/2026
 
 Aplicación exclusiva de 20261128194132 por operador, ambos gates postflight PASS, SELECT independiente 90 versiones y MD5 esperado, cero perfiles/concesiones, worker cerrado, 77/77 claves Advisors sin altas/bajas. Cierre técnico F5B; pendiente publicar cierre y conciliar archivo formal exacto desde Codex. Siguiente F5C/F6 con autorización de identidad/recursos/hosting, D3 separada, P07 cerrado. SEC-01 independiente.

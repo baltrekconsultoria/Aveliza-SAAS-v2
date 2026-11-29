@@ -1,5 +1,9 @@
 # Roadmap de Aveliza
 
+## NET-09 F6 / F7 — corte 29/11/2026
+
+F6 cuenta con recorrido positivo y denegaciones posteriores a revocación alojadas comunicadas, con grant histórico conservado y sin sesiones ni grants activos. La prueba negativa durante grant vigente quedó no concluyente por CORS; memoria/logout alojados y respuesta tardía requieren observación o aceptación explícita de equivalencia sintética. Ver [matriz y preparación F7](f2/NET09_F6_MATRIZ_Y_F7_20261129.md). F6 integral no está aprobado; F7 no promueve el draft y D3 sigue separada. P07 cerrado, P06 OFF y SEC-01 independiente. Las secciones fechadas inferiores son históricas cuando difieran.
+
 **Corte de coordinación: 28/11/2026.** Priorizar cierre incremental y una sola coordinación de cambios productivos. Ver [estado actualizado](PROJECT_STATUS.md). Las autorizaciones de PERSIST-07 y NET-09 son independientes.
 
 ## F5C/F6 — cierre 28/11/2026

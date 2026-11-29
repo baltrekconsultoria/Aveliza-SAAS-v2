@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## F5B — dry-run PASS; aplicación por operador preparada
+
+El operador comunica dry-run CLI 2.117.0 con `NET09_F5A_CUT_VERIFIED_PASS count=90`, exclusivamente `20261128194132_net09_ro_f3d_candidate.sql` y `F5B_DRY_RUN_EXIT=0`. ChatGPT comunica SELECT posterior: 89 versiones/MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL OFF, cero leases, sin EXECUTE de service_role en los worker_step identificados ni RPC NET-09. No se ha instalado. Referencia coordinación `30bedec165d6f451ce75b0b60c3db5ababda2711` registra SEC-01 sin acreditar valores runtime.
+
+**GO condicionado para aplicación por operador:** D2, recuperación y riesgo residual sin respaldo comunicados; exclusividad y worker cerrado/drenado deben seguir vigentes. [Script de aplicación](f2/net09-ro/F5B_INSTALAR_OPERADOR.ps1) vuelve a verificar 90 archivos, CLI 2.117.0, gate con identidad de instalador, leases y dry-run inequívoco de una sola candidata, y repite gate/corte antes del push normal. Pide contraseña oculta; no usar repair ni include-all. Si se inicia el push y hay fallo o interrupción, estado incierto: no reintentar, consultar historial/catálogo y coordinar con Data/TI. Script preparado y analizado sintácticamente, no ejecutado contra producción.
+
+Postflight inmediato en la misma sesión psql: [gate F3D](f2/net09-ro/postflight_f3d_gate_solo_lectura.sql) y [complemento F5B](f2/net09-ro/F5B_POSTFLIGHT_COMPLEMENTO_SELECT.sql), exigir ambos marcadores PASS y salida 0; después comparación administrativa de objetos y Advisors con las 77 claves anteriores. Los gates no sustituyen comparación manual de todo catálogo y configuración. No altas, grants ni deploy hasta superar postflight y su autorización correspondiente. Sin respaldo, no se acredita restauración integral. No se iniciaron F5C/F6; NET-08 intacto, SP-12 NO-GO.
+
 ## F5B — revisión material cerrada para dry-run
 
 El operador confirma exposición `public, graphql_public`, única tabla seleccionada `public.farm_reference_media`, autoexposición OFF y search path `public, extensions`. ChatGPT ejecutó el SQL exacto de columnas blob `4d7a960148a8a22df01920fa53832fd018bfd602` y comparó 77/77 claves Advisors sin altas/bajas. Analizados TEMP/TRIGGER y SECURITY DEFINER: no se identificó vía NET-09 de SQL arbitrario o creación de triggers en el alcance certificado; no es prueba de ausencia universal de vulnerabilidades. ACL generales quedan para backlog, sin cambios F5B. Ver [dictamen y límites](f2/net09-ro/F5B_REVISION_MANUAL.md).

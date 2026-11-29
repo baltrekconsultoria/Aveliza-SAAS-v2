@@ -1,5 +1,9 @@
 # INT-F03.7 — checkpoint NET-09-RO
 
+## F5B — dry-run comunicado PASS, instalación aún pendiente
+
+Operador: CLI 2.117.0, corte 90, solo candidata `20261128194132_net09_ro_f3d_candidate.sql`, salida dry-run 0. ChatGPT: después del dry-run 89 migraciones/MD5 `89b720a5218e6a3374cece9edd474168`, worker SQL cerrado, cero leases y EXECUTE de service_role en worker_step, cero RPC NET-09. Coordinación `30bedec165d6f451ce75b0b60c3db5ababda2711`: SEC-01 como backlog independiente, no prueba valores Edge runtime. [Aplicación preparada para el operador](net09-ro/F5B_INSTALAR_OPERADOR.ps1) y [postflight complementario](net09-ro/F5B_POSTFLIGHT_COMPLEMENTO_SELECT.sql); no ejecutados por Codex. GO condicionado a ventana, gates e invariantes vigentes. Candidata blob `10298f4b0f81c6936dc1cae17468f4962b9f423d`, SHA-256 `f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383`. Ante push incierto detener y consultar, nunca reintentar ciegamente; postflight fallido bloquea altas y deploy. No hay respaldo acreditado y Data acepta riesgo, sin garantía de restauración integral.
+
 ## F5B — evidencia material y siguiente paso
 
 La revisión de exposición, columnas, triggers, P06 y Advisors comunicada por el operador/ChatGPT se incorpora al [dictamen material](net09-ro/F5B_REVISION_MANUAL.md), que prevalece sobre pendientes históricos de este checkpoint. No se identificó vía de SQL arbitrario alcanzable por NET-09 dentro de las rutas certificadas; TEMP/TRIGGER y funciones SECURITY DEFINER siguen como deuda de mínimos privilegios, no como inocuidad universal. P06 mantiene barreras SQL cerradas; valores Edge runtime no observados. Orígenes/listas de otros módulos no sustituyen sus gates de identidad y quedan sujetos a su certificación. Advisors: 77/77 claves de referencia coinciden, sin afirmar igualdad de descripciones.

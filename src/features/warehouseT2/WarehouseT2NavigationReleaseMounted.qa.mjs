@@ -17,7 +17,8 @@ try{
  for (const [index, tab] of tabs.entries()) {
   await click(tab);
   assert.equal(activeTab(), tab);
-  assert.deepEqual([...document.querySelectorAll('[role=tabpanel]')].map(panel => panel.id), [panelIds[index]]);
+  // The active view can contain its own nested tabpanel; check the outer navigation panels.
+  assert.deepEqual([...document.querySelectorAll('[role=tabpanel]')].map(panel => panel.id).filter(id => panelIds.includes(id)), [panelIds[index]]);
  }
  await click(tabs[2]);
  assert.doesNotMatch(nav.textContent,/Movimientos|Trazabilidad/);

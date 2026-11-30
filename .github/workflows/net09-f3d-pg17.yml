@@ -1,0 +1,62 @@
+name: NET09 F3D differential PERSIST07 PG17
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-ro-f3b-pg17]
+    paths:
+      - '.github/workflows/net09-f3d-pg17.yml'
+      - 'scripts/qa/net09F3dDifferential.qa.mjs'
+      - 'scripts/qa/net09F3dServices.qa.mjs'
+      - 'docs/f2/net09-ro/preflight_f3d_gate_solo_lectura.sql'
+      - 'docs/f2/net09-ro/postflight_f3d_gate_solo_lectura.sql'
+      - 'docs/f2/net09-ro/migracion_revision/20261128194132_net09_ro_f3d_candidate.sql'
+permissions:
+  contents: read
+jobs:
+  differential:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare local stack and run differential checks
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 89
+          echo 'f8d9da2f2e171430440aa1324edeec77ed2e5c15766a36d73d88b03a10750383  docs/f2/net09-ro/migracion_revision/20261128194132_net09_ro_f3d_candidate.sql' | sha256sum -c -
+          test "$(git hash-object supabase/migrations/20261128181532_persist07_sales_order_replica.sql)" = bfbd2e9c74a90d271bf871be1144c847bf4fc06c
+          test "$(git hash-object supabase/migrations/20261128190329_persist07_worker_control.sql)" = ae65c1016af944aa27e76f2a561afe877bb6bf6b
+          mkdir -p "$RUNNER_TEMP/net09-f3d-stack/supabase" "$SUPABASE_HOME"
+          printf 'project_id = "net09-f3d-disposable"\n[db]\nmajor_version = 17\n[db.seed]\nenabled = false\n' > "$RUNNER_TEMP/net09-f3d-stack/supabase/config.toml"
+          cp -R supabase/migrations "$RUNNER_TEMP/net09-f3d-stack/supabase/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          cp /tmp/net09-sanitized-migrations/*.sql "$RUNNER_TEMP/net09-f3d-stack/supabase/migrations/"
+          npm install --prefix "$RUNNER_TEMP/net09-cli" --no-save supabase@2.117.0 >/dev/null
+          export PATH="$RUNNER_TEMP/net09-cli/node_modules/.bin:$PATH"
+          if ! supabase start --workdir "$RUNNER_TEMP/net09-f3d-stack" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/net09-f3d-start.log" 2>&1; then
+            echo 'LOCAL_SUPABASE_START_FAILED' >&2
+            grep -oE '[0-9]{14}_[a-z0-9_]+\.sql' "$RUNNER_TEMP/net09-f3d-start.log" | tail -1 || true
+            exit 1
+          fi
+          supabase status --workdir "$RUNNER_TEMP/net09-f3d-stack" -o env >"$RUNNER_TEMP/net09-f3d-status.env" 2>/dev/null
+          set -a; . "$RUNNER_TEMP/net09-f3d-status.env"; set +a
+          export NET09_LOCAL_STACK=yes NET09_STACK_DIR="$RUNNER_TEMP/net09-f3d-stack"
+          node scripts/qa/net09F3dDifferential.qa.mjs
+          psql "$DB_URL" -X -q -c "NOTIFY pgrst, 'reload schema'"
+          node scripts/qa/net09F3dServices.qa.mjs
+      - name: Discard local stack
+        if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/net09-supabase-home
+        run: |
+          export PATH="$RUNNER_TEMP/net09-cli/node_modules/.bin:$PATH"
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          supabase stop --workdir "$RUNNER_TEMP/net09-f3d-stack" --no-backup >/dev/null 2>&1 || true

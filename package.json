@@ -7,6 +7,8 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "build:qa-standalone": "vite build --config vite.qa.config.ts",
+    "build:net09-integrated": "vite build --config vite.net09-integrated.config.ts",
+    "build:compose-local": "node scripts/qa/assembleNet09Net08.mjs",
     "build:qa-hardware": "vite build --config vite.hardware.config.ts",
     "qa:warehouse-t2-local-tcp-hardware": "tsx src/features/warehouseT2/localTcpReadonlyScaleProvider.qa.ts",
     "preview": "vite preview",

@@ -12,6 +12,7 @@ import { isValidScaleReading, useScaleReadings } from "./useScaleReadings";
 import { calculateNetWeight, calculateTheoreticalBirds, calculateTotalTare } from "./weighingCalculations";
 import { WarehouseT2R7Navigation } from "./WarehouseT2R7Navigation";
 import { WarehouseT2DispatchSheet } from "./WarehouseT2DispatchSheet";
+import { cloneDispatchSheetLines, INITIAL_DISPATCH_SHEET_LINES, initialDispatchQaZoneOrder, initialDispatchQaRowOrder } from "./warehouseT2DispatchSheetModel";
 import { WarehouseT2SharedDispatchBoard } from "./WarehouseT2SharedDispatchBoard";
 import { createBoardLedger } from "./warehouseT2BoardLedger";
 import { INITIAL_DISPATCH_BOARD_ORDERS } from "./warehouseT2DispatchBoardModel";
@@ -30,8 +31,8 @@ import { isWarehouseT2QaCrateCount, validateWarehouseT2QaCapture, warehouseT2QaC
 
 function numberValue(value: string): number { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; }
 
-export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly = false, dispatchExperiment }: {
-  scaleProvider?: ScaleProvider; hardwareReadOnly?: boolean; dispatchExperiment?: ReactNode;
+export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly = false, dispatchExperiment, moduleActive = true }: {
+  scaleProvider?: ScaleProvider; hardwareReadOnly?: boolean; dispatchExperiment?: ReactNode; moduleActive?: boolean;
 } = {}) {
   const simulator = useMemo(() => new SimulatorScaleProvider(), []);
   const provider: ScaleProvider = scaleProvider ?? simulator;
@@ -39,6 +40,9 @@ export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly =
   const onQaCaptureAccepted = scaleProvider ? undefined : () => simulator.advanceAfterAcceptedCapture();
   const receptionContextSource = useMemo(() => createWarehouseT2ReceptionContextSource(), []);
   const { readings, getCurrentReadings } = useScaleReadings(provider);
+  const [sheetLines, setSheetLines] = useState(() => cloneDispatchSheetLines(INITIAL_DISPATCH_SHEET_LINES));
+  const [sheetZones, setSheetZones] = useState(initialDispatchQaZoneOrder);
+  const [sheetRows, setSheetRows] = useState(initialDispatchQaRowOrder);
   const [dispatchLedger, setDispatchLedger] = useState(createBoardLedger);
   const [selectedRouteRows, setSelectedRouteRows] = useState<readonly PurchaseRow[]>([]);
   const [purchaseCorrections, setPurchaseCorrections] = useState<PurchaseReceptionCorrections>(() => new Map());
@@ -168,7 +172,7 @@ export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly =
     });
   }
   function confirmQaRegistration(captureId: string, syntheticDestinationId: string) {
-    setQaRegistrations((current) => registerWarehouseT2QaCapture({ captures, registrations: current, captureId, syntheticDestinationId, registeredAt: new Date().toISOString() }));
+    setQaRegistrations((current) => registerWarehouseT2QaCapture({ captures, tickets: ticketsRef.current, registrations: current, captureId, syntheticDestinationId, registeredAt: new Date().toISOString() }));
   }
   function selectShortcut(shortcut: WarehouseT2QaShortcut) {
     if (unitsMode) {
@@ -222,8 +226,8 @@ export function WarehouseT2StandalonePreview({ scaleProvider, hardwareReadOnly =
     <WarehouseT2R7Navigation activeView={activeView} onSelect={setActiveView} />
     {activeView === "dispatch" && <div id="warehouse-t2-dispatch-view" role="tabpanel" className="flex min-h-0 flex-1"><WarehouseT2SharedDispatchBoard session={{ ledger: dispatchLedger, setLedger: setDispatchLedger }} sequence={dispatchSequence} onSequenceChange={setDispatchSequence} onRestoreSequence={() => setDispatchSequence(initialDispatchBoardSequence(INITIAL_DISPATCH_BOARD_ORDERS))} /></div>}
     {activeView === "dispatch" && !hardwareReadOnly && dispatchExperiment}
-    {activeView === "sheet" && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet /></div>}
-    {activeView === "weighing" && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi syntheticRouteRows={selectedRouteRows} syntheticPanel={!hardwareReadOnly} hardwareReadOnly={hardwareReadOnly} readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} pendingReweighingCaptureId={pendingReweighing?.weighing.captureId ?? null} pendingReweighingTicketCode={pendingReweighing?.ticket.code ?? null} onContinueReweighing={continueReweighing} onStartReweighing={startReweighing} cantidadJabas={effectiveCrates} taraUnitaria={effectiveTare} selectedCrateTypeCode={effectiveCrateCode} weighingMode={weighingMode} onSelectWeighingMode={setWeighingMode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={effectiveBirds} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={clearProduct} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { if (unitsMode) { setAvesUnidades(numberValue(value)); return; } setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={unitsMode ? null : selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} dispatchCustomerBlocks={dispatchCustomerBlocks} selectedDispatchCustomerKey={selectedDispatchCustomerKey} onSelectDispatchCustomer={setSelectedDispatchCustomerKey} /></div>}
+    {activeView === "sheet" && moduleActive && <div id="warehouse-t2-sheet-view" role="tabpanel" className="w-full"><WarehouseT2DispatchSheet session={{ lines: sheetLines, setLines: setSheetLines, zoneOrder: sheetZones, setZoneOrder: setSheetZones, rowOrder: sheetRows, setRowOrder: setSheetRows }} /></div>}
+    {activeView === "weighing" && moduleActive && <div id="warehouse-t2-weighing-view" role="tabpanel"><WarehouseT2WeighingHmi syntheticRouteRows={selectedRouteRows} syntheticPanel={!hardwareReadOnly} syntheticContext syntheticModules={[{ id: "qa-module-01", purchaseOrderId: "00000000-0000-4000-8000-000000000001", label: "Módulo sintético QA Norte" }, { id: "qa-module-02", purchaseOrderId: "00000000-0000-4000-8000-000000000001", label: "Módulo sintético QA Centro" }, { id: "qa-module-03", purchaseOrderId: "00000000-0000-4000-8000-000000000002", label: "Módulo sintético QA Sur" }]} hardwareReadOnly={hardwareReadOnly} readings={readings} captures={captures} qaRegistrations={qaRegistrations} onConfirmQaRegistration={confirmQaRegistration} tickets={tickets} selectedTicketId={selectedTicketId} onCreateTicket={createTicket} onSelectTicket={setSelectedTicketId} onTicketsChange={setTickets} selectedTicket={getWarehouseT2QaTicket(tickets, selectedTicketId)} pendingReweighingCaptureId={pendingReweighing?.weighing.captureId ?? null} pendingReweighingTicketCode={pendingReweighing?.ticket.code ?? null} onContinueReweighing={continueReweighing} onStartReweighing={startReweighing} cantidadJabas={effectiveCrates} taraUnitaria={effectiveTare} selectedCrateTypeCode={effectiveCrateCode} weighingMode={weighingMode} onSelectWeighingMode={setWeighingMode} onSelectCrateType={selectCrateType} avesPorJaba={avesPorJaba} avesReales={effectiveBirds} avesRealesManuallyCorrected={avesRealesManuallyCorrected} taraTotal={taraTotal} avesTeoricas={avesTeoricas} selectedProduct={selectedProduct} onClearProduct={clearProduct} onCantidadJabas={setCrateCount} onTaraUnitaria={setManualTare} onAvesPorJaba={setDensity} onAvesReales={(value) => { if (unitsMode) { setAvesUnidades(numberValue(value)); return; } setAvesReales(numberValue(value)); setAvesRealesManuallyCorrected(true); }} onCapture={capture} shortcuts={shortcuts} selectedShortcutId={unitsMode ? null : selectedShortcutId} onSelectShortcut={selectShortcut} onShortcutsChange={setShortcuts} contextOptions={contextOptions} selectedContextId={selectedContextId} onSelectContext={setSelectedContextId} receptionContext={receptionContext} contextsStatus={contextsStatus} contextStatus={contextStatus} contextError={contextError} dispatchCustomerBlocks={dispatchCustomerBlocks} selectedDispatchCustomerKey={selectedDispatchCustomerKey} onSelectDispatchCustomer={setSelectedDispatchCustomerKey} /></div>}
 
     <div id="warehouse-t2-demo-sources-view" role="tabpanel" hidden={activeView !== "demo-sources"}><WarehouseT2StandaloneSources selectedRouteRows={selectedRouteRows} onSelectRoute={setSelectedRouteRows} corrections={purchaseCorrections} onCorrection={(id, correction) => setPurchaseCorrections(current => updatePurchaseReceptionCorrection(current, id, correction))} /></div>
     {activeView === "movements" && <div id="warehouse-t2-movements-view" role="tabpanel"><WarehouseT2QaMovementsView tickets={tickets} movements={movements} transition={movementTransition} onTransition={dispatchMovementTransition} /></div>}

@@ -1,0 +1,32 @@
+# BORRADOR: no es la configuración activa del repositorio ni autoriza despliegue.
+# Antes de usarlo, revisar el sitio, el origen permitido y el comportamiento real de CSP.
+[build]
+  ignore = "exit 0"
+  command = "npx vite build --config vite.t1-local.config.ts"
+  publish = "dist/t1-local"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_AUTH_MODE = "supabase"
+  VITE_QA_MODE = "false"
+  VITE_ENABLE_T1_PURCHASE_READ = "true"
+  VITE_ENABLE_NET09_MINIMAL_READ = "true"
+  VITE_ENABLE_T2_PRODUCTIVE_RPC = "false"
+  VITE_ENABLE_WAREHOUSE_T2_PREVIEW = "false"
+  VITE_SUPABASE_URL = "https://tvwjtuotawpamkgtiote.supabase.co"
+  # VITE_SUPABASE_PUBLISHABLE_KEY se suministra por configuración pública del sitio.
+
+[[redirects]]
+  from = "/"
+  to = "/t1-read-local.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://tvwjtuotawpamkgtiote.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    Cache-Control = "no-store"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"

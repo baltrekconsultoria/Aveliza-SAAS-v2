@@ -9,12 +9,15 @@
 }
 
 .warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > :is(.hmi-standalone-banner, nav[aria-label="Módulos QA"]),
-.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section > :is(header, nav[aria-label="Vistas de Warehouse T2"]) {
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section > :is(header, nav[aria-label="Vistas de Warehouse T2"]),
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section > :is(header, nav[aria-label="Vistas de Warehouse T2"]) {
   display: none;
 }
 
 .warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main,
 .warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section,
 #warehouse-t2-weighing-view:has([data-weighing-focus="active"]) {
   display: flex;
   flex: 1;
@@ -27,7 +30,8 @@
   padding: .375rem;
 }
 
-.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section {
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section {
   gap: 0;
   animation: none;
 }

@@ -1,10 +1,15 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { Dispatch, SetStateAction, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, ClipboardPenLine, GripVertical, Info, RotateCcw } from "lucide-react";
 import { INITIAL_DISPATCH_SHEET_LINES, INITIAL_DISPATCH_SHEET_SUPPLIERS, INITIAL_DISPATCH_SHEET_ZONES, cloneDispatchSheetLines, dispatchSheetAccumulatedDelta, dispatchSheetDelta, dispatchSheetSupplierTotal, dispatchSheetTotal, dispatchSheetZoneTotal, hasDispatchSheetWarning, initialDispatchQaRowOrder, initialDispatchQaZoneOrder, isDispatchSheetInteger, moveDispatchQaItem, moveDispatchQaItemToDropPosition, moveDispatchQaRowToDropPosition, orderDispatchSheetLinesByRowsForQa, updateDispatchSheetDistribution, type DispatchQaDropPosition, type DispatchSheetLine, type DispatchSheetSubcolumn } from "./warehouseT2DispatchSheetModel";
 
 import { qaNumericTouchConfirmClass, WarehouseT2QaNumericTouchPad } from "./WarehouseT2QaNumericTouchPad";
 
+export type DispatchSheetSession = {
+  lines: DispatchSheetLine[]; setLines: Dispatch<SetStateAction<DispatchSheetLine[]>>;
+  zoneOrder: string[]; setZoneOrder: Dispatch<SetStateAction<string[]>>;
+  rowOrder: Record<string, string[]>; setRowOrder: Dispatch<SetStateAction<Record<string, string[]>>>;
+};
 type ActiveCell = { lineId: string; supplierId: string; subcolumn: DispatchSheetSubcolumn };
 type DragState = { kind: "zone"; id: string; targetId?: string; position?: DispatchQaDropPosition; pointerId: number } | { kind: "row"; id: string; zoneId: string; targetId?: string; position?: DispatchQaDropPosition; pointerId: number };
 const zoneColors = (id: string) => {
@@ -17,10 +22,11 @@ const formatDelta = (value: number) => value > 0 ? `+${value}` : String(value);
 const controlClass = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded border border-slate-400 bg-white px-2 text-[11px] font-extrabold text-slate-800 outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100";
 const dragHandleClass = "inline-flex min-h-11 min-w-11 touch-none shrink-0 items-center justify-center rounded border border-cyan-700 bg-cyan-50 text-cyan-950 outline-none hover:bg-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500";
 
-export function WarehouseT2DispatchSheet() {
-  const [lines, setLines] = useState<DispatchSheetLine[]>(() => cloneDispatchSheetLines(INITIAL_DISPATCH_SHEET_LINES));
-  const [zoneOrder, setZoneOrder] = useState<string[]>(initialDispatchQaZoneOrder);
-  const [rowOrder, setRowOrder] = useState<Record<string, string[]>>(initialDispatchQaRowOrder);
+export function WarehouseT2DispatchSheet({ session }: { session?: DispatchSheetSession } = {}) {
+  const [localLines, setLocalLines] = useState<DispatchSheetLine[]>(() => cloneDispatchSheetLines(INITIAL_DISPATCH_SHEET_LINES));
+  const [localZoneOrder, setLocalZoneOrder] = useState<string[]>(initialDispatchQaZoneOrder);
+  const [localRowOrder, setLocalRowOrder] = useState<Record<string, string[]>>(initialDispatchQaRowOrder);
+  const { lines, setLines, zoneOrder, setZoneOrder, rowOrder, setRowOrder } = session ?? { lines: localLines, setLines: setLocalLines, zoneOrder: localZoneOrder, setZoneOrder: setLocalZoneOrder, rowOrder: localRowOrder, setRowOrder: setLocalRowOrder };
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   const [draft, setDraft] = useState("");
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -115,7 +121,7 @@ export function WarehouseT2DispatchSheet() {
     </div>
     <output aria-label="Borrador M/H" className="block break-all rounded border border-cyan-300 bg-white px-2 py-1 text-right font-mono text-base font-bold">{draft || '—'}</output>
     {!validDraft && <p role="status" className="text-xs font-semibold text-amber-900">Ingrese un entero no negativo válido.</p>}
-    <WarehouseT2QaNumericTouchPad label="Teclado numérico táctil de despacho" draft={draft} onDraft={setDraft}>
+    <WarehouseT2QaNumericTouchPad resetKey={activeCell ? cellId(activeCell) : "none"} label="Teclado numérico táctil de despacho" draft={draft} onDraft={setDraft}>
       <div className="grid grid-cols-2 gap-1.5">
         <button type="button" disabled={!validDraft} onClick={() => commit()} className={qaNumericTouchConfirmClass}>Confirmar</button>
         <button type="button" onClick={cancel} className={controlClass}>Cancelar</button>

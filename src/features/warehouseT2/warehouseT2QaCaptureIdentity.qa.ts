@@ -37,7 +37,7 @@ const associated = associateWarehouseT2QaCapture(made.tickets, { ticketId: "tick
 assert.equal(associated.ticket.weighings[0].capturedSnapshot.container.tareKg, 99, "14 ticket copies capture current values");
 (catalog.container as { tareKg: number }).tareKg = 12;
 assert.equal(associated.ticket.weighings[0].capturedSnapshot.container.tareKg, 99, "15 ticket nested copy independent");
-const registration = registerWarehouseT2QaCapture({ captures: [catalog], registrations: [], captureId: catalog.id, syntheticDestinationId: "qa-destination-a", registeredAt: "x" });
+const registration = registerWarehouseT2QaCapture({ tickets: [], captures: [catalog], registrations: [], captureId: catalog.id, syntheticDestinationId: "qa-destination-a", registeredAt: "x" });
 (catalog.product as { description: string }).description = "Otra mutación";
 assert.equal(registration[0].capturedSnapshot.product?.description, "Cambio posterior", "16 registration nested copy independent");
 const closingCapture = base({ id: "capture-close", product: { code: "M", description: "Cambio posterior", source: "qa_shortcut" }, taraUnitaria: 7, cantidadJabas: 4, taraTotal: 28, pesoNeto: 72, container: { mode: "catalog", code: "M", tareKg: 7 } });

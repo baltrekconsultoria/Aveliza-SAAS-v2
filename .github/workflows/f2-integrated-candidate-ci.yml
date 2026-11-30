@@ -104,6 +104,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
           command -v docker; command -v psql
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l)" -eq 90
+          test "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -eq 90
           node scripts/qa/d32b1Prepare89.qa.mjs
           mkdir -p "$NET09_STACK_DIR/supabase" "$SUPABASE_HOME"
           cp -R dist/d32b1-sql-fixture-89 "$NET09_STACK_DIR/supabase/migrations"

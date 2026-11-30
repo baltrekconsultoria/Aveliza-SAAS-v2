@@ -1,0 +1,140 @@
+name: F2 integrated candidate synthetic certification
+
+# A push to this one review branch starts CI; no PR or deploy trigger.
+on:
+  push:
+    branches: [integration/f2-net09-persist07-candidate-20261130]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-and-contracts:
+    if: github.ref == 'refs/heads/integration/f2-net09-persist07-candidate-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact SHA and install lockfile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          npm ci --no-audit --no-fund
+          npm run lint
+          node scripts/qa/d32b2Workflow.qa.mjs
+      - name: NET-08, PERSIST-07 and NET-09 offline regressions
+        run: |
+          set -euo pipefail
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+          npm run qa:warehouse-t2-dispatch-sheet
+          npm run qa:warehouse-t2-dispatch-projection
+          npm run qa:warehouse-t2-dispatch-experiment
+          npm run qa:warehouse-t2-weighing-hmi
+          node --import tsx --import ./scripts/qa/standalone-virtual-loader.mjs src/features/warehouseT2/WarehouseT2NavigationReleaseMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/WarehouseT2ReweighingMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/WarehouseT2DispatchSheetTouchMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/intF037MinimalRpcTransport.qa.ts
+          node --import tsx scripts/qa/auditNet09Bundle.qa.mjs
+          npm run qa:persist07-sales-order-replication
+          node scripts/qa/persist07SalesFreshness.qa.mjs
+          node scripts/qa/persist07SalesWorker.review.qa.mjs
+          node scripts/qa/net09F3dEdgeOffline.qa.cjs
+          node scripts/qa/net09F5cProfileOffline.qa.mjs
+          node scripts/qa/net09F5cProfileOffline.qa.mjs deny
+          node scripts/qa/net09F5cProfileOffline.qa.mjs logout-fail
+      - name: Synthetic coexistence and isolated draft contexts
+        env:
+          QA_DISPATCH_EXPERIMENT: '0'
+          VITE_AUTH_MODE: supabase
+          VITE_QA_MODE: 'false'
+          VITE_ENABLE_T1_PURCHASE_READ: 'true'
+          VITE_ENABLE_NET09_MINIMAL_READ: 'true'
+          VITE_ENABLE_T2_PRODUCTIVE_RPC: 'false'
+          VITE_ENABLE_WAREHOUSE_T2_PREVIEW: 'false'
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_only
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/google-chrome
+          node scripts/qa/net09F5aBrowser.qa.mjs
+          node scripts/qa/net09F5aBundleCheck.mjs
+          npm run build:qa-standalone
+          node -e "const m=require('./dist-qa-standalone/build-info.json');if(m.commit!==process.env.GITHUB_SHA.slice(0,12)||m.dirty)process.exit(1)"
+          export VITE_SUPABASE_URL=http://127.0.0.1:54321
+          node node_modules/vite/bin/vite.js build --config scripts/qa/net09-d32b1-vite.config.ts
+          D32B2_PROFILE=synthetic D32B2_ARTIFACT_NAME=d32b2-synthetic-test node scripts/qa/d32b2PrepareArtifact.mjs
+          export VITE_SUPABASE_URL=https://synthetic.example.invalid
+          npm run build:net09-integrated
+          D32B2_PROFILE=connected D32B2_APPROVED_ORIGIN="$VITE_SUPABASE_URL" D32B2_ARTIFACT_NAME=d32b2-connected-test node scripts/qa/d32b2PrepareArtifact.mjs
+          node scripts/qa/d32b2Artifact.qa.mjs
+          D32B2_ARTIFACT_NAME=d32b2-synthetic-test node scripts/qa/d32b1Coexistence.browser.mjs
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+
+  disposable-pg17:
+    if: github.ref == 'refs/heads/integration/f2-net09-persist07-candidate-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+      SUPABASE_HOME: ${{ runner.temp }}/d32b2-cli-home
+      NET09_STACK_DIR: ${{ runner.temp }}/net09-f3d-stack
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare versioned 89-migration local stack
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          command -v docker; command -v psql
+          node scripts/qa/d32b1Prepare89.qa.mjs
+          mkdir -p "$NET09_STACK_DIR/supabase" "$SUPABASE_HOME"
+          cp -R dist/d32b1-sql-fixture-89 "$NET09_STACK_DIR/supabase/migrations"
+          printf 'project_id = "aveliza-d32b1-local"\n[api]\nport = 58421\n[db]\nport = 58422\nshadow_port = 58420\nmajor_version = 17\n[db.seed]\nenabled = false\n' > "$NET09_STACK_DIR/supabase/config.toml"
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref"
+          test "$(find "$NET09_STACK_DIR/supabase/migrations" -maxdepth 1 -name '*.sql' | wc -l)" -eq 89
+          npm install --prefix "$RUNNER_TEMP/d32b2-cli" --no-save --no-audit --no-fund supabase@2.117.0 >/dev/null
+          echo "$RUNNER_TEMP/d32b2-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Run differential and scoped Auth tests locally
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          test "$(supabase --version)" = '2.117.0'
+          supabase start --workdir "$NET09_STACK_DIR" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/d32b2-start.log" 2>&1
+          supabase status --workdir "$NET09_STACK_DIR" -o env >"$RUNNER_TEMP/d32b2-status.env" 2>/dev/null
+          set -a; . "$RUNNER_TEMP/d32b2-status.env"; set +a
+          node --input-type=module -e "const d=new URL(process.env.DB_URL),a=new URL(process.env.API_URL);if(d.hostname!=='127.0.0.1'||d.port!=='58422'||d.pathname!=='/postgres'||a.hostname!=='127.0.0.1'||a.port!=='58421')process.exit(1)"
+          test "$(docker port supabase_db_aveliza-d32b1-local 5432/tcp | head -1)" = '127.0.0.1:58422'
+          ip="$(docker inspect supabase_db_aveliza-d32b1-local --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(psql "$DB_URL" -X -Atq -c "select current_setting('server_version_num')::int between 170000 and 179999, inet_server_addr() = '$ip'::inet, (select count(*) from supabase_migrations.schema_migrations)")" = 't|t|89'
+          export NET09_LOCAL_STACK=yes
+          node scripts/qa/d32b1Pg17Differential.qa.mjs
+          psql "$DB_URL" -X -q -c "NOTIFY pgrst, 'reload schema'"
+          node scripts/qa/d32b1Pg17Services.qa.mjs
+          node scripts/qa/d32b1Pg17Authorization.qa.mjs
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Remove only the disposable stack
+        if: always()
+        run: |
+          set -euo pipefail
+          if test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml"; then
+            supabase stop --workdir "$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup >/dev/null 2>&1 || true
+          fi

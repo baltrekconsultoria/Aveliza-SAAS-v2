@@ -9,9 +9,13 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const artifact=process.env.D32B_REVIEW_NAME??'d32b-review-synthetic';
 assert.match(artifact,/^d32b-review-synthetic(?:-[a-z0-9-]+)?$/);
-const root=resolve('dist',artifact);
-const p08="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
-const p09="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:54321; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+const draft=process.env.D32B2_ARTIFACT_NAME;
+if(draft)assert.match(draft,/^d32b2-synthetic(?:-[a-z0-9-]+)?$/);
+const root=draft?resolve('dist',draft,'site'):resolve('dist',artifact);
+const generated=draft?await readFile(join(root,'_headers'),'utf8'):null;
+const policy=path=>{const b=generated?.split(/\n\s*\n/).find(x=>x.startsWith(path+'\n'));const v=b?.match(/^\s+Content-Security-Policy:\s*(.+)$/m)?.[1];assert.ok(v,'MISSING_GENERATED_POLICY');return v;};
+const p08=draft?policy('/'):"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+const p09=draft?policy('/net09/'):"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' http://127.0.0.1:54321; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
 const net09Entries=new Set(['/net09/','/net09/index.html','/net09/t1-read-local.html']);
 const reqs=[];
 const server=createServer(async(req,res)=>{
@@ -21,7 +25,7 @@ const server=createServer(async(req,res)=>{
   try { if(!file.startsWith(root+sep))throw Error('PATH'); content=await readFile(file); }
   catch { status=404;content=Buffer.from('Not found'); }
   const type=status===404?'text/plain':({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'}[extname(file)]??'application/octet-stream');
-  const h={'Content-Type':type,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'};
+  const h={'Content-Type':type,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow',...(draft?{'Cache-Control':'no-store'}:{})};
   if(status===200&&['/','/index.html'].includes(pathname)) {h['Content-Security-Policy']=p08;h['Cache-Control']='no-store';}
   if(status===200&&net09Entries.has(pathname)) {h['Content-Security-Policy']=p09;h['Cache-Control']='no-store';}
   reqs.push({pathname,status,type});res.writeHead(status,h).end(content);
@@ -79,7 +83,7 @@ try {
   assert.ok(reqs.some(r=>r.pathname.startsWith('/net09/assets/')&&r.status===200&&r.type.startsWith('text/css')));
   assert.ok(reqs.some(r=>r.pathname.startsWith('/assets/')&&r.status===200&&r.type.startsWith('text/javascript')));
   assert.ok(reqs.some(r=>r.pathname.startsWith('/assets/')&&r.status===200&&r.type.startsWith('text/css')));
-  const missing=await fetch(origin+'/net09/assets/no-existe.js');assert.equal(missing.status,404);assert.match(missing.headers.get('content-type'),/^text\/plain/);const unknown=await fetch(origin+'/net09/no-existe');assert.equal(unknown.status,404);assert.match(unknown.headers.get('content-type'),/^text\/plain/);
+  const missing=await fetch(origin+'/net09/assets/no-existe.js');assert.equal(missing.status,404);assert.match(missing.headers.get('content-type'),/^text\/plain/);if(draft)assert.equal(missing.headers.get('cache-control'),'no-store');const unknown=await fetch(origin+'/net09/no-existe');assert.equal(unknown.status,404);assert.match(unknown.headers.get('content-type'),/^text\/plain/);
   assert.equal(events.filter(e=>e.phase==='net08').length,0);assert.ok(events.some(e=>e.local&&e.path==='/auth/v1/token'));assert.ok(events.every(e=>e.local));assert.deepEqual(errors,[]);
   console.log('D32B1_BROWSER_LOCAL_COEXISTENCE_PASS');
 } catch(error) { console.error('D32B1_BROWSER_FAIL',phase,error.message);process.exitCode=1; }

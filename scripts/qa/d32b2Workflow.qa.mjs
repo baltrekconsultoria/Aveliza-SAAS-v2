@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const w=readFileSync('.github/workflows/f2-integrated-candidate-ci.yml','utf8');
+assert.match(w,/push:\s*\n\s*branches:\s*\[integration\/f2-net09-persist07-candidate-20261130\]/);
+assert.match(w,/permissions:\s*\n\s*contents:\s*read/);
+assert.equal((w.match(/github\.ref == 'refs\/heads\/integration\/f2-net09-persist07-candidate-20261130'/g)??[]).length,2);
+assert.ok((w.match(/git rev-parse HEAD/g)??[]).length>=3);
+assert.doesNotMatch(w,/pull_request:|workflow_dispatch:|pull_request_target:|contents:\s*write|secrets\.|git push|netlify deploy|supabase\s+(?:link|db\s+push|functions\s+deploy|secrets)|--linked|--include-all/i);
+for(const test of ['d32b1Prepare89.qa.mjs','d32b1Pg17Differential.qa.mjs','d32b1Pg17Services.qa.mjs','d32b1Pg17Authorization.qa.mjs','d32b2Artifact.qa.mjs','d32b1Coexistence.browser.mjs'])assert.ok(w.includes(test),`MISSING_${test}`);
+assert.match(w,/supabase stop --workdir "\$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup/);
+console.log('D32B2_WORKFLOW_STATIC_GUARDS_PASS');

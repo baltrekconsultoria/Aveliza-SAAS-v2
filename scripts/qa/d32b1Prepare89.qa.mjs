@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile, mkdir, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-const source='supabase/migrations', target='dist/d32b1-sql-fixture-89';
+const fixtureName=process.env.D32B1_SQL_FIXTURE_NAME??'d32b1-sql-fixture-89';
+assert.match(fixtureName,/^d32b1-sql-fixture-89(?:-[a-z0-9-]+)?$/);
+const source='supabase/migrations', target=join('dist',fixtureName);
 const formal='20261128194132_net09_ro_f3d_candidate.sql';
 const names=(await readdir(source)).filter(n=>/^\d{14}_.+\.sql$/.test(n)).sort();
 assert.equal(names.length,90);assert.equal(new Set(names.map(n=>n.slice(0,14))).size,90);assert.equal(names.at(-1),formal);
@@ -21,6 +23,6 @@ const specs={
  '20260922204549_purchasing_companies_compatibility.sql':['purchasing_companies',6],
 };
 await mkdir(target,{recursive:true});assert.equal((await readdir(target)).length,0,'TARGET_NOT_EMPTY');
-for(const name of baseline){let text=await readFile(join(source,name),'utf8');if(specs[name]){const [table,count]=specs[name];let found=0;const re=new RegExp(`^insert into public\\.${table} \\(name\\) values \\('(?:[^']|'')*'\\)`,'gm');text=text.replace(re,()=>`insert into public.${table} (name) values ('NET09 SYNTHETIC ${table} ${++found}')`);assert.equal(found,count,`SEED_DRIFT_${name}`);}await writeFile(join(target,name),text,{flag:'wx'});}
+for(const name of baseline){let text=(await readFile(join(source,name),'utf8')).replaceAll('\r\n','\n');if(specs[name]){const [table,count]=specs[name];let found=0;const re=new RegExp(`^insert into public\\.${table} \\(name\\) values \\('(?:[^']|'')*'\\)`,'gm');text=text.replace(re,()=>`insert into public.${table} (name) values ('NET09 SYNTHETIC ${table} ${++found}')`);assert.equal(found,count,`SEED_DRIFT_${name}`);}await writeFile(join(target,name),text,{flag:'wx'});}
 assert.equal((await readdir(target)).length,89);
 console.log('D32B1_INVENTORY_90_AND_SYNTHETIC_89_FILES_PASS: no SQL executed');

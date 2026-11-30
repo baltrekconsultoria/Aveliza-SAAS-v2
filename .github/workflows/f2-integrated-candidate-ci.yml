@@ -30,6 +30,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint
           node scripts/qa/d32b2Workflow.qa.mjs
+          node scripts/qa/d33b2Diagnostics.qa.mjs
       - name: NET-08, PERSIST-07 and NET-09 offline regressions
         run: |
           set -euo pipefail
@@ -121,29 +122,81 @@ jobs:
           test "$(find "$NET09_STACK_DIR/supabase/migrations" -maxdepth 1 -name '*.sql' | wc -l)" -eq 89
           npm install --prefix "$RUNNER_TEMP/d32b2-cli" --no-save --no-audit --no-fund supabase@2.117.0 >/dev/null
           echo "$RUNNER_TEMP/d32b2-cli/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Run differential and scoped Auth tests locally
+      - name: Verify pinned CLI and Docker
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
-          test "$(supabase --version)" = '2.117.0'
-          supabase start --workdir "$NET09_STACK_DIR" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/d32b2-start.log" 2>&1
-          supabase status --workdir "$NET09_STACK_DIR" -o env >"$RUNNER_TEMP/d32b2-status.env" 2>/dev/null
-          set -a; . "$RUNNER_TEMP/d32b2-status.env"; set +a
-          node --input-type=module -e "const d=new URL(process.env.DB_URL),a=new URL(process.env.API_URL);if(d.hostname!=='127.0.0.1'||d.port!=='58422'||d.pathname!=='/postgres'||a.hostname!=='127.0.0.1'||a.port!=='58421')process.exit(1)"
-          test "$(docker port supabase_db_aveliza-d32b1-local 5432/tcp | head -1)" = '127.0.0.1:58422'
-          ip="$(docker inspect supabase_db_aveliza-d32b1-local --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
-          [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$(psql "$DB_URL" -X -Atq -c "select current_setting('server_version_num')::int between 170000 and 179999, inet_server_addr() = '$ip'::inet, (select count(*) from supabase_migrations.schema_migrations)")" = 't|t|89'
-          export NET09_LOCAL_STACK=yes
-          node scripts/qa/d32b1Pg17Differential.qa.mjs
-          psql "$DB_URL" -X -q -c "NOTIFY pgrst, 'reload schema'"
-          node scripts/qa/d32b1Pg17Services.qa.mjs
-          node scripts/qa/d32b1Pg17Authorization.qa.mjs
+          test "$(supabase --version)" = '2.117.0' || { echo D33B2_CLI_VERSION_FAIL; exit 11; }
+          docker info >/dev/null 2>&1 || { echo D33B2_DOCKER_UNAVAILABLE; exit 12; }
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref" || { echo D33B2_LINKED_PROJECT; exit 13; }
+          grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml" || { echo D33B2_PROJECT_ID; exit 14; }
+          existing_containers="$(docker ps -a --format '{{.Names}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_CONTAINER_LIST_FAILED; exit 18; }
+          existing_volumes="$(docker volume ls --format '{{.Name}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_VOLUME_LIST_FAILED; exit 19; }
+          if printf '%s\n%s\n' "$existing_containers" "$existing_volumes" | grep -qE '^supabase_.*_aveliza-d32b1-local$'; then echo D33B2_PROJECT_RESOURCES_PREEXIST; exit 20; fi
+          network="aveliza-d32b1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          [[ "$network" =~ ^aveliza-d32b1-[0-9]+-[0-9]+$ ]] || exit 15
+          if docker network inspect "$network" >/dev/null 2>&1; then echo D33B2_NETWORK_ALREADY_EXISTS; exit 16; fi
+          docker network create --label "aveliza.d33b2.run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null || { echo D33B2_NETWORK_CREATE; exit 17; }
+          printf 'D33B2_NETWORK=%s\n' "$network" >> "$GITHUB_ENV"
+          printf 'D33B2_OWNED_STACK=1\n' >> "$GITHUB_ENV"
+      - name: Start disposable stack
+        run: |
+          set -euo pipefail
+          umask 077
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          rc=0
+          supabase start --workdir "$NET09_STACK_DIR" --network-id "$D33B2_NETWORK" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/d32b2-start.log" 2>&1 || rc=$?
+          if test "$rc" -ne 0; then
+            echo "D33B2_START_EXIT_$rc"
+            node scripts/qa/d33b2StartDiagnostic.mjs "$RUNNER_TEMP/d32b2-start.log"
+            exit "$rc"
+          fi
+          echo D33B2_START_PASS
+      - name: Obtain private stack status
+        run: |
+          set -euo pipefail
+          umask 077
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          supabase status --workdir "$NET09_STACK_DIR" -o json >"$RUNNER_TEMP/d32b2-status.json" 2>/dev/null || { echo D33B2_STATUS_COMMAND; exit 21; }
+          node scripts/qa/d33b2Pg17State.mjs validate
+      - name: Validate local endpoints and Docker binding
+        run: |
+          set -euo pipefail
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref" || { echo D33B2_LINKED_PROJECT; exit 22; }
+          node scripts/qa/d33b2Pg17State.mjs binding
+      - name: Verify PostgreSQL 17 and 89 unique versions
+        run: |
+          set -euo pipefail
+          node scripts/qa/d33b2Pg17State.mjs preflight
+      - name: Certify differential 89 to 90
+        run: node scripts/qa/d33b2Pg17State.mjs differential
+      - name: Certify Auth and PostgREST
+        run: node scripts/qa/d33b2Pg17State.mjs services
+      - name: Certify authorization and P06 P07 barriers
+        run: |
+          set -euo pipefail
+          node scripts/qa/d33b2Pg17State.mjs authorization
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Remove only the disposable stack
         if: always()
         run: |
           set -euo pipefail
-          if test -n "${RUNNER_TEMP:-}" && test "${NET09_STACK_DIR:-}" = "$RUNNER_TEMP/net09-f3d-stack" && test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml"; then
-            supabase stop --workdir "$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup >/dev/null 2>&1 || true
+          cleanup_rc=0
+          if test "${D33B2_OWNED_STACK:-}" = 1 && test -n "${RUNNER_TEMP:-}" && test "${NET09_STACK_DIR:-}" = "$RUNNER_TEMP/net09-f3d-stack" && test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml" && test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref"; then
+            supabase stop --workdir "$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup >/dev/null 2>&1 || { echo D33B2_STOP_FAILED; cleanup_rc=1; }
+            all_containers="$(docker ps -a --format '{{.Names}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_CONTAINER_LIST_FAILED; cleanup_rc=1; }
+            remaining="$(printf '%s\n' "$all_containers" | grep -E '^supabase_.*_aveliza-d32b1-local$' || true)"
+            test -z "$remaining" || { echo D33B2_CONTAINERS_REMAIN; cleanup_rc=1; }
+            all_volumes="$(docker volume ls --format '{{.Name}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_VOLUME_LIST_FAILED; cleanup_rc=1; }
+            remaining_volumes="$(printf '%s\n' "$all_volumes" | grep -E '^supabase_.*_aveliza-d32b1-local$' || true)"
+            test -z "$remaining_volumes" || { echo D33B2_VOLUMES_REMAIN; cleanup_rc=1; }
+          else
+            echo D33B2_CLEANUP_NO_VERIFIED_PROJECT; cleanup_rc=1
           fi
+          if [[ "${D33B2_NETWORK:-}" =~ ^aveliza-d32b1-[0-9]+-[0-9]+$ ]] && docker network inspect "$D33B2_NETWORK" >/dev/null 2>&1; then
+            label="$(docker network inspect "$D33B2_NETWORK" --format '{{index .Labels "aveliza.d33b2.run"}}')"
+            if test "$label" = "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"; then docker network rm "$D33B2_NETWORK" >/dev/null 2>&1 || { echo D33B2_NETWORK_REMOVE_FAILED; cleanup_rc=1; }; else echo D33B2_NETWORK_OWNER_MISMATCH; cleanup_rc=1; fi
+          fi
+          if test -n "${RUNNER_TEMP:-}"; then rm -f -- "$RUNNER_TEMP/d32b2-status.json" "$RUNNER_TEMP/d32b2-start.log"; test ! -e "$RUNNER_TEMP/d32b2-status.json" && test ! -e "$RUNNER_TEMP/d32b2-start.log" || cleanup_rc=1; fi
+          test "$cleanup_rc" -eq 0 || { echo D33B2_CLEANUP_FAIL; exit 1; }
+          echo D33B2_CLEANUP_VERIFIED

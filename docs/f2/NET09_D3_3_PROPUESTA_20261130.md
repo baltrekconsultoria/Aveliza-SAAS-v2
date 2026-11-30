@@ -1,5 +1,11 @@
 # Propuesta D3.3 — revisión e integración gobernada, no autorizada
 
+## D3.3B.2 — diagnóstico desechable por etapas
+
+El run `46508887467` pasó frontend y falló en PG17 con exit 1 sin identificar el comando; la salida del arranque fue redirigida y el archivo temporal no se conservó. No se ha establecido la causa raíz. La CLI 2.117.0 se mantuvo y se consultó su ayuda para start, status y stop. La documentación oficial contempla una red Docker con binding de loopback mediante `--network-id`.
+
+El workflow descompone CLI/Docker, arranque, estado JSON privado, endpoints, binding e identidad PG17/89, diferencial 90, Auth/PostgREST, autorización y limpieza. El diagnóstico del arranque emite únicamente categorías fijas; no se imprime el log privado. El estado se interpreta como JSON, no como shell; las URLs y los puertos se validan antes de ejecutar SQL. La red usa identificador de ejecución y etiqueta propios, con binding local exigido; no se acepta 0.0.0.0. El stop, contenedores, volúmenes, red y archivos temporales se comprueban sin limpieza global. El resultado del nuevo CI debe registrarse externamente sin crear otro HEAD sin certificar. Las pruebas PG17 previas no se repitieron en local; no se modificaron migraciones ni scripts PG17.
+
 ## D3.3B.1 — corrección focalizada del workflow
 
 La publicación D3.3A creó la rama candidata en el SHA `41e3999b7a42f07fe6abd5f421477d0a146962ff`. El run `46505173810` terminó en failure sin crear jobs; el mensaje interno de rechazo no estaba disponible por la API consultada. Se confirmó por documentación oficial que `runner` no está permitido en `jobs.<job_id>.env`; esto constituye un defecto y una explicación probable, no una atribución confirmada del rechazo concreto.

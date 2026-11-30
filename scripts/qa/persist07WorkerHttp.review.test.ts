@@ -1,4 +1,6 @@
 import {createWorkerHttpHandler} from "../../supabase/functions/_shared/persist07SalesWorkerHttp.review.ts";
+// Deno supplies this API at runtime; the Node-oriented project typecheck has no Deno globals.
+declare const Deno: { test(name: string, fn: () => Promise<void>): void };
 const key="fixture-only-not-a-real-secret-0123456789";
 const site="baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f";
 const e:Record<string,string>={PERSIST07_WORKER_ENABLED:"true",PERSIST07_WORKER_INVOKE_KEY:key,WAREHOUSE_T2_MS_TENANT_ID:"e23d103f-a1b0-4e29-bde4-49d1d7547022",WAREHOUSE_T2_MS_CLIENT_ID:"a96b3a8e-be15-402e-841b-716d7ac18f56",WAREHOUSE_T2_MS_CLIENT_SECRET:"fixture-secret",WAREHOUSE_T2_MS_SITE_ID:site,SUPABASE_SERVICE_ROLE_KEY:"fixture-db",SUPABASE_URL:"https://tvwjtuotawpamkgtiote.supabase.co"};

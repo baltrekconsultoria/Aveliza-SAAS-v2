@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## NET-09 / D3.2B.2 — draft y CI preparados, 30/11/2026
+
+Contextos aislados sintético y conectado preparados y probados con valores ficticios; CI de rama candidata preparado, no ejecutado. **Push bloqueado:** su trigger inicia CI y no está acreditada la ausencia de auto-deploy externo; `origin` es local protegido. Ver [checkpoint](f2/NET09_D3_2B_CHECKPOINT_20261130.md) y [auditoría D3.3A](f2/NET09_D32B2_AUDITORIA_TRIGGERS_20261130.md). D3.2B.1 PG17 conserva su alcance, sin certificación alojada ni aceptación funcional integral. No push, PR, deploy ni intervención de plataformas.
+
 ## NET-09 / D3.2B.1 — pruebas locales, 30/11/2026
 
 Estado **PARCIAL; D3.3 bloqueado**. En copia aislada, PG17 desechable reconstruyó 89→90, Auth/PostgREST y ACL/RLS focalizadas pasaron con P06/P07 cerrados; el stack de prueba se retiró. Convivencia y CSP pasaron en servidor y navegador sintéticos, no en Netlify. Persisten revisión de configuración efectiva, funciones y privacidad alojadas y aceptación funcional integral. Ver [checkpoint](f2/NET09_D3_2B_CHECKPOINT_20261130.md) y [propuesta D3.3](f2/NET09_D3_3_PROPUESTA_20261130.md). No push a `origin` local protegido, ni intervención de plataformas; pausa Data solo 30/11.

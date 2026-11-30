@@ -86,9 +86,14 @@ jobs:
     env:
       SUPABASE_TELEMETRY_DISABLED: '1'
       SUPABASE_NO_UPDATE_NOTIFIER: '1'
-      SUPABASE_HOME: ${{ runner.temp }}/d32b2-cli-home
-      NET09_STACK_DIR: ${{ runner.temp }}/net09-f3d-stack
     steps:
+      - name: Initialize disposable paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RUNNER_TEMP"
+          printf 'SUPABASE_HOME=%s\n' "$RUNNER_TEMP/d32b2-cli-home" >> "$GITHUB_ENV"
+          printf 'NET09_STACK_DIR=%s\n' "$RUNNER_TEMP/net09-f3d-stack" >> "$GITHUB_ENV"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
@@ -100,6 +105,8 @@ jobs:
       - name: Prepare versioned 89-migration local stack
         run: |
           set -euo pipefail
+          test "$SUPABASE_HOME" = "$RUNNER_TEMP/d32b2-cli-home"
+          test "$NET09_STACK_DIR" = "$RUNNER_TEMP/net09-f3d-stack"
           unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
@@ -137,6 +144,6 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          if test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml"; then
+          if test -n "${RUNNER_TEMP:-}" && test "${NET09_STACK_DIR:-}" = "$RUNNER_TEMP/net09-f3d-stack" && test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml"; then
             supabase stop --workdir "$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup >/dev/null 2>&1 || true
           fi

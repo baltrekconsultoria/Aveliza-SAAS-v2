@@ -1,5 +1,11 @@
 # Propuesta D3.3 — revisión e integración gobernada, no autorizada
 
+## D3.3B.1 — corrección focalizada del workflow
+
+La publicación D3.3A creó la rama candidata en el SHA `41e3999b7a42f07fe6abd5f421477d0a146962ff`. El run `46505173810` terminó en failure sin crear jobs; el mensaje interno de rechazo no estaba disponible por la API consultada. Se confirmó por documentación oficial que `runner` no está permitido en `jobs.<job_id>.env`; esto constituye un defecto y una explicación probable, no una atribución confirmada del rechazo concreto.
+
+El job desechable inicializa sus dos rutas mediante `GITHUB_ENV` desde `RUNNER_TEMP` en su primer step; comprueba las rutas antes de usarlas. La limpieza `always()` exige ruta temporal exacta, archivo de configuración e identidad local, y tolera inicialización fallida. Se conservan las guardias de destino, permisos, triggers, migraciones y fixtures. La guardia estática comprueba inicialización, orden y limpieza. `actionlint` 1.7.12, obtenido de la release oficial y comprobado con su archivo de SHA-256, pasó; también pasaron la guardia y `bash -n` de los siete bloques. La ausencia local de ShellCheck limita el análisis de shell. No se repitió PG17: sus inputs no cambiaron. Los resultados del nuevo run corresponden al SHA del commit que contiene este texto y deben registrarse tras su ejecución; no se presupone PASS.
+
 **Estado:** propuesta para revisión posterior; no ejecutar push, PR, Actions, merge ni deploy desde este documento. El candidato local sigue en `integration/f2-net09-persist07-candidate-20261130`; obtener el SHA exacto con `git rev-parse HEAD`. `origin` apunta al repositorio local protegido y **nunca debe usarse como destino de push**.
 
 ## Destino y publicación de rama

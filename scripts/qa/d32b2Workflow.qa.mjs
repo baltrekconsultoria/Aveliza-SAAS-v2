@@ -8,4 +8,25 @@ assert.ok((w.match(/git rev-parse HEAD/g)??[]).length>=3);
 assert.doesNotMatch(w,/pull_request:|workflow_dispatch:|pull_request_target:|contents:\s*write|secrets\.|git push|netlify deploy|supabase\s+(?:link|db\s+push|functions\s+deploy|secrets)|--linked|--include-all/i);
 for(const test of ['d32b1Prepare89.qa.mjs','d32b1Pg17Differential.qa.mjs','d32b1Pg17Services.qa.mjs','d32b1Pg17Authorization.qa.mjs','d32b2Artifact.qa.mjs','d32b1Coexistence.browser.mjs'])assert.ok(w.includes(test),`MISSING_${test}`);
 assert.match(w,/supabase stop --workdir "\$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup/);
+assert.match(w,/^on:\s*\r?\n  push:\s*\r?\n    branches:\s*\[integration\/f2-net09-persist07-candidate-20261130\]\s*\r?\n\s*\r?\npermissions:\s*\r?\n  contents:\s*read\s*\r?\n\s*\r?\njobs:/m);
+for(const block of w.matchAll(/^    env:\s*\r?\n((?:      [^\r\n]*\r?\n)+)/gm)) assert.doesNotMatch(block[1],/\$\{\{\s*runner\./i,'RUNNER_CONTEXT_IN_JOB_ENV');
+const pg=w.slice(w.indexOf('  disposable-pg17:'));
+assert.ok(pg.startsWith('  disposable-pg17:'),'PG_JOB_MISSING');
+const init=pg.indexOf('      - name: Initialize disposable paths');
+const firstStep=pg.indexOf('      - ',pg.indexOf('    steps:'));
+const setup=pg.slice(init,pg.indexOf('      - ',init+8));
+assert.equal(init,firstStep,'INITIALIZATION_MUST_BE_FIRST');
+assert.match(setup,/shell: bash/);
+assert.match(setup,/test -n "\$RUNNER_TEMP"/);
+for(const [name,path] of [['SUPABASE_HOME','d32b2-cli-home'],['NET09_STACK_DIR','net09-f3d-stack']]) {
+  assert.ok(setup.includes(`printf '${name}=%s\\n' "$RUNNER_TEMP/${path}" >> "$GITHUB_ENV"`),`MISSING_INIT_${name}`);
+  assert.ok(pg.includes(`test "$${name}" = "$RUNNER_TEMP/${path}"`),`MISSING_CHECK_${name}`);
+  assert.doesNotMatch(pg.slice(0,init),new RegExp(`\\$\\{?${name}\\}?`),`EARLY_USE_${name}`);
+}
+const cleanup=pg.slice(pg.indexOf('      - name: Remove only the disposable stack'));
+assert.match(cleanup,/if: always\(\)/);
+assert.ok(cleanup.includes('test -n "${RUNNER_TEMP:-}"'));
+assert.ok(cleanup.includes('test "${NET09_STACK_DIR:-}" = "$RUNNER_TEMP/net09-f3d-stack"'));
+assert.ok(cleanup.includes('test -f "$NET09_STACK_DIR/supabase/config.toml"'));
+assert.ok(cleanup.includes('grep -qx \'project_id = "aveliza-d32b1-local"\''));
 console.log('D32B2_WORKFLOW_STATIC_GUARDS_PASS');

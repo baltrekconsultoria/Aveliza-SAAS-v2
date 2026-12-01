@@ -1,0 +1,11 @@
+# COB-F2.06C.2A.3–4 — persistencia e integración de cobradores
+
+Corte 01/12/2026. Lista TBM_COB_EQUIVALENCIAS_COBRADORES creada por TI, GUID 14b7fc7e-2a68-402e-bd36-895b37325aa1. Lectura MCP completa: 35 filas, 31 APROBADO, 4 PENDIENTE sin código aprobado, 35 IDs y códigos comerciales únicos, 35 identidades concordantes con TBM_VENDEDOR. 31 códigos ERP únicos como texto de seis dígitos, fecha/referencia presentes. Maestro cloud consultado mediante extracción de contenido: 101 filas de Cobradores, 31/31 aprobaciones con código único, CodCobrador2 concordante, documento y serie no vacíos; 29 nombres exactos normalizados y dos reordenados. 31 series con espacios finales. No se verificaron permisos efectivos ni igualdad binaria del maestro.
+
+## Parche preparado (sin modificar el PBIP original)
+- TB_CONCILIACION_COBRADORES: reutilizar conexión del sitio y maestro ERP; leer lista por GUID; resolver nombres de columnas visibles/internos (importación Title, field_1..field_6). Conservar 12 campos originales, agregar Estado_Aprobacion y cuatro campos aprobados. Validar ID, código y nombre SP, fecha ISO y referencia, unicidad de códigos y registro ERP completo. Comparación normalizada de conjunto ordenado de palabras como control de consistencia de identidad ya aprobada, no como aprobación automática. Fallar cerrado para filas inválidas.
+- TB_CARGA_MASIVA: conservar 50 campos y control de IDs; agrupar vendedor histórico por nombre único y utilizar exclusivamente campos APROBADO_VERIFICADO en C/D/W/X. No multiplicar ni eliminar filas; no rellenar reglas restantes. Estado_Carga sigue NO_CERTIFICADO_ERP. Mantener los visuales y consultas restantes.
+- Entregar dos consultas M completas para sustituir en copia local del PBIP que conserva datos, evitando distribuir caché comercial. Verificación estática de delimitadores y referencias; ejecución del motor pendiente. No se ha modificado SharePoint ni el reporte publicado.
+
+## Gate
+Ejecutar en Desktop, confirmar 31 APROBADO_VERIFICADO y 4 PENDIENTE (si el maestro no cambió), controlar cobertura sobre cobranzas y EXCEPT bidireccional de ID/importe, comprobar cuatro campos completos solo para aprobados, exportación con ceros y espacios, ELICET sin regresión. Refresh recurrente y permisos Service pendientes. No autoriza importación ERP. No se publican nombres ni datos personales en GitHub.

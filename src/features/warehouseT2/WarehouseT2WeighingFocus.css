@@ -50,6 +50,34 @@
   display: none;
 }
 
+/* Connected shell: preserve the original HMI focus selector through its
+   authenticated wrappers. The session data remains mounted while focused. */
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) {
+  overflow: hidden;
+  max-block-size: 100dvh;
+}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > header,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > :is(header, nav[aria-label="Vistas de Fase 2"]),
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) [data-f2-session-banner],
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) > [data-f2-weighing-context] {
+  display: none;
+}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) :is(.f2-live-content, .f2-live-sales-shell, .f2-live-sales-workspace) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) {
+  margin: 0;
+  overflow: hidden;
+}
+
 [data-weighing-focus="active"] .hmi-focus-top {
   position: sticky;
   inset-block-start: 0;

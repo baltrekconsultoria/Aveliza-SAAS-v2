@@ -67,6 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           test -x /usr/bin/google-chrome
+          VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co node node_modules/vite/bin/vite.js build --config vite.f2-live.config.ts --outDir dist/f2-focus-synthetic --emptyOutDir false
+          node scripts/qa/f2LiveFocus.browser.mjs dist/f2-focus-synthetic
           node scripts/qa/net09F5aBrowser.qa.mjs
           node scripts/qa/net09F5aBundleCheck.mjs
           npm run build:qa-standalone

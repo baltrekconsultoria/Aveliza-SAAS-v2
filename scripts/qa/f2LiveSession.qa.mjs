@@ -17,5 +17,7 @@ try{
  const user={id:'00000000-0000-4000-8000-000000000001',name:'Usuario sintético',role:'net09_viewer'};
  const viewer=render({...base,status:'authenticated',user,role:'net09_viewer'});assert.match(viewer,/Consulta T1 candidata/);assert.doesNotMatch(viewer,/Pedidos de venta|Hoja de despacho|Tablero de despacho|Pesadas<\/button>/);
  const inactive=render({...base,status:'inactive',user,role:'net09_viewer'});assert.match(inactive,/perfil no están habilitados/);assert.doesNotMatch(inactive,/Consulta T1 candidata/);
+ const views=await server.ssrLoadModule('/src/features/warehouseT2/WarehouseT2LiveEmptyViews.tsx');
+ for(const name of ['LiveDispatchSheet','LiveDispatchBoard','LiveWeighingHmi']){const markup=renderToString(React.createElement(views[name]));assert.match(markup,/no conectada/i);assert.match(markup,/disabled=""/);assert.doesNotMatch(markup,/Proveedor A QA|MOCK-PED|Cliente QA|\d+\.\d+ kg/);}
  console.log('F2_LIVE_SESSION_PASS: login, anonymous boundary, viewer visibility and inactive profile; synthetic SSR');
 }finally{await server.close();}

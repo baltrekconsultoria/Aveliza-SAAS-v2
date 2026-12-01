@@ -2,7 +2,7 @@ import { dispatchZoneAccent, type DispatchCustomerBlock } from "./warehouseT2Dis
 
 /** F2-FEEDBACK03 · read-only visual list of dispatch customers as blocks (not a dropdown), in the Board's QA sequence.
  * Selecting a block is a visual marker only: it never touches captures, weights, tare, product or tickets. */
-export function WarehouseT2DispatchCustomerBlocks({ blocks, selectedKey, onSelect, mode='qa' }: { blocks: readonly DispatchCustomerBlock[]; selectedKey: string | null; onSelect(key: string | null): void; mode?:'qa'|'connected' }) {
+export function WarehouseT2DispatchCustomerBlocks({ blocks, selectedKey, onSelect, mode='qa', detailsByKey }: { blocks: readonly DispatchCustomerBlock[]; selectedKey: string | null; onSelect(key: string | null): void; mode?:'qa'|'connected'; detailsByKey?:Readonly<Record<string,string>> }) {
   const selected = blocks.find((block) => block.key === selectedKey);
   return <section aria-label={mode==='qa'?'Clientes de despacho · Secuencia QA':'Clientes de despacho · Secuencia de evaluación'} className="min-w-0 rounded-md border border-zinc-300 bg-white p-3 text-zinc-900">
     <h2 className="text-sm font-bold text-zinc-900">Clientes de despacho · {mode==='qa'?'Secuencia QA':'Secuencia de evaluación'}</h2>
@@ -14,6 +14,6 @@ export function WarehouseT2DispatchCustomerBlocks({ blocks, selectedKey, onSelec
         <span className="mt-0.5 flex flex-wrap items-center gap-1"><span className={`rounded border px-1 text-xs font-extrabold ${accent.badge}`}>{block.zone}</span><span className="text-xs font-semibold">Pedido{block.orderCodes.length > 1 ? "s" : ""}{mode==='qa'?' QA':''}: {block.orderCodes.join(", ")}</span></span>
       </button></li>;
     })}</ol>}
-    <p role="status" className="mt-1 text-xs font-semibold text-zinc-700">{selected ? `Cliente visual: ${selected.customer} (posición ${selected.position}).` : "Sin cliente marcado."}</p>
+    <p role="status" className="mt-1 text-xs font-semibold text-zinc-700">{selected ? `Cliente visual: ${selected.customer} (posición ${selected.position}).` : "Sin cliente marcado."}</p>{selected && detailsByKey?.[selected.key] && <p className="mt-1 text-xs text-zinc-700">{detailsByKey[selected.key]}</p>}
   </section>;
 }

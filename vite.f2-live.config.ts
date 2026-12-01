@@ -1,0 +1,13 @@
+import { mergeConfig, type Plugin } from 'vite';
+import { renameSync } from 'node:fs';
+import { join } from 'node:path';
+import net09 from './vite.t1-local.config';
+
+// Keep the NET-09 mock-auth barrier and session policy; do not alter QA isolation.
+const audit: Plugin = {name:'f2-live-audit', generateBundle(_, bundle) {
+ const modules=Object.values(bundle).flatMap(x=>x.type==='chunk'?Object.keys(x.modules):[]).map(x=>x.replaceAll('\\','/'));
+ if (!modules.some(x=>x.includes('net09-mock-auth-disabled')) || modules.some(x=>/\/src\/.*(?:MockAuthAdapter\.[jt]sx?$|\.qa\.[jt]sx?$|\/qaDemo\/.*\.[jt]sx?$)/i.test(x))) this.error('F2_LIVE_UNSAFE_MODULE');
+ this.emitFile({type:'asset',fileName:'_headers',source:`/*\n  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://tvwjtuotawpamkgtiote.supabase.co; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n\n/index.html\n  Cache-Control: no-store\n`});
+ this.emitFile({type:'asset',fileName:'_redirects',source:'/forgot-password /index.html 200\n/reset-password /index.html 200\n'});
+}, writeBundle({dir}) {if(dir) renameSync(join(dir,'f2-live.html'),join(dir,'index.html'));}};
+export default mergeConfig(net09,{base:'/',plugins:[audit],build:{outDir:'dist/f2-live',emptyOutDir:false,rollupOptions:{input:'f2-live.html'}}});

@@ -15,7 +15,7 @@ try{
  const render=value=>renderToString(React.createElement(MemoryRouter,null,React.createElement(AuthContext.Provider,{value},React.createElement(Session))));
  const anon=render(base);assert.match(anon,/Correo electrónico/);assert.match(anon,/Contraseña/);assert.doesNotMatch(anon,/Consulta T1 candidata|Pedidos de venta|Accesos de demostración/);
  const user={id:'00000000-0000-4000-8000-000000000001',name:'Usuario sintético',role:'net09_viewer'};
- const viewer=render({...base,status:'authenticated',user,role:'net09_viewer'});assert.match(viewer,/Consulta T1 candidata/);assert.doesNotMatch(viewer,/Pedidos de venta|Hoja de despacho|Tablero de despacho|Pesadas<\/button>/);
+ const viewer=render({...base,status:'authenticated',user,role:'net09_viewer'});assert.match(viewer,/Consulta T1 candidata/);for(const name of ['Pedidos de venta','Asignación de jabas','Hoja de despacho','Tablero de despacho','Pesadas','Almacén y stock'])assert.ok(viewer.includes(name),name);
  const inactive=render({...base,status:'inactive',user,role:'net09_viewer'});assert.match(inactive,/perfil no están habilitados/);assert.doesNotMatch(inactive,/Consulta T1 candidata/);
  const views=await server.ssrLoadModule('/src/features/warehouseT2/WarehouseT2LiveEmptyViews.tsx');
  for(const name of ['LiveDispatchSheet','LiveDispatchBoard','LiveWeighingHmi']){const markup=renderToString(React.createElement(views[name]));assert.match(markup,/no conectada/i);assert.match(markup,/disabled=""/);assert.doesNotMatch(markup,/Proveedor A QA|MOCK-PED|Cliente QA|\d+\.\d+ kg/);}

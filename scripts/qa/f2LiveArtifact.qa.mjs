@@ -7,6 +7,7 @@ assert.ok(names.includes('index.html')&&names.includes('_headers')&&names.includ
 const html=await readFile(join(root,'index.html'),'utf8'),headers=await readFile(join(root,'_headers'),'utf8');
 assert.match(html,/src="\/assets\/[^" ]+\.js"/);assert.match(headers,/connect-src https:\/\/tvwjtuotawpamkgtiote\.supabase\.co/);
 assert.doesNotMatch(headers,/unsafe-inline|unsafe-eval|connect-src \*/);
+assert.match(headers,/(?:^|\n)\/\s*\n\s+Cache-Control: no-store/);
 const files=await readdir(join(root,'assets'));let code='';
 for(const file of files){assert.ok(!/\.map$|\.env/i.test(file));if(file.endsWith('.js'))code+=await readFile(join(root,'assets',file),'utf8');}
 assert.ok(code.includes('p07_sales_orders_read')&&code.includes('t1_ro_routes_by_date_v1'));

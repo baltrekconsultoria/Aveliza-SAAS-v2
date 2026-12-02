@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, ClipboardList, GripVertical, MapPin, MoveVertical, 
 import { INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS, displayEquivalentCrates, type DispatchBoardOrder } from "./warehouseT2DispatchBoardModel";
 import { dispatchZoneAccent, moveDispatchBoardOrderToDrop, moveDispatchBoardZoneToDrop, orderDispatchBoardOrders, orderDispatchBoardZoneNames, stepDispatchBoardOrder, stepDispatchBoardZone, type DispatchBoardSequence, type DispatchSequencePosition } from "./warehouseT2DispatchSequenceModel";
 import { DispatchDataWarning, DispatchLineQuantity, DispatchZoneBadge, WarehouseT2DispatchDetail, type DispatchDetailSelection } from './WarehouseT2DispatchDetail';
+import {dispatchTruckTarget} from './dispatchTruckTarget';
 
 type AssignmentEditor = {
   kind: 'assign'; source: BoardSource; line: BoardLine; truckId: string; initialAmount: string; amount: string;
@@ -159,8 +160,7 @@ export function WarehouseT2SharedDispatchBoard({ sequence, onSequenceChange, onR
     } else setDetail({ kind: 'truck', id });
   };
 
-  const truckAt = (element: Element | null) =>
-    element?.closest<HTMLElement>('[data-assignment-truck]')?.dataset.assignmentTruck ?? null;
+  const truckAt = dispatchTruckTarget;
 
   const startAssignment = (event: ReactPointerEvent<HTMLButtonElement>, source: BoardSource) => {
     if (assignmentRef.current || (event.pointerType === 'mouse' && event.button !== 0)) return;

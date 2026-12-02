@@ -34,6 +34,7 @@ jobs:
           node scripts/qa/f2LiveVerifiedCandidates.qa.mjs
           node --import tsx scripts/qa/f2StockReport.qa.mjs
           node scripts/qa/f2StockReportConnected.qa.mjs
+          node scripts/qa/f2DispatchPointer.qa.mjs
           node scripts/qa/d32b2Workflow.qa.mjs
           node scripts/qa/d33b2Diagnostics.qa.mjs
       - name: NET-08, PERSIST-07 and NET-09 offline regressions

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { Dispatch, SetStateAction, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { Dispatch, SetStateAction, KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, ClipboardPenLine, GripVertical, Info, RotateCcw } from "lucide-react";
 import { INITIAL_DISPATCH_SHEET_LINES, INITIAL_DISPATCH_SHEET_SUPPLIERS, INITIAL_DISPATCH_SHEET_ZONES, cloneDispatchSheetLines, dispatchSheetAccumulatedDelta, dispatchSheetDelta, dispatchSheetSupplierTotal, dispatchSheetTotal, dispatchSheetZoneTotal, hasDispatchSheetWarning, initialDispatchQaRowOrder, initialDispatchQaZoneOrder, isDispatchSheetInteger, moveDispatchQaItem, moveDispatchQaItemToDropPosition, moveDispatchQaRowToDropPosition, orderDispatchSheetLinesByRowsForQa, updateDispatchSheetDistribution, type DispatchQaDropPosition, type DispatchSheetLine, type DispatchSheetSubcolumn } from "./warehouseT2DispatchSheetModel";
+
+import {useDispatchSheetPointerReorder} from "./useDispatchSheetPointerReorder";
 
 import { qaNumericTouchConfirmClass, WarehouseT2QaNumericTouchPad } from "./WarehouseT2QaNumericTouchPad";
 
@@ -11,7 +13,6 @@ export type DispatchSheetSession = {
   rowOrder: Record<string, string[]>; setRowOrder: Dispatch<SetStateAction<Record<string, string[]>>>;
 };
 type ActiveCell = { lineId: string; supplierId: string; subcolumn: DispatchSheetSubcolumn };
-type DragState = { kind: "zone"; id: string; targetId?: string; position?: DispatchQaDropPosition; pointerId: number } | { kind: "row"; id: string; zoneId: string; targetId?: string; position?: DispatchQaDropPosition; pointerId: number };
 const zoneColors = (id: string) => {
   if (id === "zone-center") return { header: "bg-emerald-200", row: "bg-emerald-50" };
   if (id === "zone-north") return { header: "bg-blue-200", row: "bg-blue-50" };
@@ -29,8 +30,6 @@ export function WarehouseT2DispatchSheet({ session }: { session?: DispatchSheetS
   const { lines, setLines, zoneOrder, setZoneOrder, rowOrder, setRowOrder } = session ?? { lines: localLines, setLines: setLocalLines, zoneOrder: localZoneOrder, setZoneOrder: setLocalZoneOrder, rowOrder: localRowOrder, setRowOrder: setLocalRowOrder };
   const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
   const [draft, setDraft] = useState("");
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const dragRef = useRef<DragState | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<string | null>(null);
   const sheetId = useId();
@@ -94,11 +93,11 @@ export function WarehouseT2DispatchSheet({ session }: { session?: DispatchSheetS
   const moveZone = (id: string, direction: -1 | 1) => canReorder && setZoneOrder((current) => moveDispatchQaItem(current, id, direction));
   const moveRow = (zoneId: string, id: string, direction: -1 | 1) => canReorder && setRowOrder((current) => ({ ...current, [zoneId]: moveDispatchQaItem(current[zoneId] ?? [], id, direction) }));
   const restore = () => { if (canReorder) { setZoneOrder(initialDispatchQaZoneOrder()); setRowOrder(initialDispatchQaRowOrder()); } };
-  const setDragState = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
-  const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, next: DragState) => { if (!canReorder || event.pointerType === "mouse" && event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setDragState({ ...next, pointerId: event.pointerId }); };
-  const updateDragTarget = (event: ReactPointerEvent<HTMLButtonElement>) => { const current = dragRef.current; if (!current || current.pointerId !== event.pointerId) return; const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-dispatch-drag-kind]"); if (!target || target.dataset.dispatchDragKind !== current.kind) { if (current.targetId) setDragState({ ...current, targetId: undefined, position: undefined }); return; } const targetId = target.dataset.dispatchDragId; const targetZoneId = target.dataset.dispatchZoneId; if (!targetId || targetId === current.id || current.kind === "row" && targetZoneId !== current.zoneId) { if (current.targetId) setDragState({ ...current, targetId: undefined, position: undefined }); return; } const rect = target.getBoundingClientRect(); const position: DispatchQaDropPosition = event.clientY < rect.top + rect.height / 2 ? "before" : "after"; if (current.targetId !== targetId || current.position !== position) setDragState({ ...current, targetId, position }); };
-  const finishDrag = (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => { const current = dragRef.current; if (!current || current.pointerId !== event.pointerId) return; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); setDragState(null); if (cancelled || !current.targetId || !current.position || !canReorder) return; if (current.kind === "zone") setZoneOrder((ids) => moveDispatchQaItemToDropPosition(ids, current.id, current.targetId, current.position)); else setRowOrder((currentOrder) => moveDispatchQaRowToDropPosition(currentOrder, lines, current.zoneId, current.zoneId, current.id, current.targetId, current.position)); };
-  const dragHandlers = (next: DragState) => ({ onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => beginDrag(event, next), onPointerMove: updateDragTarget, onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event), onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => finishDrag(event, true) });
+  const {drag,dragHandlers}=useDispatchSheetPointerReorder(canReorder, current => {
+    if(!current.targetId || !current.position)return;
+    if(current.kind === "zone")setZoneOrder(ids => moveDispatchQaItemToDropPosition(ids,current.id,current.targetId!,current.position!));
+    else if(current.zoneId)setRowOrder(order => moveDispatchQaRowToDropPosition(order,lines,current.zoneId!,current.zoneId!,current.id,current.targetId!,current.position!));
+  });
 
   const cell = (line: DispatchSheetLine, supplierId: string, subcolumn: DispatchSheetSubcolumn) => {
     const id = cellId({ lineId: line.id, supplierId, subcolumn });

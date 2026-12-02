@@ -40,7 +40,9 @@ assert.equal(dispatchSheetTotal(changed[0]), 42); assert.equal(dispatchSheetDelt
 assert.equal(isDispatchSheetInteger("0"), true); for (const invalid of ["", "1.5", "Infinity", "NaN", "-1"]) assert.equal(isDispatchSheetInteger(invalid), false);
 assert.match(component, /event\.key === [\'"]Enter[\'"]/); assert.match(component, /event\.key === [\'"]Tab[\'"]/); assert.match(component, /event\.key === [\'"]Escape[\'"]/); assert.match(component, /setActiveCell\(null\)/);
 assert.match(component, /Subir zona/); assert.match(component, /Bajar zona/); assert.match(component, /Subir fila/); assert.match(component, /Bajar fila/); assert.match(component, /Restaurar orden/);
-assert.match(component, /onPointerDown/); assert.match(component, /onPointerMove/); assert.match(component, /onPointerUp/); assert.match(component, /onPointerCancel/, "Pointer Events support mouse, touch and cancellation");
+const pointerController = readFileSync(new URL("./useDispatchSheetPointerReorder.ts", import.meta.url), "utf8");
+assert.match(component, /useDispatchSheetPointerReorder/);
+assert.match(pointerController, /onPointerDown/); assert.match(pointerController, /onPointerMove/); assert.match(pointerController, /onPointerUp/); assert.match(pointerController, /onPointerCancel/, "Pointer Events support mouse, touch and cancellation");
 assert.match(component, /touch-none/); assert.match(component, /GripVertical/); assert.match(component, /Arrastre activo/, "drag handles and drop feedback are visible");
 assert.match(component, /data-dispatch-drag-kind="zone"/); assert.match(component, /data-dispatch-drag-kind="row"/);
 assert.match(component, /Arrastrar zona/); assert.match(component, /Arrastrar pedido/, "handles live in zone headers and order identity cells");

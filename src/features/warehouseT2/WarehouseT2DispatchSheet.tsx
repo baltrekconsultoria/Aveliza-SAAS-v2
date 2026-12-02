@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ClipboardPenLine, GripVertical, Info, RotateCcw } f
 import { INITIAL_DISPATCH_SHEET_LINES, INITIAL_DISPATCH_SHEET_SUPPLIERS, INITIAL_DISPATCH_SHEET_ZONES, cloneDispatchSheetLines, dispatchSheetAccumulatedDelta, dispatchSheetDelta, dispatchSheetSupplierTotal, dispatchSheetTotal, dispatchSheetZoneTotal, hasDispatchSheetWarning, initialDispatchQaRowOrder, initialDispatchQaZoneOrder, isDispatchSheetInteger, moveDispatchQaItem, moveDispatchQaItemToDropPosition, moveDispatchQaRowToDropPosition, orderDispatchSheetLinesByRowsForQa, updateDispatchSheetDistribution, type DispatchQaDropPosition, type DispatchSheetLine, type DispatchSheetSubcolumn } from "./warehouseT2DispatchSheetModel";
 
 import {useDispatchSheetPointerReorder} from "./useDispatchSheetPointerReorder";
+import {WarehouseT2DispatchMatrixCell} from "./WarehouseT2DispatchMatrixCell";
 
 import { qaNumericTouchConfirmClass, WarehouseT2QaNumericTouchPad } from "./WarehouseT2QaNumericTouchPad";
 
@@ -107,8 +108,7 @@ export function WarehouseT2DispatchSheet({ session }: { session?: DispatchSheetS
       ? <input id={id} ref={inputRef} aria-label={label} aria-describedby={`${sheetId}-context`} aria-invalid={!isDispatchSheetInteger(draft)}
           value={draft} inputMode="none" onChange={event => setDraft(event.target.value)} onKeyDown={onKeyDown}
           className="min-h-11 w-16 rounded border-2 border-cyan-700 bg-white px-2 text-center font-extrabold text-slate-900 outline-none ring-2 ring-cyan-300" />
-      : <button id={id} type="button" aria-label={`Editar ${label.replace('Cantidad', 'cantidad')}, ${line.distribution[supplierId][subcolumn]}`} disabled={!!activeCell}
-          onClick={() => beginEdit(line, supplierId, subcolumn)} className="min-h-11 w-16 rounded border border-slate-400 bg-white px-2 font-mono font-extrabold text-slate-900 outline-none hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700 focus-visible:ring-offset-2 disabled:hover:bg-white">{line.distribution[supplierId][subcolumn]}</button>;
+      : <WarehouseT2DispatchMatrixCell id={id} label={label.replace('Cantidad','cantidad')} value={line.distribution[supplierId][subcolumn]} disabled={!!activeCell} onEdit={()=>beginEdit(line,supplierId,subcolumn)}/>;
   };
   const activeLine = activeCell && lines.find(line => line.id === activeCell.lineId);
   const validDraft = isDispatchSheetInteger(draft);

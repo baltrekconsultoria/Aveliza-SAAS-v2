@@ -12,6 +12,7 @@ import {useDispatchSheetPointerReorder} from '../features/warehouseT2/useDispatc
 import {undoDispatchEntries} from '../features/warehouseT2/undoDispatchEntries';
 import {dispatchTruckTarget} from '../features/warehouseT2/dispatchTruckTarget';
 import {WarehouseT2ConnectedDispatchMatrix} from '../features/warehouseT2/WarehouseT2ConnectedDispatchMatrix';
+import {WarehouseT2BoardReduction} from '../features/warehouseT2/WarehouseT2BoardReduction';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {SalesRead,useSalesRead,type SalesOrder} from './SalesRead';
 
@@ -44,7 +45,8 @@ export function SalesWorkspace({actor,view,canPlan,onNavigate,routeRows=[]}:{act
  const {drag:touchDrag,dragHandlers:touchHandlers}=useDispatchSheetPointerReorder(!editing,drag=>{if(!drag.targetId||!drag.position)return;setPlans(current=>{const ids=moveDispatchQaItemToDropPosition(current.map(x=>x.id),drag.id,drag.targetId!,drag.position!);return ids.map(id=>current.find(item=>item.id===id)!);});});
  function edit(id:string){const plan=plans.find(p=>p.id===id);if(plan){setEditing(id);setEditAmount(String(plan.crates));setError('');}}
  function saveEdit(){const n=Number(editAmount);if(!/^\d+$/.test(editAmount)||!Number.isSafeInteger(n)||n<1){setError('Indique una cantidad entera positiva de jabas.');return;}setPlans(current=>current.map(p=>p.id===editing?{...p,crates:n}:p));setEditing(null);setLastAssignment(null);setError('');}
- const editPanel=editing&&plans.some(p=>p.id===editing)?<section className={card+' space-y-2'} aria-label="Ajustar asignación de sesión"><h3 className="font-bold">Ajustar cantidad de jabas</h3><p className="text-sm">El cambio afecta únicamente a esta evaluación.</p><label>Cantidad de jabas<input aria-label="Nueva cantidad de jabas" className="block rounded border p-2" inputMode="numeric" value={editAmount} onChange={e=>setEditAmount(e.target.value)}/></label>{error&&<p role="alert">{error}</p>}<WarehouseT2QaNumericTouchPad label="Teclado para ajustar jabas" draft={editAmount} onDraft={setEditAmount}><div className="flex gap-2"><button type="button" className={button} onClick={saveEdit}>Confirmar ajuste</button><button type="button" className={button} onClick={()=>{setEditing(null);setError('');}}>Cancelar ajuste</button></div></WarehouseT2QaNumericTouchPad></section>:null;
+ const editPlan=plans.find(p=>p.id===editing);
+ const editPanel=editPlan?<WarehouseT2BoardReduction sessionEvaluation allocation={{id:editPlan.id,quantity:editPlan.crates}} order={{code:label(editPlan.order.display_label,'Pedido sin referencia'),customer:label(editPlan.order.customer_name,'Cliente no disponible')}} truckCode={editPlan.trailer} line={{unit:'jabas',supplier:label(editPlan.order.lines.find(l=>l.id===editPlan.lineId)?.supplier_name??null,'Proveedor no disponible'),product:label(editPlan.order.lines.find(l=>l.id===editPlan.lineId)?.product_name??null,'Producto no disponible')}} pending={null} amount={editAmount} error={error} onAmount={setEditAmount} onReduce={saveEdit} onRemove={()=>{setPlans(current=>current.filter(p=>p.id!==editPlan.id));setEditing(null);setLastAssignment(null);}} onCancel={()=>{setEditing(null);setError('');}}/>:null;
  const detail=(p:Plan)=>p.order.lines.find(l=>l.id===p.lineId);
  const activePlan=plans.find(p=>p.id===boardPlan) ?? null;
  const trailers=[...new Set<string>(plans.map(p=>p.trailer))];

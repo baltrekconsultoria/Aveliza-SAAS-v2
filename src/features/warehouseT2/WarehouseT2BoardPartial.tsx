@@ -1,6 +1,5 @@
 import { displayEquivalentCrates, type DispatchBoardOrder } from './warehouseT2DispatchBoardModel';
 import { boardInputQuantity, boardLineEquivalentCrates, type BoardCapacityPreview, type BoardInputUnit, type BoardLine } from './warehouseT2BoardLedger';
-import type { PartialAllocation } from './warehouseT2PartialDispatchModel';
 
 import { qaNumericTouchConfirmClass, WarehouseT2QaNumericTouchPad } from "./WarehouseT2QaNumericTouchPad";
 
@@ -88,37 +87,4 @@ export function WarehouseT2BoardPartial({ order, truckCode, line, pending, canAs
   </form>;
 }
 
-export function WarehouseT2BoardReduction({ allocation, order, truckCode, line, pending, amount, error, onAmount, onReduce, onRemove, onCancel }: {
-  allocation: PartialAllocation;
-  order: DispatchBoardOrder;
-  truckCode: string;
-  line: BoardLine;
-  pending: number;
-  amount: string;
-  error: string;
-  onAmount: (amount: string) => void;
-  onReduce: () => void;
-  onRemove: () => void;
-  onCancel: () => void;
-}) {
-  return <form aria-label="Ajustar asignación parcial" data-allocation-id={allocation.id} className={panelClass} noValidate
-    onSubmit={event => { event.preventDefault(); onReduce(); }}
-    onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onCancel(); } }}>
-    <h5 className="text-sm font-bold text-cyan-900">Ajustar asignación parcial · {truckCode}</h5>
-    <p className="text-sm font-semibold">{order.code} · {order.customer}</p>
-    <p className="text-xs font-semibold">{line.supplier} · {line.product}</p>
-    <p className="text-xs text-zinc-700">En este camión {allocation.quantity} {line.unit} · Pendiente {pending} {line.unit}</p>
-    <label className="flex w-fit flex-col gap-1 text-xs font-semibold">{line.unit === 'aves' ? 'Aves' : 'Jabas'} que quedan en este camión
-      <input autoFocus aria-label={`Reducir ${allocation.id}`} aria-invalid={!!error} type="number" inputMode="none" min="1" max={allocation.quantity - 1} step="1"
-        className={`${fieldClass} w-28`} value={amount} onChange={event => onAmount(event.target.value)} />
-    </label>
-    {error && <p role="alert" className="text-xs font-semibold text-amber-900">{error}</p>}
-    <WarehouseT2QaNumericTouchPad label={"Teclado táctil · " + line.unit + " que quedan"} draft={amount} onDraft={onAmount}>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={qaNumericTouchConfirmClass} disabled={allocation.quantity === 1}>Reducir</button>
-        <button type="button" className={boardButtonClass} onClick={onCancel}>Cancelar ajuste</button>
-      </div>
-    </WarehouseT2QaNumericTouchPad>
-    <button type="button" className={boardButtonClass} onClick={onRemove}>Retirar</button>
-  </form>;
-}
+export {WarehouseT2BoardReduction} from './WarehouseT2BoardReduction';

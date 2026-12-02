@@ -1,5 +1,6 @@
 import { equivalentCrates, INITIAL_DISPATCH_BOARD_ORDERS, INITIAL_DISPATCH_BOARD_TRUCKS } from './warehouseT2DispatchBoardModel';
 import { assignPartial, availableQuantity, truckAllocations, type PartialAllocation, type PartialLedger, type PartialLine } from './warehouseT2PartialDispatchModel';
+import {undoDispatchEntries} from './undoDispatchEntries';
 
 export const BOARD_PROJECTION_ID = 'qa-board-projection';
 export const BOARD_LINE_ID = 'confirmed-birds';
@@ -214,7 +215,7 @@ export function undoBoardAssignment(state: BoardLedger): BoardLedger {
   if (!state.lastAssignment) return state;
   return {
     ...state,
-    allocations: state.allocations.filter(entry => !state.lastAssignment?.allocationIds.includes(entry.id)),
+    allocations: undoDispatchEntries(state.allocations,state.lastAssignment.allocationIds),
     lastAssignment: undefined,
   };
 }

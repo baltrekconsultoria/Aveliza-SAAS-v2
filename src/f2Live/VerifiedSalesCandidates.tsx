@@ -17,7 +17,7 @@ export function parseCandidates(x:unknown):Candidates|null{
 export function parseVerifiedOrder(x:unknown,headerId:string):{order:SalesOrder;consultedAt:string}|null{
  if(!obj(x)||x.source!=='sharepoint_live'||x.complete!==true||typeof x.consulted_at!=='string'||!Number.isFinite(Date.parse(x.consulted_at))||!obj(x.order))return null;
  const o=x.order;
- if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>5)return null;
+ if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>20)return null;
  if(!o.lines.every(l=>obj(l)&&typeof l.id==='string'&&l.id.length>0&&text(l.product_name)&&text(l.unit)&&text(l.supplier_name)&&text(l.bird_type)&&number(l.quantity)&&number(l.presale_quantity)))return null;
  if(new Set(o.lines.map(l=>l.id)).size!==o.lines.length)return null;
  return {order:o as SalesOrder,consultedAt:x.consulted_at};

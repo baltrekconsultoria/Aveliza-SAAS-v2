@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {VerifiedSalesCandidates} from './VerifiedSalesCandidates';
 
@@ -17,16 +17,21 @@ export function parseSalesPage(v:unknown):Page|null{
 }
 export function useSalesRead(actor:string,enabled:boolean,onSessionChange:()=>void){
  const [offset,setOffset]=useState(0),[search,setSearch]=useState<string|null>(null),[page,setPage]=useState<Page|null>(null),[state,setState]=useState<'loading'|'ready'|'denied'|'error'>('loading'),[epoch,setEpoch]=useState(0);
- useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{if(event==='INITIAL_SESSION')return;setPage(null);if(event!=='TOKEN_REFRESHED')onSessionChange();setEpoch(x=>x+1);});return()=>subscription.unsubscribe();},[enabled,onSessionChange]);
- useEffect(()=>{if(!enabled)return;let active=true;setPage(null);setState('loading');void (async()=>{
+ const authVersion=useRef(0);
+ useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;authVersion.current++;if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.is_anonymous===true||session.user.role!=='authenticated'){setPage(null);onSessionChange();setState('denied');return;}setEpoch(x=>x+1);});return()=>subscription.unsubscribe();},[actor,enabled,onSessionChange]);
+ useEffect(()=>{if(!enabled)return;let active=true;const version=authVersion.current;const valid=()=>active&&authVersion.current===version;setPage(null);setState('loading');void (async()=>{
   try{const before=await supabase.auth.getSession(),s=before.data.session;
-   if(before.error||!s||s.user.id!==actor||s.user.is_anonymous===true||s.user.role!=='authenticated'){if(active){onSessionChange();setState('denied');}return;}
-   const {data,error}=await supabase.rpc('p07_sales_orders_read' as never,{p_search:search,p_limit:20,p_offset:offset} as never);
-   const after=await supabase.auth.getSession();if(!active)return;
-   if(after.error||after.data.session?.access_token!==s.access_token||after.data.session.user.id!==actor){onSessionChange();setState('denied');return;}
-   if(error){onSessionChange();setState(error.code==='42501'?'denied':'error');return;}
-   const parsed=parseSalesPage(data);if(!parsed||!parsed.baseline_ready){onSessionChange();}if(!parsed){setState('error');return;}setPage(parsed);setState('ready');
-  }catch{if(active){onSessionChange();setState('error');}}
+   if(!valid())return;
+   if(before.error){setState('error');return;}
+   if(!s||s.user.id!==actor||s.user.is_anonymous===true||s.user.role!=='authenticated'){onSessionChange();setState('denied');return;}
+   const {data,error,status}=await supabase.rpc('p07_sales_orders_read' as never,{p_search:search,p_limit:20,p_offset:offset} as never);
+   const after=await supabase.auth.getSession();if(!valid())return;
+   if(after.error){setState('error');return;}
+   if(!after.data.session||after.data.session.user.id!==actor||after.data.session.user.is_anonymous===true||after.data.session.user.role!=='authenticated'){onSessionChange();setState('denied');return;}
+   if(after.data.session.access_token!==s.access_token){setEpoch(x=>x+1);return;}
+   if(error){const denied=status===401||status===403||error.code==='42501'||error.code==='PGRST301';if(denied)onSessionChange();setState(denied?'denied':'error');return;}
+   const parsed=parseSalesPage(data);if(!parsed){setState('error');return;}setPage(parsed);setState('ready');
+  }catch{if(valid())setState('error');}
  })();return()=>{active=false;};},[actor,enabled,offset,search,epoch,onSessionChange]);
  const applySearch=(value:string)=>{setOffset(0);setSearch(value.trim()||null);setEpoch(n=>n+1);};
  return {offset,setOffset,search,applySearch,page,state,reload:()=>setEpoch(n=>n+1)};

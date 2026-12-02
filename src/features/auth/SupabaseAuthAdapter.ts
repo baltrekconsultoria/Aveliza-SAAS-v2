@@ -33,6 +33,10 @@ export class SupabaseAuthAdapter implements AuthAdapter {
     const supabase = await this.getClient();
     const { data, error } = await readSupabaseProfile(supabase, user.id);
 
+    // A failed network/profile lookup is not evidence that an active profile
+    // was revoked. Let background refresh preserve the mounted session; an
+    // explicit permission denial or a missing profile still closes access.
+    if (error && error.code !== '42501' && error.code !== 'PGRST301') throw error;
     if (error || !data) {
       return { session, user: null, profile: null, role: null, status: "provisioning_error" };
     }
@@ -66,18 +70,20 @@ export class SupabaseAuthAdapter implements AuthAdapter {
   async restore(): Promise<AuthSnapshot> {
     const supabase = await this.getClient();
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !sessionData.session) {
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
       return { session: null, user: null, profile: null, role: null, status: "anonymous" };
     }
 
     const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError && userError.status !== 401 && userError.status !== 403) throw userError;
     if (userError || !userData.user) {
       return { session: null, user: null, profile: null, role: null, status: "anonymous" };
     }
 
     const { data: currentSessionData, error: currentSessionError } = await supabase.auth.getSession();
+    if (currentSessionError) throw currentSessionError;
     if (
-      currentSessionError ||
       !currentSessionData.session ||
       currentSessionData.session.user.id !== userData.user.id
     ) {

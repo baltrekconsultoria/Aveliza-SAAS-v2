@@ -33,12 +33,15 @@ export function VerifiedSalesCandidates({actor,selected,onSelect,onInvalidate,on
   try{
    const before=await supabase.auth.getSession(),session=before.data.session;
    if(current!==generation.current)return;
-   if(before.error||!session||session.user.id!==actor||session.user.is_anonymous===true||session.user.role!=='authenticated'){onInvalidate();setStatus('denied');return;}
+   if(before.error){setStatus('error');return;}
+   if(!session||session.user.id!==actor||session.user.is_anonymous===true||session.user.role!=='authenticated'){onInvalidate();setStatus('denied');return;}
    const response=kind==='search'
     ? await supabase.rpc('p07_sales_candidates_read' as never,{p_search:query.trim()||null,p_limit:20} as never)
     : await supabase.functions.invoke('p07-verified-order-read',{body:{header_id:headerId}});
    const after=await supabase.auth.getSession();if(current!==generation.current)return;
-   if(after.error||after.data.session?.access_token!==session.access_token||after.data.session.user.id!==actor){onInvalidate();setResult(null);setStatus('denied');return;}
+   if(after.error){setStatus('error');return;}
+   if(!after.data.session||after.data.session.user.id!==actor||after.data.session.user.role!=='authenticated'||after.data.session.user.is_anonymous===true){onInvalidate();setResult(null);setStatus('denied');return;}
+   if(after.data.session.access_token!==session.access_token){setStatus('error');return;}
    if(response.error){const error=response.error as {code?:string;context?:{status?:number}};const code=error.context?.status;if(code===401||code===403||error.code==='42501'){onInvalidate();setResult(null);setStatus('denied');}else if(code===409)setStatus('unverified');else if(code===503)setStatus('unavailable');else if(code===504)setStatus('timeout');else setStatus('error');return;}
    if(kind==='search'){const parsed=parseCandidates(response.data);if(!parsed){setStatus('error');return;}setResult(parsed);setStatus('ready');}
    else {const parsed=parseVerifiedOrder(response.data,headerId??'');if(!parsed){setStatus('unverified');return;}onSelect({...parsed.order,verified_at:parsed.consultedAt});setStatus('ready');}

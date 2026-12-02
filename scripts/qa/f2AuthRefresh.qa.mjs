@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import {SupabaseAuthAdapter} from '../../src/features/auth/SupabaseAuthAdapter.ts';
+const user={id:'actor',email:'synthetic@example.invalid'},session={access_token:'synthetic',user};let userError=null,profileError=null,profile={id:'actor',display_name:'Test',role:'net09_viewer',is_active:true};
+const client={auth:{getSession:async()=>({data:{session},error:null}),getUser:async()=>({data:{user:userError?null:user},error:userError})},from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:profileError?null:profile,error:profileError})})})})};
+const adapter=new SupabaseAuthAdapter();adapter.getClient=async()=>client;
+assert.equal((await adapter.restore()).status,'authenticated');userError={status:503,message:'offline'};await assert.rejects(()=>adapter.restore());userError={status:401,message:'invalid'};assert.equal((await adapter.restore()).status,'anonymous');userError=null;profileError={code:'network'};await assert.rejects(()=>adapter.restore());profileError={code:'42501'};assert.equal((await adapter.restore()).status,'provisioning_error');profileError=null;profile={...profile,is_active:false};assert.equal((await adapter.restore()).status,'inactive');console.log('F2_AUTH_REFRESH_PASS: transient errors differ from revoked identity or profile');

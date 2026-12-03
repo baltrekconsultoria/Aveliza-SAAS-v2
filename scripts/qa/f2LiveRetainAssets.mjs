@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 const [target,...sources]=process.argv.slice(2);assert.ok(target&&sources.length>0,'EXPECTED_TARGET_AND_SOURCES');
 const dest=resolve(target,'assets');let count=0;
 for(const source of sources){for(const name of await readdir(resolve(source,'assets'))){
- if(!/^(?:f2-live-[A-Za-z0-9_-]+\.(?:css|js)|LiveApp-[A-Za-z0-9_-]+\.js)$/.test(name))throw Error('UNEXPECTED_PRIOR_ASSET');
+ if(!/^(?:f2-live|LiveApp)-[A-Za-z0-9_-]+\.(?:css|js)$/.test(name))throw Error('UNEXPECTED_PRIOR_ASSET');
  const bytes=await readFile(resolve(source,'assets',name)),path=join(dest,name);
  try{await writeFile(path,bytes,{flag:'wx'});count++;}catch(error){if(error.code!=='EEXIST')throw error;assert.deepEqual(await readFile(path),bytes,'ASSET_HASH_COLLISION');}
 }}

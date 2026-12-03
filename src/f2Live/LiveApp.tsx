@@ -9,7 +9,7 @@ import {SalesWorkspace} from './SalesWorkspace';
 
 type View='t1'|'sales'|'assignment'|'sheet'|'dispatch'|'weighing'|'stock';
 function AuthorizedWorkspace({actor,name,role}:{actor:string;name:string;role:string}){
- const {signOut}=useAuth();const [view,setView]=useState<View|null>(null),[routeRows,setRouteRows]=useState<PurchaseRow[]>([]),[logoutError,setLogoutError]=useState(false);
+ const {signOut}=useAuth();const [view,setView]=useState<View|null>('dispatch'),[routeRows,setRouteRows]=useState<PurchaseRow[]>([]),[logoutError,setLogoutError]=useState(false);
  const t1=['net09_viewer','administrator','t1_programmer'].includes(role),sales=['net09_viewer','administrator','buyer'].includes(role),operations=['net09_viewer','administrator'].includes(role);
  const allowed:View[]=[...(t1?['t1' as const]:[]),...(sales?['sales' as const]:[]),...(operations?['assignment' as const,'sheet' as const,'dispatch' as const,'weighing' as const,'stock' as const]:[])];
  const active=view&&allowed.includes(view)?view:allowed[0];

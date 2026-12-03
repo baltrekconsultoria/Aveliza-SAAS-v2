@@ -6,6 +6,7 @@ import {Net09ReadCandidate} from '../t1ReadLocal/Net09ReadCandidate';
 import {P07T1ReadCandidate} from '../features/warehouseT2/P07T1ReadCandidate';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {SalesWorkspace} from './SalesWorkspace';
+import './dispatchWorkspace.css';
 
 type View='t1'|'sales'|'assignment'|'sheet'|'dispatch'|'weighing'|'stock';
 function AuthorizedWorkspace({actor,name,role}:{actor:string;name:string;role:string}){

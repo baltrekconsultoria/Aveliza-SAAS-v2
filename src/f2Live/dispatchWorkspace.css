@@ -1,0 +1,106 @@
+.f2-live-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+.f2-live-day label { font-size: .8rem; font-weight: 600; }
+.f2-live-day input { border: 1px solid #71717a; border-radius: .25rem; padding: .125rem .25rem; }
+.f2-live-day span { font-size: .75rem; color: #3f3f46; }
+
+/* Compact the connected dispatch shell without changing the shared R7 or weighing layouts. */
+@media (min-width: 1024px) {
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main {
+    padding: .5rem .75rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main > header {
+    display: none;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main > nav {
+    padding: .25rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-content {
+    margin-top: .375rem;
+    padding: .5rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-sales-workspace > [data-f2-session-banner] {
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] {
+    margin-top: .25rem;
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch {
+    gap: .375rem;
+    margin-top: .375rem;
+  }
+  .f2-live-dispatch > header:first-child {
+    padding: .375rem .5rem;
+  }
+  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] {
+    padding: .25rem .5rem;
+  }
+  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] > div {
+    max-height: 3.4rem;
+  }
+  .f2-live-dispatch > details {
+    padding: .25rem .5rem;
+    font-size: .875rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem .5rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) > div {
+    flex: 1;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) > div > div > span {
+    display: none;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) h2 {
+    font-size: .875rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) p {
+    font-size: .6875rem;
+    line-height: .875rem;
+  }
+  .f2-live-dispatch > p[role="status"] {
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-heading {
+    min-height: 2.25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body {
+    gap: .25rem;
+    padding: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.m-2 {
+    margin: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body input {
+    min-height: 2rem;
+    padding: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 {
+    display: flex;
+    align-items: end;
+    gap: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 > label {
+    flex: 1;
+    min-width: 0;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 > button {
+    min-height: 2rem;
+    margin: 0;
+  }
+}

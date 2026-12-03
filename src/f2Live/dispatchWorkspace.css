@@ -7,6 +7,40 @@
 .f2-live-day label { font-size: .8rem; font-weight: 600; }
 .f2-live-day input { border: 1px solid #71717a; border-radius: .25rem; padding: .125rem .25rem; }
 .f2-live-day span { font-size: .75rem; color: #3f3f46; }
+.warehouse-t2-qa nav[aria-label="Vistas de Fase 2"]:has(.f2-live-tools) {
+  overflow: visible;
+  flex-wrap: wrap;
+  position: relative;
+  z-index: 5;
+}
+.f2-live-tools { position: relative; flex: none; }
+.f2-live-tools > summary {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  cursor: pointer;
+  padding: 0 .75rem;
+  border: 1px solid #a1a1aa;
+  border-radius: .5rem;
+  font-size: .875rem;
+  font-weight: 700;
+  color: #18181b;
+  background: white;
+}
+.f2-live-tools > div {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  display: grid;
+  min-width: 14rem;
+  gap: .25rem;
+  padding: .5rem;
+  border: 1px solid #a1a1aa;
+  border-radius: .5rem;
+  background: white;
+  box-shadow: 0 4px 12px #0002;
+}
 
 /* Compact the connected dispatch shell without changing the shared R7 or weighing layouts. */
 @media (min-width: 1024px) {
@@ -102,5 +136,15 @@
   .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 > button {
     min-height: 2rem;
     margin: 0;
+  }
+}
+@media (min-width: 1200px) and (min-height: 650px) {
+  .f2-live-dispatch .dispatch-board-grid {
+    height: max(15rem, calc(100dvh - 29rem));
+    max-height: 38rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }

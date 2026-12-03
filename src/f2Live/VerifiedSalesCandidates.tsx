@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import type {SalesOrder} from './SalesRead';
+import {isOperationalDate} from './operationalDay';
 
 type Candidate={header_id:string;display_label:string|null;customer_name:string|null;sales_status:string|null;source_modified_at:string|null};
 type Candidates={source:'replica_header_candidates';complete_orders:false;header_synced_at:string|null;candidates:Candidate[]};
@@ -17,6 +18,7 @@ export function parseCandidates(x:unknown):Candidates|null{
 export function parseVerifiedOrder(x:unknown,headerId:string):{order:SalesOrder;consultedAt:string}|null{
  if(!obj(x)||x.source!=='sharepoint_live'||x.complete!==true||typeof x.consulted_at!=='string'||!Number.isFinite(Date.parse(x.consulted_at))||!obj(x.order))return null;
  const o=x.order;
+ if(o.delivery_date!==undefined&&o.delivery_date!==null&&!isOperationalDate(o.delivery_date))return null;
  if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>20)return null;
  if(!o.lines.every(l=>obj(l)&&typeof l.id==='string'&&l.id.length>0&&text(l.product_name)&&text(l.unit)&&text(l.supplier_name)&&text(l.bird_type)&&number(l.quantity)&&number(l.presale_quantity)))return null;
  if(new Set(o.lines.map(l=>l.id)).size!==o.lines.length)return null;

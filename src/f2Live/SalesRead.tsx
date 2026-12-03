@@ -3,7 +3,7 @@ import {supabase} from '../lib/supabase';
 import {VerifiedSalesCandidates} from './VerifiedSalesCandidates';
 
 export type SalesLine={id:string;product_name:string|null;unit:string|null;quantity:number|null;presale_quantity:number|null;supplier_name:string|null;bird_type:string|null};
-export type SalesOrder={id:string;display_label:string|null;customer_name:string|null;sales_status:string|null;lines:SalesLine[];verified_at?:string};
+export type SalesOrder={id:string;display_label:string|null;customer_name:string|null;sales_status:string|null;lines:SalesLine[];verified_at?:string;delivery_date?:string|null};
 type Page={baseline_ready:boolean;orders:SalesOrder[];total:number;last_header_sync_at:string|null;last_detail_sync_at:string|null};
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const text=(v:unknown):v is string|null=>v===null||typeof v==='string';

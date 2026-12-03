@@ -1,18 +1,20 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {ScaleReading} from './types';
 
 export type EvaluationAssignment={id:string;orderId:string;lineId:string;label:string;trailer:string;crates:number;crate:string};
 export type EvaluationCapture={id:string;assignmentId:string;orderId:string;lineId:string;assignmentLabel:string;trailer:string;crate:string;crates:number;tarePerCrate:number;gross:number;net:number;scaleId:string;capturedAt:string;source:'simulator'};
-export type ConnectedSimulation={assignments:readonly EvaluationAssignment[];captures:readonly EvaluationCapture[];readings:readonly ScaleReading[];capture:(assignmentId:string,reading:ScaleReading,crates:number,tare:number)=>string|null};
+export type ConnectedSimulation={assignments:readonly EvaluationAssignment[];captures:readonly EvaluationCapture[];readings:readonly ScaleReading[];capture:(assignmentId:string,reading:ScaleReading,crates:number,tare:number)=>string|null;selectedAssignmentId?:string|null;onSelectAssignment?:(id:string|null)=>void};
 const control='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm text-zinc-950';
 
 /** Separate evaluation adapter: commercial identities are real; only scale readings are simulated. */
 export function WarehouseT2ConnectedSimulation({model}:{model:ConnectedSimulation}){
- const [assignmentId,setAssignmentId]=useState(''),[crateDraft,setCrateDraft]=useState(''),[tareDraft,setTareDraft]=useState(''),[notice,setNotice]=useState('');
+ const [localAssignmentId,setLocalAssignmentId]=useState(''),[crateDraft,setCrateDraft]=useState(''),[tareDraft,setTareDraft]=useState(''),[notice,setNotice]=useState('');
+ const assignmentId=model.onSelectAssignment?(model.selectedAssignmentId??''):localAssignmentId;
+ useEffect(()=>{setCrateDraft('');setTareDraft('');setNotice('');},[assignmentId]);
  const assignment=model.assignments.find(item=>item.id===assignmentId);
  const captures=model.captures.filter(item=>item.assignmentId===assignmentId);
  const net=captures.reduce((sum,item)=>sum+item.net,0),crates=captures.reduce((sum,item)=>sum+item.crates,0);
- function select(id:string){setAssignmentId(id);setCrateDraft('');setTareDraft('');setNotice('');}
+ function select(id:string){if(model.onSelectAssignment)model.onSelectAssignment(id||null);else setLocalAssignmentId(id);setCrateDraft('');setTareDraft('');setNotice('');}
  function submit(reading:ScaleReading){
   if(!/^\d+$/.test(crateDraft)||!/^\d+(?:[.,]\d+)?$/.test(tareDraft)){setNotice('Ingrese jabas enteras y tara simulada en kg.');return;}
   const reason=model.capture(assignmentId,reading,Number(crateDraft),Number(tareDraft.replace(',','.')));

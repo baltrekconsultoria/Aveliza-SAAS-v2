@@ -42,6 +42,7 @@ jobs:
           node scripts/qa/f2DaySupply.qa.mjs
           node scripts/qa/f2CommercialComponents.qa.mjs
           node scripts/qa/f2PurchaseDraftContract.qa.mjs
+          node scripts/qa/f2PurchaseDraftSession.qa.mjs
           node scripts/qa/f2ComponentSourceDraft.qa.mjs
           node scripts/qa/d32b2Workflow.qa.mjs
           node scripts/qa/d33b2Diagnostics.qa.mjs

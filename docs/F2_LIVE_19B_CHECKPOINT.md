@@ -9,3 +9,5 @@ El borrador de compras tiene validador, deduplicacion de identidades, control de
 El borrador de component_source_status distingue value, graph_null, omitted e invalid; graph_null y omitted no acreditan cero. Es un validador aislado sin conexion al lector y requiere evidencia Graph, autorizacion y contrato final. 
 
 No se han modificado Supabase, permisos ni PERSIST-07; fc86333 sigue siendo la referencia publicada. Al recibir contratos acreditados se debera revisar y ajustar los validadores, integrar la lectura y estados de sesion, probar el vencimiento y el cambio de jornada, conectar la elegibilidad segun productos reales y solo entonces certificar un candidato consolidado.
+
+Se preparo un controlador de lectura aislado con puertos inyectados, sin binding RPC. Sus pruebas sinteticas cubren renovacion del mismo usuario, rechazo anonimo, revocacion, cambio de identidad y cancelacion de jornada; al fallar no devuelve las paginas parciales. No sustituye la validacion de sesion y concesion real del contrato final.

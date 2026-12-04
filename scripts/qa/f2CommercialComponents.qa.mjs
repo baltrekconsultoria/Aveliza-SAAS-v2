@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
+try {
+ const {commercialQuantities,commercialComponentLabel,commercialEligibility}=await server.ssrLoadModule('/src/f2Live/commercialQuantities.ts');
+ const line={id:'synthetic',product_name:'synthetic',supplier_name:'synthetic',bird_type:'synthetic',unit:'UND',quantity:null,presale_quantity:99,male_quantity:5,female_quantity:0};
+ let q=commercialQuantities(line,'sharepoint_verified');
+ assert.equal(q.origin,'sharepoint_verified');assert.equal(q.unit,'UND');assert.deepEqual(q.quantity,{state:'unknown',value:null});
+ assert.deepEqual(q.male,{state:'reported',value:5});assert.deepEqual(q.female,{state:'reported',value:0});assert.equal(commercialComponentLabel(q.male,q.unit),'5 UND');
+ q=commercialQuantities({...line,male_quantity:undefined,female_quantity:-1},'authorized_replica');assert.equal(q.male.state,'unknown');assert.equal(q.female.state,'invalid');
+ const {male_quantity,...notProjected}=line;q=commercialQuantities(notProjected,'authorized_replica');assert.equal(q.male.state,'not_projected');assert.equal(q.quantity.state,'unknown');
+ q=commercialQuantities({...line,unit:'JABAS',quantity:3,male_quantity:2,female_quantity:1},'sharepoint_verified');assert.equal(q.quantity.value,3);assert.equal(q.male.value,2);assert.equal(q.female.value,1);assert.equal(q.unit,'JABAS');
+ const specimen=(quantity,male_quantity,female_quantity)=>({...line,quantity,male_quantity,female_quantity,unit:'UND'});
+ assert.equal(commercialEligibility(specimen(0,5,0),'sexed'),'eligible');
+ assert.equal(commercialEligibility(specimen(0,0,5),'sexed'),'eligible');
+ assert.equal(commercialEligibility(specimen(0,3,2),'sexed'),'eligible');
+ assert.equal(commercialEligibility(specimen(5,0,0),'quantity'),'eligible');
+ assert.equal(commercialEligibility(specimen(0,0,0),'sexed'),'empty');
+ assert.equal(commercialEligibility(specimen(null,5,0),'sexed'),'pending');
+ assert.equal(commercialEligibility({...specimen(0,5,0),female_quantity:undefined},'sexed'),'pending');
+ assert.equal(commercialEligibility(specimen(0,-1,0),'sexed'),'invalid');
+ assert.equal(commercialEligibility(specimen(1,1,0),'sexed'),'ambiguous');
+ assert.equal(commercialEligibility(specimen(0,5,0),'unaccredited'),'pending');
+ assert.equal(commercialEligibility(specimen(0,5,0),'quantity'),'ambiguous');
+ assert.equal(commercialEligibility({...specimen(0,5,0),unit:'KG'},'sexed'),'pending');
+ const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');
+ const {WarehouseT2ConnectedBalance}=await server.ssrLoadModule('/src/features/warehouseT2/WarehouseT2ConnectedBalance.tsx');
+ const lines=[line,{...line,id:'synthetic-2',unit:'JABAS',quantity:3,male_quantity:2,female_quantity:1}];
+ const html=renderToStaticMarkup(React.createElement(WarehouseT2ConnectedBalance,{orders:[{id:'order',display_label:null,customer_name:null,sales_status:'Confirmado',verified_at:'2026-01-01T00:00:00Z',lines}]}));
+ assert.match(html,/Macho: 5 UND/);assert.match(html,/Hembra: 0 UND/);assert.match(html,/Cantidad: No acreditado/);assert.match(html,/Cantidad: 3 JABAS/);assert.match(html,/Macho: 2 JABAS/);assert.match(html,/SharePoint verificada/);assert.match(html,/Equivalencia en jabas pendiente/);
+ console.log('F2_COMMERCIAL_COMPONENTS_PASS: independent fields, null, missing, invalid, provenance, units and scoped eligibility');
+}finally{await server.close();}

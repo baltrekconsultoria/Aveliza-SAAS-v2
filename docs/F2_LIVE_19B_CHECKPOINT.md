@@ -1,3 +1,6 @@
+# Actualización F2-LIVE.19B — publicado
+
+El 04/12 se publicó 4b32538ca8cd49d29b6c9928c08fd7a7ec87343f, CI 47409086273 intento 2 aprobado, deployment dpl_BnHFfxkPauqNzFct2ZDj8oFo6jeE. La RPC de compras consolidada está conectada para el alcance individual autorizado; Data verificó cuatro compras y siete líneas. La cobertura de la jornada, recepción física y asignación global siguen sin acreditarse. La elegibilidad M/H permanece bloqueada. El texto siguiente describe un checkpoint anterior y no el estado publicado.
 # F2-LIVE.19B - preparacion aislada, no publicable
 
 El punto publicado continua siendo fc86333. Este checkpoint no conecta una RPC nueva ni activa la elegibilidad comercial por categorias.

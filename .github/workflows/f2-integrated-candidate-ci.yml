@@ -41,6 +41,7 @@ jobs:
           node scripts/qa/f2AutomaticOrders.qa.mjs
           node scripts/qa/f2DaySupply.qa.mjs
           node scripts/qa/f2CommercialComponents.qa.mjs
+          node scripts/qa/f2SexedAllocationDraft.qa.mjs
           node scripts/qa/f2PurchaseDraftContract.qa.mjs
           node scripts/qa/f2PurchaseDraftSession.qa.mjs
           node scripts/qa/f2PurchaseConnected.qa.mjs

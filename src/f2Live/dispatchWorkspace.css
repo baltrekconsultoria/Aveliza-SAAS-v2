@@ -78,8 +78,8 @@
   .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] {
     padding: .25rem .5rem;
   }
-  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] > div {
-    max-height: 3.4rem;
+  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] > [data-commercial-cards] {
+    min-width: 0;
   }
   .f2-live-dispatch > details {
     padding: .25rem .5rem;

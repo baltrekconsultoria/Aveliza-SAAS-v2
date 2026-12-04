@@ -10,7 +10,7 @@ export function parseProposedSexedEvaluation(response:unknown,headerId:string,da
  if(!obj(response)||response.source!=='sharepoint_live'||response.complete!==true||
     typeof response.consulted_at!=='string'||!Number.isFinite(Date.parse(response.consulted_at))||!obj(response.order))return null;
  const o=response.order;
- if(o.id!==headerId||o.sales_status!=='Confirmado'||o.delivery_date!==day||!Array.isArray(o.lines)||
+ if(o.id!==headerId||o.sales_status!=='Confirmado'||o.delivery_date!==day||o.delivery_date_status!=='available'||!Array.isArray(o.lines)||
     o.lines.length<1||o.lines.length>20)return null;
  if(!o.lines.every(l=>obj(l)&&typeof l.id==='string'&&l.id.length>0)||
     new Set(o.lines.map(l=>(l as Record<string,unknown>).id)).size!==o.lines.length)return null;
@@ -18,7 +18,7 @@ export function parseProposedSexedEvaluation(response:unknown,headerId:string,da
  if(!['VIVO','VIVO PELADO'].includes(String(line.product_name))||line.bird_type!=='POLLO'||line.unit!=='JABAS')return null;
  const e=line.commercial_evaluation;
  if(!obj(e)||e.status!=='eligible_jabas'||e.source!=='manual_sharepoint_same_version'||e.quantity!==0||
-    !count(e.male_quantity)||!count(e.female_quantity)||e.male_quantity+e.female_quantity<1||
+    !count(e.male_quantity)||!count(e.female_quantity)||e.male_quantity+e.female_quantity<1||!Number.isSafeInteger(e.male_quantity+e.female_quantity)||
     typeof e.evidence_revision!=='string'||!/^[a-f0-9]{1,256}$/.test(e.evidence_revision))return null;
  // Reported components must agree; null is never independently interpreted as zero.
  if(line.quantity!==null&&line.quantity!==0)return null;

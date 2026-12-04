@@ -1,5 +1,5 @@
 import type {PurchaseRow} from './intF035PurchaseTypes';
-import {WarehouseT2ConnectedSimulation,WarehouseT2ConnectedTickets,type ConnectedSimulation} from './WarehouseT2ConnectedSimulation';
+import {WarehouseT2ConnectedTickets,type ConnectedSimulation} from './WarehouseT2ConnectedSimulation';
 import { IntF035HmiContextQa } from "./IntF035HmiContextQa";
 import { R7HmiHeading } from "./WarehouseT2R7Presentation";
 import { AlertTriangle, CircleAlert, Maximize2, Minimize2, Scale, WifiOff } from "lucide-react";
@@ -62,6 +62,9 @@ function NumberField({ label, value }: { label: string; value: number | string }
 
 export function WarehouseT2WeighingHmi(props: Props) {
   const [weighingFocus, setWeighingFocus] = useState(false);
+  const [evaluationCrates,setEvaluationCrates]=useState<number|null>(null),[evaluationTare,setEvaluationTare]=useState<number|null>(null),[evaluationDraftId,setEvaluationDraftId]=useState<string|null>(null);
+  const evaluationAssignment=props.connectedSimulation?.assignments.find(item=>item.id===props.connectedSimulation?.selectedAssignmentId);
+  useEffect(()=>{setEvaluationCrates(null);setEvaluationTare(null);setEvaluationDraftId(props.connectedSimulation?.selectedAssignmentId??null);setActiveNumericField(null);setNumericEditBuffer("");},[props.connectedSimulation?.selectedAssignmentId]);
   const [isCaptureTrayOpen, setIsCaptureTrayOpen] = useState(false);
   const [activeNumericField, setActiveNumericField] = useState<WarehouseT2NumericQaField | null>(null);
   const [numericEditBuffer, setNumericEditBuffer] = useState("");
@@ -147,7 +150,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
     if (!ticketDetailId) ticketDetailTriggerRef.current?.focus();
   }, [ticketDetailId]);
 
-  const numericValues: Record<WarehouseT2NumericQaField, number> = { cantidadJabas: props.cantidadJabas, taraUnitaria: props.taraUnitaria, avesPorJaba: props.avesPorJaba, avesReales: props.avesReales };
+  const numericValues: Record<WarehouseT2NumericQaField, number> = { cantidadJabas: props.connectedSimulation ? evaluationCrates??0 : props.cantidadJabas, taraUnitaria: props.connectedSimulation ? evaluationTare??0 : props.taraUnitaria, avesPorJaba: props.avesPorJaba, avesReales: props.avesReales };
   const numericCallbacks: Record<WarehouseT2NumericQaField, (value: string) => void> = { cantidadJabas: props.onCantidadJabas, taraUnitaria: props.onTaraUnitaria, avesPorJaba: props.onAvesPorJaba, avesReales: props.onAvesReales };
   const availableScaleCount = props.readings.filter((reading) => reading.online && reading.stable && reading.weightKg > 0).length;
   const captureValidation = (reading: ScaleReading) => validateWarehouseT2QaCapture({ reading, crateCount: props.cantidadJabas, tarePerCrateKg: props.taraUnitaria, birdsPerCrate: unitsMode ? null : props.avesPorJaba, actualBirds: props.avesReales, product: props.selectedProduct, container: selectedContainer, numericEditPending: Boolean(activeNumericField), weighingMode: props.weighingMode });
@@ -160,7 +163,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
       ? `No hay captura elegible: ${captureBlockReason && captureBlockReason.ok === false ? warehouseT2QaCaptureReasonMessage(captureBlockReason.reason) : "revise la configuración QA."}`
       : null;
   const activeNumericDescriptor = warehouseT2NumericQaFields.find((field) => field.id === activeNumericField) ?? null;
-  const numericEditValidation = activeNumericField ? validateWarehouseT2NumericQaInput(activeNumericField, numericEditBuffer) : null;
+  const numericEditValidation = activeNumericField ? props.connectedSimulation && activeNumericField==='cantidadJabas' ? (!/^\d+$/.test(numericEditBuffer)||!Number.isSafeInteger(Number(numericEditBuffer))||Number(numericEditBuffer)<1||Number(numericEditBuffer)>(evaluationAssignment?.crates??0)?'Indique jabas positivas sin superar la asignación.':null) : validateWarehouseT2NumericQaInput(activeNumericField, numericEditBuffer) : null;
   const numericEditErrorMessage = numericEditError ?? numericEditValidation;
   const isNumericEditValid = activeNumericField !== null && numericEditValidation === null;
   const beginNumericEdit = (field: WarehouseT2NumericQaField) => { const session = beginWarehouseT2NumericQaEdit(field, numericValues[field]); setActiveNumericField(session.field); setNumericEditBuffer(session.buffer); setNumericEditError(null); numericEditReplacementPending.current = true; };
@@ -170,6 +173,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
   const clearNumericEdit = () => { setNumericEditBuffer(""); numericEditReplacementPending.current = false; setNumericEditError(null); };
   const confirmQaRegistration = () => { if (!preparedCapture || !destination || !isWarehouseT2QaCaptureCurrent(props.tickets, preparedCapture.id)) return; props.onConfirmQaRegistration(preparedCapture.id, destination.id); cancelQaRegistration(); setRegistrationNotice(true); };
   const confirmNumericEdit = () => {
+    if(props.connectedSimulation && activeNumericField){if(numericEditValidation){setNumericEditError(numericEditValidation);return;}if(activeNumericField==='cantidadJabas')setEvaluationCrates(Number(numericEditBuffer));else if(activeNumericField==='taraUnitaria')setEvaluationTare(Number(numericEditBuffer));cancelNumericEdit();return;}
     const result = confirmWarehouseT2NumericQaEdit({ field: activeNumericField, buffer: numericEditBuffer });
     if ("error" in result) { setNumericEditError(result.error); return; }
     numericCallbacks[result.field](result.value);
@@ -236,18 +240,18 @@ export function WarehouseT2WeighingHmi(props: Props) {
       {!props.evaluationReadOnly && !props.hardwareReadOnly && captureDiagnostic && <p role="status" className="shrink-0 rounded-sm border border-amber-500 bg-amber-950 px-3 py-2 text-xs font-semibold text-amber-100">{captureDiagnostic}</p>}
       </div>
       <div aria-label="Mesa de pesaje QA" className="hmi-workbench grid min-w-0 shrink-0 gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-    <fieldset disabled={props.evaluationReadOnly} className="hmi-equipment min-w-0 space-y-2">
+    <fieldset disabled={props.evaluationReadOnly && !props.connectedSimulation} className="hmi-equipment min-w-0 space-y-2">
       <section aria-label="Balanzas y datos rápidos" className="hmi-scales min-w-0 rounded-md border border-zinc-300 bg-zinc-50 p-2">
         <div className="hmi-scale-cards grid grid-cols-2 gap-2 min-[370px]:grid-cols-3">{props.evaluationReadOnly && props.readings.length===0 && <p className="col-span-full rounded border border-dashed border-zinc-300 p-3 text-sm text-zinc-700">Sin lectura de balanza disponible.</p>}{props.readings.map((reading) => {
             const readOnly = props.hardwareReadOnly || reading.source === "hardware";
-            const canCapture = !readOnly && captureValidation(reading).ok;
+            const canCapture = props.connectedSimulation ? Boolean(evaluationAssignment&&evaluationDraftId===evaluationAssignment.id&&evaluationCrates!==null&&evaluationTare!==null&&!activeNumericField&&reading.source==='simulator'&&reading.online&&reading.stable&&reading.weightKg>0) : !readOnly && captureValidation(reading).ok;
             const anomaly = readOnly || !reading.online || !reading.stable;
             return <article key={reading.scaleId} className={`rounded-sm border bg-slate-900 p-2 ${anomaly ? "border-amber-500" : "border-slate-600"}`}>
               <div className="flex flex-wrap items-center justify-between gap-1"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{reading.scaleId}</span>{!reading.online ? <WifiOff className="size-3.5 text-red-500" aria-label="Offline" /> : anomaly ? <AlertTriangle className="size-3.5 text-amber-600" aria-label={readOnly ? "Estabilidad no comprobada" : "Inestable"} /> : <Scale className="size-3.5 text-slate-400" aria-label="Lectura disponible" />}</div>
               <p className="mt-2 rounded-sm border border-slate-600 bg-slate-950 px-2 py-2 text-right font-mono text-2xl font-bold leading-none text-slate-100">{readOnly && !reading.online ? "—" : reading.weightKg.toFixed(1)}</p>
               <p className="mt-1 text-[10px] text-slate-500">kg · {readOnly && !reading.online ? "—" : new Date(reading.capturedAt).toLocaleTimeString()}</p>
               {anomaly ? <p className={`mt-1 flex items-center gap-1 text-[10px] font-bold ${!reading.online ? "text-red-500" : "text-amber-700"}`}>{!reading.online ? <><WifiOff className="size-3" /> OFFLINE</> : <><AlertTriangle className="size-3" /> {readOnly ? "ONLINE · ESTABILIDAD NO COMPROBADA" : "INESTABLE"}</>}</p> : <p className="mt-1 text-[10px] font-semibold text-emerald-500">LECTURA ESTABLE</p>}
-              <button type="button" disabled={!canCapture} onClick={() => { if (readOnly) return; const reason = props.onCapture(reading, Boolean(activeNumericField)); if (reason) setTicketNotice(reason); }} className="mt-2 min-h-11 w-full rounded-sm border border-[#334155] bg-[#111827] px-2 text-[11px] font-extrabold uppercase text-white outline-none enabled:hover:bg-[#1f2937] focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850 disabled:cursor-not-allowed disabled:border-[#9ca3af] disabled:bg-[#e5e7eb] disabled:text-[#4b5563] disabled:hover:bg-[#e5e7eb]">Capturar</button>
+              <button type="button" disabled={!canCapture} onClick={() => { if (readOnly) return; const reason = props.connectedSimulation && evaluationAssignment && evaluationCrates!==null && evaluationTare!==null ? props.connectedSimulation.capture(evaluationAssignment.id,reading,evaluationCrates,evaluationTare) : props.onCapture(reading, Boolean(activeNumericField)); if (props.connectedSimulation) setTicketNotice(reason??'Captura simulada agregada al ticket en memoria.'); else if (reason) setTicketNotice(reason); }} className="mt-2 min-h-11 w-full rounded-sm border border-[#334155] bg-[#111827] px-2 text-[11px] font-extrabold uppercase text-white outline-none enabled:hover:bg-[#1f2937] focus-visible:ring-2 focus-visible:ring-[#1d4ed8] focus-visible:ring-offset-2 focus-visible:ring-offset-slate-850 disabled:cursor-not-allowed disabled:border-[#9ca3af] disabled:bg-[#e5e7eb] disabled:text-[#4b5563] disabled:hover:bg-[#e5e7eb]">{props.connectedSimulation?`Capturar ${reading.scaleId} · simulado`:'Capturar'}</button>
             </article>;
           })}</div>
 
@@ -255,26 +259,27 @@ export function WarehouseT2WeighingHmi(props: Props) {
           <div className="hmi-data-panel min-w-0 rounded-md border border-zinc-300 bg-white p-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-zinc-900">Datos de pesaje</h2>
-              <div role="group" aria-label="Modalidad de pesaje" className="flex flex-wrap gap-1">
+              {!props.connectedSimulation&&<div role="group" aria-label="Modalidad de pesaje" className="flex flex-wrap gap-1">
                 {(["CRATED", "UNITS_NO_CRATE"] as const).map((mode) => <button key={mode} type="button"
                   aria-pressed={props.weighingMode === mode} disabled={Boolean(activeNumericField)}
                   title={activeNumericField ? "Confirme o cancele la edición numérica antes de cambiar la modalidad." : undefined}
                   onClick={() => props.onSelectWeighingMode(mode)}
                   className={`${choiceClass} px-2 text-xs`}>{mode === "CRATED" ? "Con jabas" : "Sin jabas / unidades"}</button>)}
-              </div>
+              </div>}
             </div>
+            {props.connectedSimulation&&<p className="text-xs text-zinc-700">{evaluationAssignment?`Asignación: ${evaluationAssignment.label} · ${evaluationAssignment.trailer} · ${evaluationAssignment.crates} jabas`:'Seleccione una asignación en la secuencia.'} La tara es introducida para evaluación.</p>}
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Editar datos numéricos QA">
-              {warehouseT2NumericQaFields.map((field) => <div key={field.id} className="min-w-0">
-                <NumberField label={field.label} value={props.evaluationReadOnly ? "—" : unitsMode && field.id === "avesPorJaba" ? "No aplica" : numericValues[field.id]} />
+              {warehouseT2NumericQaFields.filter(field=>!props.connectedSimulation||field.id==='cantidadJabas'||field.id==='taraUnitaria').map((field) => <div key={field.id} className="min-w-0">
+                <NumberField label={field.label} value={props.connectedSimulation ? (field.id==='cantidadJabas'?evaluationCrates??"—":evaluationTare??"—") : props.evaluationReadOnly ? "—" : unitsMode && field.id === "avesPorJaba" ? "No aplica" : numericValues[field.id]} />
                 <button type="button" className={`mt-1 w-full ${choiceClass} px-1 text-xs`}
-                  disabled={(Boolean(activeNumericField) && activeNumericField !== field.id) || (unitsMode && field.id !== "avesReales")}
+                  disabled={(!!props.connectedSimulation&&(!evaluationAssignment||evaluationDraftId!==evaluationAssignment.id))||(Boolean(activeNumericField) && activeNumericField !== field.id) || (unitsMode && field.id !== "avesReales")}
                   title={activeNumericField && activeNumericField !== field.id ? "Confirme o cancele la edición numérica antes de cambiar de campo." : unitsMode && field.id !== "avesReales" ? "No aplica en pesaje sin jabas (envase SE)." : undefined}
                   aria-pressed={activeNumericField === field.id}
                   onClick={(event) => { numericEditTriggerRef.current = event.currentTarget; beginNumericEdit(field.id); }}>Editar {field.label}</button>
               </div>)}
             </div>
             <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 border-t border-zinc-200 pt-2 text-xs text-zinc-700">
-              <div><dt>Tara total</dt><dd className="font-bold text-zinc-900">{props.evaluationReadOnly ? "No disponible" : formatKg(props.taraTotal)}</dd></div>
+              <div><dt>Tara total</dt><dd className="font-bold text-zinc-900">{props.connectedSimulation ? evaluationTare!==null&&evaluationCrates!==null?formatKg(evaluationTare*evaluationCrates):"No informada" : props.evaluationReadOnly ? "No disponible" : formatKg(props.taraTotal)}</dd></div>
               <div><dt>Aves teóricas</dt><dd className="font-bold text-zinc-900">{props.evaluationReadOnly ? "No disponible" : props.avesTeoricas ?? "No aplica"}</dd></div>
             </dl>
           </div>
@@ -304,7 +309,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
 
       </section>
 
-      <div className="hmi-tools min-w-0 space-y-2">
+      {!props.connectedSimulation&&<div className="hmi-tools min-w-0 space-y-2">
       <section aria-label="Envases" className="hmi-crates rounded-md border border-zinc-300 bg-white p-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-zinc-900">{props.evaluationReadOnly ? "Envases · referencia" : "Envases QA"}</h2>
@@ -349,11 +354,10 @@ export function WarehouseT2WeighingHmi(props: Props) {
         {props.selectedShortcutId && <p className="mt-1 text-xs font-semibold text-cyan-900">ATAJO SELECCIONADO · {props.shortcuts.find((item) => item.id === props.selectedShortcutId)?.code} · {props.avesRealesManuallyCorrected ? `aves reales corregidas manualmente (${props.avesReales}; teóricas ${props.avesTeoricas})` : "aves reales propuestas automáticamente"}.</p>}
         <p className="mt-1 text-xs text-zinc-700">{unitsMode ? "Sin jabas: el atajo solo elige el producto. Ingrese las aves manualmente." : "Seleccionar no cambia tara, envase ni registra una captura."}</p>
       </section>
-      </div>
+      </div>}
     </fieldset>
 
     <aside aria-label="Contexto operativo QA" className="hmi-context min-w-0 space-y-2">
-      {props.connectedSimulation&&<WarehouseT2ConnectedSimulation model={props.connectedSimulation}/> }
       {props.syntheticPanel && <IntF035HmiContextQa rows={props.syntheticRouteRows ?? []} mode={props.evaluationReadOnly ? "connected" : "synthetic"} />}
       {props.syntheticPanel && props.syntheticModules && props.selectedContextId && <label className="block text-xs font-bold text-zinc-900">Módulo sintético QA
         <select value={syntheticModuleId} onChange={event => setSyntheticModuleId(event.target.value)} className="mt-1 block min-h-10 w-full rounded border border-zinc-500 bg-white p-2 text-sm text-zinc-950">

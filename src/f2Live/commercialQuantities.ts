@@ -20,17 +20,27 @@ export function commercialComponentLabel(component:CommercialComponent,unit:stri
 }
 
 export type CommercialScope='quantity'|'sexed'|'unaccredited';
-export type CommercialEligibility='eligible'|'empty'|'pending'|'invalid'|'ambiguous';
+export type CommercialEligibility='eligible'|'empty'|'pending'|'invalid'|'ambiguous'|'inconsistent';
 /** Scope must come from an accredited source. Never infer it from names or nulls. */
 export function commercialEligibility(line:SalesLine,scope:CommercialScope):CommercialEligibility {
  const c=commercialQuantities(line,'sharepoint_verified'),fields=[c.quantity,c.male,c.female];
+ const positive=(v:CommercialComponent)=>v.state==='reported'&&v.value!==null&&v.value>0;
+ if(positive(c.quantity)&&(positive(c.male)||positive(c.female)))return 'inconsistent';
  if(fields.some(field=>field.state==='invalid'))return 'invalid';
  if(fields.some(field=>field.state!=='reported'))return 'pending';
  const unit=c.unit?.trim().toUpperCase();if(unit!=='UND'&&unit!=='JABAS')return 'pending';
  const quantity=c.quantity.value!,male=c.male.value!,female=c.female.value!;
- if(quantity>0&&(male>0||female>0))return 'ambiguous';
  if(quantity===0&&male===0&&female===0)return 'empty';
  if(scope==='unaccredited')return 'pending';
  if(scope==='quantity')return quantity>0?'eligible':'ambiguous';
  return male>0||female>0?'eligible':'ambiguous';
+}
+
+/** Classification is accepted only after Data supplies an accredited product mapping. */
+export function scopeForAccreditedCategory(category:unknown):CommercialScope {
+ switch(category){
+  case 'pollo_vivo':case 'pollo_pelado':return 'sexed';
+  case 'gallina':case 'brasa':case 'pechuga':case 'pata':return 'quantity';
+  default:return 'unaccredited';
+ }
 }

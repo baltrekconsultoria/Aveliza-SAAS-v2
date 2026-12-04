@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
 try {
- const {commercialQuantities,commercialComponentLabel,commercialEligibility}=await server.ssrLoadModule('/src/f2Live/commercialQuantities.ts');
+ const {commercialQuantities,commercialComponentLabel,commercialEligibility,scopeForAccreditedCategory}=await server.ssrLoadModule('/src/f2Live/commercialQuantities.ts');
  const line={id:'synthetic',product_name:'synthetic',supplier_name:'synthetic',bird_type:'synthetic',unit:'UND',quantity:null,presale_quantity:99,male_quantity:5,female_quantity:0};
  let q=commercialQuantities(line,'sharepoint_verified');
  assert.equal(q.origin,'sharepoint_verified');assert.equal(q.unit,'UND');assert.deepEqual(q.quantity,{state:'unknown',value:null});
@@ -11,6 +11,7 @@ try {
  const {male_quantity,...notProjected}=line;q=commercialQuantities(notProjected,'authorized_replica');assert.equal(q.male.state,'not_projected');assert.equal(q.quantity.state,'unknown');
  q=commercialQuantities({...line,unit:'JABAS',quantity:3,male_quantity:2,female_quantity:1},'sharepoint_verified');assert.equal(q.quantity.value,3);assert.equal(q.male.value,2);assert.equal(q.female.value,1);assert.equal(q.unit,'JABAS');
  const specimen=(quantity,male_quantity,female_quantity)=>({...line,quantity,male_quantity,female_quantity,unit:'UND'});
+ assert.equal(scopeForAccreditedCategory('pollo_vivo'),'sexed');assert.equal(scopeForAccreditedCategory('pollo_pelado'),'sexed');for(const category of ['gallina','brasa','pechuga','pata'])assert.equal(scopeForAccreditedCategory(category),'quantity');assert.equal(scopeForAccreditedCategory('otro'),'unaccredited');assert.equal(scopeForAccreditedCategory(null),'unaccredited');
  assert.equal(commercialEligibility(specimen(0,5,0),'sexed'),'eligible');
  assert.equal(commercialEligibility(specimen(0,0,5),'sexed'),'eligible');
  assert.equal(commercialEligibility(specimen(0,3,2),'sexed'),'eligible');
@@ -19,7 +20,11 @@ try {
  assert.equal(commercialEligibility(specimen(null,5,0),'sexed'),'pending');
  assert.equal(commercialEligibility({...specimen(0,5,0),female_quantity:undefined},'sexed'),'pending');
  assert.equal(commercialEligibility(specimen(0,-1,0),'sexed'),'invalid');
- assert.equal(commercialEligibility(specimen(1,1,0),'sexed'),'ambiguous');
+ assert.equal(commercialEligibility(specimen(1,1,0),'sexed'),'inconsistent');
+ assert.equal(commercialEligibility(specimen(1,1,null),'sexed'),'inconsistent');
+ assert.equal(commercialEligibility(specimen(1,1,-1),'sexed'),'inconsistent');
+ assert.equal(commercialEligibility(specimen(1,null,1),'sexed'),'inconsistent');
+ assert.equal(commercialEligibility(specimen(null,1,1),'sexed'),'pending');
  assert.equal(commercialEligibility(specimen(0,5,0),'unaccredited'),'pending');
  assert.equal(commercialEligibility(specimen(0,5,0),'quantity'),'ambiguous');
  assert.equal(commercialEligibility({...specimen(0,5,0),unit:'KG'},'sexed'),'pending');

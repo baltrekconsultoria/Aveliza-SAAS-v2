@@ -1,9 +1,10 @@
 import type {DraftPurchasePage} from './purchaseDraftContract';
+import type {DraftPurchaseLoadResult} from './loadPurchaseDraft';
 import {joinDraftPurchasePages} from './purchaseDraftContract';
 
-/** Unbound draft view. Connect only after the purchase contract and identity are certified. */
-export function PurchaseBalanceDraft({pages}:{pages:readonly DraftPurchasePage[]}){
- const result=joinDraftPurchasePages(pages);
+/** Planned purchases and route quantities do not represent physical receipt or global allocation. */
+export function PurchaseBalanceDraft({pages,result:loaded}:{pages?:readonly DraftPurchasePage[];result?:Extract<DraftPurchaseLoadResult,{status:'ready'}>}){
+ const result=loaded??joinDraftPurchasePages(pages??[]);
  if(!result)return <p role="alert">No fue posible validar las paginas de compras. No se muestra un total.</p>;
  return <section aria-label="Compras previstas del alcance autorizado" className="mt-1 text-xs">
   <p className="font-bold">Compras previstas - alcance autorizado</p>
@@ -14,8 +15,8 @@ export function PurchaseBalanceDraft({pages}:{pages:readonly DraftPurchasePage[]
    <b>{item.supplier_name} - {item.product_code} - {item.product_name}</b>
    <p>Compra {item.purchase_code}</p>
    <p>Jabas previstas: {item.planned_crates===null?'No informadas':item.planned_crates}</p>
-   <p>Programacion de esta linea: No determinada</p>
-   <p>Sin asignacion a rutas: No determinado</p>
+   <p>Jabas programadas en rutas autorizadas: {item.authorized_route_line_count===0?'Sin lineas visibles':item.assigned_crates_in_authorized_routes??'No informadas'}</p>
+   <p>Asignacion global o falta de asignacion: No acreditada</p>
    <p>Recepcion: No acreditada</p>
   </article>)}</div>}
  </section>;

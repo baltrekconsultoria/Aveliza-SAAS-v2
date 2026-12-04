@@ -45,3 +45,14 @@ export function checkSexedAllocationDraft(input:SexedAllocationDraft):Allocation
   return {ok:false,reason:'limit'};
  return {ok:true,remainingMale:input.confirmedMale-usedMale-input.male,remainingFemale:input.confirmedFemale-usedFemale-input.female};
 }
+/** Isolated invalidation primitive: future integration must invoke on failure or changed evidence. */
+export function discardStaleOrderDraft<
+ P extends {id:string;orderId:string}, C extends {assignmentId:string}
+>(state:{plans:readonly P[];captures:readonly C[];selectedPlanId:string|null},orderId:string){
+ const removed=new Set(state.plans.filter(plan=>plan.orderId===orderId).map(plan=>plan.id));
+ return {
+  plans:state.plans.filter(plan=>!removed.has(plan.id)),
+  captures:state.captures.filter(capture=>!removed.has(capture.assignmentId)),
+  selectedPlanId:state.selectedPlanId&&removed.has(state.selectedPlanId)?null:state.selectedPlanId
+ };
+}

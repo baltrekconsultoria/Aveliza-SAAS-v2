@@ -5,6 +5,12 @@ export type OperationalFailure =
  | {kind:'conflict';message:string}
  | {kind:'network';message:string};
 export type OperationalResult<T> = {ok:true;value:T}|{ok:false;error:OperationalFailure};
+/** Proposed programming transport only; never treat a role as an authorization result. */
+export function classifyProgramError(error:{status?:number;code?:string}):OperationalFailure{
+ if(error.status===401||error.status===403||error.code==='42501'||error.code==='PGRST301')return {kind:'unauthorized',message:'La sesión o el alcance ya no están autorizados.'};
+ if(error.status===409||error.code==='40001')return {kind:'conflict',message:'La programación cambió. Consulte la revisión vigente antes de continuar.'};
+ return {kind:'network',message:'No se pudo consultar el servicio. Vuelva a intentarlo.'};
+}
 export type RevisionContext = {day:string;expectedRevision:string};
 /** Las identidades de compra, ruta y línea deben provenir de un contrato acreditado. */
 export type PurchaseRouteLink = {purchaseId:string;purchaseItemId:string;routeId:string;routeLineId:string;trailerPlate:string|null};

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import {sessionBoundOperationalServices,unavailableOperationalServices} from '../../src/f2Live/operationalContracts.ts';
+import {classifyProgramError,sessionBoundOperationalServices,unavailableOperationalServices} from '../../src/f2Live/operationalContracts.ts';
 
 const unavailable=unavailableOperationalServices();
+for(const e of [{status:401},{status:403},{code:'42501'},{code:'PGRST301'}])assert.equal(classifyProgramError(e).kind,'unauthorized');
+for(const e of [{status:409},{code:'40001'}])assert.equal(classifyProgramError(e).kind,'conflict');
+assert.equal(classifyProgramError({status:503}).kind,'network');
 assert.equal((await unavailable.purchases('2026-12-02')).error.kind,'unavailable');
 let scope={actorId:'synthetic-admin',generation:1},lost=0,calls=0,answer;
 const upstream={purchases:async()=>{calls++;return answer()},program:async()=>{calls++;return answer()},changeProgram:async()=>{calls++;return answer()}};

@@ -31,6 +31,8 @@ jobs:
           npm run lint
           node scripts/qa/f2LiveSession.qa.mjs
           node --import tsx scripts/qa/f2LiveOperationalServices.qa.mjs
+          node --import tsx scripts/qa/f2LiveOperationalProgramStore.qa.mjs
+          node --import tsx scripts/qa/f2LiveNavigationVisibility.qa.mjs
           node scripts/qa/f2Live22Model.qa.mjs
           node --test src/f2Live22Demo/evaluation-model.test.mjs
           node --test src/f2Live22Demo/synthetic-commands.test.mjs

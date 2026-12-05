@@ -43,6 +43,13 @@
 }
 
 /* Compact the connected dispatch shell without changing the shared R7 or weighing layouts. */
+/* In connected simulation the original tools column is absent: give its space
+   to the scale and customer context instead of leaving a blank third column. */
+@media (min-width:1280px) and (min-height:730px) {
+  .f2-live-sales-workspace [data-weighing-focus="active"] .hmi-workbench {
+    grid-template-columns:minmax(0,1.75fr) minmax(0,1.2fr);
+  }
+}
 @media (min-width: 1024px) {
   .warehouse-t2-qa:has(.f2-live-dispatch) > main {
     padding: .5rem .75rem;

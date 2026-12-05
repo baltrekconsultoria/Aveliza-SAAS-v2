@@ -4,17 +4,19 @@ import {SimulatorScaleProvider} from '../features/warehouseT2/SimulatorScaleProv
 import {useScaleReadings} from '../features/warehouseT2/useScaleReadings';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {ScaleReading} from '../features/warehouseT2/types';
-import {capture,distributionDTO,type DemoState,type Result} from './model';
+import {capture,demandForAssignment,distributionDTO,type DemoState,type Result} from './model';
 
 export function DemoWeighing({state,apply}:{state:DemoState;apply:(result:Result)=>void}){
  const [selected,setSelected]=useState<string|null>(null),[origin,setOrigin]=useState('Proveedor y tráiler de ejemplo');
  const simulator=useMemo(()=>new SimulatorScaleProvider(),[]),{readings}=useScaleReadings(simulator);
  const dto=distributionDTO(state),active=dto.assignments.filter((a:{state:string})=>a.state!=='cancelled');
  const byTruck=new Map(state.sequences.trucks.map(t=>[t.truckId,t.position]));
- const ordered=[...active].sort((a:{truck:string},b:{truck:string})=>(byTruck.get(a.truck)??999)-(byTruck.get(b.truck)??999));
- const assignments=ordered.map((a:{id:string;truck:string;quantity:number})=>({id:a.id,orderId:state.demands[0].orderId,lineId:state.demands[0].sourceLineId,label:'Pedido y producto ficticios',trailer:a.truck,crates:a.quantity,crate:state.supplies[0].crateType||'No indicado'}));
- const captures:EvaluationCapture[]=state.weighings.map(w=>{const a=state.assignments.find(x=>x.id===w.assignmentId)!;return {id:w.id,assignmentId:w.assignmentId,orderId:state.demands[0].orderId,lineId:state.demands[0].sourceLineId,assignmentLabel:'Pedido y producto ficticios · '+w.origin,trailer:a.truck,crate:state.supplies[0].crateType||'No indicado',crates:w.quantity,tarePerCrate:w.tareKg/w.quantity,gross:w.grossKg,net:w.grossKg-w.tareKg,scaleId:w.scale,capturedAt:w.capturedAt,source:'simulator',incidence:w.incidence}});
- const blocks=assignments.map((a:{id:string;trailer:string},i:number)=>({key:a.id,customer:'Cliente ficticio',zone:'Zona de ejemplo',position:i+1,orderCodes:['Pedido ficticio'],orderIds:[state.demands[0].orderId]}));
+ const source=(id:string)=>{const a=state.assignments.find(x=>x.id===id);return a?demandForAssignment(state,a):undefined;};
+ const orderPosition=(a:{id:string;truck:string})=>state.sequences.orders.find(x=>x.truckId===a.truck&&x.orderId===source(a.id)?.orderId)?.position??999;
+ const ordered=[...active].sort((a:{id:string;truck:string},b:{id:string;truck:string})=>(byTruck.get(a.truck)??999)-(byTruck.get(b.truck)??999)||orderPosition(a)-orderPosition(b));
+ const assignments=ordered.map((a:{id:string;truck:string;quantity:number})=>{const d=source(a.id)!;return {id:a.id,orderId:d.orderId,lineId:d.sourceLineId,label:'Pedido ficticio '+d.orderId+' · '+d.product,trailer:a.truck,crates:a.quantity,crate:state.supplies[0].crateType||'No indicado'};});
+ const captures:EvaluationCapture[]=state.weighings.map(w=>{const a=state.assignments.find(x=>x.id===w.assignmentId)!,d=demandForAssignment(state,a)!;return {id:w.id,assignmentId:w.assignmentId,orderId:d.orderId,lineId:d.sourceLineId,assignmentLabel:'Pedido ficticio '+d.orderId+' · '+d.product+' · '+w.origin,trailer:a.truck,crate:state.supplies[0].crateType||'No indicado',crates:w.quantity,tarePerCrate:w.tareKg/w.quantity,gross:w.grossKg,net:w.grossKg-w.tareKg,scaleId:w.scale,capturedAt:w.capturedAt,source:'simulator',incidence:w.incidence}});
+ const blocks=assignments.map((a:{id:string;trailer:string;orderId:string},i:number)=>({key:a.id,customer:'Cliente ficticio',zone:'Zona de ejemplo',position:i+1,orderCodes:[a.orderId],orderIds:[a.orderId]}));
  function captureReading(id:string,reading:ScaleReading,crates:number,tare:number):string|null{
   const current=simulator.getSnapshot().find(x=>x.scaleId===reading.scaleId);
   if(!current||!current.online||!current.stable||current.source!=='simulator'||current.capturedAt!==reading.capturedAt||current.weightKg!==reading.weightKg)return 'Lectura simulada inestable o cambiada.';

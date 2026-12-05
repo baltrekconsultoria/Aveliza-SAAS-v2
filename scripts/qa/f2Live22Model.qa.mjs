@@ -8,6 +8,12 @@ try{
  s=adjustPurchase(s,25).state;
  assert.equal(s.supplies[0].guide,30);assert.equal(s.supplies[0].adjusted,25);assert.equal(s.demands[0].original,30);
  s=distribute(s,25).state;assert.equal(totals(s).missing,5);assert.equal(s.demands[0].original,30);
+ let multi=structuredClone(s);multi.demands.push({...multi.demands[0],id:'demanda-2',sourceLineId:'linea-2',orderId:'pedido-2',original:7});multi.distributions.push({...multi.distributions[0],id:'distribucion-2',demandId:'demanda-2',quantity:7});
+ multi=assign(multi,'multi-a','CAMIÓN A',3,multi.version,'distribucion').state;multi=assign(multi,'multi-b','CAMIÓN A',4,multi.version,'distribucion-2').state;
+ assert.deepEqual(multi.sequences.orders.map(x=>x.orderId),['pedido-ficticio','pedido-2']);assert.equal(totals(multi).demand,37);
+ multi=reorder(multi,'orders','pedido-2',-1,'CAMIÓN A').state;assert.equal(multi.sequences.orders.find(x=>x.orderId==='pedido-2').position,1);
+ multi=transfer(multi,'multi-b','CAMIÓN B').state;assert.ok(multi.sequences.orders.some(x=>x.truckId==='CAMIÓN B'&&x.orderId==='pedido-2'));
+ multi=release(multi,'multi-a',3).state;assert.ok(!multi.sequences.orders.some(x=>x.truckId==='CAMIÓN A'&&x.orderId==='pedido-ficticio'));assert.ok(multi.sequences.orders.some(x=>x.orderId==='pedido-2'));
  let partial=assign(s,'partial','CAMIÓN A',10).state;assert.equal(assign(partial,'bad','CAMIÓN B',16).ok,false);assert.equal(assign(partial,'late','CAMIÓN B',1,partial.version-1).ok,false);partial=release(partial,'partial',3).state;assert.equal(totals(partial).unassigned,18);partial=transfer(partial,'partial','CAMIÓN B').state;assert.equal(partial.assignments[0].truck,'CAMIÓN B');assert.equal(partial.sequences.orders.find(x=>x.truckId==='CAMIÓN B').orderId,'pedido-ficticio');partial=reorder(partial,'zones','Zona ejemplo B',-1).state;assert.equal(partial.sequences.zones.find(x=>x.position===1).zoneId,'Zona ejemplo B');
  s=assign(s,'a','CAMIÓN A',15).state;s=assign(s,'b','CAMIÓN B',10).state;
  assert.equal(totals(s).assigned,25);assert.equal(totals(s).weighed,0);assert.equal(assign(s,'c','C',1).ok,false);

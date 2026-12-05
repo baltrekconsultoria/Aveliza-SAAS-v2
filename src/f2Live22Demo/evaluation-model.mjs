@@ -171,3 +171,19 @@ export function replaceSequences(snapshot,expectedVersion,sequences) {
  const next={...snapshot,version:snapshot.version+1,sequences:structuredClone(sequences)};
  evaluate(next);return next;
 }
+
+/* DTO sintético aditivo: eventos suministrados por el fixture, nunca prueba
+   de autorización, recepción física, saldo o revisión válida en servidor. */
+export function projectOperationalEvents(snapshot,events) {
+ evaluate(snapshot);
+ if(!events||!Array.isArray(events.adjustments)||!Array.isArray(events.receipts)||!Array.isArray(events.corrections))stop('events missing');
+ const audit=(e)=>{if(!e.id||!e.actor||!e.occurred_at||!e.reason)stop('event audit missing')};
+ unique([...events.adjustments,...events.receipts,...events.corrections].map(e=>e.id),'events');
+ for(const e of events.adjustments){audit(e);qty(e.original,'original');qty(e.adjusted,'adjusted');if(!e.purchase_line_id||e.difference!==e.adjusted-e.original)stop('adjustment invalid')}
+ for(const e of events.receipts){audit(e);if(!e.purchase_line_id||!(e.guide_reference===null||typeof e.guide_reference==='string'))stop('receipt invalid')}
+ for(const e of events.corrections){audit(e);if(!snapshot.weighings.some(w=>w.id===e.voids_weighing_id))stop('weighing missing')}
+ unique(events.corrections.map(e=>e.voids_weighing_id),'voided weighing');
+ return {...versionedDistributionDTO(snapshot),operational_events:{adjustments:structuredClone(events.adjustments),
+  receipts:structuredClone(events.receipts),corrections:structuredClone(events.corrections)},
+  authorization:'not_accredited',availability:'not_accredited',correction_execution:'not_implemented'};
+}

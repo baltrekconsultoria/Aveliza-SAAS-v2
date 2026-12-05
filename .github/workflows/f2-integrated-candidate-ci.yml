@@ -32,6 +32,7 @@ jobs:
           node scripts/qa/f2LiveSession.qa.mjs
           node scripts/qa/f2Live22Model.qa.mjs
           node --test src/f2Live22Demo/evaluation-model.test.mjs
+          node --test src/f2Live22Demo/synthetic-commands.test.mjs
           node scripts/qa/f2SalesDemandGrid.qa.mjs
           node scripts/qa/f2LiveContinuity.qa.mjs
           node scripts/qa/f2LiveVerifiedCandidates.qa.mjs

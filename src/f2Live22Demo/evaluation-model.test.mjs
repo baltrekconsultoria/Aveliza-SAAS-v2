@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluate,addAssignment,changeDistribution,releaseAssignment,versionedDistributionDTO,recordWeighing,moveAssignment,replaceSequences} from './evaluation-model.mjs';
+import {evaluate,addAssignment,changeDistribution,releaseAssignment,versionedDistributionDTO,recordWeighing,moveAssignment,replaceSequences,projectOperationalEvents} from './evaluation-model.mjs';
 const day='2026-12-02',component='male',unit='JABAS';
 const fixture=()=>({simulation:true,day,version:1,
  supplies:[{id:'s1',day,unit,purchaseItemId:'purchase-line',routeLineId:'route-line-1',product:'p1',supplier:'v1',trailer:'t1',guide:30,adjusted:25,received:null}],
@@ -8,6 +8,7 @@ const fixture=()=>({simulation:true,day,version:1,
  distributions:[{id:'dist',day,unit,component,demandId:'d1',sourceRevision:'rev1',product:'p1',supplier:'v1',quantity:25}],
  assignments:[{id:'a1',day,unit,component,distributionId:'dist',truck:'truck1',quantity:15},{id:'a2',day,unit,component,distributionId:'dist',truck:'truck2',quantity:10}],
  weighings:[{id:'w1',day,unit,component,assignmentId:'a1',quantity:8},{id:'w2',day,unit,component,assignmentId:'a2',quantity:4}]});
+test('operational events preserve receipt separation and never grant authorization',()=>{const s=fixture();const events={adjustments:[{id:'ad',actor:'operator',occurred_at:'2026-12-02T12:00:00Z',reason:'count',purchase_line_id:'p',original:30,adjusted:25,difference:-5}],receipts:[{id:'re',actor:'operator',occurred_at:'2026-12-02T12:01:00Z',reason:'receipt',purchase_line_id:'p',guide_reference:null}],corrections:[{id:'co',actor:'operator',occurred_at:'2026-12-02T12:02:00Z',reason:'error',voids_weighing_id:'w1'}]};const out=projectOperationalEvents(s,events);assert.equal(out.authorization,'not_accredited');assert.equal(out.availability,'not_accredited');assert.equal(out.operational_events.adjustments[0].difference,-5);assert.equal(s.weighings.length,2);assert.throws(()=>projectOperationalEvents(s,{...events,corrections:[...events.corrections,{...events.corrections[0],id:'co2'}]}),/duplicate/)});
 test('30→25→30→25 + 5→15 + 10→two independent weighings',()=>{const x=evaluate(fixture());assert.deepEqual(x.supply[0],{id:'s1',purchaseItemId:'purchase-line',routeLineId:'route-line-1',guide:30,adjusted:25,received:null,availability:'not_accredited'});assert.deepEqual(x.demands[0],{id:'d1',original:30,distributed:25,unmet:5});assert.equal(x.distributions[0].unassigned,0);assert.deepEqual(x.assignments.map(a=>a.weighed),[8,4]);assert.equal(x.dispatched,'not_recorded');assert.equal(x.loaded,'not_recorded')});
 test('no source demand overflow across distributors',()=>{const s=fixture();s.distributions.push({...s.distributions[0],id:'dist2',quantity:6});assert.throws(()=>evaluate(s),/demand exceeded/)});
 test('no double assignment across trucks',()=>{const s=fixture();s.assignments.push({...s.assignments[0],id:'a3',quantity:1});assert.throws(()=>evaluate(s),/distribution exceeded/)});

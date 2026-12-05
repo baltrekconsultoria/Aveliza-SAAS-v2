@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {addExampleOrder,distribute,distributionDTO,totals,type DemoState,type Result} from './model';
 import {DemoAssignmentBoard} from './DemoAssignmentBoard';
@@ -13,13 +13,14 @@ const tabs:Record<View,string>={compras:'Compras',grilla:'Grilla de Ventas',asig
 function App(){
  const [session,setSession]=useState(()=>initialSession(initialDemo)),[view,setView]=useState<View>('compras'),[notice,setNotice]=useState('');
  const state:DemoState=session.snapshot;
+ const currentVersion=useRef(state.version);
  const [reason,setReason]=useState(''),[guide,setGuide]=useState(false),[role,setRole]=useState<DemoPolicy['role']>('weigher'),[allow,setAllow]=useState(false),[approval,setApproval]=useState(false),[blocked,setBlocked]=useState(false),[movement,setMovement]=useState(false),[correctionDay,setCorrectionDay]=useState(initialDemo.day);
  const policy:DemoPolicy={simulation:true,actor:'Operador de ejemplo',role,permissions:allow?['receive','void_weighing','adjust_load','program']:[],blocked,later_movement:movement,...(approval?{synthetic_approval:role==='higher_authority'?'higher_approved' as const:'supervisor_pin_simulated' as const}:{})};
  const [purchase,setPurchase]=useState('25'),[crateType,setCrateType]=useState(''),[adjustReason,setAdjustReason]=useState(''),[distribution,setDistribution]=useState('25'),[distributionId,setDistributionId]=useState('distribucion');
  const [truck,setTruck]=useState(''),[amount,setAmount]=useState('');
  const number=(s:string)=>s.trim()===''?NaN:Number(s);
- const apply=(r:Result)=>{if(r.ok===false){setNotice(r.message);return}setSession(current=>r.state.version===current.snapshot.version+1?{...current,snapshot:r.state}:current);setNotice('Actualizado solo en esta demostración.');};
- const applySession=(r:SessionResult)=>{if(r.ok===false){setNotice(r.message);return}setSession(current=>r.session.snapshot.version===current.snapshot.version+1?r.session:current);setNotice('Evento simulado registrado en memoria.');};
+ const apply=(r:Result)=>{if(r.ok===false){setNotice(r.message);return}if((r.baseVersion??r.state.version-1)!==currentVersion.current){setNotice('La revisión cambió; vuelva a intentarlo.');return}currentVersion.current=r.state.version;setSession(current=>({...current,snapshot:r.state}));setNotice('Actualizado solo en esta demostración.');};
+ const applySession=(r:SessionResult)=>{if(r.ok===false){setNotice(r.message);return}if(r.session.snapshot.version!==currentVersion.current+1){setNotice('La revisión cambió; vuelva a intentarlo.');return}currentVersion.current=r.session.snapshot.version;setSession(r.session);setNotice('Evento simulado registrado en memoria.');};
  const planning=planningDemo(session),t=totals(planning),dto=distributionDTO(state);
  return <div className="warehouse-t2-qa"><main className="demo-root"><header><h1>Aveliza · cuatro vistas</h1><p className="warning">DEMOSTRACIÓN LOCAL SINTÉTICA · datos ficticios y cambios solo en memoria. No acredita recepción, stock ni despacho real.</p></header>
  <nav aria-label="Vistas de demostración">{(Object.keys(tabs) as View[]).map(v=><button key={v} aria-pressed={view===v} onClick={()=>{setView(v);setNotice('')}}>{tabs[v]}</button>)}</nav>

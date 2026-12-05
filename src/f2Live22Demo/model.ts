@@ -8,7 +8,7 @@ type Assignment={id:string;day:string;unit:'JABAS';component:Component;distribut
 type Weighing={id:string;day:string;unit:'JABAS';component:Component;assignmentId:string;quantity:number;grossKg:number;tareKg:number;source:'simulated';scale:string;incidence:boolean;origin:string;capturedAt:string};
 type Sequences={zones:{zoneId:string;position:number}[];trucks:{truckId:string;position:number}[];orders:{truckId:string;orderId:string;position:number}[]};
 export type DemoState={simulation:true;day:string;version:number;supplies:Supply[];demands:Demand[];distributions:Distribution[];assignments:Assignment[];weighings:Weighing[];sequences:Sequences};
-export type Result={ok:true;state:DemoState}|{ok:false;message:string};
+export type Result={ok:true;state:DemoState;baseVersion?:number}|{ok:false;message:string};
 const valid=(v:number)=>Number.isSafeInteger(v)&&v>=0;
 const fail=(message:string):Result=>({ok:false,message});
 const versionOk=(s:DemoState,v:number)=>s.version===v;
@@ -46,6 +46,20 @@ export function assign(s:DemoState,id:string,truck:string,crates:number,version=
   const orders=rows.some(x=>x.orderId===orderId)?s.sequences.orders:[...s.sequences.orders,{truckId:name,orderId,position:Math.max(0,...rows.map(row=>row.position))+1}];
   return accept({...next,sequences:{...s.sequences,trucks,orders}});
  }catch{return fail('La asignación supera la distribución pendiente o tiene una referencia duplicada.')}
+}
+/** Atomic in-memory fixture operation; server-side concurrency is not simulated. */
+export function assignMany(s:DemoState,truck:string,ids:string[],newId:()=>string,version=s.version):Result{
+ if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');
+ if(!ids.length||new Set(ids).size!==ids.length)return fail('Seleccione distribuciones únicas con saldo.');
+ let next=s;
+ for(const id of ids){
+  const row=distributionDTO(next).distributions.find((d:{id:string})=>d.id===id);
+  if(!row||row.unassigned<=0)return fail('Una distribución ya no tiene saldo disponible.');
+  const result=assign(next,newId(),truck,row.unassigned,next.version,id);
+  if(result.ok===false)return result;
+  next=result.state;
+ }
+ return {ok:true,state:next,baseVersion:s.version};
 }
 export function transfer(s:DemoState,id:string,truck:string,version=s.version):Result{
  if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');

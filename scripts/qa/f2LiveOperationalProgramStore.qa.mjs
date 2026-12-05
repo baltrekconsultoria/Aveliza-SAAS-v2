@@ -14,4 +14,5 @@ await store.change({});assert.equal(writeCalls,1); // No implicit retry after co
 const c=store.load('2026-12-02');store.invalidate();requests[2].resolve({ok:true,value:{day:'2026-12-02',revision:'r2',previousRevision:null,payload:{}}});await c;assert.equal(store.getState().status,'idle');
 const d=store.load('2026-12-03');requests[3].resolve({ok:false,error:{kind:'unauthorized',message:'denied'}});await d;assert.equal(store.getState().error.kind,'unauthorized');assert.equal('snapshot' in store.getState(),false);
 const e=store.load('2026-12-03');requests[4].resolve({ok:true,value:{day:'2026-12-02',revision:'wrong-day',payload:{}}});await e;assert.equal(store.getState().error.kind,'unavailable');
+const f=store.load('2026-12-03');requests[5].resolve({ok:true,value:null});await f;assert.equal(store.getState().error.kind,'unavailable');
 assert.ok(views.some(x=>x.status==='saving'));console.log('F2_LIVE_OPERATIONAL_PROGRAM_STORE_PASS');

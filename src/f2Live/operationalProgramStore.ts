@@ -12,7 +12,7 @@ export function createOperationalProgramStore(service:OperationalServices,onChan
  const update=(next:ProgramView)=>{view=next;onChange(next)};
  const invalidResponse=():OperationalFailure=>({kind:'unavailable',message:'La respuesta no corresponde a la jornada solicitada.'});
  const attempt=async<T>(operation:()=>Promise<OperationalResult<T>>):Promise<OperationalResult<T>>=>{try{return await operation()}catch{return {ok:false,error:{kind:'network',message:'No se pudo consultar el servicio.'}}}};
- const validate=(day:string,snapshot:ProgramSnapshot)=>snapshot.day===day&&typeof snapshot.revision==='string'&&snapshot.revision.length>0;
+ const validate=(day:string,snapshot:ProgramSnapshot|null|undefined):snapshot is ProgramSnapshot=>!!snapshot&&typeof snapshot==='object'&&snapshot.day===day&&typeof snapshot.revision==='string'&&snapshot.revision.length>0&&(snapshot.previousRevision===null||typeof snapshot.previousRevision==='string');
  function invalidate(){generation++;update({status:'idle',day:null});}
  async function load(day:string){
   const id=++generation;update({status:'loading',day});

@@ -23,7 +23,7 @@ export function resourceDemo(session:DemoSession){return evaluateSyntheticResour
 const physicalScope=(session:DemoSession)=>session;
 function failure(error:unknown):SessionResult{
  const text=error instanceof Error?error.message:'';
- const message=text.includes('version')?'La revisión cambió; vuelva a intentarlo.':text.includes('permission')||text.includes('blocked')?'Operación bloqueada por los permisos simulados.':text.includes('supervisor')?'Se requiere aprobación simulada de supervisión.':text.includes('higher')||text.includes('correction day')?'Se requiere autorización superior simulada y una fecha posterior.':text.includes('closed')?'El estado simulado de lista o jornada bloquea esta acción.':text.includes('already voided')?'La pesada ya tiene una anulación simulada.':'No se pudo registrar la operación de evaluación; revise motivo y datos.';
+ const message=text.includes('version')?'La revisión cambió; vuelva a intentarlo.':text.includes('reconciliation')?'La operación requiere conciliación por una pesada o devolución previa.':text.includes('permission')||text.includes('blocked')?'Operación bloqueada por los permisos simulados.':text.includes('supervisor')?'Se requiere aprobación simulada de supervisión.':text.includes('higher')||text.includes('correction day')?'Se requiere autorización superior simulada y una fecha posterior.':text.includes('closed')?'El estado simulado de lista o jornada bloquea esta acción.':text.includes('already voided')?'La pesada ya tiene una anulación simulada.':'No se pudo registrar la operación de evaluación; revise motivo y datos.';
  return {ok:false,message};
 }
 export function adjustDemo(session:DemoSession,policy:DemoPolicy,amount:number,reason:string,id:string,at:string):SessionResult{

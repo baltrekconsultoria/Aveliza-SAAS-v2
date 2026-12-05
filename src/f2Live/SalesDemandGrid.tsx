@@ -1,0 +1,25 @@
+import type {SalesOrder} from './SalesRead';
+import {commercialComponentLabel,commercialQuantities} from './commercialQuantities';
+
+type Props={orders:readonly SalesOrder[];date:string};
+/** Read-only commercial demand. Distribution is not enabled without an accredited contract. */
+export function SalesDemandGrid({orders,date}:Props){
+ const rows=orders.flatMap(order=>order.lines.map(line=>({order,line})));
+ const columns=[...new Map(rows.map(({line})=>{
+  const supplier=line.supplier_name?.trim()||'Proveedor no informado',product=line.product_name?.trim()||'Producto no informado';
+  return [JSON.stringify([supplier,product]),{supplier,product}] as const;
+ })).entries()];
+ return <section aria-label="Grilla de ventas" className="f2-sales-demand-grid space-y-3 rounded-xl border border-slate-300 bg-white p-3 text-slate-950">
+  <header><h2 className="text-lg font-bold">Grilla de Ventas</h2>
+   <p className="text-sm">Jornada {date} · demanda comercial verificada; cobertura parcial. La distribución operativa todavía no está conectada.</p>
+   <p className="text-xs">Zona y hora comprometida: no acreditadas. Columnas agrupadas por rótulos visibles, sin acreditar equivalencia de identidades. Las cantidades originales no se modifican.</p></header>
+  {rows.length===0?<p>No hay líneas verificadas de esta jornada. La ausencia no acredita que no existan pedidos.</p>:
+   <div className="max-w-full overflow-x-auto"><table className="min-w-[920px] w-full border-collapse text-left text-xs">
+    <thead><tr className="bg-slate-100">{['Zona','Hora','Cliente / pedido','Tipo de pedido','Estado','Unidad'].map(x=><th key={x} className="border p-2">{x}</th>)}{columns.map(([key,col])=><th key={key} className="border p-2">{col.supplier}<br/>{col.product}</th>)}<th className="border p-2">Distribución</th></tr></thead>
+    <tbody>{rows.map(({order,line})=>{const values=commercialQuantities(line,order.verified_at?'sharepoint_verified':'authorized_replica');
+      const key=JSON.stringify([line.supplier_name?.trim()||'Proveedor no informado',line.product_name?.trim()||'Producto no informado']);
+      return <tr key={JSON.stringify([order.id,line.id])}><td className="border p-2">No acreditada</td><td className="border p-2">No informada</td><td className="border p-2">{order.customer_name||'Cliente no informado'}<br/>{order.display_label||'Pedido no informado'}</td><td className="border p-2">No informado</td><td className="border p-2">{order.sales_status||'No informado'}</td><td className="border p-2">{line.unit||'No informada'}</td>{columns.map(([column])=><td key={column} className="border p-2">{column===key?<><span>Cantidad: {commercialComponentLabel(values.quantity,values.unit)}</span><br/><span>M: {commercialComponentLabel(values.male,values.unit)}</span><br/><span>H: {commercialComponentLabel(values.female,values.unit)}</span></>:<span aria-label="No corresponde">—</span>}</td>)}<td className="border p-2"><button disabled title="Pendiente de contrato acreditado" className="rounded border px-2 py-1 opacity-60">Distribuir</button><p>No disponible</p></td></tr>;
+    })}</tbody></table></div>}
+  <p className="text-xs">Sin fuente acreditada de distribución, faltantes y avance no pueden calcularse. No se suman unidades diferentes ni se infiere stock.</p>
+ </section>;
+}

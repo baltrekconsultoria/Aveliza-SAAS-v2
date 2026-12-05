@@ -30,6 +30,9 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint
           node scripts/qa/f2LiveSession.qa.mjs
+          node scripts/qa/f2Live22Model.qa.mjs
+          node --test src/f2Live22Demo/evaluation-model.test.mjs
+          node scripts/qa/f2SalesDemandGrid.qa.mjs
           node scripts/qa/f2LiveContinuity.qa.mjs
           node scripts/qa/f2LiveVerifiedCandidates.qa.mjs
           node --import tsx scripts/qa/f2StockReport.qa.mjs
@@ -86,6 +89,8 @@ jobs:
           test -x /usr/bin/google-chrome
           VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co node node_modules/vite/bin/vite.js build --config vite.f2-live.config.ts --outDir dist/f2-focus-synthetic --emptyOutDir false
           node scripts/qa/f2LiveFocus.browser.mjs dist/f2-focus-synthetic
+          node node_modules/vite/bin/vite.js build --config vite.f2-live22-demo.config.ts
+          node scripts/qa/f2Live22Demo.browser.mjs
           node scripts/qa/net09F5aBrowser.qa.mjs
           node scripts/qa/net09F5aBundleCheck.mjs
           npm run build:qa-standalone

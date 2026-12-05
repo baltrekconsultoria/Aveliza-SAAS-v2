@@ -1,0 +1,9 @@
+import type {DemoState} from './model';
+/** Fictitious figures, packaged exclusively in the standalone demonstration. */
+const day='2026-01-01',unit='JABAS',component='quantity',supplier='proveedor-ficticio',product='producto-ficticio',sourceRevision='revision-ficticia';
+export const initialDemo:DemoState={simulation:true,day,version:1,
+ supplies:[{id:'s',day,unit,purchaseItemId:'linea-compra-ficticia',routeLineId:'linea-ruta-ficticia',guideProduct:product,product,crateType:null,supplier,trailer:'origen-ficticio',guide:30,adjusted:30,received:null}],
+ demands:[{id:'d',day,unit,component,sourceLineId:'linea-venta-ficticia',sourceRevision,orderId:'pedido-ficticio',product,supplier,original:30}],
+ distributions:[{id:'distribucion',day,unit,component,demandId:'d',sourceRevision,product,supplier,quantity:0}],
+ assignments:[],weighings:[]
+};

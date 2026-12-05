@@ -1,0 +1,35 @@
+import {useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {adjustPurchase,assign,capture,distribute,totals,type DemoState,type Result} from './model';
+import {initialDemo} from './fixture';
+import './style.css';
+
+type View='compras'|'grilla'|'asignacion'|'pesadas';
+const tabs:Record<View,string>={compras:'Compras',grilla:'Grilla de Ventas',asignacion:'Asignación de Pedidos',pesadas:'Pesadas'};
+function App(){
+ const [state,setState]=useState<DemoState>(initialDemo),[view,setView]=useState<View>('compras'),[notice,setNotice]=useState('');
+ const [purchase,setPurchase]=useState('25'),[crateType,setCrateType]=useState(''),[product,setProduct]=useState('producto-ficticio'),[distribution,setDistribution]=useState('25');
+ const [truck,setTruck]=useState(''),[amount,setAmount]=useState(''),[allocation,setAllocation]=useState('');
+ const [weighed,setWeighed]=useState(''),[gross,setGross]=useState(''),[tare,setTare]=useState(''),[scale,setScale]=useState('1');
+ const number=(s:string)=>s.trim()===''?NaN:Number(s);
+ const apply=(r:Result)=>{if(r.ok===false){setNotice(r.message);return}setState(r.state);setNotice('Actualizado solo en esta demostración.');};
+ const t=totals(state);
+ return <main><header><h1>Aveliza · cuatro vistas</h1><p className="warning">DEMOSTRACIÓN LOCAL SINTÉTICA · datos ficticios y cambios solo en memoria. No acredita recepción, stock ni despacho real.</p></header>
+ <nav aria-label="Vistas de demostración">{(Object.keys(tabs) as View[]).map(v=><button key={v} aria-pressed={view===v} onClick={()=>{setView(v);setNotice('')}}>{tabs[v]}</button>)}</nav>
+ <div className="summary"><span>Guía {t.guide}</span><span>Ajuste {state.supplies[0].adjusted}</span><span>Demanda {t.demand}</span><span>Distribuidas {t.distributed}</span><span>Faltante {t.missing}</span><span>Asignadas {t.assigned}</span><span>Pesadas simuladas {t.weighed}</span></div>
+ {notice&&<p role="status" className="notice">{notice}</p>}
+ {view==='compras'&&<section><h2>Compras · carga de evaluación</h2><p>Proveedor, producto y tráiler de ejemplo · datos ficticios</p><div className="cards"><article><b>Guía de ejemplo</b><p>Producto ficticio · {t.guide} jabas</p></article><article><b>Carga ajustada</b><p>{state.supplies[0].product==='producto-ficticio'?'Producto ficticio':'Otro producto ficticio'} · {state.supplies[0].adjusted} jabas</p><p>Tipo de jaba: {state.supplies[0].crateType||'No indicado'}</p><p>Diferencia frente a guía: {t.adjustment} jabas</p></article><article><b>Recepción y disponibilidad</b><p>No acreditadas</p></article></div>
+  <label>Producto ajustado <select aria-label="Producto ajustado" value={product} onChange={e=>setProduct(e.target.value)}><option value="producto-ficticio">Producto ficticio</option><option value="otro-producto-ficticio">Otro producto ficticio</option></select></label><label>Tipo de jaba de evaluación <select aria-label="Tipo de jaba de evaluación" value={crateType} onChange={e=>setCrateType(e.target.value)}><option value="">No indicado</option><option value="ejemplo">Tipo de ejemplo</option></select></label>
+  <label>Ajuste de carga en jabas <input aria-label="Ajuste de carga" type="number" min="0" value={purchase} onChange={e=>setPurchase(e.target.value)}/></label><button onClick={()=>apply(adjustPurchase(state,number(purchase),product,crateType||null))}>Aplicar ajuste en sesión</button><p>El ajuste no acredita recepción ni disponibilidad física.</p></section>}
+ {view==='grilla'&&<section><h2>Grilla de Ventas · distribución</h2><div className="table"><table><thead><tr><th>Zona / cliente / pedido</th><th>Proveedor / producto de ejemplo</th><th>Demanda original</th><th>Distribución operativa</th><th>Faltante</th></tr></thead><tbody><tr><td>Zona de ejemplo<br/>Cliente y pedido ficticios</td><td>Origen y producto ficticios</td><td>{t.demand} jabas</td><td>{t.distributed} jabas</td><td>{t.missing} jabas</td></tr></tbody></table></div>
+  <label>Jabas a distribuir <input aria-label="Jabas a distribuir" type="number" min="0" value={distribution} onChange={e=>setDistribution(e.target.value)}/></label><button onClick={()=>apply(distribute(state,number(distribution)))}>Guardar distribución en sesión</button><p>La demanda original permanece intacta. La distribución es planificación, no salida física.</p></section>}
+ {view==='asignacion'&&<section><h2>Asignación de Pedidos</h2><div className="lanes"><article><h3>Zona</h3>Zona de ejemplo</article><article><h3>Pedido</h3><p>Distribuido: {t.distributed} jabas</p><p>Saldo por asignar: {t.unassigned}</p></article><article><h3>Camión</h3><label>Referencia de evaluación <input aria-label="Camión de evaluación" value={truck} onChange={e=>setTruck(e.target.value)}/></label><label>Jabas <input aria-label="Jabas a asignar" type="number" value={amount} onChange={e=>setAmount(e.target.value)}/></label><button onClick={()=>apply(assign(state,crypto.randomUUID(),truck,number(amount)))}>Asignar parte</button></article><article><h3>Detalle asignado</h3>{state.assignments.length===0?'Sin asignaciones':state.assignments.map((a,i)=><p key={a.id}>{i+1}. {a.truck} · {a.quantity} jabas</p>)}</article></div><p>El orden mostrado es de evaluación. Capacidad y reglas de salida no están acreditadas.</p></section>}
+ {view==='pesadas'&&<section><h2>Pesadas · ejecución simulada</h2><p>Origen y producto de ejemplo · elija una asignación. Los pesos se ingresan manualmente como ejemplos; no son lecturas de hardware ni registros reales.</p><div className="scales" role="group" aria-label="Balanzas simuladas">{['1','2','3'].map(x=><button key={x} aria-pressed={scale===x} onClick={()=>setScale(x)}>Balanza {x} simulada</button>)}</div>
+  <label>Asignación <select aria-label="Asignación para pesada" value={allocation} onChange={e=>setAllocation(e.target.value)}><option value="">Seleccione</option>{state.assignments.map(a=><option key={a.id} value={a.id}>{a.truck} · {a.quantity} jabas</option>)}</select></label>
+  <label>Jabas pesadas <input aria-label="Jabas pesadas" type="number" value={weighed} onChange={e=>setWeighed(e.target.value)}/></label><label>Peso bruto simulado (kg) <input aria-label="Peso bruto simulado" type="number" value={gross} onChange={e=>setGross(e.target.value)}/></label><label>Tara total simulada (kg) <input aria-label="Tara total simulada" type="number" value={tare} onChange={e=>setTare(e.target.value)}/></label>
+  <button onClick={()=>apply(capture(state,crypto.randomUUID(),allocation,number(weighed),number(gross),number(tare),scale))}>Registrar captura simulada · balanza {scale}</button>
+  {state.weighings.map(c=><p key={c.id}>Simulado · balanza {c.scale} · {state.assignments.find(a=>a.id===c.assignmentId)?.truck} · {c.quantity} jabas · bruto {c.grossKg} kg · tara {c.tareKg} kg · neto {c.grossKg-c.tareKg} kg</p>)}
+  <p>Pesado, cargado y despachado son hechos distintos; aquí solo se muestra la captura simulada.</p></section>}
+ </main>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);

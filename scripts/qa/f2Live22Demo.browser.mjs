@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {readFile,mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
+import {join,resolve,extname,sep} from 'node:path';
+import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
+const root=resolve('dist/f2-live22-demo'),width=Number(process.argv[2]??1366),height=Number(process.argv[3]??768);
+const evidence=process.argv[4]?resolve(process.argv[4]):null;if(evidence)await mkdir(evidence,{recursive:true});
+const server=createServer(async(req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=resolve(root,'.'+(pathname==='/'?'/f2-live22-demo.html':pathname));if(!file.startsWith(root+sep)){res.writeHead(403).end();return;}try{const data=await readFile(file),ext=extname(file);res.writeHead(200,{'content-type':ext==='.html'?'text/html':ext==='.js'?'text/javascript':ext==='.css'?'text/css':'application/octet-stream'}).end(data)}catch{res.writeHead(404).end()}});
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+server.address().port;
+const profile=await mkdtemp(join(tmpdir(),'aveliza-live22-demo-'));
+const binary=process.platform==='win32'?'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe':'/usr/bin/google-chrome';
+const browser=spawn(binary,['--headless=new','--disable-background-networking','--disable-sync','--no-first-run','--disable-quic','--proxy-server=http://127.0.0.1:9','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore',windowsHide:true});
+const until=async fn=>{let last;for(let i=0;i<200;i++){try{const v=await fn();if(v)return v}catch(e){last=e}await delay(100)}throw last??Error('timeout')};
+let socket;
+try{
+ const port=await until(async()=>(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0]);
+ const tabs=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();socket=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+ await new Promise((ok,fail)=>{socket.addEventListener('open',ok,{once:true});socket.addEventListener('error',fail,{once:true})});
+ let seq=0;const pending=new Map(),errors=[];const cdp=(method,params={})=>new Promise((ok,fail)=>{const id=++seq;pending.set(id,{ok,fail});socket.send(JSON.stringify({id,method,params}))});
+ socket.addEventListener('message',({data})=>{const m=JSON.parse(data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.fail(Error(m.error.message)):p.ok(m.result)}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text)});
+ await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Page.navigate',{url:origin+'/'});
+ const evalFn=async(fn,...args)=>{const r=await cdp('Runtime.evaluate',{expression:`(${fn.toString()})(...${JSON.stringify(args)})`,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
+ const click=async label=>evalFn(label=>{const e=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===label);if(!e)throw Error('button '+label);e.click()},label);
+ const fill=async(label,value)=>evalFn((label,value)=>{const e=document.querySelector('input[aria-label="'+label+'"]');if(!e)throw Error('input '+label);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}))},label,value);
+ const contains=async text=>until(()=>evalFn(text=>document.body.textContent.includes(text),text));
+ const screenshot=async name=>{if(evidence){const s=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,name+'-'+width+'.png'),Buffer.from(s.data,'base64'))}};
+ await contains('DEMOSTRACIÓN LOCAL SINTÉTICA');await evalFn(()=>{const e=document.querySelector('select[aria-label="Tipo de jaba de evaluación"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'ejemplo');e.dispatchEvent(new Event('change',{bubbles:true}))});await fill('Ajuste de carga','25');await click('Aplicar ajuste en sesión');await contains('Diferencia frente a guía: -5');await contains('Tipo de jaba: ejemplo');await screenshot('compras');
+ await click('Grilla de Ventas');await fill('Jabas a distribuir','25');await click('Guardar distribución en sesión');await contains('Faltante 5');await screenshot('grilla');
+ await click('Asignación de Pedidos');await fill('Camión de evaluación','Camión ejemplo A');await fill('Jabas a asignar','15');await click('Asignar parte');await contains('Camión ejemplo A · 15 jabas');
+ await fill('Camión de evaluación','Camión ejemplo B');await fill('Jabas a asignar','10');await click('Asignar parte');await contains('Saldo por asignar: 0');await screenshot('asignacion');
+ await click('Pesadas');await evalFn(()=>{const e=document.querySelector('select[aria-label="Asignación para pesada"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,e.options[1].value);e.dispatchEvent(new Event('change',{bubbles:true}))});
+ await fill('Jabas pesadas','8');await fill('Peso bruto simulado','80');await fill('Tara total simulada','8');await click('Registrar captura simulada · balanza 1');await contains('Camión ejemplo A · 8 jabas');await contains('neto 72 kg');
+ await evalFn(()=>{const e=document.querySelector('select[aria-label="Asignación para pesada"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,e.options[2].value);e.dispatchEvent(new Event('change',{bubbles:true}))});await fill('Jabas pesadas','4');await fill('Peso bruto simulado','40');await fill('Tara total simulada','4');await click('Balanza 2 simulada');await click('Registrar captura simulada · balanza 2');await contains('Camión ejemplo B · 4 jabas');await contains('neto 36 kg');await screenshot('pesadas');
+ assert.equal(await evalFn(()=>document.body.textContent.includes('Pesadas simuladas 12')),true);assert.deepEqual(errors,[]);
+ console.log(`F2_LIVE22_DEMO_BROWSER_PASS: ${width}x${height}, fixture-only 30→25→30/25/5→15+10→8+4 simulated`);
+}finally{socket?.close();server.close();if(browser.exitCode===null){const done=new Promise(ok=>browser.once('exit',ok));browser.kill();await done;}const base=resolve(tmpdir())+sep,target=resolve(profile);if(!target.startsWith(base)||!target.slice(base.length).startsWith('aveliza-live22-demo-'))throw Error('temporary path mismatch');await rm(target,{recursive:true,force:true,maxRetries:5,retryDelay:300});}

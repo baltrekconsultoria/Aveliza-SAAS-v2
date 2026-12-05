@@ -148,3 +148,7 @@
     overscroll-behavior: contain;
   }
 }
+
+/* Keep demand text legible against the light grid inside the inherited NET-08 theme. */
+.warehouse-t2-qa .f2-sales-demand-grid :is(h2,p,th,td,span) { color: #172333; }
+.warehouse-t2-qa .f2-sales-demand-grid button:disabled { color: #475569; }

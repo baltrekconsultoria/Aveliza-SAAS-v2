@@ -1,17 +1,23 @@
+import {useEffect,useState} from 'react';
 import type {ScaleReading} from './types';
 
-export type EvaluationAssignment={id:string;orderId:string;lineId:string;label:string;trailer:string;crates:number;crate:string};
-export type EvaluationCapture={id:string;assignmentId:string;orderId:string;lineId:string;assignmentLabel:string;trailer:string;crate:string;crates:number;tarePerCrate:number;gross:number;net:number;scaleId:string;capturedAt:string;source:'simulator';incidence?:boolean};
+export type EvaluationAssignment={id:string;orderId:string;lineId:string;label:string;customer?:string;trailer:string;crates:number;crate:string};
+export type EvaluationCapture={id:string;assignmentId:string;orderId:string;lineId:string;assignmentLabel:string;customer?:string;trailer:string;crate:string;crates:number;tarePerCrate:number;gross:number;net:number;scaleId:string;capturedAt:string;source:'simulator';incidence?:boolean};
 export type ConnectedSimulation={assignments:readonly EvaluationAssignment[];captures:readonly EvaluationCapture[];readings:readonly ScaleReading[];capture:(assignmentId:string,reading:ScaleReading,crates:number,tare:number)=>string|null;allowDiscrepancy?:boolean;selectedAssignmentId?:string|null;onSelectAssignment?:(id:string|null)=>void};
 /** Uses the original HMI ticket band layout without introducing QA destinations. */
 export function WarehouseT2ConnectedTickets({model}:{model:ConnectedSimulation}){
- const ids=[...new Set(model.captures.map(c=>c.assignmentId))];
- return <section aria-label="Tickets simulados de evaluación" className="hmi-ticket-band flex shrink-0 flex-col gap-2">
+ const [page,setPage]=useState(0);
+ const ids=[...new Set([...model.assignments.map(a=>a.id),...model.captures.map(c=>c.assignmentId)])];
+ const maxPage=Math.max(0,Math.ceil(ids.length/7)-1),visiblePage=Math.min(page,maxPage);
+ const selectedIndex=ids.indexOf(model.selectedAssignmentId??'');
+ useEffect(()=>{if(selectedIndex>=0)setPage(Math.floor(selectedIndex/7));},[model.selectedAssignmentId]);
+ return <section aria-label="Tickets simulados de evaluación" className="hmi-connected-tickets hmi-ticket-band flex shrink-0 flex-col gap-2">
+  {ids.length>7&&<div className="flex items-center gap-2 text-xs text-zinc-900"><button type="button" className="rounded border px-2 py-1" disabled={visiblePage===0} onClick={()=>setPage(visiblePage-1)}>Listas anteriores</button><span>Página {visiblePage+1} de {maxPage+1}</span><button type="button" className="rounded border px-2 py-1" disabled={visiblePage===maxPage} onClick={()=>setPage(visiblePage+1)}>Listas siguientes</button></div>}
   <div className="hmi-ticket-positions min-w-0 overflow-x-auto pb-1"><div className="hmi-ticket-grid grid min-w-[1100px] grid-cols-7 gap-1.5 xl:min-w-0">
-   {Array.from({length:7},(_,i)=>{const id=ids[i],items=model.captures.filter(c=>c.assignmentId===id),first=items[0];return <article key={id??i} className="hmi-ticket-card flex min-h-[236px] flex-col rounded-sm border border-slate-600 bg-slate-900">
-    <header className="border-b border-slate-600 bg-slate-800 px-1.5 py-1.5"><p className="text-[10px] font-extrabold uppercase text-slate-200">Ticket {i+1} · simulado</p></header>
-    <div className="hmi-ticket-body flex flex-1 flex-col p-1.5 text-xs text-slate-100">{first?<><b>{first.assignmentLabel}</b><span>Tráiler: {first.trailer} · ingresado</span><span>Pesadas: {items.length}</span>{items.some(item=>item.incidence)&&<strong role="status">Incidencia de evaluación: pesada supera asignación; requiere revisión.</strong>}<span>Jabas: {items.reduce((n,c)=>n+c.crates,0)}</span><span>Bruto: {items.reduce((n,c)=>n+c.gross,0).toFixed(2)} kg simulados</span><span>Tara: {items.reduce((n,c)=>n+c.tarePerCrate*c.crates,0).toFixed(2)} kg simulados</span><span>Neto: {items.reduce((n,c)=>n+c.net,0).toFixed(2)} kg simulados</span></>:<span>Sin capturas simuladas</span>}</div>
+   {Array.from({length:7},(_,i)=>{const id=ids[visiblePage*7+i],assignment=model.assignments.find(a=>a.id===id),items=model.captures.filter(c=>c.assignmentId===id),first=items[0],total=items.reduce((n,c)=>n+c.crates,0);return <article key={id??'empty-'+i} className="hmi-ticket-card flex min-h-[236px] flex-col rounded-sm border border-slate-600 bg-slate-900">
+    <header className="border-b border-slate-600 bg-slate-800 px-1.5 py-1.5"><p className="text-[10px] font-extrabold uppercase text-slate-200">Lista {visiblePage*7+i+1} · evaluación</p></header>
+    <div className="hmi-ticket-body flex flex-1 flex-col p-1.5 text-xs text-slate-100">{assignment||first?<>{assignment&&model.onSelectAssignment&&<button type="button" className="min-h-11 rounded border border-cyan-700 bg-white px-1 text-left font-bold text-cyan-950" aria-pressed={model.selectedAssignmentId===id} onClick={()=>model.onSelectAssignment?.(id??null)}>Seleccionar {assignment.customer??'cliente no informado'}</button>}{!assignment&&<span>Cliente: {first?.customer??'no informado'}</span>}<b>{assignment?.label??first?.assignmentLabel}</b>{!assignment&&<strong>Asignación ya no disponible; se conserva la lectura.</strong>}<span>Tráiler: {assignment?.trailer??first?.trailer} · ingresado</span>{assignment&&<span>Programadas: {assignment.crates} jabas</span>}{items.length>0?<><span>Jabas registradas: {total}</span><span>Neto: {items.reduce((n,c)=>n+c.net,0).toFixed(2)} kg simulados</span></>:<span>Sin capturas simuladas</span>}{assignment&&<span>Pendiente provisional: {Math.max(0,assignment.crates-total)} jabas</span>}{(items.some(item=>item.incidence)||(assignment&&total>assignment.crates))&&<strong role="status">Incidencia de evaluación: pesada supera asignación; requiere revisión.</strong>}{items.length>0&&<><span>Pesadas simuladas: {items.length}</span><span>Bruto: {items.reduce((n,c)=>n+c.gross,0).toFixed(2)} kg simulados</span><span>Tara: {items.reduce((n,c)=>n+c.tarePerCrate*c.crates,0).toFixed(2)} kg simulados</span></>}</>:<span>Sin capturas simuladas</span>}</div>
    </article>})}
-  </div></div>{ids.length>7&&<p className="text-xs text-zinc-900">Hay {ids.length-7} tickets adicionales; consulte su asignación en el panel de evaluación.</p>}
+  </div></div>
  </section>;
 }

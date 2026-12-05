@@ -246,6 +246,11 @@
     gap: .25rem;
   }
 
+  [data-weighing-focus="active"] .hmi-connected-tickets .hmi-ticket-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   [data-weighing-focus="active"] .hmi-ticket-body > .font-mono {
     color: #153b4c;
   }

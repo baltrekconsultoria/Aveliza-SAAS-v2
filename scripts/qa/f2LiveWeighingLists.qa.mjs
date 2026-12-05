@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost/'});
+for(const key of ['window','document','navigator','HTMLElement','Element','Node','Event','MouseEvent'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const React=await import('react'),{createRoot}=await import('react-dom/client');
+const {WarehouseT2ConnectedTickets}=await import('../../src/features/warehouseT2/WarehouseT2ConnectedSimulation.tsx');
+const {act}=React,root=createRoot(document.getElementById('root'));
+const assignments=Array.from({length:8},(_,i)=>({id:'a'+i,orderId:'o'+i,lineId:'l'+i,customer:'Cliente '+i,label:'Pedido '+i+' · Producto '+i,trailer:'Camión '+i,crates:10,crate:'ejemplo'}));
+const captures=[{id:'c1',assignmentId:'a0',orderId:'o0',lineId:'l0',assignmentLabel:'Pedido 0 · Producto 0',customer:'Cliente 0',trailer:'Camión 0',crate:'ejemplo',crates:4,tarePerCrate:1,gross:40,net:36,scaleId:'BAL-01',capturedAt:'2026-01-01T00:00:00Z',source:'simulator'}];
+let selected=null;const model={assignments,captures,readings:[],capture:()=>null,selectedAssignmentId:'a0',onSelectAssignment:id=>{selected=id}};
+await act(async()=>root.render(React.createElement(WarehouseT2ConnectedTickets,{model})));
+assert.match(document.body.textContent,/Cliente 0/);assert.match(document.body.textContent,/Programadas: 10/);assert.match(document.body.textContent,/Pendiente provisional: 6/);assert.match(document.body.textContent,/Neto: 36.00 kg simulados/);assert.doesNotMatch(document.body.textContent,/Cliente 7/);
+await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Listas siguientes').click());assert.match(document.body.textContent,/Cliente 7/);await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Seleccionar Cliente 7').click());assert.equal(selected,'a7');
+await act(async()=>root.render(React.createElement(WarehouseT2ConnectedTickets,{model:{...model,assignments:[],selectedAssignmentId:null}})));assert.match(document.body.textContent,/Asignación ya no disponible; se conserva la lectura/);assert.match(document.body.textContent,/Cliente: Cliente 0/);assert.match(document.body.textContent,/Neto: 36.00 kg simulados/);
+await act(async()=>root.unmount());dom.window.close();console.log('F2_LIVE_WEIGHING_LISTS_PASS');

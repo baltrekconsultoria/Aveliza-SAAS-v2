@@ -3,14 +3,15 @@ import {createServer} from 'vite';
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
 try{
  const {distribute,assign,assignMany,capture,totals,transfer,release,reorder}=await server.ssrLoadModule('/src/f2Live22Demo/model.ts');
- const {initialSession,adjustDemo,planningDemo,resourceDemo}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
+ const {initialSession,adjustDemo,planningDemo,resourceDemo,redistributeDemo,withDemoSnapshot}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
  const {initialDemo}=await server.ssrLoadModule('/src/f2Live22Demo/fixture.ts');
  let session=initialSession(initialDemo);const policy={simulation:true,actor:'Ejemplo',role:'weigher',permissions:['adjust_load'],blocked:false,later_movement:false};
  session=adjustDemo(session,policy,25,'Ajuste de ejemplo','a1','2026-01-01T12:00:00Z').session;
  assert.equal(session.snapshot.supplies[0].adjusted,30);assert.equal(planningDemo(session).supplies[0].adjusted,25);assert.equal(session.events.adjustments[0].difference,-5);
  let s=session.snapshot;assert.equal(s.supplies[0].guide,30);assert.equal(s.demands[0].original,30);
  s=distribute(s,25).state;assert.equal(totals(s).missing,5);assert.equal(s.demands[0].original,30);
- session={...session,snapshot:s};assert.equal(resourceDemo(session).resources[0].planning_remaining,0);assert.equal(adjustDemo(session,policy,24,'Ajuste insuficiente','a2','2026-01-01T12:01:00Z').ok,false);
+ session=withDemoSnapshot(session,s);assert.equal(resourceDemo(session).resources[0].planning_remaining,0);assert.equal(adjustDemo(session,policy,24,'Ajuste insuficiente','a2','2026-01-01T12:01:00Z').ok,false);
+ const redistributed=redistributeDemo(session,{...policy,permissions:['redistribute']},'distribucion','linea-ruta-ficticia-b','Ejemplo','r1','2026-01-01T12:02:00Z');assert.equal(redistributed.ok,true);assert.equal(redistributed.session.snapshot.demands[0].original,30);assert.equal(redistributed.session.bindings[0].routeLineId,'linea-ruta-ficticia-b');assert.equal(session.bindings[0].routeLineId,'linea-ruta-ficticia');assert.equal(resourceDemo(redistributed.session).resources[1].planning_remaining,0);
  let multi=structuredClone(s);multi.demands.push({...multi.demands[0],id:'demanda-2',sourceLineId:'linea-2',orderId:'pedido-2',original:7});multi.distributions.push({...multi.distributions[0],id:'distribucion-2',demandId:'demanda-2',quantity:7});
  let index=0;const batch=assignMany(multi,'CAMIÓN Z',['distribucion','distribucion-2'],()=>`lote-${++index}`);assert.equal(batch.ok,true);assert.equal(batch.state.assignments.length,2);assert.equal(batch.baseVersion,multi.version);assert.equal(multi.assignments.length,0);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion','no-existe'],()=>`bad-${++index}`).ok,false);assert.equal(multi.assignments.length,0);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion','distribucion'],()=>`dup-${++index}`).ok,false);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion'],()=>`old-${++index}`,multi.version-1).ok,false);
  multi=assign(multi,'multi-a','CAMIÓN A',3,multi.version,'distribucion').state;multi=assign(multi,'multi-b','CAMIÓN A',4,multi.version,'distribucion-2').state;

@@ -51,9 +51,12 @@ export function evaluateSyntheticResources(s,bindings,equivalences) {
   const d=snap.distributions.find(x=>x.id===b.distributionId),src=snap.supplies.find(x=>x.routeLineId===b.routeLineId);
   if(!d||!src||!Number.isSafeInteger(b.quantity)||b.quantity<1)fail('binding invalid');
   if(!src.component||src.component!==d.component||src.unit!==d.unit||src.day!==d.day)fail('resource dimensions mismatch');
-  const direct=src.product===d.product&&src.supplier===d.supplier;
+  const keyValid=k=>k&&['farm','bird','price_category','product'].every(x=>typeof k[x]==='string'&&k[x].trim());
+  if(!keyValid(src.functionalKey)||!keyValid(d.functionalKey))fail('functional key missing');
+  const sameKey=['farm','bird','price_category','product'].every(k=>src.functionalKey[k]===d.functionalKey[k]);
+  const direct=src.product===d.product&&src.supplier===d.supplier&&sameKey;
   if(!direct){const e=equivalences.find(x=>x.id===b.equivalenceId);
-   if(!e||e.simulation!==true||e.approved!==true||e.day!==snap.day||e.sourceProduct!==d.product||e.sourceSupplier!==d.supplier||e.targetProduct!==src.product||e.targetSupplier!==src.supplier||e.component!==d.component||e.unit!==d.unit||!e.functionalKey||!['farm','bird','price_category','product'].every(k=>typeof e.functionalKey[k]==='string'&&e.functionalKey[k].trim()))fail('explicit equivalence required');
+   if(!e||e.simulation!==true||e.approved!==true||e.day!==snap.day||e.sourceProduct!==d.product||e.sourceSupplier!==d.supplier||e.targetProduct!==src.product||e.targetSupplier!==src.supplier||e.component!==d.component||e.unit!==d.unit||!keyValid(e.sourceKey)||!keyValid(e.targetKey)||!['farm','bird','price_category','product'].every(k=>e.sourceKey[k]===d.functionalKey[k]&&e.targetKey[k]===src.functionalKey[k]))fail('explicit equivalence required');
   }
   const sum=(sums.get(src.routeLineId)||0)+b.quantity,distributed=(byDist.get(d.id)||0)+b.quantity;
   if(!Number.isSafeInteger(sum)||!Number.isSafeInteger(distributed))fail('quantity overflow');
@@ -70,11 +73,11 @@ export function captureSyntheticProgram(s,expected,ctx,event) {
  if(s.day_state==='closed'||s.list_state==='closed')fail('program closed; rule pending');
  const history=s.program_history??[];if(!Array.isArray(history))fail('history invalid');
  if(history.some(x=>x.id===event.id))fail('duplicate revision id');
- for(let i=0;i<history.length;i++)if(!Number.isSafeInteger(history[i].revision)||(i&&history[i].revision<=history[i-1].revision)||history[i].previous_revision!==(i?history[i-1].revision:null))fail('history chain invalid');
+ for(let i=0;i<history.length;i++)if(!Number.isSafeInteger(history[i].revision)||history[i].day!==s.snapshot.day||history[i].revision>s.snapshot.version||(i&&history[i].revision<=history[i-1].revision)||history[i].previous_revision!==(i?history[i-1].revision:null))fail('history chain invalid');
  const next=structuredClone(s),revision=s.snapshot.version+1;
  const source_revisions=s.snapshot.demands.map(d=>({order_id:d.orderId,line_id:d.sourceLineId,component:d.component,revision:d.sourceRevision}));
  const row={id:event.id,revision,previous_revision:history.length?history[history.length-1].revision:null,day:s.snapshot.day,actor:ctx.actor,reason:event.reason,occurred_at:event.occurred_at,source_revisions,
-  distributions:structuredClone(s.snapshot.distributions),assignments:structuredClone(s.snapshot.assignments),sequences:structuredClone(s.snapshot.sequences??{zones:null,trucks:null,orders:null})};
+  demand:structuredClone(s.snapshot.demands),distributions:structuredClone(s.snapshot.distributions),assignments:structuredClone(s.snapshot.assignments),sequences:structuredClone(s.snapshot.sequences??{zones:null,trucks:null,orders:null})};
  next.snapshot.version=revision;next.program_history=[...structuredClone(history),row];return next;
 }
 export function readSyntheticProgram(s,revision=null) {

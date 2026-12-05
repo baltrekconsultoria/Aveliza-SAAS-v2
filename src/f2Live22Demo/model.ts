@@ -24,13 +24,6 @@ export function addExampleOrder(s:DemoState,id:string,version=s.version):Result{
  const nextDistribution={...distribution,id:'distribucion-'+id,demandId:id,quantity:0};
  return accept({...s,version:s.version+1,demands:[...s.demands,demand],distributions:[...s.distributions,nextDistribution]});
 }
-export function adjustPurchase(s:DemoState,crates:number,product=s.supplies[0].product,crateType=s.supplies[0].crateType,version=s.version):Result{
- if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');
- if(!valid(crates)||!product.trim())return fail('Ingrese un producto y jabas enteras no negativas.');
- if(s.distributions.some(d=>d.quantity>0)&&product!==s.supplies[0].product)return fail('El cambio de producto con distribución previa requiere una decisión funcional.');
- if(s.weighings.length)return fail('La corrección después de pesar está pendiente de definir.');
- return accept({...s,version:s.version+1,supplies:s.supplies.map((x,i)=>i===0?{...x,adjusted:crates,product,crateType}:x)});
-}
 export function distribute(s:DemoState,crates:number,version=s.version,distributionId=s.distributions[0]?.id):Result{
  if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');
  if(!valid(crates))return fail('Ingrese jabas enteras no negativas.');

@@ -21,6 +21,67 @@ function civilDay(v) {
  if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
  const d=new Date(v+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;
 }
+/* Deriva una copia de evaluación; no actualiza origen ni implica saldo físico.
+   El evaluador no vincula distribuciones a una línea T1 ni comprueba su límite. */
+export function projectSyntheticPlanning(s) {
+ if(s?.simulation!==true||!s.snapshot||!s.events)fail('synthetic context required');
+ evaluate(s.snapshot);projectOperationalEvents(s.snapshot,s.events);
+ const next=structuredClone(s.snapshot),last=new Map();
+ for(const e of s.events.adjustments) {
+  const source=next.supplies.find(x=>x.routeLineId===e.route_line_id&&x.purchaseItemId===e.purchase_line_id);
+  if(!source||e.original!==source.guide||!Number.isSafeInteger(e.revision)||e.revision<1||e.revision>s.snapshot.version||!Number.isSafeInteger(e.adjusted)||e.adjusted<0)fail('adjustment provenance invalid');
+  const previous=last.get(source.routeLineId);
+  if(previous&&e.revision<=previous.revision)fail('adjustment revision invalid');
+  const expected=previous?previous.adjusted:source.adjusted;
+  if(e.previous!==expected||e.difference!==e.adjusted-source.guide||e.change!==e.adjusted-expected)fail('adjustment chain invalid');
+  last.set(source.routeLineId,e);
+ }
+ next.supplies=next.supplies.map(x=>({...x,adjusted:last.get(x.routeLineId)?.adjusted??x.adjusted}));
+ return {snapshot:next,projection:evaluate(next),adjustment_history:structuredClone(s.events.adjustments),
+  allocation_vs_supply:'not_validated',availability:'not_accredited'};
+}
+/* Resource linkage is fixture-only and requires exact certified identifiers,
+   not labels. It limits planning capacity, never physical availability. */
+export function evaluateSyntheticResources(s,bindings,equivalences) {
+ const p=projectSyntheticPlanning(s),snap=p.snapshot;
+ if(!Array.isArray(bindings)||!Array.isArray(equivalences))fail('resource bindings missing');
+ const sums=new Map(),byDist=new Map(),seen=new Set();
+ for(const b of bindings){
+  if(!b||typeof b.id!=='string'||!b.id||seen.has(b.id))fail('duplicate binding');seen.add(b.id);
+  const d=snap.distributions.find(x=>x.id===b.distributionId),src=snap.supplies.find(x=>x.routeLineId===b.routeLineId);
+  if(!d||!src||!Number.isSafeInteger(b.quantity)||b.quantity<1)fail('binding invalid');
+  if(!src.component||src.component!==d.component||src.unit!==d.unit||src.day!==d.day)fail('resource dimensions mismatch');
+  const direct=src.product===d.product&&src.supplier===d.supplier;
+  if(!direct){const e=equivalences.find(x=>x.id===b.equivalenceId);
+   if(!e||e.simulation!==true||e.approved!==true||e.day!==snap.day||e.sourceProduct!==d.product||e.sourceSupplier!==d.supplier||e.targetProduct!==src.product||e.targetSupplier!==src.supplier||e.component!==d.component||e.unit!==d.unit||!e.functionalKey||!['farm','bird','price_category','product'].every(k=>typeof e.functionalKey[k]==='string'&&e.functionalKey[k].trim()))fail('explicit equivalence required');
+  }
+  const sum=(sums.get(src.routeLineId)||0)+b.quantity,distributed=(byDist.get(d.id)||0)+b.quantity;
+  if(!Number.isSafeInteger(sum)||!Number.isSafeInteger(distributed))fail('quantity overflow');
+  sums.set(src.routeLineId,sum);byDist.set(d.id,distributed);
+ }
+ for(const d of snap.distributions)if((byDist.get(d.id)||0)!==d.quantity)fail('distribution binding incomplete');
+ for(const x of snap.supplies)if((sums.get(x.routeLineId)||0)>x.adjusted)fail('planning capacity exceeded');
+ return {coverage:'fixture_only',resources:snap.supplies.map(x=>({route_line_id:x.routeLineId,planned:x.guide,adjusted:x.adjusted,distributed:sums.get(x.routeLineId)||0,planning_remaining:x.adjusted-(sums.get(x.routeLineId)||0),received:'not_accredited',physical_availability:'not_accredited'}))};
+}
+
+/* Append a detached snapshot; caller persists atomically only in a future backend. */
+export function captureSyntheticProgram(s,expected,ctx,event) {
+ validate(s,expected,ctx,'program');metadata(event,ctx);
+ if(s.day_state==='closed'||s.list_state==='closed')fail('program closed; rule pending');
+ const history=s.program_history??[];if(!Array.isArray(history))fail('history invalid');
+ if(history.some(x=>x.id===event.id))fail('duplicate revision id');
+ for(let i=0;i<history.length;i++)if(!Number.isSafeInteger(history[i].revision)||(i&&history[i].revision<=history[i-1].revision)||history[i].previous_revision!==(i?history[i-1].revision:null))fail('history chain invalid');
+ const next=structuredClone(s),revision=s.snapshot.version+1;
+ const source_revisions=s.snapshot.demands.map(d=>({order_id:d.orderId,line_id:d.sourceLineId,component:d.component,revision:d.sourceRevision}));
+ const row={id:event.id,revision,previous_revision:history.length?history[history.length-1].revision:null,day:s.snapshot.day,actor:ctx.actor,reason:event.reason,occurred_at:event.occurred_at,source_revisions,
+  distributions:structuredClone(s.snapshot.distributions),assignments:structuredClone(s.snapshot.assignments),sequences:structuredClone(s.snapshot.sequences??{zones:null,trucks:null,orders:null})};
+ next.snapshot.version=revision;next.program_history=[...structuredClone(history),row];return next;
+}
+export function readSyntheticProgram(s,revision=null) {
+ if(s?.simulation!==true||!Array.isArray(s.program_history))fail('history missing');
+ const row=revision===null?s.program_history.at(-1):s.program_history.find(x=>x.revision===revision);
+ if(!row)fail('revision missing');return structuredClone(row);
+}
 export function adjustSyntheticLoad(s,expected,ctx,event) {
  validate(s,expected,ctx,'adjust_load');metadata(event,ctx);
  if(s.day_state==='closed'||s.list_state==='closed')fail('adjustment closed; rule pending');

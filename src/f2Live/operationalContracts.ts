@@ -21,3 +21,33 @@ export function unavailableOperationalServices():OperationalServices {
  const unavailable=async <T>():Promise<OperationalResult<T>>=>({ok:false,error:{kind:'unavailable',message:'Operación pendiente de contrato y autorización acreditados.'}});
  return {purchases:unavailable,program:unavailable,changeProgram:unavailable};
 }
+
+/** UI isolation only. The server must enforce identity, scope and all permissions. */
+export type OperationalScope={actorId:string;generation:number};
+export function sessionBoundOperationalServices(
+ upstream:OperationalServices,
+ currentScope:()=>OperationalScope|null,
+ onAuthorizationLost:()=>void,
+):OperationalServices {
+ const denied=():OperationalResult<never>=>({ok:false,error:{kind:'unauthorized',message:'La sesión o el alcance ya no están disponibles.'}});
+ async function guarded<T>(operation:()=>Promise<OperationalResult<T>>):Promise<OperationalResult<T>>{
+  const before=currentScope();
+  if(!before?.actorId||!Number.isSafeInteger(before.generation))return denied();
+  const actorId=before.actorId,generation=before.generation;
+  const same=()=>{const now=currentScope();return !!now&&now.actorId===actorId&&now.generation===generation;};
+  try{
+   const result=await operation();
+   if(!same())return denied();
+   if(result.ok===false&&result.error.kind==='unauthorized')onAuthorizationLost();
+   return result;
+  }catch{
+   if(!same())return denied();
+   return {ok:false,error:{kind:'network',message:'No se pudo consultar el servicio. Vuelva a intentarlo.'}};
+  }
+ }
+ return {
+  purchases:day=>guarded(()=>upstream.purchases(day)),
+  program:day=>guarded(()=>upstream.program(day)),
+  changeProgram:(context,command)=>guarded(()=>upstream.changeProgram(context,command)),
+ };
+}

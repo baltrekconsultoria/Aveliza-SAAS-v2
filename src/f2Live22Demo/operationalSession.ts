@@ -1,4 +1,4 @@
-import {adjustSyntheticLoad,captureSyntheticProgram,projectSyntheticPlanning,recordSyntheticReceipt,voidSyntheticWeighing} from './synthetic-commands.mjs';
+import {adjustSyntheticLoad,captureSyntheticProgram,evaluateSyntheticResources,projectSyntheticPlanning,recordSyntheticReceipt,voidSyntheticWeighing} from './synthetic-commands.mjs';
 import type {DemoState} from './model';
 
 /** Isolated evaluation state; these controls are not authentication or authorization. */
@@ -10,6 +10,12 @@ export type DemoPolicy={simulation:true;actor:string;role:'weigher'|'logistics_s
 export type SessionResult={ok:true;session:DemoSession}|{ok:false;message:string};
 export function initialSession(snapshot:DemoState):DemoSession{return {simulation:true,snapshot,events:{adjustments:[],receipts:[],corrections:[]},program_history:[],list_state:'open',day_state:'open'};}
 export function planningDemo(session:DemoSession):DemoState{return projectSyntheticPlanning(session).snapshot as DemoState;}
+/** Explicit fixture-only mapping: every distribution uses the one synthetic route line. */
+export function resourceDemo(session:DemoSession){
+ const routeLineId=session.snapshot.supplies[0].routeLineId;
+ const bindings=session.snapshot.distributions.filter(d=>d.quantity>0).map(d=>({id:'fixture-'+d.id,distributionId:d.id,routeLineId,quantity:d.quantity}));
+ return evaluateSyntheticResources(session,bindings,[]);
+}
 function failure(error:unknown):SessionResult{
  const text=error instanceof Error?error.message:'';
  const message=text.includes('version')?'La revisión cambió; vuelva a intentarlo.':text.includes('permission')||text.includes('blocked')?'Operación bloqueada por los permisos simulados.':text.includes('supervisor')?'Se requiere aprobación simulada de supervisión.':text.includes('higher')||text.includes('correction day')?'Se requiere autorización superior simulada y una fecha posterior.':text.includes('closed')?'El estado simulado de lista o jornada bloquea esta acción.':text.includes('already voided')?'La pesada ya tiene una anulación simulada.':'No se pudo registrar la operación de evaluación; revise motivo y datos.';
@@ -18,7 +24,7 @@ function failure(error:unknown):SessionResult{
 export function adjustDemo(session:DemoSession,policy:DemoPolicy,amount:number,reason:string,id:string,at:string):SessionResult{
  const supply=session.snapshot.supplies[0];
  if(session.snapshot.weighings.length)return {ok:false,message:'El ajuste posterior a una pesada está pendiente de regla funcional.'};
- try{return {ok:true,session:adjustSyntheticLoad(session,session.snapshot.version,policy,{id,reason,occurred_at:at,purchase_line_id:supply.purchaseItemId,route_line_id:supply.routeLineId,adjusted:amount}) as DemoSession}}catch(error){return failure(error)}
+ try{const next=adjustSyntheticLoad(session,session.snapshot.version,policy,{id,reason,occurred_at:at,purchase_line_id:supply.purchaseItemId,route_line_id:supply.routeLineId,adjusted:amount}) as DemoSession;resourceDemo(next);return {ok:true,session:next}}catch(error){return failure(error)}
 }
 export function recordProgramDemo(session:DemoSession,policy:DemoPolicy,reason:string,id:string,at:string):SessionResult{
  try{return {ok:true,session:captureSyntheticProgram(session,session.snapshot.version,policy,{id,reason,occurred_at:at}) as DemoSession}}catch(error){return failure(error)}

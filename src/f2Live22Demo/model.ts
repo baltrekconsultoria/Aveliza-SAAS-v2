@@ -1,9 +1,10 @@
 import {evaluate,addAssignment,changeDistribution,releaseAssignment,versionedDistributionDTO,moveAssignment,replaceSequences,recordWeighing} from './evaluation-model.mjs';
 /** Synthetic-only adapter around the shared Data evaluator and DTO. */
-type Supply={id:string;day:string;unit:'JABAS';purchaseItemId:string;routeLineId:string;guideProduct:string;product:string;crateType:string|null;supplier:string;trailer:string;guide:number;adjusted:number;received:null};
 type Component='quantity'|'male'|'female';
+type FunctionalKey={farm:string;bird:string;price_category:string;product:string};
+type Supply={id:string;day:string;unit:'JABAS';component:Component;functionalKey:FunctionalKey;purchaseItemId:string;routeLineId:string;guideProduct:string;product:string;crateType:string|null;supplier:string;trailer:string;guide:number;adjusted:number;received:null};
 type Demand={id:string;day:string;unit:'JABAS';component:Component;sourceLineId:string;sourceRevision:string;orderId:string;product:string;supplier:string;original:number};
-type Distribution={id:string;day:string;unit:'JABAS';component:Component;demandId:string;sourceRevision:string;product:string;supplier:string;quantity:number};
+type Distribution={id:string;day:string;unit:'JABAS';component:Component;functionalKey:FunctionalKey;demandId:string;sourceRevision:string;product:string;supplier:string;quantity:number};
 type Assignment={id:string;day:string;unit:'JABAS';component:Component;distributionId:string;truck:string;quantity:number;state?:'active'|'cancelled'};
 type Weighing={id:string;day:string;unit:'JABAS';component:Component;assignmentId:string;quantity:number;grossKg:number;tareKg:number;source:'simulated';scale:string;incidence:boolean;origin:string;capturedAt:string};
 type Sequences={zones:{zoneId:string;position:number}[];trucks:{truckId:string;position:number}[];orders:{truckId:string;orderId:string;position:number}[]};

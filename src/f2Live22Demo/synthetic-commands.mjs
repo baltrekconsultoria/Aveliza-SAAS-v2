@@ -66,6 +66,22 @@ export function evaluateSyntheticResources(s,bindings,equivalences) {
  for(const x of snap.supplies)if((sums.get(x.routeLineId)||0)>x.adjusted)fail('planning capacity exceeded');
  return {coverage:'fixture_only',resources:snap.supplies.map(x=>({route_line_id:x.routeLineId,planned:x.guide,adjusted:x.adjusted,distributed:sums.get(x.routeLineId)||0,planning_remaining:x.adjusted-(sums.get(x.routeLineId)||0),received:'not_accredited',physical_availability:'not_accredited'}))};
 }
+export function replaceSyntheticBindings(s,expected,ctx,event,bindings,equivalences) {
+ validate(s,expected,ctx,'redistribute');metadata(event,ctx);
+ if(s.day_state==='closed'||s.list_state==='closed')fail('redistribution closed; rule pending');
+ if(!Array.isArray(s.bindings)||!Array.isArray(s.equivalences))fail('existing bindings missing');
+ evaluateSyntheticResources(s,s.bindings,s.equivalences);
+ evaluateSyntheticResources(s,bindings,equivalences);
+ const canonical=(rows,dist)=>JSON.stringify(rows.filter(x=>x.distributionId===dist).map(x=>[x.id,x.routeLineId,x.quantity,x.equivalenceId??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+ const affected=s.snapshot.distributions.filter(d=>canonical(s.bindings,d.id)!==canonical(bindings,d.id)).map(d=>d.id);
+ const assigned=new Set(s.snapshot.assignments.filter(a=>affected.includes(a.distributionId)).map(a=>a.id));
+ if(s.snapshot.weighings.some(w=>assigned.has(w.assignmentId)))fail('redistribution after weighing requires reconciliation');
+ const history=s.binding_history??[];if(!Array.isArray(history)||history.some(x=>x.id===event.id))fail('binding history invalid');
+ const n=structuredClone(s);n.snapshot.version++;n.bindings=structuredClone(bindings);n.equivalences=structuredClone(equivalences);
+ n.binding_history=[...structuredClone(history),{id:event.id,revision:n.snapshot.version,previous_revision:s.snapshot.version,
+  day:s.snapshot.day,actor:ctx.actor,reason:event.reason,occurred_at:event.occurred_at,
+  previous_bindings:structuredClone(s.bindings),bindings:structuredClone(bindings)}];return n;
+}
 
 /* Append a detached snapshot; caller persists atomically only in a future backend. */
 export function captureSyntheticProgram(s,expected,ctx,event) {
@@ -109,6 +125,7 @@ export function voidSyntheticWeighing(s,expected,ctx,event) {
  validate(s,expected,ctx,'void_weighing');metadata(event,ctx);
  if(!s.snapshot.weighings.some(w=>w.id===event.voids_weighing_id))fail('weighing missing');
  if(s.events.corrections.some(e=>e.voids_weighing_id===event.voids_weighing_id))fail('already voided');
+ if(s.flow?.returns?.some(e=>e.original_weighing_id===event.voids_weighing_id))fail('physical return requires reconciliation');
  if(s.day_state==='closed') {
   if(ctx.role!=='higher_authority'||ctx.synthetic_approval!=='higher_approved')fail('higher approval required');
   if(!civilDay(event.correction_day)||event.correction_day<=s.snapshot.day)fail('current correction day required');

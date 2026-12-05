@@ -15,6 +15,12 @@
  .demo-root .demo-board .lanes{flex-wrap:nowrap;max-height:calc(100dvh - 390px);overflow:hidden}
  .demo-root .demo-board .lanes>article{overflow-y:auto;max-height:calc(100dvh - 390px)}
 }
-.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > :is(header,nav,.summary,.notice){display:none}
-.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > div:has(#warehouse-t2-weighing-view){display:flex;flex:1;min-block-size:0;overflow:hidden}
-#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) > p{display:none}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root{max-width:none;width:100%;margin:0}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > :is(header,nav,.summary,.notice,details){display:none}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > div:has(#warehouse-t2-weighing-view){display:flex;flex:1;flex-direction:column;min-block-size:0;min-inline-size:0;overflow:hidden}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > div:has(#warehouse-t2-weighing-view) > section:not(#warehouse-t2-weighing-view){display:none}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]){inline-size:100%;min-inline-size:0}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) > :is(label,p,details){display:none}
+@media (min-width:1280px) and (min-height:730px){
+ .demo-root [data-weighing-focus="active"] .hmi-workbench{grid-template-columns:minmax(0,1.75fr) minmax(0,1.2fr)}
+}

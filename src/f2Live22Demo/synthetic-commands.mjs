@@ -76,6 +76,7 @@ export function replaceSyntheticBindings(s,expected,ctx,event,bindings,equivalen
  const affected=s.snapshot.distributions.filter(d=>canonical(s.bindings,d.id)!==canonical(bindings,d.id)).map(d=>d.id);
  const assigned=new Set(s.snapshot.assignments.filter(a=>affected.includes(a.distributionId)).map(a=>a.id));
  if(s.snapshot.weighings.some(w=>assigned.has(w.assignmentId)))fail('redistribution after weighing requires reconciliation');
+ if(s.snapshot.weighings.length&&JSON.stringify(s.equivalences)!==JSON.stringify(equivalences))fail('equivalence change after weighing requires reconciliation');
  const history=s.binding_history??[];if(!Array.isArray(history)||history.some(x=>x.id===event.id))fail('binding history invalid');
  const n=structuredClone(s);n.snapshot.version++;n.bindings=structuredClone(bindings);n.equivalences=structuredClone(equivalences);
  n.binding_history=[...structuredClone(history),{id:event.id,revision:n.snapshot.version,previous_revision:s.snapshot.version,

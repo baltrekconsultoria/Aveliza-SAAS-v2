@@ -28,8 +28,8 @@ export function PurchaseBalanceConnected({actor,role,date}:{actor:string;role:st
  return <section aria-label="Compras consolidadas T1" className="mt-1 text-xs">
   {state.status==='loading'&&<p role="status">Consultando compras autorizadas...</p>}
   {state.status==='unavailable'&&<p>Compras consolidadas: sin alcance acreditado para este perfil.</p>}
-  {state.status==='denied'&&<p role="alert">Compras consolidadas: acceso no autorizado o concesion vencida.</p>}
-  {state.status==='error'&&<p role="alert">No se pudo consultar compras consolidadas. El detalle de rutas permanece disponible.</p>}
+  {state.status==='denied'&&<p role="alert">Compras consolidadas: acceso no autorizado o concesión vencida. Consulte con el responsable de accesos.</p>}
+  {state.status==='error'&&<p role="alert">No se pudo consultar compras consolidadas. La consulta de rutas requiere concesiones vigentes y puede no estar disponible.</p>}
   {state.status==='ready'&&<PurchaseBalanceDraft result={state}/>}
   {state.status!=='loading'&&<button type="button" className="mt-1 rounded border border-slate-500 px-2" onClick={()=>{setState({status:'loading'});setAttempt(n=>n+1);}}>Actualizar compras</button>}
  </section>;

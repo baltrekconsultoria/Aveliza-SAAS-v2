@@ -6,14 +6,14 @@ DO $$ BEGIN
   END IF;
 END $$;
 DO $$ DECLARE r text; BEGIN
- FOREACH r IN ARRAY ARRAY['f30_owner','f30_client'] LOOP
+ FOREACH r IN ARRAY ARRAY['f30_owner','f30_client','f30_scope_manager'] LOOP
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS',r); END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolcanlogin)) THEN RAISE EXCEPTION 'unsafe existing role %',r; END IF;
  END LOOP;
 END $$;
 CREATE SCHEMA f30_lab;
 REVOKE ALL ON SCHEMA f30_lab FROM PUBLIC;
-GRANT USAGE ON SCHEMA f30_lab TO f30_owner, f30_client;
+GRANT USAGE ON SCHEMA f30_lab TO f30_owner, f30_client, f30_scope_manager;
 
 -- session_user represents only an isolated test identity, not a Supabase JWT.
 CREATE TABLE f30_lab.actors (login name PRIMARY KEY, actor uuid UNIQUE NOT NULL, active boolean NOT NULL);
@@ -37,6 +37,7 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 GRANT SELECT ON ALL TABLES IN SCHEMA f30_lab TO f30_owner;
 GRANT UPDATE(revision) ON f30_lab.days TO f30_owner;
+GRANT UPDATE(revoked_at) ON f30_lab.scopes TO f30_owner;
 GRANT INSERT ON f30_lab.history,f30_lab.receipts,f30_lab.audit TO f30_owner;
 GRANT CREATE ON SCHEMA f30_lab TO f30_owner;
 SET LOCAL ROLE f30_owner;
@@ -54,6 +55,20 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM f30_lab.scopes WHERE actor=a AND day=d AND kind=k AND object_id=obj AND revoked_at IS NULL AND expires_at>clock_timestamp()) THEN
    RAISE EXCEPTION 'scope denied' USING ERRCODE='42501';
  END IF;
+END $$;
+
+-- Synthetic administration only: no JWT, no delegated authorization semantics.
+-- Every future source/scope writer must follow the same day-lock protocol.
+CREATE FUNCTION f30_lab.revoke_scope(p_day date,p_actor uuid,p_kind text,p_object text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE affected integer;
+BEGIN
+ IF session_user <> 'f30_scope_admin' THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF;
+ IF p_day IS NULL OR p_actor IS NULL OR p_kind IS NULL OR p_kind NOT IN ('day','demand','resource') OR coalesce(p_object,'')='' THEN RAISE EXCEPTION 'invalid request' USING ERRCODE='22023'; END IF;
+ PERFORM 1 FROM f30_lab.days WHERE day=p_day FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'denied' USING ERRCODE='42501'; END IF;
+ UPDATE f30_lab.scopes SET revoked_at=clock_timestamp() WHERE actor=p_actor AND day=p_day AND kind=p_kind AND object_id=p_object AND revoked_at IS NULL;
+ GET DIAGNOSTICS affected = ROW_COUNT;
+ RETURN affected=1;
 END $$;
 
 CREATE FUNCTION f30_lab.validate(a uuid, d date, payload jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -134,5 +149,6 @@ RESET ROLE;
 REVOKE CREATE ON SCHEMA f30_lab FROM f30_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA f30_lab FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION f30_lab.save(date,integer,uuid,text,jsonb),f30_lab.read(date,integer) TO f30_client;
+GRANT EXECUTE ON FUNCTION f30_lab.revoke_scope(date,uuid,text,text) TO f30_scope_manager;
 REVOKE ALL ON ALL TABLES IN SCHEMA f30_lab FROM PUBLIC,f30_client;
 COMMIT;

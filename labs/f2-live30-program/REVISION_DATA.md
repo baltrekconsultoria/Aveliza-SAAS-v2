@@ -1,0 +1,20 @@
+# Handoff preliminar para Data
+
+Estado: **borrador bloqueado**, ejecutable solo en laboratorio desechable. La lógica toma de f26/f27 la separación demanda/recurso, candado previo a límites, auditoría y aislamiento de propietario sin BYPASSRLS; no incorpora el ledger f27 y no debe considerarse implementación equivalente de sus garantías.
+
+- El payload local usa `day`, `distributions` con `id`, `demandId`, `resourceId`, `sourceRevision`, `quantity`; `assignments` con `id`, `distributionId`, `truck`, `quantity`; y `sequences` con arrays `zones`, `trucks`, `orders`. Este formato es experimental y no constituye el DTO acordado.
+- Persistencia por jornada: reemplazo de instantánea, historial inmutable y replay por actor/petición. El servidor genera revisión, actor, motivo y hora, y toma la demanda desde la tabla sintética. La demanda sin distribuciones aún no se incluye.
+- No existe aún interfaz de actualización de ámbitos ni implementación que garantice su bloqueo simultáneo con escrituras. La comprobación de ámbito se realiza al leer y escribir, no demuestra la carrera de revocación. Tampoco se verifica una autorización individual para cada camión o pedido.
+- Secuencias: se comprueban forma, identificadores no vacíos y unicidad de identidad y posición por ámbito siguiendo el modelo sintético de Data. Falta acreditar relación con pedidos, camiones o zonas autorizadas y validar la semántica de orden real.
+- La identidad `session_user` es un sustituto artificial, no un JWT. Las políticas RLS del propietario son deliberadamente amplias para este fixture; las comprobaciones de ámbito residen en la función. No es modelo de seguridad aceptable sin auditoría y rediseño.
+- Existe una guardia sintética que bloquea cambios de toda la jornada tras una pesada; no modela correcciones ni sus carreras concurrentes. Faltan conciliación de ledger anterior, límites compartidos entre jornadas y restricciones de cantidad fraccionaria. Los roles de fixture deben revisarse también por membresías indirectas y grants preexistentes.
+- El contrato de Data debe decidir restauración histórica ante cambios de fuente: este borrador vuelve a validar fuentes actuales y por tanto puede denegar una revisión anterior. No altera el pasado ni afirma su recuperación garantizada.
+- `02-test.sql` prueba el recorrido 30/25/15+10, replay, conflicto de petición, revisión obsoleta, límites de demanda, recurso y asignación, secuencia duplicada, historial, DML directo, identidad y ámbito vencido, bloqueo tras pesada y revocación secuencial. Falta probar revocación concurrente, rollback completo, RLS exhaustivo, límites entre peticiones, gestión de scopes y manipulación adversaria.
+
+Los datos semilla son totalmente sintéticos. No hay escritura remota, stock físico, recepción, permisos productivos ni activación de la aplicación.
+
+Primera verificación informada por el responsable del clúster aislado: en `127.0.0.1:58491`, base `f2_program_f30_qa2`, terminaron correctamente las versiones anteriores de `01-schema.sql` y `02-test.sql` con `f30 fixture assertions passed`. La primera ejecución detectó un alias ambiguo, corregido antes de esa repetición. Desde entonces los archivos se ampliaron; esa verificación no acredita los cambios posteriores ni certifica concurrencia o seguridad.
+
+Segunda verificación informada por el responsable del clúster: `127.0.0.1:58491`, base `f2_program_f30_qa3`, `01-schema.sql` y `02-test.sql` finalizaron con `f30 fixture assertions passed`. SHA-256 del esquema `1bc82631a3f75963caf9b976941caf28d9b84df89056ef46dacf558112fefaa3`; pruebas `acd9960f360cc6fa29b9af6935a492f82cc85e85164abce1b5b3b793a57a1a3c`. Esta prueba es secuencial y no certifica concurrencia ni seguridad productiva.
+
+En la base nueva `f2_program_f30_qa4` del mismo clúster, `03-race.ps1` observó dos sesiones compitiendo por la misma revisión: una confirmó y la otra recibió `40001`. Verificó una revisión, un registro de auditoría y un recibo. El resultado `F30_RACE_PASS` cubre únicamente esa carrera sintética; no cubre revocación concurrente ni recursos compartidos por distintas jornadas.

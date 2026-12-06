@@ -1,6 +1,7 @@
 // Demo-only projection. Never import from the connected application.
 import {FIXTURE_SCOPE,projectCoverage} from '../../labs/f2-live32a-conciliation/model.mjs';
 
+/** @returns {{status:'unknown'|'review',reason:string}|{status:'ready',assigned:number,weighed:number,baseline:number,pending:number,covered:number,uncovered:number,coverage:string}} */
 export function projectDemoCoverage(session,routeId,attestedPresenceIds){
  const unknown=reason=>({status:'unknown',reason});
  if(session?.simulation!==true||!routeId||!Array.isArray(attestedPresenceIds))return unknown('Falta contexto sintético.');

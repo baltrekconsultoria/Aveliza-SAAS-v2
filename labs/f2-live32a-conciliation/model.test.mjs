@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {totals,observe,reconcile} from './model.mjs';
+const initial=()=>({mode:'synthetic_evaluation',revision:1,sourceRevision:1,capacity:15,conflict:true,programs:[{id:'p',programmed:25,assignments:[{id:'a',assigned:15},{id:'b',assigned:10}]}],weighings:[{id:'w',assignmentId:'a',quantity:8}],history:[{type:'original'}]});
+const change=(programmed,a,b)=>[{programId:'p',programmed,assignments:[{id:'a',assigned:a},{id:'b',assigned:b}]}];
+const opts={simulation:true,allowExample:true};
+test('partial and complete reductions keep original weighing and history',()=>{const s=initial(),p=reconcile(s,1,change(20,12,8),opts);assert.deepEqual(totals(p),{programmed:20,assigned:20,weighed:8,pending:12,deficit:5});assert.equal(p.conflict,true);const done=reconcile(p,2,change(15,8,7),opts);assert.equal(totals(done).deficit,0);assert.equal(done.conflict,true);assert.deepEqual(done.weighings,s.weighings);assert.equal(s.programs[0].programmed,25);assert.equal(done.history.length,3)});
+test('increase, no improvement and changes to weighed quantities are rejected',()=>{const s=initial();assert.throws(()=>reconcile(s,1,change(26,15,10),opts));assert.throws(()=>reconcile(s,1,change(25,15,10),opts));assert.throws(()=>reconcile(s,1,change(15,7,8),opts),/protected weighing/);assert.equal(s.programs[0].programmed,25)});
+test('capacity recovery does not close conflict or modify weighing',()=>{const s=initial(),r=observe(s,25,2);assert.equal(totals(r).deficit,0);assert.equal(r.conflict,true);assert.deepEqual(r.weighings,s.weighings);assert.throws(()=>observe(r,10,1),/stale/)});
+test('explicit synthetic policy and correct revision required',()=>{const s=initial();assert.throws(()=>reconcile(s,1,change(20,12,8)),/not enabled/);assert.throws(()=>reconcile(s,2,change(20,12,8),opts),/stale revision/)});
+test('shared resource and independent blocks remain intact',()=>{const s=initial();s.otherBlocks=['pending_authorization'];s.programs.push({id:'p2',programmed:5,assignments:[{id:'c',assigned:5}]});const next=reconcile(s,1,change(20,12,8),opts);assert.equal(totals(next).deficit,10);assert.equal(next.programs[1].programmed,5);assert.deepEqual(next.otherBlocks,['pending_authorization']);assert.equal(next.conflict,true)});

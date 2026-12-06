@@ -1,0 +1,9 @@
+# F32A — propuesta funcional sintética de conciliación
+
+No es endpoint, autorización, persistencia ni código conectado. `model.mjs` es un ensayo aislado de un solo recurso y una unidad homogénea, con datos ficticios. La operación exige explícitamente `simulation` y `allowExample`; son barreras del ejemplo, no permisos reales. No se incorporó a las vistas ni al artefacto conectado.
+
+La propuesta separa programado, asignado, pesado y pendiente de pesada. Una revisión reduce cantidades programadas y asignaciones sin aumentar otras, no puede rebajar una asignación por debajo de sus pesadas originales y debe reducir el déficit. Rechaza cambios ambiguos u obsoletos sin mutar el estado previo; conserva las pesadas y copia la revisión anterior al historial. Un déficit cero no cierra el conflicto ni elimina otros bloqueos. Una recuperación de capacidad exige versión de ejemplo creciente y tampoco cierra el conflicto.
+
+`node --test labs/f2-live32a-conciliation/model.test.mjs` prueba reducción parcial y final, intento de aumento, protección de pesadas, recuperación y versión obsoleta, condiciones del ensayo y recurso compartido. Ninguna prueba decide prioridades entre pedidos, cancelaciones o modificaciones tras pesadas: las reglas funcionales y los permisos de Roberto siguen pendientes. La estructura no implementa eventos de fuente acreditados, trazabilidad por unidad y recurso real, firma, concurrencia, idempotencia persistente ni controles backend.
+
+En el fixture SQL F32, `observe_capacity` conserva un conflicto ya abierto tanto si una observación iguala como si supera los compromisos. No se ha creado un cierre ni una conciliación SQL. La ejecución QA37 cubrió el escenario mayor; la repetición QA38 cubre igualdad y mayor. No resuelve el bypass a `f31_ledger.save`, que bloquea cualquier instalación.

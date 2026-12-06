@@ -32,20 +32,23 @@ DO $$ DECLARE denied boolean; snap jsonb; BEGIN
  denied:=false; BEGIN PERFORM f32_lab.save_program('p1','2026-12-01','d1','r1','v1',1,15,'[]'); EXCEPTION WHEN check_violation OR invalid_parameter_value THEN denied:=true; END;
  IF NOT denied OR (SELECT revision FROM f31_ledger.program WHERE id='p1')<>1 THEN RAISE EXCEPTION 'conflict failed closed'; END IF;
  IF f32_lab.save_program('p2','2026-12-02','d2','r2','v2',1,9,'[{"order":"o3","truck":"t3","quantity":9}]')<>2 THEN RAISE EXCEPTION 'unaffected resource blocked'; END IF;
- IF f32_lab.observe_capacity('r1',25,true)<>'ok' THEN RAISE EXCEPTION 'restoration failed'; END IF;
+ IF f32_lab.observe_capacity('r1',20,true)<>'conflict' OR NOT (SELECT conflict FROM f32_lab.resource_state WHERE resource_id='r1') THEN RAISE EXCEPTION 'equal capacity cleared conflict without review'; END IF;
+ IF f32_lab.observe_capacity('r1',25,true)<>'conflict' OR NOT (SELECT conflict FROM f32_lab.resource_state WHERE resource_id='r1') THEN RAISE EXCEPTION 'recovery cleared conflict without review'; END IF;
  denied:=false; BEGIN PERFORM f32_lab.save_program('p1','2026-12-01','d1','r1','v1',1,20,'[{"order":"o1","truck":"wrong","quantity":1}]'); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'unknown truck accepted'; END IF;
  denied:=false; BEGIN PERFORM f32_lab.save_program('p1','2026-12-01','d1','r1','v1',1,20,'[{"order":"wrong","truck":"t1","quantity":1}]'); EXCEPTION WHEN insufficient_privilege THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'unknown order accepted'; END IF;
- IF f32_lab.save_program('p1','2026-12-01','d1','r1','v1',1,19,'[{"order":"o1","truck":"t1","quantity":5}]')<>2 THEN RAISE EXCEPTION 'revision failed'; END IF;
+ denied:=false; BEGIN PERFORM f32_lab.save_program('p1','2026-12-01','d1','r1','v1',1,19,'[{"order":"o1","truck":"t1","quantity":5}]'); EXCEPTION WHEN check_violation THEN denied:=true; END;
+ IF NOT denied THEN RAISE EXCEPTION 'recovered capacity unlocked conflict'; END IF;
+ IF f32_lab.save_program('p2','2026-12-02','d2','r2','v2',2,8,'[{"order":"o3","truck":"t3","quantity":5}]')<>3 THEN RAISE EXCEPTION 'unaffected revision failed'; END IF;
  IF (SELECT snapshot FROM f32_lab.program_history WHERE program_id='p1' AND revision=1)<>snap THEN RAISE EXCEPTION 'old snapshot changed'; END IF;
  denied:=false; BEGIN UPDATE f32_lab.program_history SET snapshot='{}' WHERE program_id='p1'; EXCEPTION WHEN object_not_in_prerequisite_state THEN denied:=true; END;
  IF NOT denied THEN RAISE EXCEPTION 'history mutation accepted'; END IF;
 END $$;
 BEGIN;
-SELECT f32_lab.save_program('p1','2026-12-01','d1','r1','v1',2,10,'[]');
+SELECT f32_lab.save_program('p2','2026-12-02','d2','r2','v2',3,7,'[]');
 ROLLBACK;
 DO $$ BEGIN
- IF (SELECT revision FROM f31_ledger.program WHERE id='p1')<>2 OR (SELECT allocated FROM f31_ledger.resource_ledger WHERE resource_id='r1')<>19 OR (SELECT count(*) FROM f32_lab.program_history WHERE program_id='p1')<>2 THEN RAISE EXCEPTION 'rollback failed'; END IF;
+ IF (SELECT revision FROM f31_ledger.program WHERE id='p2')<>3 OR (SELECT allocated FROM f31_ledger.resource_ledger WHERE resource_id='r2')<>8 OR (SELECT count(*) FROM f32_lab.program_history WHERE program_id='p2')<>3 THEN RAISE EXCEPTION 'rollback failed'; END IF;
 END $$;
 SELECT 'F32_PLANNING_SEQUENTIAL_PASS' AS result;

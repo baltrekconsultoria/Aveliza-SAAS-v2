@@ -60,8 +60,10 @@ BEGIN
  IF NOT p_external AND p_quantity<used THEN RAISE EXCEPTION 'adjustment below commitments' USING ERRCODE='22023'; END IF;
  UPDATE f31_ledger.resource SET planned=p_quantity WHERE id=p_resource;
  INSERT INTO f32_lab.resource_state(resource_id,conflict,reason) VALUES(p_resource,p_quantity<used,CASE WHEN p_quantity<used THEN 'external_capacity_below_commitments' ELSE NULL END)
- ON CONFLICT(resource_id) DO UPDATE SET conflict=EXCLUDED.conflict,reason=EXCLUDED.reason;
- RETURN CASE WHEN p_quantity<used THEN 'conflict' ELSE 'ok' END;
+ ON CONFLICT(resource_id) DO UPDATE SET
+  conflict=f32_lab.resource_state.conflict OR EXCLUDED.conflict,
+  reason=CASE WHEN f32_lab.resource_state.conflict THEN f32_lab.resource_state.reason ELSE EXCLUDED.reason END;
+ RETURN CASE WHEN (SELECT conflict FROM f32_lab.resource_state WHERE resource_id=p_resource) THEN 'conflict' ELSE 'ok' END;
 END $$;
 
 CREATE FUNCTION f32_lab.save_program(p_id text,p_day date,p_demand text,p_resource text,p_source_revision text,p_expected integer,p_quantity numeric,p_assignments jsonb) RETURNS integer LANGUAGE plpgsql SET search_path='' AS $$

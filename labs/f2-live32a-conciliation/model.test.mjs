@@ -29,13 +29,22 @@ test('capacity below weighed is inconsistent and never erases evidence',()=>{
  assert.equal(s.status,'inconsistent'); assert.equal(project(s).incidents.at(-1).code,'CAPACITY_BELOW_WEIGHED'); assert.equal(project(s).covered,null); assert.equal(s.readings[0].quantity,10);
 });
 test('independent locks and simulated permissions preserve weighed quantities',()=>{
- let s=createEvaluation({capacity:25,coverageScope:FIXTURE_SCOPE,allocations:[{id:'a',planned:15,locked:true},{id:'b',planned:10}]});
+ let s=createEvaluation({capacity:25,coverageScope:FIXTURE_SCOPE,allocations:[{id:'a',planned:10,locked:true},{id:'b',planned:10},{id:'c',planned:5}]});
  s=recordReading(s,{eventId:'w',assignmentId:'b',quantity:4},ctx);
  assert.throws(()=>adjustUnweighed(s,{eventId:'x1',assignmentId:'a',planned:10},ctx),/locked/);
  assert.throws(()=>adjustUnweighed(s,{eventId:'x2',assignmentId:'b',planned:3},ctx),/weighed/);
  assert.throws(()=>adjustUnweighed(s,{eventId:'x3',assignmentId:'b',planned:8},{mode:'synthetic_evaluation',permissions:{}}),/permission/);
- const revised=adjustUnweighed(s,{eventId:'x4',assignmentId:'b',planned:8},ctx);
- assert.equal(project(revised).weighed,4); assert.equal(s.allocations[1].planned,10);
+ assert.throws(()=>adjustUnweighed(s,{eventId:'x4',assignmentId:'b',planned:8},ctx),/weighed/);
+ const revised=adjustUnweighed(s,{eventId:'x5',assignmentId:'c',planned:3},ctx);
+ assert.equal(project(revised).weighed,4); assert.equal(s.allocations[2].planned,5);
+});
+test('capacity recovery never clears an unresolved excess weighing incident',()=>{
+ let s=recordReading(base(),{eventId:'w',assignmentId:'a',quantity:16},ctx);
+ s=observeCapacity(s,{eventId:'low',capacity:20},ctx);
+ s=observeCapacity(s,{eventId:'high',capacity:25},ctx);
+ assert.equal(s.status,'recovery_pending');
+ assert.throws(()=>confirmRecovery(s,{eventId:'confirm'},ctx),/unresolved weighing incident/);
+ assert.equal(s.readings[0].quantity,16);assert.equal(project(s).incidents[0].code,'WEIGHED_EXCEEDS_ASSIGNED');
 });
 test('recovery requires explicit simulated confirmation and never restores previous planning',()=>{
  let s=observeCapacity(base(),{eventId:'c1',capacity:20},ctx);

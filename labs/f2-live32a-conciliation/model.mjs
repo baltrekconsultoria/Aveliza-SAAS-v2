@@ -116,7 +116,7 @@ export function adjustUnweighed(state, { eventId, assignmentId, planned }, conte
   if (next.status === 'recovery_pending') throw new Error('recovery confirmation pending');
   const weighed = sum(next.readings.filter(r => r.assignmentId === assignmentId), r => r.quantity);
   if (weighed > allocation.planned) throw new Error('assignment incident requires review');
-  if (planned < weighed) throw new Error('cannot modify weighed quantity');
+  if (weighed > 0) throw new Error('weighed assignment requires review');
   if (next.status !== 'normal' && planned > allocation.planned) throw new Error('increase blocked during conflict');
   allocation.planned = planned;
   const p = project(next);
@@ -132,6 +132,7 @@ export function confirmRecovery(state, { eventId }, context) {
   if (next.status !== 'recovery_pending') throw new Error('recovery not pending');
   const p = project(next);
   if (p.planned > next.capacity || p.weighed > next.capacity) throw new Error('capacity still insufficient');
+  if (p.incidents.length) throw new Error('unresolved weighing incident');
   next.status = 'normal';
   return finish(next, event);
 }

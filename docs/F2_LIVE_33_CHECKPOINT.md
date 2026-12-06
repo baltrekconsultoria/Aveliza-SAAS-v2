@@ -10,11 +10,12 @@ El ajuste tras pesada **todavía no está integrado en la demo**: el estado orig
 
 ## Evidencia local
 
-- Nueve pruebas del modelo y cuatro del adaptador; 47 regresiones sintéticas previas y `f2Live22Model.qa.mjs` pasaron.
+- Diez pruebas del modelo y cuatro del adaptador; 47 regresiones sintéticas previas y `f2Live22Model.qa.mjs` pasaron.
 - Compilaciones de demo y perfil conectado pasaron en `dist/f2-live33-demo-check2` y `dist/f2-live33-connected-check`. Son artefactos locales de comprobación, no certificados para publicar.
 - Recorrido sintético de navegador pasó a 1366×768 y 1920×1080, con evidencia en `dist/f2-live33-evidence2`. No acredita recorrido conectado ni datos reales.
 - `npm run lint` global agotó los 4 GB de heap de Node en este equipo; no se presenta como aprobado. El workflow de CI incluye las nuevas pruebas, pero su resultado debe comprobarse por SHA.
 - El primer CI de F33 (`47680995786`, SHA `97538f6`) detectó errores de discriminación de tipos en el adaptador; se corrigió su declaración de retorno y la comprobación TypeScript focalizada de `src/f2Live22Demo/main.tsx` pasó. Es necesario certificar el nuevo SHA; el resultado del primero no se traslada al segundo.
+- A partir de la revisión de Data, el modelo bloquea cualquier cambio de una asignación con pesadas y no confirma una recuperación si persiste una incidencia de sobrepesada. Las lecturas se conservan; los cambios de otras asignaciones sin pesar siguen sujetos a bloqueos y permisos simulados.
 
 ## Contrato y pendientes
 

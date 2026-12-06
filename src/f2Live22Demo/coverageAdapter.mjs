@@ -5,6 +5,7 @@ import {FIXTURE_SCOPE,projectCoverage} from '../../labs/f2-live32a-conciliation/
 export function projectDemoCoverage(session,routeId,attestedPresenceIds){
  const unknown=reason=>({status:'unknown',reason});
  if(session?.simulation!==true||!routeId||!Array.isArray(attestedPresenceIds))return unknown('Falta contexto sintético.');
+ if(session.conciliation_history?.some(h=>h.route_line_id===routeId&&h.conflict==='open'))return {status:'review',reason:'Conflicto de capacidad abierto; cobertura pendiente de conciliación.'};
  const state=session.snapshot,flow=session.flow;
  if(!state||!flow||!Array.isArray(session.bindings))return unknown('No hay vínculos de evaluación.');
  const source=state.supplies.find(s=>s.routeLineId===routeId),presence=flow.presence.filter(p=>p.route_line_id===routeId);

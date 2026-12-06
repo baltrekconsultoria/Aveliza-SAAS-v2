@@ -23,3 +23,7 @@ test('excess in one assignment is not concealed by another assignment',()=>{
  s.snapshot.weighings[0].quantity=11;s.flow.crossdock[0].quantity=11;
  assert.equal(projectDemoCoverage(s,'r',['p']).status,'review');
 });
+test('open capacity conflict prevents reuse of an older presence as coverage',()=>{
+ const s=fixture();s.conciliation_history=[{route_line_id:'r',conflict:'open'}];
+ assert.equal(projectDemoCoverage(s,'r',['p']).status,'review');
+});

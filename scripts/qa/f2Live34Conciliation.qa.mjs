@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
+try{
+ const {initialDemo}=await server.ssrLoadModule('/src/f2Live22Demo/fixture.ts');
+ const {assign,capture,totals}=await server.ssrLoadModule('/src/f2Live22Demo/model.ts');
+ const {initialSession,withDemoSnapshot}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
+ const {conciliateSyntheticUnweighed,captureSyntheticProgram,replaceSyntheticBindings}=await server.ssrLoadModule('/src/f2Live22Demo/synthetic-commands.mjs');
+ let s=structuredClone(initialDemo);s.demands.push({...s.demands[0],id:'d2',orderId:'pedido-2',sourceLineId:'linea-2'});
+ s.distributions[0].quantity=15;s.distributions.push({...s.distributions[0],id:'dist2',demandId:'d2',quantity:10});
+ s=assign(s,'a','CAMION A',15,s.version,'distribucion').state;s=assign(s,'b','CAMION B',10,s.version,'dist2').state;
+ s=capture(s,'w','a',8,80,8,'1').state;
+ const session=withDemoSnapshot(initialSession(initialDemo),s),ctx={simulation:true,actor:'Ejemplo',role:'weigher',permissions:['redistribute','program'],blocked:false,later_movement:false};
+ const event={id:'c1',reason:'Conciliación de ejemplo',occurred_at:'2026-01-01T12:00:00Z',route_line_id:'linea-ruta-ficticia',purchase_line_id:'linea-compra-ficticia',expected_adjusted:30,capacity:20,changes:[{assignment_id:'b',source_revision:'revision-ficticia',release:3}]};
+ const before=structuredClone(session),next=conciliateSyntheticUnweighed(session,s.version,ctx,event);
+ assert.deepEqual(session,before);assert.equal(next.snapshot.version,s.version+1);assert.equal(next.snapshot.assignments.find(x=>x.id==='b').quantity,7);
+ assert.equal(next.snapshot.distributions.find(x=>x.id==='dist2').quantity,7);assert.equal(next.bindings.find(x=>x.distributionId==='dist2').quantity,7);
+ assert.deepEqual(next.snapshot.weighings,s.weighings);assert.equal(totals(next.snapshot).weighed,8);assert.equal(next.conciliation_history[0].after_deficit,2);assert.equal(next.conciliation_history[0].conflict,'open');assert.equal(next.program_history.at(-1).revision,next.snapshot.version);
+ assert.equal(next.conciliation_history[0].previous_revision,s.version);assert.deepEqual(next.conciliation_history[0].previous_bindings,session.bindings);assert.deepEqual(next.conciliation_history[0].bindings,next.bindings);
+ const completed=conciliateSyntheticUnweighed(next,next.snapshot.version,ctx,{...event,id:'c2',changes:[{...event.changes[0],release:2}]});
+ assert.equal(completed.conciliation_history.at(-1).after_deficit,0);assert.equal(completed.conciliation_history.at(-1).conflict,'open');assert.equal(completed.snapshot.assignments.find(x=>x.id==='b').quantity,5);assert.deepEqual(completed.snapshot.weighings,s.weighings);
+ assert.throws(()=>conciliateSyntheticUnweighed(completed,completed.snapshot.version,ctx,{...event,id:'recovered',capacity:30}),/requires review/);assert.equal(completed.snapshot.assignments.find(x=>x.id==='b').quantity,5);
+ assert.throws(()=>captureSyntheticProgram(next,next.snapshot.version,ctx,{...event,id:'bypass'}),/open conflict/);
+ assert.throws(()=>replaceSyntheticBindings(next,next.snapshot.version,ctx,{...event,id:'bypass2'},next.bindings,next.equivalences),/open conflict/);
+ assert.throws(()=>conciliateSyntheticUnweighed(session,s.version,ctx,{...event,id:'bad',changes:[event.changes[0],{assignment_id:'a',source_revision:'revision-ficticia',release:1}]}),/weighed/);
+ assert.throws(()=>conciliateSyntheticUnweighed(session,s.version-1,ctx,event),/version/);assert.throws(()=>conciliateSyntheticUnweighed(session,s.version,{...ctx,blocked:true},event),/blocked/);
+ assert.throws(()=>conciliateSyntheticUnweighed(session,s.version,{...ctx,later_movement:true},event),/blocked/);
+ assert.throws(()=>conciliateSyntheticUnweighed({...session,day_state:'closed'},s.version,ctx,event),/blocked/);
+ assert.throws(()=>conciliateSyntheticUnweighed(session,s.version,ctx,{...event,changes:[{...event.changes[0],source_revision:'old'}]}),/reference/);
+ const over=capture(s,'over','a',10,80,8,'1').state,overSession=withDemoSnapshot(initialSession(initialDemo),over);
+ const overNext=conciliateSyntheticUnweighed(overSession,over.version,ctx,{...event,id:'over-unaffected'});
+ assert.equal(overNext.snapshot.weighings.at(-1).incidence,true);assert.equal(totals(overNext.snapshot).weighed,18);
+ assert.deepEqual(session,before);
+ console.log('F2_LIVE34_CONCILIATION_PASS: one revision, unweighed assignment, preserved weights and atomic rejection');
+}finally{await server.close()}

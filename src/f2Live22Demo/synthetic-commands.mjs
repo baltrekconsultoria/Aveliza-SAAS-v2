@@ -1,12 +1,14 @@
 /* Fixture-only operations. No authentication, PIN, persistence or live use. */
-import {evaluate,projectOperationalEvents} from './evaluation-model.mjs';
+import {evaluate,projectOperationalEvents,releaseAssignment,changeDistribution} from './evaluation-model.mjs';
 const fail=m=>{throw new Error(m)};
-function validate(s,expected,ctx,operation) {
+const conciliationInternal=Symbol('conciliation-internal');
+function validate(s,expected,ctx,operation,internal=false) {
  if(s?.simulation!==true||!s.snapshot||!s.events||!ctx||ctx.simulation!==true)fail('synthetic context required');
  evaluate(s.snapshot);projectOperationalEvents(s.snapshot,s.events);
  if(expected!==s.snapshot.version)fail('version conflict');
  if(typeof ctx.actor!=='string'||!ctx.actor.trim()||!Array.isArray(ctx.permissions)||!ctx.permissions.includes(operation))fail('permission denied');
  if(ctx.blocked===true)fail('operation blocked');
+ if(!internal&&['program','redistribute','adjust_load'].includes(operation)&&s.conciliation_history?.some(x=>x.conflict==='open'))fail('open conflict blocks operation');
  if(!['open','closed'].includes(s.list_state)||!['open','closed'].includes(s.day_state))fail('state unknown');
 }
 function metadata(e,ctx) {
@@ -85,8 +87,8 @@ export function replaceSyntheticBindings(s,expected,ctx,event,bindings,equivalen
 }
 
 /* Append a detached snapshot; caller persists atomically only in a future backend. */
-export function captureSyntheticProgram(s,expected,ctx,event) {
- validate(s,expected,ctx,'program');metadata(event,ctx);
+export function captureSyntheticProgram(s,expected,ctx,event,internal) {
+ validate(s,expected,ctx,'program',internal===conciliationInternal);metadata(event,ctx);
  if(s.day_state==='closed'||s.list_state==='closed')fail('program closed; rule pending');
  const history=s.program_history??[];if(!Array.isArray(history))fail('history invalid');
  if(history.some(x=>x.id===event.id))fail('duplicate revision id');
@@ -101,6 +103,40 @@ export function readSyntheticProgram(s,revision=null) {
  if(s?.simulation!==true||!Array.isArray(s.program_history))fail('history missing');
  const row=revision===null?s.program_history.at(-1):s.program_history.find(x=>x.revision===revision);
  if(!row)fail('revision missing');return structuredClone(row);
+}
+/* Atomic local proposal: only unweighed distributions on one fictional route.
+   It does not grant access or establish physical availability. */
+export function conciliateSyntheticUnweighed(s,expected,ctx,event) {
+ validate(s,expected,ctx,'redistribute',true);metadata(event,ctx);
+ if(ctx.role!=='weigher'||!ctx.permissions.includes('program')||s.day_state!=='open'||s.list_state!=='open'||ctx.later_movement!==false)fail('conciliation blocked');
+ if(!Array.isArray(event.changes)||!event.changes.length||!Number.isSafeInteger(event.capacity)||event.capacity<0||!event.route_line_id||!event.purchase_line_id||!Number.isSafeInteger(event.expected_adjusted))fail('conciliation input invalid');
+ if(new Set(event.changes.map(x=>x.assignment_id)).size!==event.changes.length)fail('duplicate assignment');
+ const supply=projectSyntheticPlanning(s).snapshot.supplies.find(x=>x.routeLineId===event.route_line_id&&x.purchaseItemId===event.purchase_line_id);
+ if(!supply||supply.adjusted!==event.expected_adjusted||event.capacity>supply.adjusted)fail('source version mismatch');
+ const previous=(s.conciliation_history??[]).filter(x=>x.route_line_id===event.route_line_id&&x.conflict==='open').at(-1);
+ if(previous&&previous.capacity!==event.capacity)fail('capacity observation requires review');
+ evaluateSyntheticResources(s,s.bindings,s.equivalences);
+ const before=s.bindings.filter(b=>b.routeLineId===supply.routeLineId).reduce((n,b)=>n+b.quantity,0);
+ const deficit=Math.max(0,before-event.capacity);if(!deficit)fail('no deficit');
+ let snap=structuredClone(s.snapshot),bindings=structuredClone(s.bindings);
+ for(const c of event.changes){
+  if(!c||!Number.isSafeInteger(c.release)||c.release<1||!c.assignment_id||!c.source_revision)fail('change invalid');
+  const a=snap.assignments.find(x=>x.id===c.assignment_id&&x.state!=='cancelled'),d=snap.distributions.find(x=>x.id===a?.distributionId);
+  const matches=bindings.filter(b=>b.distributionId===d?.id);
+  if(!a||!d||d.sourceRevision!==c.source_revision||matches.length!==1||matches[0].routeLineId!==supply.routeLineId||c.release>=a.quantity||c.release>d.quantity)fail('reference invalid');
+  if(snap.weighings.some(w=>snap.assignments.some(x=>x.id===w.assignmentId&&x.distributionId===d.id)))fail('weighed distribution blocked');
+  snap=releaseAssignment(snap,snap.version,a.id,a.quantity-c.release);
+  snap=changeDistribution(snap,snap.version,d.id,d.quantity-c.release);
+  bindings=bindings.flatMap(b=>b.id!==matches[0].id?[b]:b.quantity===c.release?[]:[{...b,quantity:b.quantity-c.release}]);
+ }
+ const after=bindings.filter(b=>b.routeLineId===supply.routeLineId).reduce((n,b)=>n+b.quantity,0),remaining=Math.max(0,after-event.capacity);
+ if(remaining>=deficit)fail('deficit not reduced');
+ // Temporary intermediate versions are never published; one successful command is one revision.
+ snap.version=s.snapshot.version;
+ const candidate={...structuredClone(s),snapshot:snap,bindings};evaluateSyntheticResources(candidate,bindings,candidate.equivalences);
+ const next=captureSyntheticProgram(candidate,expected,ctx,event,conciliationInternal);
+ next.conciliation_history=[...structuredClone(s.conciliation_history??[]),{id:event.id,revision:next.snapshot.version,previous_revision:s.snapshot.version,day:s.snapshot.day,actor:ctx.actor,reason:event.reason,occurred_at:event.occurred_at,route_line_id:supply.routeLineId,capacity:event.capacity,before_deficit:deficit,after_deficit:remaining,conflict:'open',changes:structuredClone(event.changes),previous_bindings:structuredClone(s.bindings),bindings:structuredClone(bindings)}];
+ return next;
 }
 export function adjustSyntheticLoad(s,expected,ctx,event) {
  validate(s,expected,ctx,'adjust_load');metadata(event,ctx);

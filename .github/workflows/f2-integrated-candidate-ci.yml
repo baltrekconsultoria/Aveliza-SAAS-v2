@@ -35,6 +35,7 @@ jobs:
           node --import tsx scripts/qa/f2LiveNavigationVisibility.qa.mjs
           node --import tsx scripts/qa/f2LiveWeighingLists.qa.mjs
           node scripts/qa/f2Live22Model.qa.mjs
+          node scripts/qa/f2Live34Conciliation.qa.mjs
           node --test labs/f2-live32a-conciliation/model.test.mjs
           node --test src/f2Live22Demo/coverageAdapter.test.mjs
           node --test src/f2Live22Demo/evaluation-model.test.mjs

@@ -1,4 +1,4 @@
-import {adjustSyntheticLoad,captureSyntheticProgram,evaluateSyntheticResources,projectSyntheticPlanning,recordSyntheticReceipt,replaceSyntheticBindings,voidSyntheticWeighing} from './synthetic-commands.mjs';
+import {adjustSyntheticLoad,captureSyntheticProgram,conciliateSyntheticUnweighed,evaluateSyntheticResources,projectSyntheticPlanning,recordSyntheticReceipt,replaceSyntheticBindings,voidSyntheticWeighing} from './synthetic-commands.mjs';
 import {recordSyntheticPresence,recordSyntheticCrossdock,recordSyntheticExcessObservation,requestSyntheticReturn,recordSyntheticPhysicalReturn} from './synthetic-physical-flow.mjs';
 import type {DemoState} from './model';
 
@@ -9,7 +9,7 @@ export type ProgramRevision={id:string;revision:number;previous_revision:number|
 type Scale={stable:true;reading_id:string;scale_id:string;origin:string;gross_g:number;tare_g:number;net_g:number};
 type PhysicalEvent={id:string;quantity:number;actor:string;occurred_at:string;reason:string;assignment_id?:string;original_weighing_id?:string;warehouse_id?:string;scale?:Scale;status?:string};
 type Binding={id:string;distributionId:string;routeLineId:string;quantity:number;equivalenceId?:string};
-export type DemoSession={simulation:true;snapshot:DemoState;events:DemoEvents;program_history:ProgramRevision[];bindings:Binding[];equivalences:unknown[];binding_history:Array<{id:string;revision:number;reason:string;actor:string;occurred_at:string}>;flow:{presence:PhysicalEvent[];crossdock:PhysicalEvent[];requests:PhysicalEvent[];returns:PhysicalEvent[];observations:PhysicalEvent[]};list_state:'open'|'closed';day_state:'open'|'closed'};
+export type DemoSession={simulation:true;snapshot:DemoState;events:DemoEvents;program_history:ProgramRevision[];bindings:Binding[];equivalences:unknown[];binding_history:Array<{id:string;revision:number;reason:string;actor:string;occurred_at:string}>;conciliation_history?:Array<{id:string;revision:number;route_line_id:string;capacity:number;before_deficit:number;after_deficit:number;conflict:'open'}>;flow:{presence:PhysicalEvent[];crossdock:PhysicalEvent[];requests:PhysicalEvent[];returns:PhysicalEvent[];observations:PhysicalEvent[]};list_state:'open'|'closed';day_state:'open'|'closed'};
 export type DemoPolicy={simulation:true;actor:string;role:'weigher'|'logistics_supervisor'|'higher_authority';permissions:string[];blocked:boolean;later_movement:boolean;synthetic_approval?:'supervisor_pin_simulated'|'higher_approved'};
 export type SessionResult={ok:true;session:DemoSession;observation?:boolean}|{ok:false;message:string};
 export function initialSession(snapshot:DemoState):DemoSession{const a=snapshot.supplies[0],b=snapshot.supplies[1];return {simulation:true,snapshot,events:{adjustments:[],receipts:[],corrections:[]},program_history:[],bindings:[],equivalences:[{id:'eq-ficticia-b',simulation:true,approved:true,day:snapshot.day,sourceProduct:a.product,sourceSupplier:a.supplier,targetProduct:b.product,targetSupplier:b.supplier,component:a.component,unit:a.unit,sourceKey:a.functionalKey,targetKey:b.functionalKey}],binding_history:[],flow:{presence:[],crossdock:[],requests:[],returns:[],observations:[]},list_state:'open',day_state:'open'};}
@@ -33,6 +33,11 @@ export function adjustDemo(session:DemoSession,policy:DemoPolicy,amount:number,r
 }
 export function recordProgramDemo(session:DemoSession,policy:DemoPolicy,reason:string,id:string,at:string):SessionResult{
  try{return {ok:true,session:captureSyntheticProgram(session,session.snapshot.version,policy,{id,reason,occurred_at:at}) as DemoSession}}catch(error){return failure(error)}
+}
+export function conciliateDemo(session:DemoSession,policy:DemoPolicy,assignmentId:string,release:number,capacity:number,reason:string,id:string,at:string):SessionResult{
+ const a=session.snapshot.assignments.find(x=>x.id===assignmentId),d=session.snapshot.distributions.find(x=>x.id===a?.distributionId),binding=session.bindings.find(x=>x.distributionId===d?.id),supply=planningDemo(session).supplies.find(x=>x.routeLineId===binding?.routeLineId);
+ if(!a||!d||!binding||!supply)return {ok:false,message:'Seleccione una asignación con vínculo de ejemplo vigente.'};
+ try{return {ok:true,session:conciliateSyntheticUnweighed(session,session.snapshot.version,policy,{id,reason,occurred_at:at,route_line_id:supply.routeLineId,purchase_line_id:supply.purchaseItemId,expected_adjusted:supply.adjusted,capacity,changes:[{assignment_id:a.id,source_revision:d.sourceRevision,release}]}) as DemoSession}}catch{return {ok:false,message:'Conciliación rechazada: revise bloqueo, referencia, pesada y cantidades de ejemplo.'}}
 }
 export function presenceDemo(session:DemoSession,policy:DemoPolicy,routeLineId:string,quantity:number,id:string,at:string):SessionResult{
  try{return {ok:true,session:recordSyntheticPresence(physicalScope(session),session.snapshot.version,policy,{id,reason:'Presencia ficticia observada',occurred_at:at,route_line_id:routeLineId,evidence_ref:'observacion-sintetica',quantity}) as DemoSession}}catch(error){return failure(error)}

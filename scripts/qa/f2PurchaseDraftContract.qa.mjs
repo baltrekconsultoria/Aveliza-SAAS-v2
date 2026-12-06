@@ -18,5 +18,10 @@ try{
  assert.equal(joinDraftPurchasePages([first,{...second,items:[{...item(20),commercial_version:2}]}]),null);
  assert.equal(joinDraftPurchasePages([first,{...second,items:[{...item(20),dispatch_date:'2026-12-03'}]}]),null);
  const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');const {PurchaseBalanceDraft}=await server.ssrLoadModule('/src/f2Live/PurchaseBalanceDraft.tsx');const html=renderToStaticMarkup(React.createElement(PurchaseBalanceDraft,{pages:[first,second]}));assert.match(html,/Jabas previstas: 10/);assert.match(html,/Asignacion global o falta de asignacion: No acreditada/);assert.match(html,/Recepcion: No acreditada/);assert.match(html,/no representa toda la jornada/);
+ assert.equal((html.match(/Compra SINT/g)||[]).length,1);assert.equal((html.match(/Jabas previstas: 10/g)||[]).length,21);
+ const twoPurchases=parseDraftPurchasePage(page(0,[item(0),{...item(1),purchase_id:id(4),purchase_code:'SINT-2'}],false,'unverified'),'2026-12-02',0);assert.ok(twoPurchases);
+ const twoHtml=renderToStaticMarkup(React.createElement(PurchaseBalanceDraft,{pages:[twoPurchases]}));assert.equal((twoHtml.match(/Compra SINT/g)||[]).length,2);
+ const changedName=parseDraftPurchasePage(page(0,[item(0),{...item(1),supplier_name:'OTRO ROTULO SINTETICO'}],false,'unverified'),'2026-12-02',0);assert.ok(changedName);
+ const nameHtml=renderToStaticMarkup(React.createElement(PurchaseBalanceDraft,{pages:[changedName]}));assert.match(nameHtml,/PROVEEDOR SINTETICO/);assert.match(nameHtml,/OTRO ROTULO SINTETICO/);
  console.log('F2_DRAFT_PURCHASE_CONTRACT_PASS: identities, pages, duplicates, date, coverage, receipt and unknown allocation');
 }finally{await server.close();}

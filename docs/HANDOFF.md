@@ -42,3 +42,6 @@ Consulta el [roadmap](ROADMAP.md) y el [estado global](PROJECT_STATUS.md). Elige
 | F2 · Balanzas | [Lectura, captura supervisada y recuperación](handoff/F2_SCALES.md) |
 
 Cada frente actualiza su propio handoff. Para mantenimiento y operaciones remotas, aplica [AGENTS.md](../AGENTS.md).
+# F2-LIVE.40A — preparación de entrega
+
+Base `5da26e29db70d67cf3a75d1becccf5745765357e`, CI 47856916341. El ticket identifica como no conciliados los totales originales con incidencia. Se prepararon scripts para construir y verificar por separado el bundle conectado y la demo, y para crear posteriormente staging aislado sin tocar el existente. Procedimiento y matriz: [F2_LIVE_40A_CHECKPOINT.md](F2_LIVE_40A_CHECKPOINT.md). La elegibilidad productiva, persistencia y disponibilidad física siguen pendientes; no se ha desplegado. La publicación preoperativa continúa `cb769917` / `dpl_Ecw9jJ7uzDmeTHEA41gzPAspxjSs` según evidencia del operador. El CI debe verificarse contra el SHA exacto que contenga estos cambios.

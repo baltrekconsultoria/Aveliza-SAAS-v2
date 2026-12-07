@@ -7,11 +7,11 @@ import {isCurrentEvaluationDay} from './authorizedDayScope';
 type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string};
 const initial:Progress={phase:'idle',total:0,checked:0,verified:0,rejected:0,errors:0,coverage:''};
 type DateCandidate={header_id:string;sales_status:'confirmed'|'presale'|'unknown'};
-export function parseDateCandidates(value:unknown):{candidates:DateCandidate[];coverage:'partial'|'unverified'}|null{
+export function parseDateCandidates(value:unknown,source:'sharepoint_date_candidates'|'authorized_order_ids'='sharepoint_date_candidates'):{candidates:DateCandidate[];coverage:'partial'|'unverified'}|null{
  if(!value||typeof value!=='object')return null;const v=value as Record<string,unknown>;
- if(v.source!=='sharepoint_date_candidates'||v.complete_orders!==false||!['partial','unverified'].includes(String(v.coverage))||!Number.isInteger(v.pages)||Number(v.pages)<0||Number(v.pages)>3||!Number.isInteger(v.excluded_dates)||Number(v.excluded_dates)<0||!Array.isArray(v.candidates)||v.candidates.length>300)return null;
+ if(v.source!==source||v.complete_orders!==false||!['partial','unverified'].includes(String(v.coverage))||!Number.isInteger(v.pages)||Number(v.pages)<0||Number(v.pages)>3||!Number.isInteger(v.excluded_dates)||Number(v.excluded_dates)<0||!Array.isArray(v.candidates)||v.candidates.length>300)return null;
  const entries=v.candidates as Record<string,unknown>[];
- if(entries.some(x=>!x||typeof x!=='object'||typeof x.header_id!=='string'||!/^[1-9][0-9]{0,9}$/.test(x.header_id)||!['confirmed','presale','unknown'].includes(String(x.sales_status)))||new Set(entries.map(x=>x.header_id)).size!==entries.length)return null;
+ if(entries.some(x=>!x||typeof x!=='object'||typeof x.header_id!=='string'||!/^[1-9][0-9]{0,9}$/.test(x.header_id)||!['confirmed','presale','unknown'].includes(String(x.sales_status))||(source==='authorized_order_ids'&&x.sales_status!=='unknown'))||new Set(entries.map(x=>x.header_id)).size!==entries.length)return null;
  return {candidates:entries as DateCandidate[],coverage:v.coverage as 'partial'|'unverified'};
 }
 

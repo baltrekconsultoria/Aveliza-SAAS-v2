@@ -68,3 +68,6 @@ Base `40b57b1daae2354d7bc0129ad08f35fb0244ffa6`, CI 47882117375. Codex 2 aún no
 # F2-LIVE.46A — adaptación segura de P07
 
 Base `f1386e51e881745ee9bc81fd9f9b2613a6e731ed`, CI 47884932234. Se recargó GOV-SIMPLIFY-01–05 y se preparó la composición P07 para exigir scope productivo explícito y rechazar modo QA. El canal permanece sin montar y sin habilitación server-side; prueba sintética y límites en [F2_LIVE_46A_CHECKPOINT.md](F2_LIVE_46A_CHECKPOINT.md). Data continúa contratos y conciliación de migraciones. No hubo despliegue ni cambios alojados.
+# F2-LIVE.47A — DTO selectivo en pruebas
+
+Base `527a93075776a1e3dfb0375bba2975cbe39266af`, CI 47913766917. El DTO candidato P07 con `authorized_order_ids` se adapta en pruebas sintéticas, sin transporte ni activación. Los identificadores tienen estado desconocido y requieren verificación individual; permisos, disponibilidad física y persistencia productiva siguen pendientes. Ver [F2_LIVE_47A_CHECKPOINT.md](F2_LIVE_47A_CHECKPOINT.md). No se realizaron lecturas comerciales ni despliegues.

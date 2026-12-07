@@ -13,6 +13,8 @@ GitHub es la referencia compartida. La rama de integración es `development`. Id
 - [Roadmap](docs/ROADMAP.md), [estado](docs/PROJECT_STATUS.md) y [handoff](docs/HANDOFF.md).
 - [Reglas de desarrollo](DEVELOPMENT_RULES.md), [reglas de negocio](docs/BUSINESS_RULES.md), [decisiones funcionales](docs/FUNCTIONAL_DECISIONS.md) y [ADR](docs/adr/README.md), según el cambio.
 
+Para interpretar bloqueos de etapas anteriores, consultar la [matriz de vigencia GOV-SIMPLIFY-03](docs/GOV_RESTRICTIONS_REVIEW_20261207.md) cuando resulte pertinente; no es una autorización de ejecución.
+
 Contrastar documentación, código e infraestructura efectiva cuando exista una discrepancia. Los checkpoints históricos conservan evidencia, no constituyen automáticamente restricciones vigentes. Verificar las decisiones posteriores; una restricción específica vigente o una autorización vencida no se elimina por esta política.
 
 ## 3. Autonomía y autorizaciones

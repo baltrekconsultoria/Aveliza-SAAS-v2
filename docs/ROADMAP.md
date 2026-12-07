@@ -1,5 +1,7 @@
 # Roadmap de Aveliza
 
+**Actualización F2, 07/12/2026:** aplicar el [roadmap consolidado GOV-SIMPLIFY-04](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/ROADMAP.md). Vercel sustituye a Netlify como destino F2 actual; Netlify queda en pausa. El contenido siguiente conserva el planning histórico de esta rama; contrastar pendientes con el [estado F2](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/PROJECT_STATUS.md) y [matriz de vigencia](GOV_RESTRICTIONS_REVIEW_20261207.md).
+
 **Corte de evidencia. 24/11/2026.** La secuencia sigue dependencias verificables. Consulta [estado](PROJECT_STATUS.md) para el avance por entorno, [decisiones](FUNCTIONAL_DECISIONS.md) para las reglas abiertas y [continuidad](HANDOFF.md) para el siguiente paso de cada frente.
 
 ## Fase 1 · Base operativa de Compras y T1

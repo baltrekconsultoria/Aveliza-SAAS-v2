@@ -1,5 +1,7 @@
 # Estado del proyecto Aveliza
 
+**Actualización de gobernanza, 07/12/2026:** el estado F2 consolidado está en [GOV-SIMPLIFY-04](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/PROJECT_STATUS.md) y el [checkpoint F2-LIVE.45A](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/F2_LIVE_45A_CHECKPOINT.md). Vercel es el destino F2 actual, Netlify queda en pausa. El corte siguiente conserva la evidencia histórica de development/F1; no usar sus pendientes F2 como diagnóstico vigente sin contrastar con el corte consolidado. Ver [adopción de gobernanza](GOV_ADOPTION_20261207.md).
+
 **Corte de evidencia. 24/11/2026.** El estado corresponde al alcance indicado en cada fila. Consulta el [roadmap](ROADMAP.md) para dependencias y el [índice de continuidad](HANDOFF.md) para retomar un frente.
 
 **Referencia de integración.** GitHub identifica `development` como rama predeterminada. El HEAD consultado es [`b1b6f0d`](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/commit/b1b6f0d17bb1d6ee6efe7e0b78b6a81a45311926). GitHub muestra el [PR #31](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/31) integrado y el [PR #30](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/30) en borrador.

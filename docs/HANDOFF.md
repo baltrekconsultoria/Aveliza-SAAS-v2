@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## F2-LIVE.38 — protección de pesadas de evaluación, 07/12/2026
+
+Incremento candidato sobre `cb76991`: las asignaciones con pesadas simuladas quedan protegidas frente a edición, traslado, retiro y deshacer; las no pesadas siguen editables. Ver [checkpoint F2-LIVE.38](F2_LIVE_38_CHECKPOINT.md) para pruebas y dependencias. El resultado CI debe verificarse para el SHA que contenga el cambio; no está publicado.
+
+## F2-LIVE.37 — evaluación preoperativa publicada, 06/12/2026
+
+El operador informó el despliegue `dpl_Ecw9jJ7uzDmeTHEA41gzPAspxjSs` de `cb769917ebe6443e85a64dac6bd9b8be50d8478d`, `READY`, con CI `47726134652` aprobado y verificación pública de archivos y cabeceras. Ver [continuidad y límites F2-LIVE.37](F2_LIVE_37_CONTINUIDAD.md). `4b32538` es antecedente con defecto de alcance, no reversión automática. No repetir lecturas comerciales ni efectuar despliegues por este cierre.
+
 ## NET-09 / D3.2B.2 — draft y CI preparados, 30/11/2026
 
 Contextos aislados sintético y conectado preparados y probados con valores ficticios; CI de rama candidata preparado, no ejecutado. **Push bloqueado:** su trigger inicia CI y no está acreditada la ausencia de auto-deploy externo; `origin` es local protegido. Ver [checkpoint](f2/NET09_D3_2B_CHECKPOINT_20261130.md) y [auditoría D3.3A](f2/NET09_D32B2_AUDITORIA_TRIGGERS_20261130.md). D3.2B.1 PG17 conserva su alcance, sin certificación alojada ni aceptación funcional integral. No push, PR, deploy ni intervención de plataformas.

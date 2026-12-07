@@ -1,0 +1,19 @@
+# F2-LIVE.48B — paginación y CI aislado
+
+Frontend de referencia `33596b10f8446af24beae05420dc967b9cf718eb`, CI `47922422459` comunicado por el operador. Rama de backend independiente `codex/f2-live-47b-offline` partió de `5da26e2` y conserva 45B/47B; no constituye una actualización de la candidata frontend.
+
+## Contrato de pedidos
+
+El lector candidato acepta listado `{delivery_date:'YYYY-MM-DD',cursor?:string}` y devuelve `{source:'authorized_order_ids',delivery_date,complete_orders:false,coverage:'partial'|'unverified',pages:1,excluded_dates:0,next_cursor:string|null,candidates:[{header_id:string,sales_status:'unknown'}]}`. `next_cursor` es el último ID de la página anterior, como cadena numérica, orden lexicográfico binario C; límite 100 y `null` significa fin. Reenviar con la misma fecha y sesión. La lista se obtiene únicamente de concesiones server-side y cada ID se revalida antes de responder; no se lee Graph durante el listado. Cambios concurrentes de concesiones entre páginas pueden alterar el conjunto, por lo que ni final ni `unverified` certifican cobertura comercial completa. Borrar acumulado ante cambio de identidad/sesión, denegación o error. La lectura de detalle conserva `{header_id,delivery_date}` y no admite cursor.
+
+Pruebas Node locales: 47B listado 1/1; scope y paginación 4/4, con HTTP falso. Workflow `f48b-backend-offline.yml` ejecuta Deno 2.5.6 y un stack Supabase/PG17/Auth/PostgREST local desechable con CLI 2.117.0, sin secretos ni destinos alojados. Al cierre de este archivo **todavía no hay resultado CI**, y las pruebas Auth/PostgREST originales de NET-09 no sustituyen una prueba de las plantillas administrativas ni garantizan una carrera después de la última comprobación P07. Las migraciones y el lector siguen candidatos no instalados. Codex 1 recibió el DTO sin autorización de activación.
+
+## Concesiones y conciliación
+
+Una concesión amplia por identidad/periodo no se deriva automáticamente de los permisos existentes sin confirmar que los filtros por proveedor/organización no reduzcan el acceso. Fuente actual acreditada: la concesión individual P07 valida lectura general por rol/perfil, no proporciona el conjunto de objetos permitidos con esas restricciones. Opción segura pendiente: carga por lotes de un manifiesto autorizado procedente de una fuente autoritativa, con IDs, jornada, vigencia, revocación y controles transaccionales; no se equiparan pedidos de ventas y pares ruta/compra por nombre. Hasta certificar esa fuente y la operación en lote, no se autogeneran concesiones ni se amplía acceso.
+
+En `supabase_migrations.schema_migrations` se verificaron las cuatro versiones restantes sin alterar historial. De `20261202150801` y `20261202192822` se recuperó el texto registrado sin hallazgos literales de email/UUID/código comercial y se guardó en `labs/f45b-migration-history/`; MD5 exactos `b1014455f0ed9a8e7621e1431842dee3` y `f7170223fe99e4859d8edda0a6879c83`. El archivo `.gitattributes` preserva bytes. La versión `20261201154515` contiene una dirección de correo y la `20261204190915` contiene literales que necesitan revisión privada adicional: no se han versionado ni modificado. Un escaneo de patrones no garantiza por sí solo ausencia de información sensible. No se reaplicó ninguna de las siete.
+
+## Intervención pendiente
+
+La intervención agrupada para la identidad de evaluación y periodo acordado sigue descrita en 47B. Antes de aplicar DDL, permisos o desplegar: completar CI del SHA exacto, revisar los controles de sesión/roles y el conjunto autorizado, formalizar migración aditiva y before-image privado, y aprobar la intervención concreta con su vigencia y reversión. El stock global, el worker y las escrituras operacionales permanecen fuera de esta activación. No se ha hecho lectura comercial ni cambio alojado en 48B.

@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.48B — paginación e integración aislada
+
+[Checkpoint](F2_LIVE_48B_CHECKPOINT.md): DTO paginado por cursor de concesiones, 1+4 pruebas Node PASS; CI Deno/Auth/PostgREST preparado, sin resultado al escribir. Dos originales de migración recuperados y huella contrastada; dos pendientes de revisión privada por datos potencialmente sensibles. Sin grants ni activaciones. Perímetro, proveedor de concesiones en lote y aprobación final siguen pendientes.
+
 ## F2-LIVE.47B — listado selectivo y carrera offline
 
 [Checkpoint 47B](F2_LIVE_47B_CHECKPOINT.md): lista solo IDs concedidos, DTO `authorized_order_ids` con estado desconocido y cobertura no verificada; pruebas Node y PostgreSQL/Auth simulado PASS. NET-09: carrera de dos sesiones con bloqueo observado y rechazo de expiración obsoleta PASS sobre fixture. Deno, PostgREST/Auth y RLS/roles reales no certificados; SQL de intervención permanece con ROLLBACK y pendiente de revisión. Cuatro migraciones originales sin recuperar. Sin cambios alojados, activaciones o lecturas comerciales; pendiente intervención agrupada y certificación.

@@ -17,11 +17,12 @@ export function createScopeProvider(supabaseUrl: string, publishableKey: string,
 export function createGrantedIdsProvider(supabaseUrl:string,publishableKey:string,requestFetch:typeof fetch=fetch) {
   const endpoint=new URL('/rest/v1/rpc/p07_verified_order_granted_ids_v1',supabaseUrl);
   if(endpoint.protocol!=='https:'||!publishableKey)throw new Error('invalid_scope_configuration');
-  return async (input:{authorization:string;day:string}):Promise<{ids:string[];has_more:boolean}>=>{
-    const response=await requestFetch(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:input.authorization,apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_delivery_date:input.day})});
+  return async (input:{authorization:string;day:string;cursor:string|null}):Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>=>{
+    const response=await requestFetch(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:input.authorization,apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_delivery_date:input.day,p_after_header_id:input.cursor})});
     if(!response.ok)throw new Error('scope_unavailable');
     const value=await response.json();
-    if(!value||!Array.isArray(value.ids)||value.ids.length>100||typeof value.has_more!=='boolean'||value.ids.some((x:unknown)=>typeof x!=='string'||! /^[1-9]\d{0,9}$/.test(x))||new Set(value.ids).size!==value.ids.length)throw new Error('scope_unavailable');
+    if(!value||!Array.isArray(value.ids)||value.ids.length>100||typeof value.has_more!=='boolean'||value.ids.some((x:unknown)=>typeof x!=='string'||! /^[1-9]\d{0,9}$/.test(x))||new Set(value.ids).size!==value.ids.length||!(value.next_cursor===null||(value.has_more===true&&value.ids.length===100&&value.next_cursor===value.ids.at(-1))))throw new Error('scope_unavailable');
+    if(value.has_more!==(value.next_cursor!==null)||value.ids.some((x:string,i:number)=>i>0&&value.ids[i-1]>=x)||(input.cursor!==null&&value.ids.some((x:string)=>x<=input.cursor)))throw new Error('scope_unavailable');
     return value;
   };
 }

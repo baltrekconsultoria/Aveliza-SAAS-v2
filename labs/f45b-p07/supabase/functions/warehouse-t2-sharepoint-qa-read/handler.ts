@@ -130,7 +130,7 @@ export function conservativeDeliveryDate(value: unknown): Delivery {
 // provider is injected. It must enforce identity, session, module, dates and all
 // applicable object restrictions; null object means permission for the full list.
 type ScopeCheck = (context: { actor: string; authorization: string; module: 'sales'; day: string; headerId: string | null }) => Promise<boolean>;
-type GrantedIds = (context:{authorization:string;day:string})=>Promise<{ids:string[];has_more:boolean}>;
+type GrantedIds = (context:{authorization:string;day:string;cursor:string|null})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
 export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds) {
   return async (request: Request): Promise<Response> => {
     const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app"]);
@@ -189,21 +189,23 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if (inputText.length > 256) throw new QaReadError(400, "invalid_input");
       let input: JsonRecord | null = null;
       try { input = asRecord(JSON.parse(inputText)); } catch { throw new QaReadError(400, "invalid_input"); }
-      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date')) throw new QaReadError(400, "invalid_input");
+      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date' && key !== 'cursor')) throw new QaReadError(400, "invalid_input");
       const headerId = typeof input.header_id === "string" && ITEM_ID.test(input.header_id) ? input.header_id : null;
       const dateInput = typeof input.delivery_date === "string" ? input.delivery_date : null;
       const dateCheck = dateInput === null ? null : conservativeDeliveryDate(dateInput);
       const day = dateInput && /^(?:19\d{2}|20\d{2})-\d{2}-\d{2}$/.test(dateInput) && dateCheck?.delivery_date_status === "available" ? dateInput : null;
       if (!day || (Object.hasOwn(input, 'header_id') && !headerId)) throw new QaReadError(400, 'invalid_input');
+      const cursor=input.cursor===undefined?null:typeof input.cursor==='string'&&ITEM_ID.test(input.cursor)?input.cursor:null;
+      if ((input.cursor!==undefined&&cursor===null)||(headerId&&cursor!==null)) throw new QaReadError(400,'invalid_input');
       const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId };
       const requireScope = async () => {
         if (day < '2026-11-01' || day > '2026-12-07' || !scopeCheck || await scopeCheck(scope) !== true) throw new QaReadError(403, 'forbidden');
       };
       if (!headerId) {
         if (day<'2026-11-01'||day>'2026-12-07'||!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
-        const list=await grantedIds({authorization,day});
+        const list=await grantedIds({authorization,day,cursor});
         for(const id of list.ids) if(await scopeCheck({...scope,headerId:id})!==true) throw new QaReadError(403,'forbidden');
-        return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
+        return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,next_cursor:list.next_cursor,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
       }
       await requireScope();
       const searchDate = headerId ? null : day;

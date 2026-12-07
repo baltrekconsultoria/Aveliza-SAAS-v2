@@ -1,0 +1,76 @@
+name: F48B isolated backend review
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/f2-live-47b-offline]
+permissions:
+  contents: read
+jobs:
+  deno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.5.6
+      - name: Test P07 handler in Deno with synthetic dependencies
+        run: deno test --no-check --unstable-sloppy-imports --filter '47B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
+  local-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Prepare isolated PG17 stack
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/qa/d32b1Prepare89.qa.mjs
+          mkdir -p "$RUNNER_TEMP/f48b-stack/supabase" "$RUNNER_TEMP/f48b-home"
+          cp -R dist/d32b1-sql-fixture-89 "$RUNNER_TEMP/f48b-stack/supabase/migrations"
+          printf 'project_id = "f48b-local-disposable"\n[api]\nport = 58431\n[db]\nport = 58432\nshadow_port = 58430\nmajor_version = 17\n[db.seed]\nenabled = false\n' > "$RUNNER_TEMP/f48b-stack/supabase/config.toml"
+          test ! -e "$RUNNER_TEMP/f48b-stack/supabase/.temp/project-ref"
+          npm install --prefix "$RUNNER_TEMP/f48b-cli" --no-save --no-audit --no-fund supabase@2.117.0 >/dev/null
+          echo "$RUNNER_TEMP/f48b-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Start local stack
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/f48b-home
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          test "$(supabase --version)" = '2.117.0'
+          supabase start --workdir "$RUNNER_TEMP/f48b-stack" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/f48b-start.log" 2>&1 || { echo F48B_STACK_START_FAILED; exit 1; }
+          echo F48B_STACK_STARTED
+      - name: Exercise P07 and NET09 with local Auth and PostgREST
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/f48b-home
+        run: |
+          set -euo pipefail
+          umask 077
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          supabase status --workdir "$RUNNER_TEMP/f48b-stack" -o env >"$RUNNER_TEMP/f48b-status.env" 2>/dev/null
+          set -a; . "$RUNNER_TEMP/f48b-status.env"; set +a
+          export F48B_LOCAL_STACK=yes NET09_LOCAL_STACK=yes
+          node labs/f45b-p07/supabase-auth.qa.mjs
+          node scripts/qa/net09SupabaseServices.qa.mjs
+      - name: Stop only the local disposable stack
+        if: always()
+        env:
+          SUPABASE_HOME: ${{ runner.temp }}/f48b-home
+        run: |
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL
+          if test -f "$RUNNER_TEMP/f48b-stack/supabase/config.toml" && grep -qx 'project_id = "f48b-local-disposable"' "$RUNNER_TEMP/f48b-stack/supabase/config.toml" && test ! -e "$RUNNER_TEMP/f48b-stack/supabase/.temp/project-ref"; then
+            supabase stop --workdir "$RUNNER_TEMP/f48b-stack" --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f -- "$RUNNER_TEMP/f48b-status.env" "$RUNNER_TEMP/f48b-start.log"

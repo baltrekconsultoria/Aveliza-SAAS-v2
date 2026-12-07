@@ -118,7 +118,7 @@ Deno.test('45B unknown date and foreign header never reach detail',async()=>{
 });
 Deno.test('47B candidate list uses only authorized ids and no Graph',async()=>{
  const m=mock('date_valid');let permitted=true;
- const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>permitted&&s.headerId==='101',async()=>({ids:['101'],has_more:false}));
+ const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>permitted&&s.headerId==='101',async()=>({ids:['101'],has_more:false,next_cursor:null}));
  const request=()=>new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({delivery_date:'2026-12-02'})});
  const r=await h(request());const body=await r.json();if(r.status!==200||body.candidates.length!==1||body.candidates[0].header_id!=='101'||body.candidates[0].sales_status!=='unknown'||m.graph()!==0)throw Error('unsafe candidates');
  permitted=false;const denied=await h(request());if(denied.status!==403||(await denied.json()).candidates||m.graph()!==0)throw Error('revoked candidate leaked');

@@ -1,0 +1,32 @@
+// Disposable Supabase CLI stack only; never connect to an external project.
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import assert from 'node:assert/strict';
+const api=new URL(process.env.API_URL??''),db=new URL(process.env.DB_URL??'');
+const service=process.env.SERVICE_ROLE_KEY,anon=process.env.ANON_KEY;
+if(process.env.F48B_LOCAL_STACK!=='yes'||api.protocol!=='http:'||api.hostname!=='127.0.0.1'||db.hostname!=='127.0.0.1'||db.pathname!=='/postgres'||!service||!anon)throw Error('LOCAL_STACK_REQUIRED');
+const sql=query=>execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:query,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+const request=async(path,body,key,token=key)=>{const r=await fetch(new URL(path,api),{method:'POST',headers:{apikey:key,Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});let value;try{value=await r.json()}catch{}return {status:r.status,value}};
+try{
+ sql(readFileSync('labs/f45b-p07/p07_scope_candidate.sql','utf8'));
+ const password=`synthetic-${randomBytes(16).toString('hex')}`;
+ async function user(label){const email=`${label}@f48b.example.invalid`;const created=await request('/auth/v1/admin/users',{email,password,email_confirm:true},service);assert.ok([200,201].includes(created.status));const id=created.value?.id;assert.match(id,/^[0-9a-f-]{36}$/i);sql(`update public.profiles set role='buyer',is_active=true where id='${id}'::uuid`);const login=await request('/auth/v1/token?grant_type=password',{email,password},anon);assert.equal(login.status,200);return {id,token:login.value.access_token}}
+ const a=await user('a'),b=await user('b');
+ sql(`insert into p07_verified_scope.order_grants(profile_id,header_id,delivery_date,expires_at) values ('${a.id}','101','2026-12-01',now()+interval '1 hour')`);
+ const check=(token,id,day='2026-12-01')=>request('/rest/v1/rpc/p07_verified_order_scope_v1',{p_delivery_date:day,p_header_id:id},anon,token);
+ const list=(token,cursor=null)=>request('/rest/v1/rpc/p07_verified_order_granted_ids_v1',{p_delivery_date:'2026-12-01',p_after_header_id:cursor},anon,token);
+ let r=await check(a.token,'101');assert.equal(r.status,200);assert.equal(r.value,true);
+ for(const x of [await check(b.token,'101'),await check(a.token,'102'),await check(a.token,'101','2026-12-02')]){assert.equal(x.status,200);assert.equal(x.value,false)}
+ r=await list(a.token);assert.equal(r.status,200);assert.deepEqual(r.value,{ids:['101'],has_more:false,next_cursor:null});
+ r=await list(b.token);assert.deepEqual(r.value.ids,[]);
+ sql(`insert into p07_verified_scope.order_grants(profile_id,header_id,delivery_date,expires_at) select '${a.id}',n::text,'2026-12-01',now()+interval '1 hour' from generate_series(1000,1100) n`);
+ r=await list(a.token);assert.equal(r.status,200);assert.equal(r.value.ids.length,100);assert.equal(r.value.has_more,true);const first=r.value.ids,cursor=r.value.next_cursor;
+ r=await list(a.token,cursor);assert.equal(r.status,200);assert.equal(r.value.ids.length,2);assert.equal(r.value.has_more,false);assert.equal(r.value.next_cursor,null);assert.equal(new Set([...first,...r.value.ids]).size,102);
+ sql(`update p07_verified_scope.order_grants set revoked_at=now() where profile_id='${a.id}'::uuid`);
+ r=await check(a.token,'101');assert.equal(r.value,false);r=await list(a.token);assert.deepEqual(r.value.ids,[]);
+ sql(`update p07_verified_scope.order_grants set revoked_at=null,expires_at=now()-interval '1 second' where profile_id='${a.id}'::uuid`);
+ r=await check(a.token,'101');assert.equal(r.value,false);
+ r=await request('/rest/v1/rpc/p07_verified_order_scope_v1',{p_delivery_date:'2026-12-01',p_header_id:'101'},anon,anon);assert.ok(r.status>=400);
+ console.log('F48B_LOCAL_AUTH_POSTGREST_SCOPE_PASS');
+}catch{console.error('F48B_LOCAL_AUTH_POSTGREST_SCOPE_FAIL');process.exitCode=1}

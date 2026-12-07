@@ -9,7 +9,9 @@ if(process.env.F48B_LOCAL_STACK!=='yes'||api.protocol!=='http:'||api.hostname!==
 const sql=query=>execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:query,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
 const request=async(path,body,key,token=key)=>{const r=await fetch(new URL(path,api),{method:'POST',headers:{apikey:key,Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)});let value;try{value=await r.json()}catch{}return {status:r.status,value}};
 try{
- sql(readFileSync('labs/f45b-p07/p07_scope_candidate.sql','utf8'));
+ const candidate=readFileSync('labs/f45b-p07/p07_scope_candidate.sql','utf8');
+ const migration=readFileSync('labs/f48b-migration/supabase/migrations/20261207215914_f48b_p07_scoped_read.sql','utf8');
+ assert.equal(migration,candidate,'MIGRATION_CONTENT_DRIFT');sql(migration);
  const password=`synthetic-${randomBytes(16).toString('hex')}`;
  async function user(label){const email=`${label}@f48b.example.invalid`;const created=await request('/auth/v1/admin/users',{email,password,email_confirm:true},service);assert.ok([200,201].includes(created.status));const id=created.value?.id;assert.match(id,/^[0-9a-f-]{36}$/i);sql(`update public.profiles set role='buyer',is_active=true where id='${id}'::uuid`);const login=await request('/auth/v1/token?grant_type=password',{email,password},anon);assert.equal(login.status,200);return {id,token:login.value.access_token}}
  const a=await user('a'),b=await user('b');

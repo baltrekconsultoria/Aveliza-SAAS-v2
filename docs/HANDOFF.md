@@ -48,3 +48,6 @@ Base `5da26e29db70d67cf3a75d1becccf5745765357e`, CI 47856916341. El ticket ident
 # F2-LIVE.42A — alineamiento acotado
 
 Base `19b3022835cf119e4a0ac691c496f11d37e20461`, CI 47860487033. Se incorporó traslado explícito de asignación sin arrastre con protección de pesadas e historial, y edición desde la fila de distribución solo en la demo. Ver [F2_LIVE_42A_CHECKPOINT.md](F2_LIVE_42A_CHECKPOINT.md) para matriz y límites. .40A, su staging y la demo del operador permanecen intactos; no se ha desplegado. Confirmar el CI del SHA que contiene este cambio antes de utilizar la nueva candidata.
+# F2-LIVE.43A — gobernanza y preparación de alcance
+
+Base `a9f1de651e39ad4c186b9227e092fb0351585fc1`, CI 47873681443. Gobernanza incorporada documentalmente desde `edc41b1774f366d26f335d836222e2ab2bcc580d`. La comparación de jornada es reutilizable, pero el único día conectado permanece 01/12/2026 y la selectividad previa del detalle no está acreditada. Ver [F2_LIVE_43A_CHECKPOINT.md](F2_LIVE_43A_CHECKPOINT.md). No se han activado servicios, ampliado permisos ni publicado; verificar CI del SHA final y conservar .40A/.42A.

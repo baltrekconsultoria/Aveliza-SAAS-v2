@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {parseVerifiedOrder} from './VerifiedSalesCandidates';
 import type {SalesOrder} from './SalesRead';
-import {isOperationalDate} from './operationalDay';
+import {isCurrentEvaluationDay} from './authorizedDayScope';
 
 type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string};
 const initial:Progress={phase:'idle',total:0,checked:0,verified:0,rejected:0,errors:0,coverage:''};
@@ -26,7 +26,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous===true){generation.current++;setProgress(p=>({...p,phase:'denied'}));}
  });return()=>subscription.unsubscribe();},[actor]);
  useEffect(()=>{
-  if(!active||accessEpoch>0||!isOperationalDate(date)||date!=='2026-12-01')return;
+  if(!active||accessEpoch>0||!isCurrentEvaluationDay(date))return;
   const key=`${actor}:${date}:${mode}:${attempt}`;if(started.current===key)return;started.current=key;
   let settled=false;
   const run=++generation.current,version=invalidation.current;
@@ -57,9 +57,9 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
  },[actor,active,date,mode,attempt,invalidation,accessEpoch]);
  const cancel=()=>{generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
  return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos':progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
-  {date!=='2026-12-01'?'Seleccione la jornada autorizada para esta evaluación: 01/12/2026.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
+  {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: 01/12/2026.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
   {progress.phase==='loading'&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
-  {date==='2026-12-01'&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}
-  {date==='2026-12-01'&&progress.phase!=='loading'&&progress.phase!=='denied'&&<><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('confirmed')}>Consultar confirmados</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('presale')}>Consultar preventas</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('unknown')}>Consultar estado desconocido</button></>}
+  {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}
+  {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('confirmed')}>Consultar confirmados</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('presale')}>Consultar preventas</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('unknown')}>Consultar estado desconocido</button></>}
  </div></details>;
 }

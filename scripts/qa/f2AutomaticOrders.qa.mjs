@@ -10,6 +10,8 @@ const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true
 try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;
  const {AutomaticVerifiedOrders}=await server.ssrLoadModule('/src/f2Live/AutomaticVerifiedOrders.tsx');
+ const {dayWithinRange,isCurrentEvaluationDay}=await server.ssrLoadModule('/src/f2Live/authorizedDayScope.ts');
+ const futureFixture={from:'2026-11-01',through:'2026-12-31'};assert.equal(dayWithinRange('2026-11-01',futureFixture),true);assert.equal(dayWithinRange('2026-12-31',futureFixture),true);assert.equal(dayWithinRange('2026-10-31',futureFixture),false);assert.equal(dayWithinRange('2026-11-31',futureFixture),false);assert.equal(dayWithinRange('2026-12-01',{from:'2026-12-02',through:'2026-12-01'}),false);assert.equal(isCurrentEvaluationDay('2026-11-01'),false,'un rango de prueba no amplía el alcance conectado');assert.equal(isCurrentEvaluationDay('2026-12-01'),true);assert.equal(isCurrentEvaluationDay('2026-12-02'),false);
  const actor='actor',session={access_token:'old',user:{id:actor,role:'authenticated',is_anonymous:false}};let listener=()=>{},searches=0,running=0,peak=0,denied=0;const received=[];
  supabase.auth.onAuthStateChange=fn=>{listener=fn;return {data:{subscription:{unsubscribe(){}}}}};supabase.auth.getSession=async()=>({data:{session},error:null});
  const candidates=['1','2','3','4'].map(header_id=>({header_id,sales_status:['1','2','3'].includes(header_id)?'confirmed':'presale'}));const dateReply={source:'sharepoint_date_candidates',complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates};const calls=[];

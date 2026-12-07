@@ -49,6 +49,10 @@ import { clearRouteCacheForDriver } from "./features/offline/driverOfflineRouteC
 import { moduleIdFromPath, pathForModule } from "./features/routing/moduleRoutes";
 import { isPriceCategory, PRICE_CATEGORIES, priceCategoryLabel, type PriceCategory } from "./features/routes/routeUiAdapters";
 
+const P07ProductivePage = import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC === "true" && import.meta.env.VITE_AUTH_MODE === "supabase" && import.meta.env.VITE_QA_MODE !== "true"
+  ? lazy(() => import("./features/warehouseT2/P07ProductivePage").then(module => ({ default: module.P07ProductivePage })))
+  : null;
+
 const WarehouseT2PreviewPage = import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true"
   ? lazy(() => import("./features/warehouseT2").then((module) => ({ default: module.WarehouseT2PreviewPage })))
   : null;
@@ -5152,6 +5156,12 @@ export default function App() {
 
           {/* ================================== TAB: KILOMETRAJE Y COMBUSTIBLE ================================== */}
           {currentTab === "kilometraje-combustible" && <MileageFuelPage currentUser={currentUser} />}
+
+          {currentTab === "operacion-t2" && P07ProductivePage && mode === "supabase" && currentUser && canAccessTab("operacion-t2") && (
+            <Suspense fallback={<main className="grid min-h-48 place-items-center text-slate-400">Cargando T2…</main>}>
+              <P07ProductivePage key={currentUser.id} actor={currentUser.id} role={currentUser.role} />
+            </Suspense>
+          )}
 
           {/* Preview technical isolated from inventory, lots, routes and persistence. */}
           {currentTab === "almacen-t2-preview" && WarehouseT2PreviewPage && (

@@ -1,0 +1,64 @@
+name: Hostinger release ZIP
+
+on:
+  pull_request:
+    branches: [development]
+    paths:
+      - ".github/workflows/hostinger-release.yml"
+      - ".env.example"
+      - "src/**"
+      - "public/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "docs/DEPLOYMENT.md"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    env:
+      # All these are PUBLIC browser client settings, not admin secrets.
+      # Repository Variables override the pinned public fallbacks below.
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://tvwjtuotawpamkgtiote.supabase.co' }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_pSoq0_TpdbdXIiXPhOKXzg_IQdRkyrL' }}
+      VITE_AUTH_MODE: supabase
+      VITE_POSTHOG_PROJECT_TOKEN: ${{ vars.VITE_POSTHOG_PROJECT_TOKEN || 'phc_mJFUonkN3efcAdRpakhjca2xDQzAZSCeAGbG3L4jYbX7' }}
+      VITE_POSTHOG_HOST: https://us.i.posthog.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Production configuration tests
+        run: npm run qa:hostinger-config
+      - name: TypeScript typecheck
+        run: npm run lint
+      - name: Existing functional regression checks
+        run: |
+          npm run qa:supplier-route-messages
+          npm run qa:route-date-time
+          npm run qa:create-route-payload
+          npm run qa:edit-route-eta
+          npm run qa:route-eta-display
+          npm run qa:driver-route-eta-read-model
+          npm run qa:driver-destination-eta
+          npm run qa:product-priority-order
+          npm run qa:purchase-order-item-removal-route
+      - name: Build and verify production distribution and ZIP
+        run: npm run build:hostinger
+      - name: Upload ZIP for manual Hostinger rollout
+        uses: actions/upload-artifact@v4
+        with:
+          name: aveliza-hostinger-zip
+          path: release/aveliza-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14

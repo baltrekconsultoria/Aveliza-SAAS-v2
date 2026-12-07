@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {createHmac,randomBytes,randomUUID} from "node:crypto";
+import type {Assertion} from "../../docs/persist06/persist06HttpBoundary";
+if(process.env.PGHOST!=="127.0.0.1"||process.env.PGDATABASE!=="aveliza_persist06_disposable"||process.env.DATABASE_URL||process.env.SUPABASE_DB_URL)throw Error("WRONG_DATABASE");
+const q=(v:unknown)=>"'"+String(v).replaceAll("'","''")+"'";
+const sql=(s:string)=>execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-Atq","-c",s],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+const I="persist06_cloud_identity",N="persist06_cloud_inventory",O="persist06_cloud_ops",G="persist06_cloud_gate",R="aveliza_p06_cloud_reader",L="aveliza_p06_cloud_ro";
+const u=(n:number)=>"96000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const real=u(1),realOther=u(2),principal=u(3),other=u(4),driver=u(5),session=u(6),sessionOther=u(7),load=u(8),routeLoad=u(9),lot=u(10),ticket=u(11),bucket=u(12),stock=u(13),demand=u(14),route=u(15),stop=u(16),reservation=u(17),assignment=u(18),line=u(19),receipt=u(20),fleet=u(21),container=u(22);
+const key=randomBytes(32),mac=(s:string)=>createHmac("sha256",key).update(s).digest("hex");
+const assertion=(module:string,operation:string,payload:unknown,actor=real,s=session,k:string=randomUUID()):Assertion=>{const a={actor,session:s,module,operation,requestKey:k,body:JSON.stringify(payload),expiry:Math.floor(Date.now()/1000)+20,signature:""};a.signature=mac(["P06B-v1",a.actor,a.session,a.module,a.operation,a.requestKey,a.expiry,a.body].join(":"));return a;};
+const invoke=(a:Assertion,role=L,readOnly=true)=>JSON.parse(sql("begin "+(readOnly?"read only":"read write")+"; set session authorization "+role+"; select coalesce("+G+".invoke("+[a.actor,a.session,a.module,a.operation,a.requestKey,a.body,a.expiry,a.signature].map(q).join(",") + "),'null'::jsonb); commit"));
+const read=()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load}));
+assert.throws(read,"default OFF");
+assert.equal(sql("select count(*) from pg_roles where rolname in ("+q(R)+","+q(L)+") and not rolcanlogin and not rolsuper and not rolbypassrls and not rolinherit"),"2");
+assert.equal(sql("select pg_has_role("+q(L)+","+q(R)+",'MEMBER') or has_schema_privilege("+q(L)+","+q(O)+",'USAGE') or has_table_privilege("+q(L)+","+q(G+".signing_key")+",'SELECT')"),"f");
+assert.equal(sql("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname like 'persist06_cloud_%'"),"11");
+assert.equal(sql("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname like 'persist06_cloud_%' and p.prosecdef and pg_get_userbyid(p.proowner)="+q(R)),"1");
+assert.equal(sql("select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname like 'persist06_cloud_%' and c.relkind='r' and (has_table_privilege("+q(R)+",c.oid,'INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege("+q(L)+",c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))"),"0");
+assert.equal(sql("select has_schema_privilege("+q(R)+",'auth','USAGE') or has_any_column_privilege("+q(R)+",'auth.sessions','SELECT')"),"f");
+assert.equal(sql("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname like 'persist06_cloud_%' and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE') or has_function_privilege('service_role',p.oid,'EXECUTE'))"),"0");
+const vs=(...v:unknown[])=>v.map(q).join(",");
+sql("insert into "+I+".profiles(id,is_active,role) values ("+q(principal)+",true,'administrator'),("+q(other)+",true,'administrator'),("+q(driver)+",true,'driver'); insert into "+I+".fleet_units values ("+vs(fleet,"active")+"); insert into "+N+".loads(id,fleet_unit_id,assigned_driver_profile_id) values ("+q(load)+","+q(fleet)+",null),("+vs(routeLoad,fleet,driver)+"); insert into "+O+".loads(id,capacity_jabas,capacity_revision,state) values ("+q(load)+",5,'CAP','PLANNING'),("+q(routeLoad)+",5,'CAP','LOCKED'); insert into "+O+".grants(actor,load_id,operation) values ("+vs(principal,load,"READ")+"),("+vs(principal,load,"ASSIGN")+")");
+sql("insert into "+N+".inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values ("+vs(bucket,"SYNTHETIC_QA","TEMP","TEMPORAL",lot,"QA-P","JABAS")+",2),("+vs(stock,"SYNTHETIC_QA","STOCK","STOCK","QA-LOT","QA-P","JABAS")+",5); insert into "+N+".inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values ("+vs(demand,"QA-ORDER","LINE","QA-P","JABAS")+",3); insert into "+O+".demand_sources values ("+vs(demand,"REV1")+"); insert into "+O+".dispatch_offers values ("+vs(load,demand,stock)+")");
+sql("insert into "+O+".reception_lots(id,purchase_order_id,purchase_order_item_id,source_revision,product_ref,native_unit) values ("+vs(lot,u(23),u(24),"REV1","QA-P","JABAS")+"); insert into "+O+".reception_tickets(id,lot_id) values ("+vs(ticket,lot)+"); insert into "+O+".reception_contexts values ("+vs(lot,ticket,container,bucket,"QA-ARRIVAL")+"); insert into "+O+".reception_grants(actor,lot_id,operation) values ("+vs(principal,lot,"READ")+"),("+vs(principal,lot,"RECEIVE")+"); insert into "+O+".reception_receipts(request_key,actor,lot_id,operation,fingerprint,result) values ("+vs(receipt,principal,lot,"CORRECT","a".repeat(64),JSON.stringify({ok:true,operation:"CORRECT",request_key:receipt,replayed:false}))+")");
+sql("insert into "+N+".inventory_reservations(id,status,created_by) values ("+vs(reservation,"DEPARTED",principal)+"); insert into "+N+".inventory_reservation_lines values ("+vs(reservation,demand,stock)+",2); insert into "+O+".assignments(id,load_id,reservation_id,jabas) values ("+vs(assignment,routeLoad,reservation)+",2); insert into "+O+".route_runs(id,load_id,driver_id) values ("+vs(route,routeLoad,driver)+"); insert into "+O+".route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values ("+vs(stop,route,"QA-ORDER","QA-CUSTOMER")+",1); insert into "+O+".route_lines(id,stop_id,assignment_id,reservation_id,demand_id,bucket_id) values ("+vs(line,stop,assignment,reservation,demand,stock)+"); insert into "+O+".route_grants(actor,route_id,operation) values ("+vs(principal,route,"READ")+"),("+vs(principal,route,"ACCEPT")+")");
+sql("insert into public.profiles(id,is_active,role) values ("+q(real)+",true,'administrator'),("+q(realOther)+",true,'administrator'); insert into auth.sessions(id,user_id,not_after) values ("+vs(session,real)+",null),("+vs(sessionOther,realOther)+",null); insert into "+G+".actor_bindings(auth_actor,principal_id,expires_at) values ("+vs(real,principal)+",clock_timestamp()+interval '10 minutes'),("+vs(realOther,other)+",clock_timestamp()+interval '10 minutes'); insert into "+G+".admissions(actor,session_id,expires_at) values ("+vs(real,session)+",clock_timestamp()+interval '10 minutes'),("+vs(realOther,sessionOther)+",clock_timestamp()+interval '10 minutes'); insert into "+G+".signing_key values(true,decode("+q(key.toString("hex"))+",'hex')); update "+G+".control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'");
+assert.throws(read,"even if accidentally enabled, no Auth grants");
+try{
+ // FIXTURE ONLY: do not copy these grants to Supabase. Hosted RLS policies require review.
+ sql("grant usage on schema auth,public to "+R+"; grant select(id,user_id,not_after) on auth.sessions to "+R+"; grant select(id,is_active) on public.profiles to "+R);
+ let snap=read();assert.equal(snap.load_id,load);assert.equal(snap.can_assign,false);assert.equal(snap.offers[0].available,5);
+ snap=invoke(assertion("RECEPTION","SNAPSHOT",{lot_id:lot}));assert.equal(snap.physical,2);assert.equal(snap.permissions.receive,false);assert.deepEqual(snap.evidence,[]);
+ snap=invoke(assertion("REPARTO","SNAPSHOT",{route_id:route}));assert.equal(snap.lines[0].available,2);assert.equal(snap.permissions.accept,false);assert.deepEqual(snap.recipients,[]);
+ assert.equal(invoke(assertion("RECEPTION","READ",{},real,session,receipt)).request_key,receipt);
+ assert.equal(invoke(assertion("RECEPTION","READ",{},realOther,sessionOther,receipt)),null);
+ assert.throws(()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load},realOther,sessionOther)));
+ assert.throws(()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load},real,sessionOther)));
+ assert.throws(()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load},principal,session)));
+ assert.throws(()=>invoke(assertion("DISPATCH","ASSIGN",{})));
+ assert.throws(()=>invoke({...assertion("DISPATCH","SNAPSHOT",{load_id:load}),signature:"0".repeat(64)}));
+ assert.throws(()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load}),L,false));
+ for(const role of ["authenticated","anon","service_role","persist06_gateway",R])assert.throws(()=>invoke(assertion("DISPATCH","SNAPSHOT",{load_id:load}),role));
+ sql("update "+G+".actor_bindings set revoked_at=clock_timestamp() where auth_actor="+q(real));assert.throws(read);sql("update "+G+".actor_bindings set revoked_at=null where auth_actor="+q(real));assert.equal(read().load_id,load);
+ sql("update "+G+".admissions set revoked_at=clock_timestamp() where actor="+q(real));assert.throws(read);sql("update "+G+".admissions set revoked_at=null where actor="+q(real));assert.equal(read().load_id,load);
+ sql("update "+O+".grants set revoked_at=clock_timestamp() where actor="+q(principal)+" and load_id="+q(load)+" and operation='READ'");assert.throws(read);sql("update "+O+".grants set revoked_at=null where actor="+q(principal)+" and load_id="+q(load)+" and operation='READ'");assert.equal(read().load_id,load);
+ sql("update public.profiles set is_active=false where id="+q(real));assert.throws(read);sql("update public.profiles set is_active=true where id="+q(real));assert.equal(read().load_id,load);
+ sql("delete from auth.sessions where id="+q(session));assert.throws(read);
+ assert.equal(sql("select sum(physical_qty) from "+N+".inventory_buckets"),"7");
+ assert.equal(sql("select count(*) from "+O+".reception_receipts"),"1");
+ console.log("PERSIST06_CLOUD_READ_ROLES_PASS: mapped actors, 3 snapshots, scoped receipts, no write, revoked identities/sessions, denied without fixture Auth grants");
+}finally{
+ sql("update "+G+".control set enabled=false,expires_at=clock_timestamp(); delete from "+G+".signing_key; delete from "+G+".admissions; delete from "+G+".actor_bindings; delete from auth.sessions where id in ("+vs(session,sessionOther)+"); revoke select(id,user_id,not_after) on auth.sessions from "+R+"; revoke select(id,is_active) on public.profiles from "+R+"; revoke usage on schema auth,public from "+R);
+}

@@ -23,3 +23,6 @@ evidence-qa-sharepoint/
 dist-qa-standalone/
 dist-qa-hardware/
 .vite-qa/
+
+# Generated Hostinger release artifact (never commit production bundles)
+release/

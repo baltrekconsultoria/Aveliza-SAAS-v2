@@ -1,3 +1,4 @@
+import { R7HmiHeading } from "./WarehouseT2R7Presentation";
 import { AlertTriangle, CircleAlert, Maximize2, Minimize2, Scale, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ScaleReading, WarehouseT2PreviewCapture, WarehouseT2QaCapturedProduct, WarehouseT2QaWeighingMode, WarehouseT2ReceptionContext, WarehouseT2ReceptionContextOption } from "./types";
@@ -212,18 +213,14 @@ export function WarehouseT2WeighingHmi(props: Props) {
     className="warehouse-weighing-hmi relative min-h-[680px] overflow-y-auto overscroll-contain [scrollbar-gutter:stable] rounded-xl border border-slate-700 bg-[#e7e7e7] p-2 text-slate-200 shadow-sm lg:h-[calc(100dvh-14.5rem)] lg:min-h-0">
     <div className="hmi-workstation flex min-w-0 flex-col gap-2">
       <div className="hmi-focus-top flex shrink-0 flex-col gap-1">
-        <header className="hmi-mode-bar flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-300 bg-white px-3 py-1">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-sm font-bold text-zinc-950">{weighingFocus ? "Modo Pesaje" : "Pesaje HMI"}</h2>
-          <p className="text-xs font-semibold text-zinc-700">{props.hardwareReadOnly ? "Aveliza · Fase 2 · R7 QA · HW01 · SOLO LECTURA" : "Aveliza · Fase 2 · R7 QA · Datos sintéticos · Sin persistencia"}</p>
-        </div>
+        <R7HmiHeading title={weighingFocus ? "Modo Pesaje" : "Pesaje HMI"} description={props.hardwareReadOnly ? "Aveliza · Fase 2 · R7 QA · HW01 · SOLO LECTURA" : "Aveliza · Fase 2 · R7 QA · Datos sintéticos · Sin persistencia"}>
         <button ref={modeButtonRef} type="button" aria-pressed={weighingFocus}
           onClick={() => setWeighingFocus(!weighingFocus)}
           className="inline-flex min-h-11 items-center gap-2 rounded-md border border-cyan-800 bg-white px-3 text-xs font-bold text-cyan-950 hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-cyan-700">
           {weighingFocus ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
           {weighingFocus ? "Salir del Modo Pesaje" : "Entrar en Modo Pesaje"}
         </button>
-      </header>
+      </R7HmiHeading>
       {props.hardwareReadOnly && <p role="status" className="shrink-0 rounded-sm border border-cyan-500 bg-[#123a48] px-3 py-2 text-xs font-semibold text-cyan-50">BALANZAS REALES / SOLO LECTURA — estabilidad no comprobada; botones Capturar deshabilitados. Las pesadas no se guardan.</p>}
       {!props.hardwareReadOnly && captureDiagnostic && <p role="status" className="shrink-0 rounded-sm border border-amber-500 bg-amber-950 px-3 py-2 text-xs font-semibold text-amber-100">{captureDiagnostic}</p>}
       </div>

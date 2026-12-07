@@ -110,7 +110,7 @@ export const navItems: NavItem[] = [
     id: "kilometraje-combustible",
     label: "Kilometraje y combustible",
     icon: Fuel,
-    roles: ["administrator", "driver"]
+    roles: ["administrator", "t1_programmer", "driver"]
   },
   {
     id: "powerbi",
@@ -124,6 +124,10 @@ export const navItems: NavItem[] = [
     icon: Users,
     roles: ["administrator"]
   },
+  ...(import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC === "true" && import.meta.env.VITE_AUTH_MODE === "supabase" && import.meta.env.VITE_QA_MODE !== "true" ? [{
+    id: "operacion-t2", label: "Operación T2", icon: Scale,
+    roles: ["administrator", "driver"] as AppRole[]
+  }] : []),
   ...(import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true" ? [{
     id: "almacen-t2-preview",
     label: "Almacén / Pesadas (Preview)",

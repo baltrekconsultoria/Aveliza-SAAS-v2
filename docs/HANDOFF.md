@@ -58,3 +58,6 @@ Base `a9f1de651e39ad4c186b9227e092fb0351585fc1`, CI 47873681443. Gobernanza inco
 # F2-LIVE.44A — preparación de fuentes por jornada
 
 Base `2ff0bb99fe759366043df7bfe3935b29fa61f341`, CI 47879848899. Roberto aceptó noviembre como inicio funcional; 01/11 está pendiente de habilitación técnica. Se preparó validación e intersección pura de rangos por fuente, sin ampliar los lectores ni conceder acceso. Detalles y siguiente integración en [F2_LIVE_44A_CHECKPOINT.md](F2_LIVE_44A_CHECKPOINT.md). No se han modificado servicios ni publicado; verificar el CI del SHA final.
+# F2-LIVE.45A — preparación de integración conectada
+
+Base `40b57b1daae2354d7bc0129ad08f35fb0244ffa6`, CI 47882117375. Codex 2 aún no entregó contrato ampliado certificado; P07 v13, stock v2 y RPC de rutas existentes no acreditan por sí solos el nuevo alcance. Pruebas sintéticas focalizadas de adaptadores existentes pasaron. El punto de integración, límites y aceptación pendiente están en [F2_LIVE_45A_CHECKPOINT.md](F2_LIVE_45A_CHECKPOINT.md). Ningún lector o fecha adicional se activó; no se modificaron servicios ni se publicó.

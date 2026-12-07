@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.38A — historial de evaluación, 07/12/2026
+
+Incremento candidato sobre `906018e`: historial de programación en memoria, motivo para ajustes y retiros y control de coherencia M/H. Ver [checkpoint F2-LIVE.38A](F2_LIVE_38A_CHECKPOINT.md). Requiere CI para el SHA que lo contenga; no está publicado ni habilita conciliación productiva.
+
 ## F2-LIVE.38 — protección de pesadas de evaluación, 07/12/2026
 
 Incremento candidato sobre `cb76991`: las asignaciones con pesadas simuladas quedan protegidas frente a edición, traslado, retiro y deshacer; las no pesadas siguen editables. Ver [checkpoint F2-LIVE.38](F2_LIVE_38_CHECKPOINT.md) para pruebas y dependencias. El resultado CI debe verificarse para el SHA que contenga el cambio; no está publicado.

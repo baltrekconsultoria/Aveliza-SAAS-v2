@@ -41,7 +41,7 @@ Resultado: 6 históricas/sustituidas, 3 a delimitar, 6 vigentes y 3 pendientes (
 - Desarrollo autónomo: continuar implementación, pruebas sintéticas, diseño de contratos, matriz frontend/RPC, corrección de fallos y documentación en rama sin efectos productivos.
 - Evaluación conectada: definir una ventana y alcance para compras/ventas/stock; renovar solo las concesiones aprobadas y validar selectividad y semántica. No repetir confirmaciones dentro de la autorización vigente.
 - Operación productiva: conservar gates cerrados hasta decisión y evidencia aplicables; no omitir RLS, integridad, recuperación ni aceptación.
-- GOV-SIMPLIFY-04: conciliar estado global y handoffs con catálogo, historial de migraciones, CI y despliegues verificables. GOV-SIMPLIFY-05: comunicar y propagar los cambios documentales a ramas activas de forma coordinada. GOV-SIMPLIFY-04 queda registrado en [PROJECT_STATUS.md](PROJECT_STATUS.md); comunicación y propagación restante corresponden a GOV-SIMPLIFY-05.
+- GOV-SIMPLIFY-04: conciliar estado global y handoffs con catálogo, historial de migraciones, CI y despliegues verificables. GOV-SIMPLIFY-05: comunicar y propagar los cambios documentales a ramas activas de forma coordinada. GOV-SIMPLIFY-04 queda registrado en [PROJECT_STATUS.md](PROJECT_STATUS.md); comunicación y propagación se registran en [GOV-SIMPLIFY-05](GOV_ADOPTION_20261207.md).
 
 ## Referencias fijadas al corte
 

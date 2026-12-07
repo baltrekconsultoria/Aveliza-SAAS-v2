@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## GOV-SIMPLIFY-05 — adopción documental, 07/12/2026
+
+[Acuerdo de trabajo](GOV_ADOPTION_20261207.md): gobernanza incorporada en development por PR #57 (986e9ea), y propagada sin código funcional a ramas PERSIST-07 de PR #53 (ba4d28f) y #55 (ca088fc). Candidato funcional bce7641, F2-LIVE.45A, CI 47883968252 SUCCESS. Cada desarrollador debe sincronizar su copia preservando modificaciones locales y recargar las instrucciones en el agente. Confirmación humana pendiente. No implica autorización de operaciones productivas, nuevas lecturas o despliegues.
+
 ## GOV-SIMPLIFY-04 — corte consolidado, 07/12/2026
 
 Data decide Vercel como destino F2 y Netlify en pausa. Ver [estado](PROJECT_STATUS.md), [roadmap](ROADMAP.md) y [matriz](GOV_RESTRICTIONS_REVIEW_20261207.md). Base funcional a9f1de6 (42A, CI 47873681443 en ejecución al consultar); 97 migraciones alojadas, 90 en candidata, siete por conciliar; P06/P07 OFF. Los checkpoints siguientes conservan evidencia de sus fechas, no restricciones generales. Continuar desarrollo independiente y preparar integración persistente con contratos existentes. No autoriza activación ni despliegue. Pendiente comunicación y otras ramas GOV-SIMPLIFY-05.

@@ -55,3 +55,6 @@ Base `19b3022835cf119e4a0ac691c496f11d37e20461`, CI 47860487033. Se incorporó t
 # F2-LIVE.43A — gobernanza y preparación de alcance
 
 Base `a9f1de651e39ad4c186b9227e092fb0351585fc1`, CI 47873681443. Gobernanza incorporada documentalmente desde `edc41b1774f366d26f335d836222e2ab2bcc580d`. La comparación de jornada es reutilizable, pero el único día conectado permanece 01/12/2026 y la selectividad previa del detalle no está acreditada. Ver [F2_LIVE_43A_CHECKPOINT.md](F2_LIVE_43A_CHECKPOINT.md). No se han activado servicios, ampliado permisos ni publicado; verificar CI del SHA final y conservar .40A/.42A.
+# F2-LIVE.44A — preparación de fuentes por jornada
+
+Base `2ff0bb99fe759366043df7bfe3935b29fa61f341`, CI 47879848899. Roberto aceptó noviembre como inicio funcional; 01/11 está pendiente de habilitación técnica. Se preparó validación e intersección pura de rangos por fuente, sin ampliar los lectores ni conceder acceso. Detalles y siguiente integración en [F2_LIVE_44A_CHECKPOINT.md](F2_LIVE_44A_CHECKPOINT.md). No se han modificado servicios ni publicado; verificar el CI del SHA final.

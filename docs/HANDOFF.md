@@ -45,3 +45,6 @@ Cada frente actualiza su propio handoff. Para mantenimiento y operaciones remota
 # F2-LIVE.40A — preparación de entrega
 
 Base `5da26e29db70d67cf3a75d1becccf5745765357e`, CI 47856916341. El ticket identifica como no conciliados los totales originales con incidencia. Se prepararon scripts para construir y verificar por separado el bundle conectado y la demo, y para crear posteriormente staging aislado sin tocar el existente. Procedimiento y matriz: [F2_LIVE_40A_CHECKPOINT.md](F2_LIVE_40A_CHECKPOINT.md). La elegibilidad productiva, persistencia y disponibilidad física siguen pendientes; no se ha desplegado. La publicación preoperativa continúa `cb769917` / `dpl_Ecw9jJ7uzDmeTHEA41gzPAspxjSs` según evidencia del operador. El CI debe verificarse contra el SHA exacto que contenga estos cambios.
+# F2-LIVE.42A — alineamiento acotado
+
+Base `19b3022835cf119e4a0ac691c496f11d37e20461`, CI 47860487033. Se incorporó traslado explícito de asignación sin arrastre con protección de pesadas e historial, y edición desde la fila de distribución solo en la demo. Ver [F2_LIVE_42A_CHECKPOINT.md](F2_LIVE_42A_CHECKPOINT.md) para matriz y límites. .40A, su staging y la demo del operador permanecen intactos; no se ha desplegado. Confirmar el CI del SHA que contiene este cambio antes de utilizar la nueva candidata.

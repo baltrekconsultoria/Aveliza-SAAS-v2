@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.38B — avance de pesadas de evaluación, 07/12/2026
+
+Incremento candidato sobre `1a519cc`: comparación por asignación y pedido entre programadas, pesadas simuladas y pendientes, con referencias al historial y capturas. Ver [checkpoint F2-LIVE.38B](F2_LIVE_38B_CHECKPOINT.md). Requiere CI del SHA que lo contenga; no está publicado ni acredita stock o ejecución productiva.
+
 ## F2-LIVE.38A — historial de evaluación, 07/12/2026
 
 Incremento candidato sobre `906018e`: historial de programación en memoria, motivo para ajustes y retiros y control de coherencia M/H. Ver [checkpoint F2-LIVE.38A](F2_LIVE_38A_CHECKPOINT.md). Requiere CI para el SHA que lo contenga; no está publicado ni habilita conciliación productiva.

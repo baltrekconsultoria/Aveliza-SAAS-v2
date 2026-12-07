@@ -1,6 +1,6 @@
 # F2-LIVE.43A — gobernanza y preparación de alcance
 
-Base `a9f1de651e39ad4c186b9227e092fb0351585fc1`, CI 47873681443. Los tres documentos de gobernanza se incorporan desde `docs/governance-simplification`, commit `edc41b1774f366d26f335d836222e2ab2bcc580d`, sin integrar otros cambios de esa rama. Su contenido se contrastó con ese commit; la matriz distingue restricciones históricas, delimitadas, vigentes y pendientes. La simplificación no constituye autorización de lectura, despliegue o escritura y no elimina controles específicos vigentes.
+Base `a9f1de651e39ad4c186b9227e092fb0351585fc1`, CI 47873681443. Se contrastaron los tres documentos de `docs/governance-simplification`, commit `edc41b1774f366d26f335d836222e2ab2bcc580d`. El commit documental concurrente `eefbb33a4ea9e9faba124705003dbcd2d31b61dd` ya incorporó la gobernanza y actualizó la matriz y el estado global; se conserva su revisión posterior junto a este cambio funcional. La matriz distingue restricciones históricas, delimitadas, vigentes y pendientes. La simplificación no constituye autorización de lectura, despliegue o escritura y no elimina controles específicos vigentes.
 
 `authorizedDayScope.ts` reúne la comparación de fechas civiles válida e inclusiva. El alcance aplicado a los lectores sigue estrictamente en 01/12/2026; una función pura para rangos se prueba con datos ficticios y **no** concede acceso. No existe configuración de navegador, variable de entorno o rango remoto activable por el usuario. No se han autorizado ni consultado otras fechas.
 

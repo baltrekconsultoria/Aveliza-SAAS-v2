@@ -1,5 +1,33 @@
 # Continuidad por frente
 
+## F2-LIVE.47B — listado selectivo y carrera offline
+
+[Checkpoint 47B](F2_LIVE_47B_CHECKPOINT.md): lista solo IDs concedidos, DTO `authorized_order_ids` con estado desconocido y cobertura no verificada; pruebas Node y PostgreSQL/Auth simulado PASS. NET-09: carrera de dos sesiones con bloqueo observado y rechazo de expiración obsoleta PASS sobre fixture. Deno, PostgREST/Auth y RLS/roles reales no certificados; SQL de intervención permanece con ROLLBACK y pendiente de revisión. Cuatro migraciones originales sin recuperar. Sin cambios alojados, activaciones o lecturas comerciales; pendiente intervención agrupada y certificación.
+
+## F2-LIVE.45B — proveedor y pruebas PG17
+
+[Continuidad](F2_LIVE_45B_CONTINUIDAD.md). RPC candidata de concesión por identidad/pedido/jornada y adaptador JWT preparados, sin concesiones ni listado general; 2 pruebas HTTP ficticias y prueba PG17 con Auth simulado PASS, no certifican Supabase real. NET-09 renovación/reversión PASS en tablas sintéticas, faltan roles/RLS y carreras. Tres de siete migraciones ausentes localizadas en Data; no reaplicar las alojadas. PG desechable detenido/retirado. Sin cambios alojados; preparar intervención agrupada solo tras pruebas y revisión de alcance efectivo.
+
+## F2-LIVE.45B — implementación candidata offline
+
+[Parche P07, DTO y borradores NET-09](F2_LIVE_45B_IMPLEMENTACION.md): copia v13 con scope server-side inyectado, denegado por defecto, rango 01/11–07/12 y comprobación previa/posterior; tres pruebas nuevas PASS en Node 24, sin fuente de concesiones real ni garantía de snapshot. SQL de renovación y reversión con ROLLBACK deliberado, sin pruebas PG ni autorización de ejecución. P06 no es transporte necesario para P07 Edge ni NET-09 RPC de lectura. Pendiente política de Alexis, proveedor de autorización, pruebas adicionales e intervención explícita; no activados worker, almacén o escrituras. Codex 1 recibió DTO solo para preparación, no activación.
+
+## F2-LIVE.45B — preflight administrativo, 07/12/2026
+
+[Estado y ruta para habilitación comercial](F2_LIVE_45B_PREFLIGHT.md). Proyecto identificado y metadatos SELECT-only: P07 v13 y stock v2 activos con JWT; NET-09 22 concesiones, ninguna vigente; réplica de detalle sin baseline listo y worker OFF; rol P06 RO NOLOGIN. Se comunicó a Codex 1. No cambios alojados ni lecturas comerciales. Perímetro concreto de identidades, módulos, restricciones, vigencia y tratamiento global de stock solicitado al operador; aún no existe migración o parche server-side certificado. Plan Pro confirmado por Alexis, sin prueba de que corrija autenticación histórica. Worktree independiente conserva 40B/41B/44B, HEAD 5da26e2; candidata 40b57b1 contrastada.
+
+## F2-LIVE.44B — preparación comercial, 07/12/2026
+
+[Alcance por módulo/periodo, acciones TI y pruebas](F2_LIVE_44B_ACCESO_COMERCIAL.md). Roberto acepta noviembre funcionalmente; 01/11 propuesto, sin habilitación técnica. Se revisó por Git candidata 2ff0bb9 y su gobernanza, sin cambiar HEAD 5da26e2 ni trabajo previo. Fixture de contrato local con 5 pruebas PASS; no es parche instalable ni acredita no lectura interna o permisos efectivos. Pendiente Data/Alexis: política por identidad/módulo/periodo y excepciones, vigencia, garantía P07 y autorización de procesamiento del libro global stock; rutas requiere adaptar concesiones por par, compras v1 tiene límites fijos y v2 conserva bloqueo. Ninguna lectura real, activación ni cambio remoto.
+
+## F2-LIVE.41B — selectividad y revocación offline, 07/12/2026
+
+[Revisión y pregunta de alcance P07](F2_LIVE_41B_REVISION.md); [ficha para Alexis](F2_LIVE_41B_FICHA_ALEXIS.md). Sin parche funcional: no se acredita concesión identidad/jornada/pedido ni mecanismo atómico de origen que impida lectura fuera de alcance. PG17 desechable de dos sesiones PASS para una política sintética: instantánea anterior conserva la concesión; instantánea posterior observa revocación. No certifica NET-09, P07 ni T2. Clúster nuevo detenido y retirado; laboratorio 58474 intacto. Base independiente 5da26e2; archivos relevantes sin diferencias respecto a candidata 19b3022; no se integró ni publicó. Pendiente respuesta Data/Alexis sobre ámbito y garantía de lectura, y tratamiento del incidente P06 por canal autorizado.
+
+## F2-LIVE.40B — dictamen independiente, 07/12/2026
+
+Worktree aislado `F2-LIVE40B-INDEPENDIENTE`, HEAD separado `5da26e29db70d67cf3a75d1becccf5745765357e`. [Dictamen, matriz GO/NO-GO y pruebas](F2_LIVE_40B_DICTAMEN.md): 49 pruebas JS y tres suites worker/frescura PASS; réplica P07 PG17 desechable PASS tras corregir codificación de cliente en reintento, clúster propio detenido y retirado. Sin carrera SQL nueva de dos sesiones ni certificación alojada. Bloqueo histórico Supavisor RO `PASSWORD_AUTH_FAILED` 5432/6543, causa no demostrada, diagnóstico auxiliar bloqueado por controles de seguridad; plan Pro no confirmado ni solución acreditada. Sin modificaciones remotas, ramas, frontend o laboratorios preexistentes. Documentación local sin commit; seguir las acciones Data/TI/Roberto del dictamen.
+
 ## F2-LIVE.39 — revisión de jornada de evaluación, 07/12/2026
 
 Incremento candidato sobre `7e47778`: proyección compartida de progreso e incidencias por asignación, pedido, tráiler y jornada, con trazabilidad de movimientos y capturas. Ver [checkpoint y matriz F2-LIVE.39](F2_LIVE_39_CHECKPOINT.md). Requiere CI del SHA que lo contenga; no está publicado ni habilita cierre, conciliación o persistencia productivos.

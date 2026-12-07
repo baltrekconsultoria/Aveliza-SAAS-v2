@@ -1,0 +1,21 @@
+# F2-LIVE.45B — continuidad de implementación
+
+Referencia remota `f1386e51e881745ee9bc81fd9f9b2613a6e731ed`, CI `47884932234` comunicado; los siete documentos de gobernanza/estado solicitados se consultaron mediante GitHub al SHA exacto, ausente en el repositorio local. Worktree permanece separado en `5da26e2` con avances sin commit; no se tocó el worktree concurrente. Roberto/Alexis confirmaron noviembre y Alexis delegó preparación técnica; no se repitió la pregunta.
+
+## Pedidos
+
+A la copia offline 45B se añadió `scope-provider.ts`, que usa el JWT individual para consultar `p07_verified_order_scope_v1(date,text)` y solo acepta el booleano estricto `true`. El `index.ts` candidato lo conecta al handler. `p07_scope_candidate.sql` define, sin concesiones iniciales, un registro privado con concesión individual por cabecera y fecha, expiración y revocación, y una RPC booleana que reutiliza `persist07_sales_api.can_read_orders()` y `auth.uid()`. Cada concesión de objeto debe ser autorizada expresamente; esta estrategia no elimina restricciones de proveedor, organización u objeto por inferencia. El listado general queda denegado para `headerId:null`; para listas se necesita autorización de conjunto o consulta filtrada server-side aún no implementada. El límite de fecha es 01/11–07/12, la vigencia es por fila y no se crea automáticamente.
+
+Pruebas nuevas: `node --experimental-transform-types --test labs/f45b-p07/scope-provider.test.mjs` 2/2 PASS con HTTP ficticio, sin redes. `p07_scope_candidate.sql` sobre PostgreSQL 17 desechable PASS con stub sintético de Auth/sesión: identidad, fecha, objeto, sesión, expiración, revocación y ACL de tabla/función. No acredita la función alojada, su owner, los permisos del helper de Auth, PostgREST, Deno, sesiones reales ni carreras. El handler previo tiene 3/3 pruebas Node registradas en 45B. Se conserva el límite de atomicidad de Graph. **Candidato no instalable aún**, requiere migración formal aditiva, validación de privilegios/roles gestionados y prueba aislada del flujo completo con JWT/sesión; no se registraron grants comerciales.
+
+## Rutas
+
+`net09-tests.mjs` ejecutó ambas plantillas sobre PG17 desechable: PASS para renovación/creación, reversión, rollback, duplicados, ruta/compra distinta, fecha ajena, identidad ajena, revocación, expiración incorrecta y reversión con versión alterada. El modelo de tablas es sintético, sin roles/RLS instalados ni carreras concurrentes: las plantillas conservan ROLLBACK y requieren revisión y pruebas sobre roles efectivos antes de convertirse en una intervención. Clúster nuevo 58644 detenido y eliminado; no se tocó 58474.
+
+## Migraciones e integración
+
+Las siete versiones alojadas ausentes del corte histórico 5da son `20261201154515`, `20261201195315`, `20261201200539`, `20261201204126`, `20261202150801`, `20261202192822`, `20261204190915`. Se copiaron originales locales de Data de `20261201195315`, `20261201200539` y `20261201204126` en `labs/f45b-migration-history/`; no se recuperaron las otras cuatro en este incremento. Verificar versiones y contenido contra el SHA remoto y fuentes autorizadas antes de integrar; no reaplicar ni reparar el historial. El preflight previo de 45B confirma P07 réplica sin baseline de detalles y worker OFF, y el stock global sigue sin alcance técnico acreditado. Compras v1 mantiene límites fijos; v2 requiere su certificación. Persistencia T2: aceptación integrada documenta que scope PRODUCTIVE separado aún no está acreditado para motor/RPC/RLS; no tratar snapshots o recibos QA como productivos. P06/Supavisor no es ruta crítica de lectura P07/NET-09.
+
+## Próximo paso
+
+Probar el candidato P07 en PostgREST/Deno aislados con las implementaciones y roles reales de Auth/RLS y la concesión exacta de Juan; definir y probar listado filtrado; comprobar que las rutas de fecha/ID no filtran fuera de alcance. Certificar NET-09 frente a su esquema real y dos sesiones, con reversión probada. Preparar una intervención agrupada con identidad Juan, pares o pedidos concretos, 01/11–07/12, vigencia propuesta 24h desde activación y before-image privado; acordar restricciones efectivas sin volver a cuestionar la decisión ya tomada sobre noviembre. No se activaron servicios, gates, worker, cambios de seguridad alojados ni operaciones reales en este incremento.

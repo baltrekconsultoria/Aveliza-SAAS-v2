@@ -1,0 +1,23 @@
+INSERT INTO p07_verified_scope.order_grants VALUES ('00000000-0000-4000-8000-000000000001','101','2026-12-01',now()+interval '1 hour',NULL);
+SET ROLE authenticated;
+SET fixture.actor='00000000-0000-4000-8000-000000000001'; SET fixture.active='true';
+DO $$ BEGIN
+ IF public.p07_verified_order_scope_v1('2026-12-01','101') IS DISTINCT FROM true THEN RAISE EXCEPTION 'allowed denied'; END IF;
+ IF public.p07_verified_order_granted_ids_v1('2026-12-01')->'ids' IS DISTINCT FROM '["101"]'::jsonb THEN RAISE EXCEPTION 'candidate mismatch'; END IF;
+ IF public.p07_verified_order_scope_v1('2026-12-02','101') IS DISTINCT FROM false OR public.p07_verified_order_scope_v1('2026-12-01','102') IS DISTINCT FROM false OR public.p07_verified_order_scope_v1(NULL,'101') IS DISTINCT FROM false THEN RAISE EXCEPTION 'scope mismatch'; END IF;
+END $$;
+SET fixture.actor='00000000-0000-4000-8000-000000000002';
+DO $$ BEGIN IF public.p07_verified_order_scope_v1('2026-12-01','101') IS DISTINCT FROM false OR public.p07_verified_order_granted_ids_v1('2026-12-01')->'ids' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'identity mismatch'; END IF; END $$;
+SET fixture.actor='00000000-0000-4000-8000-000000000001'; SET fixture.active='false';
+DO $$ BEGIN IF public.p07_verified_order_scope_v1('2026-12-01','101') IS DISTINCT FROM false THEN RAISE EXCEPTION 'session mismatch'; END IF; END $$;
+RESET ROLE;
+UPDATE p07_verified_scope.order_grants SET revoked_at=now();
+SET ROLE authenticated; SET fixture.active='true';
+DO $$ BEGIN IF public.p07_verified_order_scope_v1('2026-12-01','101') IS DISTINCT FROM false OR public.p07_verified_order_granted_ids_v1('2026-12-01')->'ids' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'revocation mismatch'; END IF; END $$;
+RESET ROLE;
+UPDATE p07_verified_scope.order_grants SET revoked_at=NULL,expires_at=now()-interval '1 second';
+SET ROLE authenticated;
+DO $$ BEGIN IF public.p07_verified_order_scope_v1('2026-12-01','101') IS DISTINCT FROM false THEN RAISE EXCEPTION 'expiry mismatch'; END IF; END $$;
+RESET ROLE;
+DO $$ BEGIN IF has_table_privilege('authenticated','p07_verified_scope.order_grants','SELECT') OR has_function_privilege('anon','public.p07_verified_order_scope_v1(date,text)','EXECUTE') THEN RAISE EXCEPTION 'ACL mismatch'; END IF; END $$;
+SELECT 'F45B_P07_SCOPE_PG_PASS';

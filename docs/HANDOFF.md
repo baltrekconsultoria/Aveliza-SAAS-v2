@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.39 — revisión de jornada de evaluación, 07/12/2026
+
+Incremento candidato sobre `7e47778`: proyección compartida de progreso e incidencias por asignación, pedido, tráiler y jornada, con trazabilidad de movimientos y capturas. Ver [checkpoint y matriz F2-LIVE.39](F2_LIVE_39_CHECKPOINT.md). Requiere CI del SHA que lo contenga; no está publicado ni habilita cierre, conciliación o persistencia productivos.
+
 ## F2-LIVE.38B — avance de pesadas de evaluación, 07/12/2026
 
 Incremento candidato sobre `1a519cc`: comparación por asignación y pedido entre programadas, pesadas simuladas y pendientes, con referencias al historial y capturas. Ver [checkpoint F2-LIVE.38B](F2_LIVE_38B_CHECKPOINT.md). Requiere CI del SHA que lo contenga; no está publicado ni acredita stock o ejecución productiva.

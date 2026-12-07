@@ -1,7 +1,7 @@
 // Disposable Supabase CLI stack only; never connect to an external project.
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const api=new URL(process.env.API_URL??''),db=new URL(process.env.DB_URL??'');
 const service=process.env.SERVICE_ROLE_KEY,anon=process.env.ANON_KEY;
@@ -28,5 +28,14 @@ try{
  sql(`update p07_verified_scope.order_grants set revoked_at=null,expires_at=now()-interval '1 second' where profile_id='${a.id}'::uuid`);
  r=await check(a.token,'101');assert.equal(r.value,false);
  r=await request('/rest/v1/rpc/p07_verified_order_scope_v1',{p_delivery_date:'2026-12-01',p_header_id:'101'},anon,anon);assert.ok(r.status>=400);
+ // Batch admission against synthetic identities only, with a private approved manifest.
+ sql(`update public.profiles set role='net09_viewer' where id='${a.id}'::uuid`);
+ const manifest=[{header_id:'2001',delivery_date:'2026-12-01',action:'create'},{header_id:'2002',delivery_date:'2026-12-01',action:'create'}];
+ const fingerprint=createHash('md5').update('2026-12-01:2001,2026-12-01:2002').digest('hex');
+ const template=readFileSync('labs/f45b-p07/P07_LOTE_AUTORIZADO_BORRADOR.sql','utf8').replace('ROLLBACK;',"SELECT 'F48B_BATCH='||count(*) FROM f48b_before; ROLLBACK;");
+ const vars={actor_id:a.id,expiry:new Date(Date.now()+3600000).toISOString(),approved_md5:fingerprint,manifest_json:JSON.stringify(manifest)};
+ const args=[db.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq',...Object.entries(vars).flatMap(([k,v])=>['-v',`${k}=${v}`])];
+ const result=execFileSync('psql',args,{input:template,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();assert.equal(result,'F48B_BATCH=2');
+ assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002')"),'0');
  console.log('F48B_LOCAL_AUTH_POSTGREST_SCOPE_PASS');
 }catch{console.error('F48B_LOCAL_AUTH_POSTGREST_SCOPE_FAIL');process.exitCode=1}

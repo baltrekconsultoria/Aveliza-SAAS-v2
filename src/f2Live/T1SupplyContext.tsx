@@ -3,13 +3,15 @@ import {supabase} from '../lib/supabase';
 import {createMinimalRouteCandidate} from '../features/warehouseT2/intF037MinimalRoute';
 import {createProvisionalMinimalRouteTransport,MINIMAL_T1_RPC,type InjectedRpcClient} from '../features/warehouseT2/intF037MinimalRpcTransport';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
+import {isOperationalDate} from './operationalDay';
 
 /** Read the existing individually authorized NET-09 channel; never infer receipt or stock. */
 export function T1SupplyContext({actor,role,date}:{actor:string;role:string;date:string}){
  const [attempt,setAttempt]=useState(0);
- const [state,setState]=useState<{status:'loading'|'ready'|'error'|'unavailable';rows:PurchaseRow[];routes:number;partial:boolean}>({status:'loading',rows:[],routes:0,partial:false});
+ const [state,setState]=useState<{status:'loading'|'ready'|'error'|'unavailable'|'date_required';rows:PurchaseRow[];routes:number;partial:boolean}>({status:'loading',rows:[],routes:0,partial:false});
  useEffect(()=>{
   const abort=new AbortController();let active=true;
+  if(!isOperationalDate(date)||date!=='2026-12-01'){setState({status:'date_required',rows:[],routes:0,partial:false});return()=>{active=false;abort.abort();};}
   if(role!=='net09_viewer'){setState({status:'unavailable',rows:[],routes:0,partial:false});return()=>{active=false;abort.abort()};}
   const client:InjectedRpcClient={rpc:async(name,params)=>{if(name!==MINIMAL_T1_RPC.list.name&&name!==MINIMAL_T1_RPC.detail.name)throw Error('RPC_DISABLED');const {data,error}=await supabase.rpc(name as never,params as never);return {data,error};}};
   const port=createProvisionalMinimalRouteTransport(client,async()=>{const {data,error}=await supabase.auth.getSession();const s=data.session;if(error||!s||s.user.id!==actor||s.user.role!=='authenticated'||s.user.is_anonymous===true||!s.access_token)return null;return {actor,role,sessionKey:s.access_token};});
@@ -23,7 +25,7 @@ export function T1SupplyContext({actor,role,date}:{actor:string;role:string;date
   }catch{if(active)setState({status:'error',rows:[],routes:0,partial:false});}})();
   return()=>{active=false;abort.abort();subscription.unsubscribe();};
  },[actor,role,date,attempt]);
- return <section className="mt-1 text-xs" aria-label="Abastecimiento T1 de la jornada"><p className="font-bold">Abastecimiento T1 · {state.status==='loading'?'consultando':state.status==='ready'?`${state.routes} rutas visibles${state.partial?' · parcial':''}`:state.status==='error'?'consulta no disponible':'sin alcance acreditado'}</p>
+ return <section className="mt-1 text-xs" aria-label="Abastecimiento T1 de la jornada"><p className="font-bold">Abastecimiento T1 · {state.status==='loading'?'consultando':state.status==='ready'?`${state.routes} rutas visibles${state.partial?' · parcial':''}`:state.status==='error'?'consulta no disponible':state.status==='date_required'?'seleccione 01/12/2026 para esta evaluación':'sin alcance acreditado'}</p>
   {state.status==='ready'&&<><p>Programación de rutas autorizadas; no acredita recepción, compra completa ni stock. {state.partial?'Consulta limitada a la primera página.':'Cobertura limitada a las concesiones vigentes.'}</p>{state.rows.length===0?<p>No hay líneas de ruta visibles en esta consulta; esto no acredita que no existan rutas ni que el acceso esté vigente.</p>:<div className="mt-1 flex max-w-full gap-2 overflow-x-auto">{state.rows.map(row=><article key={row.id} className="min-w-56 rounded border border-slate-600 bg-slate-950 px-2 py-1"><b>{row.supplier} · {row.product}</b><p>Tipo de ave: no informado</p><p>{row.crates===null?'Jabas programadas: no informadas':`Jabas programadas en ruta: ${row.crates}`}</p><p>Ruta {row.route} · compra {row.order}</p></article>)}</div>}<p>La recepción física no está acreditada.</p></>}
   {state.status==='error'&&<p>No se pudo consultar T1; revise sesión, concesiones y conexión. No se muestran datos de reemplazo. <button type="button" className="rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Reintentar T1</button></p>}
  </section>;

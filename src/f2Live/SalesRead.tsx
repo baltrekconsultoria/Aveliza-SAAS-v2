@@ -20,7 +20,7 @@ export function parseSalesPage(v:unknown):Page|null{
 export function useSalesRead(actor:string,enabled:boolean,onSessionChange:()=>void){
  const [offset,setOffset]=useState(0),[search,setSearch]=useState<string|null>(null),[page,setPage]=useState<Page|null>(null),[state,setState]=useState<'loading'|'ready'|'denied'|'error'>('loading'),[epoch,setEpoch]=useState(0);
  const authVersion=useRef(0);
- useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;authVersion.current++;if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.is_anonymous===true||session.user.role!=='authenticated'){setPage(null);onSessionChange();setState('denied');return;}setEpoch(x=>x+1);});return()=>subscription.unsubscribe();},[actor,enabled,onSessionChange]);
+ useEffect(()=>{const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;authVersion.current++;if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.is_anonymous===true||session.user.role!=='authenticated'){setPage(null);onSessionChange();setState('denied');return;}setEpoch(x=>x+1);});return()=>subscription.unsubscribe();},[actor,onSessionChange]);
  useEffect(()=>{if(!enabled)return;let active=true;const version=authVersion.current;const valid=()=>active&&authVersion.current===version;setPage(null);setState('loading');void (async()=>{
   try{const before=await supabase.auth.getSession(),s=before.data.session;
    if(!valid())return;

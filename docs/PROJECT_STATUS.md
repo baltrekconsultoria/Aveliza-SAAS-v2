@@ -1,64 +1,71 @@
 # Estado del proyecto Aveliza
 
-**Corte de evidencia: 26/11/2026.** Este estado describe el candidato F2/T2 y el proyecto Supabase compartido. No equivale a GO productivo.
+**Corte: 07/12/2026 (Lima), GOV-SIMPLIFY-04.** Estado documental F2/T2 y backend compartido; no equivale a GO productivo. [Corte anterior del 26/11](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/19b3022835cf119e4a0ac691c496f11d37e20461/docs/PROJECT_STATUS.md).
+
+## Decisión de Data — alojamiento
+
+Vercel es el destino actual de Fase 2. Netlify queda en pausa: sus certificaciones específicas no son dependencia de Vercel. Mantener controles equivalentes del destino efectivo (Auth, privacidad, rutas, CSP, servicios, artefacto y recuperación). No eliminar proyectos ni trasladar otros módulos por inferencia. Supabase compartido es backend; SharePoint/Power Apps es fuente comercial oficial y Supabase conserva réplica operacional.
 
 ## Referencias de integración
 
-- Repositorio: \`baltrekconsultoria/Aveliza-SAAS-v2\`.
-- Rama candidata: \`feat/f2-t2-persistence-foundation-20261125\`.
-- PR #53 permanece Draft hacia \`qa/f2-t2-standalone-consolidated-20261125\`.
-- \`development\` no se modificó ni se integró esta rama.
-- El SHA de evidencia SQL PERSIST-07.3B.3.1 es \`7ca5b900b3374fbb89bad4dd514ea60aeba7d76c\`; los commits documentales posteriores conservan la misma evidencia de ejecución.
+| Referencia | Estado |
+| --- | --- |
+| development | c1076d0c375d8109170eaacef6d9cd8adbce23f0; rama canónica, no último código F2. |
+| Candidato F2 | integration/f2-net09-persist07-candidate-20261130; base funcional a9f1de651e39ad4c186b9227e092fb0351585fc1, [F2-LIVE.42A](F2_LIVE_42A_CHECKPOINT.md). |
+| CI anterior | [47860487033](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/47860487033) SUCCESS para 19b3022; no certifica runtime alojado. |
+| CI 42A | [47873681443](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/47873681443) en ejecución al consultar; no se presume PASS. |
+| Publicación previa | F2-LIVE.37 SHA cb769917, [CI 47726134652](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/47726134652) SUCCESS; [checkpoint](F2_LIVE_37_CONTINUIDAD.md) reporta deployment dpl_Ecw9jJ7uzDmeTHEA41gzPAspxjSs READY en https://avelizafase2.vercel.app el 06/12. Evidencia operador, no verificada directamente: MCP no lista proyecto en equipo accesible. |
+| F2-LIVE.40A / 42A | Preparación de entrega y alineamiento de cuatro vistas; no consta publicación de estos incrementos. |
+| Gobernanza | PR [#57](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/57) abierto al corte; 01/02/03 y 04 se incorporan a candidata con este cambio documental; no merge de código a development. |
 
-## Validación CI
+## Supabase — revisión administrativa SELECT-only, 07/12
 
-| Frente | Resultado | Alcance |
-|---|---|---|
-| PERSIST-01..05 | PASS | Contratos aislados, sin deploy |
-| PERSIST-06 | PASS | PostgreSQL desechable |
-| PERSIST-07.3B.2 Graph Delta | PASS offline | Módulo y contratos offline; no certifica runtime Graph conectado |
-| PERSIST-07.3B.3 proyección de réplica | PASS offline | Proyección pura Graph → raw → pedidos/incidencias |
-| PERSIST-07.3B.3.1 modelo SQL | **PASS** | 11 tablas, RLS/FORCE RLS, RPC, cursores, idempotencia, rollback, versiones, tombstones, overrides y auditoría en PostgreSQL 17 desechable |
+Historial y catálogo consultados. Controles SQL P06 read/write/evidence y worker P07 **OFF**. No se consultaron datos comerciales ni secretos.
 
-Evidencia específica: [PERSIST-07.3B.3.1 SQL model](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/45871680352).
+| Esquema | Tablas | RLS habilitada |
+| --- | ---: | ---: |
+| net09_t1_private | 1 | 1 |
+| persist06_cloud_gate | 10 | 10 |
+| persist06_cloud_inventory | 15 | 15 |
+| persist06_cloud_ops | 27 | 27 |
+| persist07_sales | 13 | 13 |
+| persist07_sales_api | 1 | 1 |
+| t2 | 15 | 15 |
 
-## Supabase compartido — SELECT-only
+RLS activa no certifica políticas ni acceso efectivo. Auditoría previa del mismo día identificó RPC p07_review_reception_read/write, p07_sales_orders_read, p07_sales_candidates_read, p07_sales_apply_page y contratos reception_command/receipt/snapshot; evaluar reutilización y alcance. Réplica instalada no acredita frescura, contenido, cobertura o worker activo. Concesiones T1: 22 registradas, 0 vigentes, 21 vencidas sin revocación; siete de evaluación aún no individualizadas.
 
-Proyecto actual: \`tvwjtuotawpamkgtiote\`, PostgreSQL 17.6.1.147, estado ACTIVE_HEALTHY.
+### Conciliación de migraciones
 
-| Indicador | Observado | Interpretación |
-|---|---:|---|
-| Auth users / profiles | 42 / 42 | Las cuentas existen; no certifica login frontend ni permisos operativos |
-| Profiles administrator / buyer / driver / qa_viewer / t1_programmer activos | 4 / 4 / 30 / 1 / 3 | Roles actuales; no conceder T2 por rol solamente |
-| RPC públicas P07 preexistentes | 8 | No son las RPC de réplica de pedidos creadas en la fixture |
-| Cloud read / write / evidence | OFF / OFF / OFF | Gates P06 siguen cerrados |
-| P06 active bindings / admissions / write admissions | 0 / 0 / 0 | Sin admisiones vigentes |
-| T2 loads / stock / demand / reservations | 2 / 0 / 0 / 0 | Las dos cargas no acreditan operación ni inventario |
-| P06 Cloud loads / lots / routes | 2 / 0 / 0 | Sin lotes ni rutas operativas |
-| Tablas de réplica SharePoint | Ninguna identificada | El modelo nuevo aún no está instalado en Cloud |
+97 instaladas, 90 archivos en candidata 19b3022; diff posterior 42A no cambia migraciones. 90 coincidencias por versión, cero exclusivas Git, siete exclusivas del historial alojado respecto a candidata:
 
-El modelo SQL nuevo y sus cuatro wrappers de prueba existen sólo en el entorno PostgreSQL desechable de CI. No se crearon tablas, funciones, grants, políticas, secretos ni migraciones en Supabase alojado durante PERSIST-07.3B.3.1.
+| Versión | Nombre |
+| --- | --- |
+| 20261201154515 | p07_individual_sales_read |
+| 20261201195315 | p07_reconciliation_lookup_indexes |
+| 20261201200539 | p07_reconciliation_match_indexes |
+| 20261201204126 | p07_verified_order_candidates |
+| 20261202150801 | p07_incremental_detail_baseline |
+| 20261202192822 | p07_detail_baseline_explicit_plan |
+| 20261204190915 | net09_six_pairs_purchase_read |
+
+Comparación por versión, no contenido/hash. Recuperar originales de ramas/custodia autorizada y certificar cadena reproducible antes de cambios de esquema o pruebas dependientes; no reaplicar, editar, renumerar ni reparar historial. No bloquea desarrollo independiente.
 
 ## Estado por frente
 
-| Frente | Implementación / validación | Despliegue | Bloqueo actual |
-|---|---|---|---|
-| SharePoint → Supabase | ADR 0008 aceptado; Delta offline PASS; réplica SQL desechable PASS | Sin worker conectado | Identidad/grant del runtime Aveliza, SLA y certificación Graph |
-| Pedidos de Venta | Cabeceras, detalles, versiones, issues, cursores, overrides y RPC modelados | No migrado | Revisión funcional, retención y migración formal |
-| Auth / lectura | Prueba desechable permite administrator/buyer y deniega otros perfiles | Sin E2E alojado | Ratificar matriz y validar PostgREST/Auth real |
-| Despacho / recepción / reparto | Contratos P06/P07 y CI desechable PASS | Gates OFF | Fuentes operativas y permisos efectivos |
-| Compras / recepción T2 | Fuente T1 no equivale a pedido de venta | No iniciado en producción | Fuente de compra/línea y vínculo a lote por confirmar |
-| Reparto T2 | Rutas T1 excluidas del modelo de reparto T2 | No iniciado en producción | Fuente de rutas/paradas/destinatarios |
-| Netlify / frontend | Otro programador reportó publicación Fase 2 | No verificado en este corte | URL, deploy ID, SHA y smoke test |
-| GO operativo | No aprobado | No activado | Aceptación integral, respaldo, rollback y aprobación funcional |
+| Frente | Estado | Siguiente acción |
+| --- | --- | --- |
+| F1 Compras/T1 | Base operativa existente; regresión integral del nuevo corte pendiente | Preservar T1; renovar solo siete concesiones de evaluación tras validar identidad, rutas y vigencia. |
+| SharePoint/P07 | Réplica y controles instalados; worker OFF; Delta offline PASS previo | Conciliar versiones, identidad, cobertura, frescura, retención y sync. SP-12 conserva bloqueo específico en [handoff](handoff/F2_SHAREPOINT.md). |
+| Ventas | Diez pedidos históricos del 01/12; candidatos por fecha, detalle por ID | Ratificar alcance y autorización/selectividad server-side; no afirmar cobertura completa. |
+| Compras y stock | Lectores/demo existentes; grants T1 vencidos; reporte global no prueba stock histórico | Autorizar lectura global si corresponde, etiquetar frescura y acreditar stock físico/fuentes. |
+| Grilla, asignación, pesadas | 38–42A: historial en memoria, protección de pesadas, avance, incidencias, traslado explícito y edición de fila en demo; CI 42A pendiente al corte | Mapear UI a RPC/tablas P06/P07; cubrir transacciones, recarga, concurrencia, idempotencia y recuperación aislada. |
+| Recepción, despacho, reparto | Infraestructura P06/P07 instalada, gates cerrados; contratos sintéticos previamente validados | Conciliar fuentes, identidad/grants, ámbito real y aceptación integral. |
+| Correcciones y cierre | Simulados, no conciliación real | Funcional debe definir devolución, anulación y cierre; no liberar saldo por simulación. |
+| Vercel | Destino elegido; publicación anterior reportada | Verificar cuenta/proyecto, versión, artefacto y smoke autorizado; 40A/42A no acreditados publicados. |
+| GO operativo | Pendiente | Aceptación integral, seguridad, respaldo/recuperación y aprobación aplicables. |
 
-## Guardias
+## Prioridades y límites
 
-- No aplicar la fixture SQL ni copiarla a \`supabase/migrations\`.
-- No crear tablas, migraciones, grants o funciones en Cloud sin revisión y autorización.
-- No habilitar PRODUCTIVE por sustitución masiva de literales QA.
-- No reactivar duties/grants históricos.
-- No exponer raw payload, cursores Graph ni credenciales Microsoft al navegador.
-- No escribir cambios comerciales desde Aveliza a SharePoint.
-- No inferir stock físico ni convertir rutas T1 en rutas T2.
-- No activar gates hasta completar Auth, permisos, datos, pruebas integrales y reversión.
+[Roadmap](ROADMAP.md), [handoff](HANDOFF.md) y [matriz de vigencia](GOV_RESTRICTIONS_REVIEW_20261207.md). Continuar desarrollo autónomo de contratos/UI y pruebas sintéticas. No activar gates/worker, ampliar permisos ni desplegar por este corte. Mantener RLS, mínimo privilegio, separación sintético/productivo, protección T1, integridad y no escribir datos comerciales a SharePoint.
+
+Limitaciones: inventario focalizado, no auditoría completa de políticas/RPC/usuarios, ni comprobación directa Vercel o datos comerciales. No certifica GO operativo. Cambio documental, sin modificar código, infraestructura, migraciones o workflows.

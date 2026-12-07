@@ -6,7 +6,7 @@ Este documento define las reglas obligatorias de desarrollo, colaboración, vers
 
 Aplica a todas las personas y asistentes de inteligencia artificial que trabajen sobre el repositorio.
 
-Para el estado real del sistema (schema, RPCs, módulos, reglas de negocio, deployment), ver [README.md](README.md), que enlaza a la documentación canónica en `docs/`. Este documento cubre solo flujo de trabajo/convenciones, no arquitectura ni reglas de negocio.
+Para el estado real del sistema (schema, RPCs, módulos, reglas de negocio, deployment), ver [README.md](README.md), que enlaza a la documentación canónica en `docs/`. Este documento cubre flujo de trabajo, convenciones y estándares técnicos. El modelo de autonomía, autorizaciones y gestión de bloqueos se define en [AGENTS.md](AGENTS.md); no se establecen aquí aprobaciones adicionales.
 
 ---
 
@@ -61,109 +61,41 @@ Para el estado real del sistema (schema, RPCs, módulos, reglas de negocio, depl
 
 ---
 
-## 4. Creación inicial de ramas
+## 4. Inicio de trabajo
 
-Desde una copia limpia y actualizada de `main`:
-
-```bash
-git checkout main
-git pull origin main
-git checkout -b development
-git push -u origin development
-
-git checkout main
-git checkout -b design
-git push -u origin design
-```
-
-Después:
-
-```bash
-git checkout development
-```
-
-La rama de trabajo funcional por defecto será `development`.
+Usar la rama de trabajo existente o crear una rama desde la base correspondiente (ver §3). Verificar rama, SHA y estado local; conservar modificaciones de otros colaboradores. Los candidatos de integración pueden continuar desde una base acordada, sin reiniciar ni mezclar frentes.
 
 ---
 
 ## 5. Flujo diario de trabajo
 
-### Para una funcionalidad
+1. Identificar el objetivo y el alcance autorizado según AGENTS.md.
+2. Implementar y probar los cambios pertinentes, reutilizando contratos existentes.
+3. Revisar el diff y versionar únicamente los archivos intencionales con un commit claro.
+4. Publicar en la rama de trabajo y abrir PR cuando corresponda, tras verificar sus efectos y las reglas de integración.
 
-```bash
-git checkout development
-git fetch origin
-git pull origin development
-git checkout -b feature/nombre-de-la-funcionalidad
-```
-
-Al terminar:
-
-```bash
-git status
-npm run build
-git add .
-git commit -m "feat: descripcion breve"
-git checkout development
-git pull origin development
-git merge feature/nombre-de-la-funcionalidad
-npm run build
-git push origin development
-```
-
-### Para diseño
-
-```bash
-git checkout design
-git fetch origin
-git pull origin design
-git checkout -b design/nombre-del-cambio
-```
-
-Al terminar, integrar primero a `design` y luego revisar manualmente su incorporación a `development`.
+La integración a development debe respetar la revisión del equipo, las protecciones y la CI aplicables. No realizar merges automáticos ni desplegar por el mero hecho de terminar una tarea. Para diseño, conservar la estrategia de ramas de §3.
 
 ---
 
-## 6. Regla obligatoria antes de push
+## 6. Verificación antes de publicar cambios
 
-Antes de cualquier `git push`:
+- Confirmar rama, remoto, diff y cambios concurrentes; actualizar referencias y resolver divergencias sin sobrescribir trabajo ajeno.
+- Revisar secretos y efectos de CI, hooks o despliegues asociados al destino.
+- Ejecutar pruebas proporcionales al cambio (ver §15). Un cambio exclusivamente documental requiere revisión de contenido, enlaces afectados y diff, no una compilación funcional por defecto.
+- Publicar si las comprobaciones pertinentes pasan y la operación está comprendida en el alcance autorizado. Si el destino activa producción, aplicar Nivel 3 de AGENTS.md.
 
-1. Confirmar la rama actual.
-2. Confirmar que no existan cambios no deseados.
-3. Ejecutar `git fetch origin`.
-4. Actualizar la rama local con su rama remota.
-5. Resolver conflictos localmente.
-6. Ejecutar `npm run build`.
-7. Probar la funcionalidad modificada.
-8. Revisar que no se hayan incluido secretos.
-9. Hacer push solamente si todo es correcto.
-
-Comandos mínimos:
-
-```bash
-git status
-git branch --show-current
-git fetch origin
-git pull origin <rama-actual>
-npm run build
-git push origin <rama-actual>
-```
+No repetir verificaciones sin cambios relevantes; registrar las limitaciones reales y respetar los checks obligatorios de la plataforma.
 
 ---
 
-## 7. Acciones prohibidas sin autorización explícita
+## 7. Límites de seguridad y operaciones de impacto
 
-- `git reset --hard`
-- `git clean -fd`
-- `git push --force`
-- Eliminar ramas remotas
-- Modificar directamente `main`
-- Subir archivos `.env`
-- Exponer claves de Supabase, R2 o cualquier secreto
-- Usar `SUPABASE_SERVICE_ROLE_KEY` en frontend
-- Abrir políticas RLS tipo “cualquiera puede acceder”
-- Eliminar datos o migraciones sin respaldo
-- Reemplazar módulos completos sin revisar su impacto
+Requieren autorización expresa, análisis de impacto y recuperación: operaciones destructivas de Git (reset --hard, clean -fd, push --force, eliminación de ramas), eliminación de datos o migraciones, cambios directos en main, migraciones y publicaciones productivas. Main solo recibe cambios validados conforme a §3.
+
+No versionar archivos con secretos, exponer claves privadas, usar service role en frontend, abrir RLS indiscriminadamente ni sustituir controles efectivos por validaciones visuales. No eliminar datos o migraciones sin respaldo adecuado; no reemplazar módulos completos sin revisar impacto y compatibilidad.
+
+Las renovaciones específicas y pruebas conectadas se rigen por los niveles de AGENTS.md. Una autorización de desarrollo no concede por sí sola acceso a datos reales ni autorización productiva.
 
 ---
 
@@ -297,51 +229,28 @@ Los secretos de servidor (service role key, etc.) deben vivir únicamente en el 
 
 ---
 
-## 15. Pruebas mínimas
+## 15. Pruebas proporcionales al cambio
 
-Antes de completar una tarea:
+| Tipo de cambio | Verificación pertinente |
+| --- | --- |
+| Documentación | Contenido, coherencia, enlaces afectados y diff sin cambios funcionales. |
+| UI y comportamiento | Build/typecheck cuando aplique, flujo afectado, estados carga/error/vacío, responsive y regresión relacionada. |
+| Lógica de negocio | Pruebas unitarias, invariantes, compatibilidad y regresión del flujo afectado. |
+| Backend, permisos o persistencia | Contratos, RLS y roles afectados, pruebas positivas y negativas, integridad, idempotencia, concurrencia y recuperación según impacto. |
+| Release | Checks obligatorios, build, regresiones y validación del entorno y versión autorizados. |
 
-- La app inicia localmente.
-- `npm run build` termina sin errores.
-- No hay errores críticos en consola.
-- El rol afectado conserva sus permisos.
-- Los datos anteriores siguen cargando.
-- La pantalla modificada funciona en desktop.
-- Se revisa el comportamiento responsive básico.
-- Se prueban estados vacío, error y carga.
-- Se prueba edición y bloqueo cuando corresponda.
+Para cambios funcionales que afecten la aplicación, verificar que compila y que el flujo modificado funciona sin errores críticos; comprobar edición/bloqueo, datos existentes e identidad visual cuando corresponda. Reutilizar evidencia solo si la versión, componente y dependencias relevantes no han cambiado. Si una prueba imprescindible no puede ejecutarse, reportarla como pendiente y no declarar validado ese alcance.
 
 ---
 
 ## 16. Definition of Done
 
-Una tarea está terminada solo cuando:
+Una tarea queda lista para revisión cuando cumple el requerimiento, conserva compatibilidad y supera las pruebas pertinentes, no introduce secretos, tiene un diff/commit revisable y actualiza la documentación afectada.
 
-1. Cumple el requerimiento.
-2. No rompe módulos existentes.
-3. Compila.
-4. Tiene permisos correctos.
-5. Tiene validaciones.
-6. Maneja errores.
-7. Respeta identidad visual.
-8. No introduce secretos.
-9. Actualiza documentación si cambia arquitectura o reglas.
-10. Tiene un commit claro y revisable.
-11. Fue integrada sobre una rama actualizada.
-12. Está lista para revisión.
+Distinguir implementación, validación, integración, despliegue y aprobación funcional. No exigir publicación o integración para cerrar una tarea cuyo alcance sea preparar un candidato; no confundir una entrega parcial con una funcionalidad productiva certificada.
 
 ---
 
 ## 17. Uso de asistentes de IA
 
-Los asistentes deben:
-
-- Leer `README.md`, `docs/PROJECT_STATUS.md`, `docs/BUSINESS_RULES.md` y este archivo antes de modificar código (`AI_CONTEXT.md`/`PROJECT_SPEC.md` son la base histórica del proyecto y quedan marcados como tal — ver banners en cada uno).
-- Analizar el repositorio real.
-- No inventar rutas ni archivos.
-- No eliminar código sin explicar el impacto.
-- Proponer cambios por etapas.
-- Indicar archivos involucrados.
-- Mantener compatibilidad con datos existentes.
-- Solicitar confirmación antes de acciones destructivas.
-- Actualizar `docs/PROJECT_STATUS.md` y/o `docs/BUSINESS_RULES.md` (según corresponda) cuando una decisión funcional o técnica cambie.
+Aplicar [AGENTS.md](AGENTS.md) como referencia de autonomía, autorizaciones, continuidad y gestión de bloqueos. Analizar el repositorio real, consultar referencias pertinentes, mantener compatibilidad y no inventar rutas o evidencias. No repetir aprobaciones ni documentación ya cubiertas; continuar con tareas independientes cuando una operación esté bloqueada.

@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## GOV-SIMPLIFY-04 — corte consolidado, 07/12/2026
+
+Data decide Vercel como destino F2 y Netlify en pausa. Ver [estado](PROJECT_STATUS.md), [roadmap](ROADMAP.md) y [matriz](GOV_RESTRICTIONS_REVIEW_20261207.md). Base funcional a9f1de6 (42A, CI 47873681443 en ejecución al consultar); 97 migraciones alojadas, 90 en candidata, siete por conciliar; P06/P07 OFF. Los checkpoints siguientes conservan evidencia de sus fechas, no restricciones generales. Continuar desarrollo independiente y preparar integración persistente con contratos existentes. No autoriza activación ni despliegue. Pendiente comunicación y otras ramas GOV-SIMPLIFY-05.
+
 ## F2-LIVE.39 — revisión de jornada de evaluación, 07/12/2026
 
 Incremento candidato sobre `7e47778`: proyección compartida de progreso e incidencias por asignación, pedido, tráiler y jornada, con trazabilidad de movimientos y capturas. Ver [checkpoint y matriz F2-LIVE.39](F2_LIVE_39_CHECKPOINT.md). Requiere CI del SHA que lo contenga; no está publicado ni habilita cierre, conciliación o persistencia productivos.

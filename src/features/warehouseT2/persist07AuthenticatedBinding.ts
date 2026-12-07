@@ -4,7 +4,7 @@
 import {supabase} from "../../lib/supabase";
 import {createP07OperationalBinding,type P07Context,type P07Binding} from "./persist07OperationalBinding";
 export async function bindP07AuthenticatedContext(context:P07Context):Promise<P07Binding>{
- if(import.meta.env.VITE_AUTH_MODE!=="supabase"||import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC!=="true")throw Error("P07_DISABLED");
+ if(import.meta.env.VITE_AUTH_MODE!=="supabase"||import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC!=="true"||import.meta.env.VITE_QA_MODE==="true")throw Error("P07_DISABLED");
  const session=async()=>{
   const {data,error}=await supabase.auth.getSession();
   const s=data.session;
@@ -14,7 +14,7 @@ export async function bindP07AuthenticatedContext(context:P07Context):Promise<P0
  const initial=await session();
  if(!initial)throw Error("P07_SESSION_REQUIRED");
  return createP07OperationalBinding({
-  enabled:true,projectUrl:import.meta.env.VITE_SUPABASE_URL,
+  enabled:true,expectedScope:"PRODUCTIVE",projectUrl:import.meta.env.VITE_SUPABASE_URL,
   publishableKey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   actor:initial.actor,context,session,storage:window.sessionStorage
  });

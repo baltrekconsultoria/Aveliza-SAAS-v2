@@ -11,7 +11,7 @@ export type P07Binding=
  |{module:"DISPATCH";controller:ReturnType<typeof createDispatchController>}
  |{module:"RECEPTION"|"REPARTO";controller:ReturnType<typeof createOperationsController>};
 type StoragePort=Pick<Storage,"getItem"|"setItem"|"removeItem">;
-export function createP07OperationalBinding(d:{enabled:boolean;projectUrl:string;publishableKey:string;actor:string;context:P07Context;session:()=>Promise<P07Session|null>;storage:StoragePort;fetcher?:typeof fetch;newId?:()=>string}):P07Binding{
+export function createP07OperationalBinding(d:{enabled:boolean;projectUrl:string;publishableKey:string;actor:string;context:P07Context;session:()=>Promise<P07Session|null>;storage:StoragePort;expectedScope?:"PRODUCTIVE";fetcher?:typeof fetch;newId?:()=>string}):P07Binding{
  if(d.enabled!==true)throw Error("P07_DISABLED");
  const {module,id}=d.context;
  const send=createP07RpcTransport({...d,module,context:id});

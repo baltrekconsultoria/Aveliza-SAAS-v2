@@ -33,6 +33,7 @@ jobs:
           node --check scripts/qa/f2Live35Prepare.mjs
           node --check scripts/qa/f2Live35Stage.mjs
           node --import tsx scripts/qa/f2LiveOperationalServices.qa.mjs
+          node --import tsx scripts/qa/persist07AuthenticatedScope.qa.ts
           node --import tsx scripts/qa/f2LiveOperationalProgramStore.qa.mjs
           node --import tsx scripts/qa/f2LiveNavigationVisibility.qa.mjs
           node --import tsx scripts/qa/f2LiveWeighingLists.qa.mjs

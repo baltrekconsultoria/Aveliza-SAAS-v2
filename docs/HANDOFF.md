@@ -65,3 +65,6 @@ Base `2ff0bb99fe759366043df7bfe3935b29fa61f341`, CI 47879848899. Roberto aceptó
 # F2-LIVE.45A — preparación de integración conectada
 
 Base `40b57b1daae2354d7bc0129ad08f35fb0244ffa6`, CI 47882117375. Codex 2 aún no entregó contrato ampliado certificado; P07 v13, stock v2 y RPC de rutas existentes no acreditan por sí solos el nuevo alcance. Pruebas sintéticas focalizadas de adaptadores existentes pasaron. El punto de integración, límites y aceptación pendiente están en [F2_LIVE_45A_CHECKPOINT.md](F2_LIVE_45A_CHECKPOINT.md). Ningún lector o fecha adicional se activó; no se modificaron servicios ni se publicó.
+# F2-LIVE.46A — adaptación segura de P07
+
+Base `f1386e51e881745ee9bc81fd9f9b2613a6e731ed`, CI 47884932234. Se recargó GOV-SIMPLIFY-01–05 y se preparó la composición P07 para exigir scope productivo explícito y rechazar modo QA. El canal permanece sin montar y sin habilitación server-side; prueba sintética y límites en [F2_LIVE_46A_CHECKPOINT.md](F2_LIVE_46A_CHECKPOINT.md). Data continúa contratos y conciliación de migraciones. No hubo despliegue ni cambios alojados.

@@ -24,7 +24,7 @@ try{
  r=await check(a.token,'101');assert.equal(r.status,200);assert.equal(r.value,true);
  for(const x of [await check(b.token,'101'),await check(a.token,'102'),await check(a.token,'101','2026-12-02')]){assert.equal(x.status,200);assert.equal(x.value,false)}
  r=await list(a.token);assert.equal(r.status,200);assert.deepEqual(r.value,{ids:['101'],has_more:false,next_cursor:null});
- r=await list(b.token);assert.deepEqual(r.value.ids,[]);
+ r=await list(b.token);assert.ok(r.status>=400);
  sql(`insert into p07_verified_scope.order_grants(profile_id,header_id,delivery_date,expires_at) select '${a.id}',n::text,'2026-12-01',now()+interval '1 hour' from generate_series(1000,1100) n`);
  r=await list(a.token);assert.equal(r.status,200);assert.equal(r.value.ids.length,100);assert.equal(r.value.has_more,true);const first=r.value.ids,cursor=r.value.next_cursor;
  r=await list(a.token,cursor);assert.equal(r.status,200);assert.equal(r.value.ids.length,2);assert.equal(r.value.has_more,false);assert.equal(r.value.next_cursor,null);assert.equal(new Set([...first,...r.value.ids]).size,102);

@@ -9,7 +9,7 @@ const numericId=(id:unknown):id is string=>typeof id==='string'&&/^[1-9][0-9]{0,
 export function parseSelectiveCandidates(value:unknown,day:unknown){
  if(!isOperationalDate(day)||!value||typeof value!=='object'||Array.isArray(value))return null;
  const response=value as Record<string,unknown>;
- if(response.delivery_date!==day||response.pages!==1||response.excluded_dates!==0)return null;
+ if(response.delivery_date!==day||response.pages!==1||response.excluded_dates!==0||!Array.isArray(response.candidates)||response.candidates.length>100)return null;
  return parseDateCandidates(value,'authorized_order_ids');
 }
 

@@ -9,6 +9,7 @@ try{
  assert.equal(parseSelectiveCandidates(base,day).candidates[0].header_id,'12');
  for(const bad of [{...base,source:'sharepoint_date_candidates'},{...base,delivery_date:'2026-11-06'},{...base,delivery_date:null},{...base,pages:2},{...base,excluded_dates:1},{...base,complete_orders:true},{...base,candidates:[{header_id:'12',sales_status:'confirmed'}]},{...base,candidates:[...base.candidates,...base.candidates]}])assert.equal(parseSelectiveCandidates(bad,day),null);
  assert.equal(parseSelectiveCandidates(base,'2026-11-31'),null);assert.deepEqual(selectiveDetailRequest('12',day),{header_id:'12',delivery_date:day});
+ assert.equal(parseSelectiveCandidates({...base,candidates:Array.from({length:101},(_,i)=>({header_id:String(i+1),sales_status:'unknown'}))},day),null);
  for(const id of ['',0,'0','12x','00012'])assert.equal(selectiveDetailRequest(id,day),null);
  const order={source:'sharepoint_live',complete:true,consulted_at:'2026-12-01T12:00:00Z',order:{id:'12',display_label:null,customer_name:null,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:[{id:'l',product_name:null,unit:'JABAS',supplier_name:null,bird_type:null,quantity:null,presale_quantity:null,male_quantity:2,female_quantity:null}]}};
  assert.equal(parseSelectiveDetail(order,'12',day).order.lines[0].quantity,null);

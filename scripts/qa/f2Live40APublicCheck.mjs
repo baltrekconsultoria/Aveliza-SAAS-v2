@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const origin='https://avelizafase2.vercel.app';
-const manifest=JSON.parse(await readFile(resolve('dist/f2-live40a-connected/manifest.json'),'utf8'));
+const manifest=JSON.parse(await readFile(resolve('dist/f2-live40a-v2-connected/manifest.json'),'utf8'));
 const local=spawnSync(process.execPath,['scripts/qa/f2Live40APreflight.mjs'],{stdio:'inherit'});assert.equal(local.status,0,'Local preflight failed');
 const get=async path=>fetch(origin+path,{redirect:'manual',cache:'no-store'});
 async function check(path,key,mime){const r=await get(path);assert.equal(r.status,200,`${path}: HTTP`);assert.match(r.headers.get('content-type')??'',mime,`${path}: MIME`);const body=Buffer.from(await r.arrayBuffer());assert.equal(createHash('sha256').update(body).digest('hex'),manifest.siteFiles[key],`${path}: SHA-256`);return r;}

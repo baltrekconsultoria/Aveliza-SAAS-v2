@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 assert.ok(process.argv.length===3&&['--prepare','--verify'].includes(process.argv[2]),'Use --prepare or --verify');
-const cwd=process.cwd(),root=resolve(cwd,'dist/f2-live40a-connected'),manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'));
+const cwd=process.cwd(),root=resolve(cwd,'dist/f2-live40a-v2-connected'),manifest=JSON.parse(await readFile(join(root,'manifest.json'),'utf8'));
 const check=spawnSync(process.execPath,['scripts/qa/f2Live40APreflight.mjs'],{cwd,stdio:'inherit'});assert.equal(check.status,0,'Preflight failed');
 const target=resolve(cwd,`../F2-LIVE-VERCEL/publicacion-40a-${manifest.commit.slice(0,7)}`);
 const project=await readFile(resolve(cwd,'../F2-LIVE-VERCEL/publicacion-36a-cb76991/.vercel/project.json'));

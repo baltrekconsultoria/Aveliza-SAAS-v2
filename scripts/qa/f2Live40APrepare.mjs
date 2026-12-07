@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-const cwd=process.cwd(),reference=resolve(cwd,'../F2-LIVE-VERCEL/artefacto-4b32538'),root=resolve(cwd,'dist/f2-live40a-connected'),site=join(root,'site'),bundle=join(root,'build');
+const cwd=process.cwd(),reference=resolve(cwd,'../F2-LIVE-VERCEL/artefacto-4b32538'),root=resolve(cwd,'dist/f2-live40a-v2-connected'),site=join(root,'site'),bundle=join(root,'build');
 assert.ok(!existsSync(root),'Preparation directory exists; preserve prior artifacts');
 for(const name of ['.env','.env.local','.env.production','.env.production.local'])assert.ok(!existsSync(join(cwd,name)),'Remove the build dependency on local environment files before preparation');
 const git=(...args)=>{const r=spawnSync('git',['-c',`safe.directory=${cwd.replaceAll('\\','/')}`,...args],{cwd,encoding:'utf8'});assert.equal(r.status,0,'git inspection failed');return r.stdout.trim()};
@@ -16,7 +16,7 @@ assert.equal(keys.size,1,'Published artifact must contain exactly one distinct p
 const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('VITE_')));
 Object.assign(env,{VITE_AUTH_MODE:'supabase',VITE_QA_MODE:'false',VITE_ENABLE_T1_PURCHASE_READ:'true',VITE_ENABLE_NET09_MINIMAL_READ:'true',VITE_ENABLE_T2_PRODUCTIVE_RPC:'false',VITE_ENABLE_WAREHOUSE_T2_PREVIEW:'false',VITE_SUPABASE_URL:'https://tvwjtuotawpamkgtiote.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:[...keys][0]});
 await mkdir(root,{recursive:true});
-const build=spawnSync(process.execPath,[resolve('node_modules/vite/bin/vite.js'),'build','--config','vite.f2-live.config.ts','--outDir','dist/f2-live40a-connected/build'],{cwd,env,stdio:'inherit'});assert.equal(build.status,0,'Build failed');
+const build=spawnSync(process.execPath,[resolve('node_modules/vite/bin/vite.js'),'build','--config','vite.f2-live.config.ts','--outDir','dist/f2-live40a-v2-connected/build'],{cwd,env,stdio:'inherit'});assert.equal(build.status,0,'Build failed');
 const audit=spawnSync(process.execPath,['scripts/qa/f2LiveArtifact.qa.mjs',bundle],{cwd,stdio:'inherit'});assert.equal(audit.status,0,'Artifact audit failed');
 const config=await readFile(join(reference,'vercel.json'));const cfg=JSON.parse(config);assert.equal(cfg.framework,null);assert.equal(cfg.buildCommand,'');assert.equal(cfg.installCommand,'');assert.equal(cfg.outputDirectory,'.');
 assert.ok(cfg.headers.some(h=>h.headers?.some(x=>x.key==='Content-Security-Policy'&&x.value.includes("script-src 'self'"))));

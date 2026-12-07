@@ -27,12 +27,12 @@ node scripts/qa/f2Live40ADemoPrepare.mjs
 node scripts/qa/f2Live40APreflight.mjs
 ```
 
-Crean `dist/f2-live40a-connected` y `dist/f2-live40a-demo`; abortan si existen. Los manifiestos registran SHA y SHA-256 de cada archivo público. La preparación conectada toma exclusivamente la clave publicable del artefacto histórico acreditado, no lee `.env.local`, comprueba configuración estática y ejecuta auditoría de módulos/patrones. La demo es independiente y sintética. El preflight verifica manifiestos, contenido permitido, hashes, CSP, ruta y auditoría; la búsqueda por patrones no demuestra ausencia absoluta de secretos. No borra otros directorios ni modifica el staging existente.
+Crean `dist/f2-live40a-v2-connected` y `dist/f2-live40a-v2-demo`; abortan si existen. Los manifiestos registran SHA y SHA-256 de cada archivo público. La preparación conectada toma exclusivamente la clave publicable del artefacto histórico acreditado, no lee `.env.local`, comprueba configuración estática y ejecuta auditoría de módulos/patrones. La demo es independiente y sintética. El preflight verifica manifiestos, contenido permitido, hashes, CSP, ruta y auditoría; la búsqueda por patrones no demuestra ausencia absoluta de secretos. No borra otros directorios ni modifica el staging existente.
 
 Demostración local sintética, sin credenciales ni datos reales:
 
 ```powershell
-node node_modules/vite/bin/vite.js preview --config vite.f2-live22-demo.config.ts --outDir dist/f2-live40a-demo/site --host 127.0.0.1 --port 4173 --strictPort
+node node_modules/vite/bin/vite.js preview --config vite.f2-live22-demo.config.ts --outDir dist/f2-live40a-v2-demo/site --host 127.0.0.1 --port 4173 --strictPort
 ```
 
 Abrir `http://127.0.0.1:4173/f2-live22-demo.html`. Mostrar guía 30, ajuste 25, demanda 30, distribución 25/faltante 5, asignaciones 15+10 y lecturas 8+4; distinguir cada magnitud de recepción y stock. Mostrar historial, incidencia y anulación sin afirmar conciliación. La evidencia conectada anterior de 01/12 es histórica y no acredita este SHA.

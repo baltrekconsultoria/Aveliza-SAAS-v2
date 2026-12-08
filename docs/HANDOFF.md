@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+## Cierre F2-LIVE.50B — continuidad
+
+ChatGPT verificó CI `47972000736` SUCCESS para `8d43ea6b82f1ae8921bcee7d17343c37d7e1d8fd`. Juan informó que Data BI tiene Control total y Editar en `TBR_CLIENTES` y `TBR_CLIENTES_DETALLE`, con permisos exclusivos; la denegación visible corresponde a agregar y personalizar páginas. Su cuenta individual de trabajo es distinta y no tiene esos permisos administrativos de SharePoint; su identidad individual de evaluación Supabase conserva `net09_viewer`. No se ha acreditado ausencia de restricciones por elemento ni la transferencia de datos entre ambas identidades. El [procedimiento](F2_LIVE_50B_PROCEDIMIENTO.md) contempla extracción administrativa delegada por Data BI solo tras autorización expresa de la extracción y del alcance transferible; la concesión Supabase sería individual y separada. Sin extracción ni cambios alojados en este cierre.
+
+Pendientes para continuidad: (1) autorizar alcance de transferencia y generar manifiesto privado; (2) preparar y probar versiones ejecutables de concesión y reversión con before-image, sin retirar guardias de los borradores; (3) conciliar las dos migraciones restantes en custodia privada; (4) habilitación y aceptación conectada tras autorización de la intervención concreta; (5) persistencia operacional PRODUCTIVE; (6) contratos y alcance de compras y almacén. No asumir que CI autoriza activación ni que los permisos de Data BI se transfieren a Juan.
+
 ## F2-LIVE.50B — comandos y preparación agrupada
 
 [Procedimiento y comandos](F2_LIVE_50B_PROCEDIMIENTO.md): extractor Graph delegado con comprobación de identidad, fecha y paginación; preparación privada de input/manifiesto y before-image; selector privado de siete pares NET-09; stage/verificación de Edge con JWT; pre/postflight de metadatos y comandos CLI para dry-run posterior. Ninguna lectura real ni cambio alojado. Los seis archivos v13 locales coincidieron byte a byte con la función activa observada, pero restaurarla no conserva el nuevo scope. ACL SharePoint, revisión del conjunto y ventana, historial privado, scripts finales de COMMIT y CI del SHA aún pendientes.

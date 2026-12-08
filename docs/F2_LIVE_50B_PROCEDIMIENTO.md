@@ -1,6 +1,10 @@
 # F2-LIVE.50B — comandos para la intervención agrupada
 
-Documento de preparación; **ninguno de los comandos de lectura comercial, migración, grants o despliegue se ejecutó en 50B**. Proyecto Supabase `tvwjtuotawpamkgtiote`; frontend Vercel. La identidad debe ser la cuenta individual aprobada de Juan, con derechos efectivos y restricciones comerciales verificados por él. Periodo propuesto de entrega 01/11–07/12/2026 y vigencia propuesta de 24 horas desde habilitación. La ejecución requiere la autorización agrupada de la intervención concreta; la confirmación del periodo ya existe y no se solicita otra vez.
+Documento de preparación; **ninguno de los comandos de lectura comercial, migración, grants o despliegue se ejecutó en 50B**. Proyecto Supabase `tvwjtuotawpamkgtiote`; frontend Vercel. El destinatario de la concesión es la identidad individual aprobada de Juan; la identidad de extracción se distingue más abajo. Periodo propuesto de entrega 01/11–07/12/2026 y vigencia propuesta de 24 horas desde habilitación. La ejecución requiere la autorización agrupada de la intervención concreta; la confirmación del periodo ya existe y no se solicita otra vez.
+
+**Aclaración de identidades para continuidad:** Juan informó que la cuenta Microsoft Data BI facilitada para el proyecto tiene Control total y Editar en `TBR_CLIENTES` y `TBR_CLIENTES_DETALLE`, ambas con permisos exclusivos; la denegación visible afecta a agregar y personalizar páginas. Su cuenta individual de trabajo es distinta y no tiene esos permisos administrativos de SharePoint. La identidad individual de evaluación en Supabase conserva el perfil `net09_viewer`. Esto es evidencia administrativa comunicada, no demuestra ausencia de restricciones por elemento ni equivale a autorización de transferencia. No se asocian automáticamente las identidades.
+
+Puede prepararse una extracción administrativa delegada con Data BI **solo cuando se autoricen expresamente la extracción y la transferencia del conjunto concreto** hacia la concesión individual de evaluación en Supabase, y se revisen los permisos y restricciones efectivos por elemento. El manifiesto privado debe identificar por separado la identidad fuente, la identidad destinataria, el periodo, el alcance aprobado, la finalidad, la vigencia y su referencia de autorización. Si no se acredita esa transferencia, detener la extracción y la concesión; conservar la opción de que Juan complete la revisión. No usar el privilegio de Data BI para inferir que Juan puede recibir todo lo visible por esa cuenta.
 
 ## 1. Parámetros y verificaciones previas
 
@@ -8,8 +12,8 @@ Trabajar en PowerShell 7 desde la raíz de una copia limpia de la rama de revisi
 
 ```powershell
 $private = '<ruta absoluta a directorio privado existente>'
-$graphAccount = '<cuenta M365 individual de evaluación, verificada>'
-$graphPrincipal = '<GUID de la misma identidad M365>'
+$graphAccount = '<cuenta M365 Data BI autorizada para la extracción administrativa>'
+$graphPrincipal = '<GUID de Data BI, verificado>'
 $tenant = '<GUID del tenant autorizado>'
 $site = '<site-id de Graph autorizado>'
 $list = '<GUID de TBR_CLIENTES verificado>'
@@ -18,7 +22,7 @@ Get-Acl -LiteralPath $private | Format-List
 Get-MgContext | Select-Object Account,TenantId,AuthType,Scopes
 ```
 
-No usar cuenta de aplicación ni otra cuenta administrativa para ampliar el conjunto. Microsoft Graph PowerShell debe estar ya disponible y autenticado con sesión **delegada** de esa identidad; el script no instala módulos, inicia sesión ni solicita consentimientos. Si el módulo o una concesión requerida no existen, detener esa parte y gestionar el acceso conforme al proceso del cliente. `Get-MgContext` y `Invoke-MgGraphRequest` son comandos de [Microsoft Graph PowerShell](https://learn.microsoft.com/powershell/microsoftgraph/authentication-commands). Verificar derechos efectivos, herencia y eventuales excepciones de lista/elemento y las restricciones comerciales antes de tratar la exportación como autorizada. La aplicación Graph P07 usa otra identidad técnica; verificarla por separado.
+No usar cuenta de aplicación ni la cuenta Data BI para ampliar el conjunto autorizado para el destinatario. Microsoft Graph PowerShell debe estar ya disponible y autenticado con sesión **delegada** de Data BI; el script no instala módulos, inicia sesión ni solicita consentimientos. Si el módulo o una concesión requerida no existen, detener esa parte y gestionar el acceso conforme al proceso del cliente. `Get-MgContext` y `Invoke-MgGraphRequest` son comandos de [Microsoft Graph PowerShell](https://learn.microsoft.com/powershell/microsoftgraph/authentication-commands). Verificar derechos efectivos, herencia y eventuales excepciones de lista/elemento y las restricciones comerciales antes de tratar la exportación como autorizada. La aplicación Graph P07 usa otra identidad técnica; verificarla por separado. El script valida la identidad fuente, pero no acredita por sí mismo el derecho de transferencia a la identidad Supabase.
 
 ## 2. Extracción privada y lote P07
 
@@ -105,4 +109,4 @@ No usar `--no-verify-jwt`, `--prune` ni omitir el nombre de función. Comprobar 
 
 ## Pendientes reales antes de ejecución
 
-ACL/alcance de SharePoint en revisión por Juan; concesiones y excepciones concretas; confirmar la ventana de 24 h en la aprobación agrupada; conciliar/custodiar privadamente las dos migraciones históricas restantes; versión final con COMMIT y captura de before-image; empaquetado/CI del SHA final y autorización del despliegue. La preparación no implica que cualquiera de esas acciones haya ocurrido.
+Alcance de transferencia Data BI → identidad individual de evaluación y excepciones por elemento; manifiesto privado autorizado; confirmar la ventana de 24 h en la aprobación agrupada; conciliar/custodiar privadamente las dos migraciones históricas restantes; versiones finales ejecutables de concesión y reversión con captura de before-image; empaquetado y autorización del despliegue; habilitación y aceptación conectada. Para el código `8d43ea6b82f1ae8921bcee7d17343c37d7e1d8fd`, ChatGPT comunicó CI `47972000736` SUCCESS. La preparación no implica que cualquiera de esas acciones haya ocurrido.

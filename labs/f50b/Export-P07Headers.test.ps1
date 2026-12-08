@@ -60,6 +60,7 @@ try {
   if($mode -eq 'app' -and $global:F50BTestReads -ne 0){throw 'APP_ONLY_ACCEPTED'}
  }
  Write-Output 'F50B_EXPORT_SYNTHETIC_PASS'
+ $global:LASTEXITCODE=0
 } finally {
  $targetPath=[IO.Path]::GetFullPath($qaRoot);$tempRoot=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
  if(-not $targetPath.StartsWith($tempRoot,[StringComparison]::OrdinalIgnoreCase)){throw 'INVALID_CLEANUP_PATH'}

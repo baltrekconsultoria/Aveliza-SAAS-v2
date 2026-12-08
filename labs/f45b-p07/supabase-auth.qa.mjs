@@ -13,10 +13,14 @@ try{
  const candidate=readFileSync('labs/f45b-p07/p07_scope_candidate.sql','utf8');
  const migration=readFileSync('labs/f48b-migration/supabase/migrations/20261207215914_f48b_p07_scoped_read.sql','utf8');
  assert.equal(migration,candidate,'MIGRATION_CONTENT_DRIFT');sql(migration);
+ const postflight=sql(readFileSync('labs/f50b/P07-Postflight-Readonly.sql','utf8'));
+ assert.match(postflight,/^t\|t\|t\|t/m);assert.match(postflight,/p07_verified_order_scope_v1\|t\|[^|]+\|t\|t\|t/);assert.match(postflight,/p07_verified_order_granted_ids_v1\|t\|[^|]+\|t\|t\|t/);
  const password=`synthetic-${randomBytes(16).toString('hex')}`;
  async function user(label){const email=`${label}@f48b.example.invalid`;const created=await request('/auth/v1/admin/users',{email,password,email_confirm:true},service);assert.ok([200,201].includes(created.status));const id=created.value?.id;assert.match(id,/^[0-9a-f-]{36}$/i);sql(`update public.profiles set role='net09_viewer',is_active=true where id='${id}'::uuid`);const login=await request('/auth/v1/token?grant_type=password',{email,password},anon);assert.equal(login.status,200);return {id,token:login.value.access_token}}
  const a=await user('a'),b=await user('b');
  sql(`insert into p07_verified_scope.order_grants(profile_id,header_id,delivery_date,expires_at) values ('${a.id}','101','2026-12-01',now()+interval '1 hour')`);
+ const existing=execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-v',`actor_id=${a.id}`,'-Atq'],{input:readFileSync('labs/f50b/P07-Existing-Grants-Readonly.sql','utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+ assert.equal(JSON.parse(existing)[0].id,'101');
  const check=(token,id,day='2026-12-01')=>request('/rest/v1/rpc/p07_verified_order_scope_v1',{p_delivery_date:day,p_header_id:id},anon,token);
  const list=(token,cursor=null)=>request('/rest/v1/rpc/p07_verified_order_granted_ids_v1',{p_delivery_date:'2026-12-01',p_after_header_id:cursor},anon,token);
  let r=await check(a.token,'101');assert.equal(r.status,200);assert.equal(r.value,false);

@@ -59,7 +59,8 @@ try {
     if ($null -eq $page.value) { throw 'INVALID_PAGE' }
     foreach ($item in $page.value) {
       $id = "$($item.id)"; $value = $item.fields.FechaEntrega
-      if ($id -notmatch '^[1-9][0-9]{0,9}$' -or -not $seen.Add($id) -or $null -eq $value) { throw 'INVALID_OR_DUPLICATE_HEADER' }
+      $etag="$($item.eTag)"
+      if ($id -notmatch '^[1-9][0-9]{0,9}$' -or -not $seen.Add($id) -or $null -eq $value -or [string]::IsNullOrWhiteSpace($etag) -or $etag.Length -gt 200) { throw 'INVALID_OR_DUPLICATE_HEADER' }
       $raw = "$value"; $day = $null; $parsed = [DateTime]::MinValue
       if ($raw -cmatch '^\d{4}-\d{2}-\d{2}$') {
         if (-not [DateTime]::TryParseExact($raw,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsed)) { throw 'INVALID_DATE' }
@@ -74,7 +75,7 @@ try {
       } else { throw 'INVALID_DATE' }
       if ($day -lt '2026-11-01' -or $day -gt '2026-12-07') { $outside++; continue }
       if ($rows.Count -ge 50000) { throw 'ROW_LIMIT' }
-      $rows.Add([pscustomobject]@{ id=$id; day=$day; etag="$($item.eTag)" })
+      $rows.Add([pscustomobject]@{ id=$id; day=$day; etag=$etag })
     }
     $next = $page.'@odata.nextLink'
   }

@@ -16,6 +16,8 @@ try{
  assert.equal(sql("select not rolsuper and rolbypassrls from pg_roles where rolname='postgres'"),'t');
  const row=JSON.parse(sql("select row_to_json(q) from (select g.profile_id,g.route_id,g.purchase_order_id,g.expires_at from net09_t1_private.route_grants g join public.profiles p on p.id=g.profile_id where p.role::text='net09_viewer' and p.is_active and g.revoked_at is null limit 1) q"));
  for(const k of ['profile_id','route_id','purchase_order_id'])assert.match(row[k],/^[0-9a-f-]{36}$/i);
+ const selection=execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-v',`actor_id=${row.profile_id}`,'-Atq'],{input:readFileSync('labs/f50b/NET09-Seven-Candidates-Readonly.sql','utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+ assert.equal(JSON.parse(selection).pairs,null);
  sql(`update public.routes set route_date='2026-12-01' where id='${row.route_id}'::uuid`);
  const pair=[{route_id:row.route_id,purchase_order_id:row.purchase_order_id,action:'renew',expected_expires_at:row.expires_at}];
  const vars={actor_id:row.profile_id,expires_at:new Date(Date.now()+3600000).toISOString(),pairs_json:JSON.stringify(pair)};

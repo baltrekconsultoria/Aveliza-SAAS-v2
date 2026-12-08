@@ -1,0 +1,44 @@
+/** Isolated paginated P07 port. Not mounted; server enforces grants and day. */
+import {parseSelectiveCandidates,parseSelectiveDetail,selectiveCandidatesRequest,selectiveDetailRequest} from './selectiveOrderCandidate';
+import type {SalesOrder} from './SalesRead';
+
+type Session={actor:string;token:string};
+type Reply={status:number;data:unknown};
+export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
+type Result={ok:true;orders:SalesOrder[];rejected:number;coverage:'partial'|'unverified'}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
+
+/** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
+export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number):Promise<Result>{
+ if(!port.enabled)return {ok:false,reason:'disabled'};
+ if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20)return {ok:false,reason:'error'};
+ const fail=(reason:'denied'|'cancelled'|'error'):Result=>({ok:false,reason});
+ try{
+  const initial=await port.session();if(signal.aborted)return fail('cancelled');
+  if(!initial||initial.actor!==port.actor||!initial.token)return fail('denied');
+  const valid=async()=>{const s=await port.session();return !!s&&s.actor===initial.actor&&s.token===initial.token&&!signal.aborted};
+  let cursor:string|null=null,last:string|null=null,coverage:'partial'|'unverified'='unverified';const ids:string[]=[],seenCursors=new Set<string>();
+  for(let page=0;page<maxPages;page++){
+   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+   const body=selectiveCandidatesRequest(day,cursor);if(!body)return fail('error');
+   const reply=await port.invoke(body,signal);if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status!==200)return fail('error');
+   const parsed=parseSelectiveCandidates(reply.data,day,last);if(!parsed)return fail('error');
+   for(const entry of parsed.candidates){ids.push(entry.header_id);last=entry.header_id;}
+   if(parsed.coverage==='partial')coverage='partial';
+   if(parsed.nextCursor===null){cursor=null;break;}
+   if(!last||parsed.nextCursor!==last||seenCursors.has(parsed.nextCursor))return fail('error');
+   seenCursors.add(parsed.nextCursor);cursor=parsed.nextCursor;
+  }
+  if(cursor!==null)coverage='partial';
+  const orders:SalesOrder[]=[];let rejected=0;
+  for(const id of ids){
+   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+   const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
+   const reply=await port.invoke(body,signal);if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;continue;}if(reply.status!==200)return fail('error');
+   const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed)return fail('error');
+   orders.push({...parsed.order,verified_at:parsed.consultedAt});
+  }
+  return {ok:true,orders,rejected,coverage};
+ }catch{return fail(signal.aborted?'cancelled':'error');}
+}

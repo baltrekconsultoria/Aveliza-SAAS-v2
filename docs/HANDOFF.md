@@ -74,3 +74,6 @@ Base `527a93075776a1e3dfb0375bba2975cbe39266af`, CI 47913766917. El DTO candidat
 # F2-LIVE.48A — recuperación de despacho
 
 Base `33596b10f8446af24beae05420dc967b9cf718eb`, CI 47922422459. El controlador de despacho incorpora limpieza de sesión y conservación del journal ante ACK tardío; la prueba sintética recupera el recibo sin reenviar. No cancela transacciones server-side ni activa persistencia. DTO P07 paginado y protección productiva de asignaciones pesadas pendientes de Data; ver [checkpoint F2-LIVE.48A](F2_LIVE_48A_CHECKPOINT.md).
+# F2-LIVE.49A — transporte selectivo condicionado
+
+Base `0f8989d09ab8522f8f41be0ec43f6f745f338fa2`, CI 47926412297. Se integró la ruta paginada P07 detrás de bandera desactivada por defecto y la barrera de jornada existente; requiere instalación y autorización server-side antes de activación. Se conserva P06/P07 sin escrituras activas. Ver [F2_LIVE_49A_CHECKPOINT.md](F2_LIVE_49A_CHECKPOINT.md). No hubo aceptación conectada, staging ni despliegue.

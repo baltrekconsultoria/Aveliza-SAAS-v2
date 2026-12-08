@@ -36,6 +36,8 @@ jobs:
           node --import tsx scripts/qa/persist07AuthenticatedScope.qa.ts
           node --import tsx scripts/qa/f2DispatchRecoveryLifecycle.qa.ts
           node scripts/qa/f2SelectiveOrderCandidate.qa.mjs
+          node scripts/qa/f2SelectiveOrderTransport.qa.mjs
+          node scripts/qa/f2SelectiveOrdersMounted.qa.mjs
           node --import tsx scripts/qa/f2LiveOperationalProgramStore.qa.mjs
           node --import tsx scripts/qa/f2LiveNavigationVisibility.qa.mjs
           node --import tsx scripts/qa/f2LiveWeighingLists.qa.mjs

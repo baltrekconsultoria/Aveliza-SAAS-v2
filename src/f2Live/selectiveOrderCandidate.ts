@@ -1,6 +1,6 @@
 /** Candidate DTO adaptation only; not a transport, permission, or enabled source. */
 import {isOperationalDate} from './operationalDay';
-import {parseDateCandidates} from './AutomaticVerifiedOrders';
+import {parseDateCandidates} from './dateCandidates';
 import {parseVerifiedOrder} from './VerifiedSalesCandidates';
 
 const numericId=(id:unknown):id is string=>typeof id==='string'&&/^[1-9][0-9]{0,9}$/.test(id);

@@ -123,3 +123,8 @@ Deno.test('47B candidate list uses only authorized ids and no Graph',async()=>{
  const r=await h(request());const body=await r.json();if(r.status!==200||body.candidates.length!==1||body.candidates[0].header_id!=='101'||body.candidates[0].sales_status!=='unknown'||m.graph()!==0)throw Error('unsafe candidates');
  permitted=false;const denied=await h(request());if(denied.status!==403||(await denied.json()).candidates||m.graph()!==0)throw Error('revoked candidate leaked');
 });
+Deno.test('50B preserves sanitized 409 reasons from v13',async()=>{
+ const m=mock('partial'),h=createQaReadHandler(name=>base[name],m.fetchFn,async()=>true);
+ const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({header_id:'101',delivery_date:'2026-12-02'})}));
+ const body=await r.json();if(r.status!==409||body.order||!Array.isArray(body.reasons)||!body.reasons.includes('partial_detail_page'))throw Error('v13 diagnostic contract mismatch');
+});

@@ -13,15 +13,26 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: v2.5.6
       - name: Test P07 handler in Deno with synthetic dependencies
         run: |
+          deno check --config labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/deno.json labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/index.ts
           deno test --no-check --unstable-sloppy-imports --filter '45B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
           deno test --no-check --unstable-sloppy-imports --filter '47B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
+          deno test --no-check --unstable-sloppy-imports --filter '50B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
       - name: Validate manifest transform with synthetic input
-        run: node --test labs/f45b-p07/manifest-builder.test.mjs
+        run: |
+          node --test labs/f45b-p07/manifest-builder.test.mjs
+          node --experimental-transform-types --test labs/f45b-p07/scope-provider.test.mjs
+          node --test labs/f50b/before-image.test.mjs
+      - name: Test delegated extraction and manifest preparation with synthetic Graph
+        shell: pwsh
+        run: ./labs/f50b/Export-P07Headers.test.ps1
   local-supabase:
     runs-on: ubuntu-latest
     timeout-minutes: 30

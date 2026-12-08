@@ -129,8 +129,8 @@ export function conservativeDeliveryDate(value: unknown): Delivery {
 // This candidate is inert unless a server-owned, independently certified scope
 // provider is injected. It must enforce identity, session, module, dates and all
 // applicable object restrictions; null object means permission for the full list.
-type ScopeCheck = (context: { actor: string; authorization: string; module: 'sales'; day: string; headerId: string | null }) => Promise<boolean>;
-type GrantedIds = (context:{authorization:string;day:string;cursor:string|null})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
+type ScopeCheck = (context: { actor: string; authorization: string; module: 'sales'; day: string; headerId: string | null; signal?:AbortSignal }) => Promise<boolean>;
+type GrantedIds = (context:{authorization:string;day:string;cursor:string|null;signal?:AbortSignal})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
 export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds) {
   return async (request: Request): Promise<Response> => {
     const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app"]);
@@ -160,6 +160,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
     if (!origin) return reply(403, { code: "origin_forbidden" });
 
     const deadline = performance.now() + TOTAL_BUDGET_MS;
+    const requestDeadlineSignal = AbortSignal.any([request.signal,AbortSignal.timeout(TOTAL_BUDGET_MS)]);
     const budgetedFetch = (url: string | URL, init: RequestInit) => {
       const ms = Math.floor(Math.min(WAREHOUSE_T2_GRAPH_REQUEST_TIMEOUT_MS, deadline - performance.now()));
       if (ms <= 0) throw new DOMException("Read timeout.", "TimeoutError");
@@ -197,14 +198,15 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if (!day || (Object.hasOwn(input, 'header_id') && !headerId)) throw new QaReadError(400, 'invalid_input');
       const cursor=input.cursor===undefined?null:typeof input.cursor==='string'&&ITEM_ID.test(input.cursor)?input.cursor:null;
       if ((input.cursor!==undefined&&cursor===null)||(headerId&&cursor!==null)) throw new QaReadError(400,'invalid_input');
-      const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId };
+      const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId,signal:requestDeadlineSignal };
       const requireScope = async () => {
         if (day < '2026-11-01' || day > '2026-12-07' || !scopeCheck || await scopeCheck(scope) !== true) throw new QaReadError(403, 'forbidden');
       };
       if (!headerId) {
         if (day<'2026-11-01'||day>'2026-12-07'||!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
-        const list=await grantedIds({authorization,day,cursor});
+        const list=await grantedIds({authorization,day,cursor,signal:requestDeadlineSignal});
         for(const id of list.ids) if(await scopeCheck({...scope,headerId:id})!==true) throw new QaReadError(403,'forbidden');
+        if(performance.now()>=deadline)throw new DOMException('Read timeout.','TimeoutError');
         return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,next_cursor:list.next_cursor,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
       }
       await requireScope();
@@ -466,7 +468,13 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       const { order, partial, diagnostics } = await readOrder(headerId!);
       await requireScope();
       if (performance.now() >= deadline) throw new DOMException("Read timeout.", "TimeoutError");
-      if (partial || diagnostics.length > 0 || order.lines.length === 0) throw new QaReadError(409, "order_not_verified");
+      if (partial || diagnostics.length > 0 || order.lines.length === 0) {
+        const safeReasons = new Set(["invalid_header_field", "blank_header_title", "duplicate_header_title", "unverified_header_title", "unaccredited_detail_association", "partial_detail_page", "pilot_detail_limit", "detail_title_changed", "detail_disappeared", "source_changed", "customer_mismatch", "blank_detail_title", "orphan_detail_title", "duplicate_header_title"]);
+        const reasons = [...new Set(diagnostics.map(issue => safeReasons.has(issue.code) ? issue.code : "other_validation_issue"))];
+        if (order.lines.length === 0) reasons.push("no_verified_lines");
+        if (partial && reasons.length === 0) reasons.push("partial_result");
+        return reply(409, { code: "order_not_verified", stage, upstream_status: upstreamStatus, upstream_code: upstreamCode, upstream_flags: upstreamFlags, reasons });
+      }
       return reply(200, { source: "sharepoint_live", consulted_at: new Date().toISOString(), complete: true,
         order: { id: order.externalId, display_label: order.displayLabel, customer_name: order.customerName, sales_status: order.salesStatus, delivery_date: order.delivery_date, delivery_date_status: order.delivery_date_status,
           lines: order.lines.map(line => ({ id: line.externalLineId, product_name: line.productName, unit: line.unit,

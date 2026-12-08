@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.50B — comandos y preparación agrupada
+
+[Procedimiento y comandos](F2_LIVE_50B_PROCEDIMIENTO.md): extractor Graph delegado con comprobación de identidad, fecha y paginación; preparación privada de input/manifiesto y before-image; selector privado de siete pares NET-09; stage/verificación de Edge con JWT; pre/postflight de metadatos y comandos CLI para dry-run posterior. Ninguna lectura real ni cambio alojado. Los seis archivos v13 locales coincidieron byte a byte con la función activa observada, pero restaurarla no conserva el nuevo scope. ACL SharePoint, revisión del conjunto y ventana, historial privado, scripts finales de COMMIT y CI del SHA aún pendientes.
+
 ## F2-LIVE.49B — perímetro y manifiesto
 
 [Permisos, propuesta y procedimiento privado](F2_LIVE_49B_PERIMETRO.md). Juan propone identidad individual, 01/11–07/12, solo lectura y 24h; no atribuir ausencia de restricciones a Roberto/Alexis. Supabase confirma perfil activo y concesión P07 no revocada, no política comercial; ACL de listas/objetos SharePoint no acreditadas. Power Apps usa filtros opcionales y fecha de registro, no demuestra autorización total. Preparado generador offline de manifiestos que conserva revocados; pruebas locales 2/2. CI `47965484082` en `5920aaf` SUCCESS para reversiones P07/NET09 en stack desechable. No se ejecutó extracción ni mutación alojada. Decisión agrupada pendiente: amplitud efectiva de acceso y ventana/intervención exacta, tras verificar restricciones.

@@ -25,3 +25,9 @@ test('unavailable or malformed scope response fails closed',async()=>{
   assert.equal(await createScopeProvider('https://example.invalid','public',async()=>response)(arg),false);
  }
 });
+test('scope calls inherit cancellation',async()=>{
+ const controller=new AbortController();controller.abort();
+ const mocked=async(_u,o)=>{assert.equal(o.signal.aborted,true);throw new DOMException('aborted','AbortError')};
+ await assert.rejects(createScopeProvider('https://example.invalid','public',mocked)({...arg,signal:controller.signal}));
+ await assert.rejects(createGrantedIdsProvider('https://example.invalid','public',mocked)({authorization:arg.authorization,day:arg.day,cursor:null,signal:controller.signal}));
+});

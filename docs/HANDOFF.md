@@ -77,3 +77,6 @@ Base `33596b10f8446af24beae05420dc967b9cf718eb`, CI 47922422459. El controlador 
 # F2-LIVE.49A — transporte selectivo condicionado
 
 Base `0f8989d09ab8522f8f41be0ec43f6f745f338fa2`, CI 47926412297. Se integró la ruta paginada P07 detrás de bandera desactivada por defecto y la barrera de jornada existente; requiere instalación y autorización server-side antes de activación. Se conserva P06/P07 sin escrituras activas. Ver [F2_LIVE_49A_CHECKPOINT.md](F2_LIVE_49A_CHECKPOINT.md). No hubo aceptación conectada, staging ni despliegue.
+# F2-LIVE.50A — programación y recuperación
+
+El gestor preparado verifica la cadena de revisiones y rechaza respuestas inconsistentes; la recuperación del recibo de despacho sigue siendo QA. El vínculo productivo y la protección server-side de pesadas no están acreditados. Véase [checkpoint F2-LIVE.50A](F2_LIVE_50A_CHECKPOINT.md). P07/NET-09 esperan habilitación. No activar escrituras ni confundir pruebas aisladas con certificación productiva.

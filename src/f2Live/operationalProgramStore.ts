@@ -27,6 +27,7 @@ export function createOperationalProgramStore(service:OperationalServices,onChan
   const result=await attempt(()=>service.changeProgram({day,expectedRevision:snapshot.revision},command));if(id!==generation)return;
   if(result.ok===false){update({status:'error',day,error:result.error});return}
   if(!validate(day,result.value)){update({status:'error',day,error:invalidResponse()});return}
+  if(result.value.previousRevision!==snapshot.revision||result.value.revision===snapshot.revision){update({status:'error',day,error:{kind:'conflict',message:'La respuesta no confirma una nueva revisión de la programación. Consulte el estado vigente.'}});return}
   update({status:'ready',day,snapshot:result.value});
  }
  return {load,change,invalidate,getState:()=>view};

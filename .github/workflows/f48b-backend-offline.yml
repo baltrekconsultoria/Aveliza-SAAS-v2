@@ -20,6 +20,8 @@ jobs:
         run: |
           deno test --no-check --unstable-sloppy-imports --filter '45B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
           deno test --no-check --unstable-sloppy-imports --filter '47B' labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler_test.ts
+      - name: Validate manifest transform with synthetic input
+        run: node --test labs/f45b-p07/manifest-builder.test.mjs
   local-supabase:
     runs-on: ubuntu-latest
     timeout-minutes: 30

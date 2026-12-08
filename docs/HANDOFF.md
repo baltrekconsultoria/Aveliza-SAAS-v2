@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.49B — perímetro y manifiesto
+
+[Permisos, propuesta y procedimiento privado](F2_LIVE_49B_PERIMETRO.md). Juan propone identidad individual, 01/11–07/12, solo lectura y 24h; no atribuir ausencia de restricciones a Roberto/Alexis. Supabase confirma perfil activo y concesión P07 no revocada, no política comercial; ACL de listas/objetos SharePoint no acreditadas. Power Apps usa filtros opcionales y fecha de registro, no demuestra autorización total. Preparado generador offline de manifiestos que conserva revocados; pruebas locales 2/2. CI `47965484082` en `5920aaf` SUCCESS para reversiones P07/NET09 en stack desechable. No se ejecutó extracción ni mutación alojada. Decisión agrupada pendiente: amplitud efectiva de acceso y ventana/intervención exacta, tras verificar restricciones.
+
 ## F2-LIVE.48B — paginación e integración aislada
 
 [Checkpoint](F2_LIVE_48B_CHECKPOINT.md): DTO paginado por cursor de concesiones, 1+4 pruebas Node PASS; CI Deno/Auth/PostgREST preparado, sin resultado al escribir. Dos originales de migración recuperados y huella contrastada; dos pendientes de revisión privada por datos potencialmente sensibles. Sin grants ni activaciones. Perímetro, proveedor de concesiones en lote y aprobación final siguen pendientes.

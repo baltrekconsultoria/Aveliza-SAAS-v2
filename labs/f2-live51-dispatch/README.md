@@ -1,0 +1,9 @@
+# F2-LIVE.51A: persistencia experimental de despacho
+
+Solo laboratorio sintético; NO es migración, API instalable ni contrato productivo. Extiende F31/F32 sin modificar sus archivos: día, demanda, recurso, programación, asignaciones, capturas y recibos. La operación conserva asignaciones con captura y permite ajustar otra sin captura. Recuperación, replay con la misma petición, revisión obsoleta, exceso y rollback se ejercitaron secuencialmente.
+
+Prueba `F51_DISPATCH_SYNTHETIC_PASS` en PostgreSQL 18 local 127.0.0.1:58491, bases f2_ledger_f31_qa51 y qa52, esta última con las funciones de lectura. Sin datos reales. Se detuvo el servidor al concluir. La prueba no acredita JWT, autorización, RLS, idempotencia por actor, revocación ni carreras concurrentes. La clave de recibo es global de fixture y debe revisarse para identidad y ámbitos reales.
+
+Bloqueante crítico: las funciones anteriores de F31/F32 pueden invocarse directamente y eludir la protección de capturas. No existe frontera de privilegios que haga obligatoria la nueva ruta. La captura de fixture tampoco acredita disponibilidad física, escala ni recepción. No habilitar operaciones ni instalar. Coordinar con Data la propiedad de la frontera server-side, contrato de PRODUCTIVE y pruebas Auth/RLS, ledger, concurrencia, lectura histórica y revocación. P07 y NET09 siguen sujetos a habilitación y aceptación individual.
+
+Reproducir solo sobre un clúster aislado propio en 127.0.0.1:58491 y base nueva `f2_ledger_f31_qa` con sufijo numérico: ejecutar con `psql -X -v ON_ERROR_STOP=1` los archivos `../f2-live31-ledger/01-schema.sql`, `../f2-live32-planning/01-extension.sql`, `01-extension.sql`, `02-test.sql`, en ese orden. No usar el puerto 58474 ni servicios alojados.

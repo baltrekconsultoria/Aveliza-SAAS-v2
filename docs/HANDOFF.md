@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.55B - extraccion real y seleccion parcial
+
+Juan obtuvo 10880 cabeceras en 132 paginas, dateOnly, cobertura no verificada; 270 de 01/12. Archivo original solo en AVELIZA_PRIVATE. Selector sintetico por jornada en labs/f55b, limite 5000, huella SHA256 original y verificacion de igualdad exacta de filas extraidas; manifiesto conserva explicitamente origen no verificado. CI del SHA que lo contiene pendiente. No se han generado ni instalado concesiones reales. psql net09_f5b agoto conexion TCP 5432; identidad/proyecto/privilegios no acreditados, sin autenticacion, conciliacion privada/dry-run pendientes. P07 y NET09 independientes; 24h comienza al habilitar. Ver F2_LIVE_55B_GUIA.md.
+
 ## F2-LIVE.53B - autorizacion y preflight, 10/12/2026
 
 Alexis autorizo extraccion administrativa Data BI y transferencia temporal a identidad individual de evaluacion, solo lectura/pruebas 01/11-07/12/2026, 24 h desde habilitacion; Roberto confirmo periodo y regla de Bambues. No volver a solicitar esas decisiones. Cuenta individual Supabase comprobada en metadatos: un perfil activo net09_viewer. Proyecto tvwjtuotawpamkgtiote ACTIVE_HEALTHY; P07 v13 y stock v2 activos con JWT; concesion base P07 individual no revocada, sin acreditar por si sola alcance por objeto ni vencimiento; worker ventas OFF; P07 scope/list/detail candidatos y RPC NET09 destino no instalados, ambas versiones migratorias candidatas ausentes. NET09 tiene 0 vigentes, 21 vencidas y 1 revocada para la identidad; no reactivar en bloque. Lector NOLOGIN/NOBYPASSRLS, grants FORCE RLS y columna destination_id aun no concedida al lector. No se consultaron datos comerciales ni se escribio en alojamiento.

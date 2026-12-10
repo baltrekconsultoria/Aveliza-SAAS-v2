@@ -35,7 +35,11 @@ jobs:
           node --test labs/f52b/bambues-projection.test.mjs
       - name: Test delegated extraction and manifest preparation with synthetic Graph
         shell: pwsh
-        run: ./labs/f50b/Export-P07Headers.test.ps1
+        run: |
+          ./labs/f50b/Export-P07Headers.test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./labs/f55b/Select-P07Days.test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   local-supabase:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.52B - 10/12/2026
+
+Fuente catalogo de destino comunicada por ChatGPT para proyecto Aveliza; IDs y alcance en F2_LIVE_52B_CONTINUIDAD.md. Endpoint NET09 adicional candidato y proyeccion sintetica por linea, sin cambios alojados: requiere CI del SHA, revision y autorizacion. P07 independiente; pendientes excepciones SharePoint, autorizacion concreta de transferencia y custodia privada de migraciones. Compras v2 y stock global siguen sin habilitacion adicional.
+
 ## F2-LIVE.51B - criterio Bambues, 10/12/2026
 
 Roberto excluye del cruce y abastecimiento Bambues los trailers de compra con destino Trapiche o Ica; no es prohibicion general de lectura de ventas. Modelo T1: routes.destination_id nullable, FK a destinations; snapshot legacy no acredita equivalencia y NET09 no expone ID. Clasificador por ruta preparado con pruebas sinteticas; no integrado ni instalado. CI 48570678616 SUCCESS sobre 66de11b incluye fallo de escritura /dev/full; custodia Windows y fuentes reales siguen por acreditar. Extraccion Data BI y transferencia a identidad Supabase individual requieren autorizacion administrativa concreta. Ver F2_LIVE_51B_CONTINUIDAD.md.

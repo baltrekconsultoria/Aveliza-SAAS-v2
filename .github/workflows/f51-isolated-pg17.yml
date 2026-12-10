@@ -40,6 +40,9 @@ jobs:
           done
           bash labs/f2-live51-dispatch/05-capture-race.sh
           bash labs/f2-live51-dispatch/06-scope-races.sh
+          for sql in labs/f2-live51-dispatch/08-atomic-batch-fixture.sql labs/f2-live51-dispatch/09-atomic-batch-test.sql; do
+            docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1 < "$sql"
+          done
       - name: Stop owned fixture
         if: always()
         shell: bash

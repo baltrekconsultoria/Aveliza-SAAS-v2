@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const db=new URL(process.env.DB_URL??''),api=new URL(process.env.API_URL??'');
 const anon=process.env.ANON_KEY,service=process.env.SERVICE_ROLE_KEY;
 if(process.env.NET09_LOCAL_STACK!=='yes'||db.hostname!=='127.0.0.1'||db.port!=='58422'||db.pathname!=='/postgres'||api.hostname!=='127.0.0.1'||api.port!=='58421'||!anon||!service)throw Error('LOCAL_STACK_REQUIRED');
-const sql=q=>execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:q,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+const sql=q=>{try{return execFileSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:q,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim()}catch(e){const m=String(e.stderr??'').match(/ERROR:\s+([A-Za-z0-9_ ]+)/);throw Error(m?'SQL_'+m[1].trim().toUpperCase().replaceAll(' ','_'):'SQL_FAILURE')}};
 const request=async(path,body,key=anon,token=key)=>{const r=await fetch(new URL(path,api),{method:'POST',headers:{apikey:key,Authorization:`Bearer ${token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});let data=null;try{data=await r.json()}catch{}return {status:r.status,data}};
 const must=(x,m)=>{if(!x)throw Error(m)};
 try{

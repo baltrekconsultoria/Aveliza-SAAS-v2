@@ -51,6 +51,7 @@ if (stage === 'services') command('psql',[state.DB_URL,'-X','-v','ON_ERROR_STOP=
 const result=spawnSync(process.execPath,[scripts[stage]],{encoding:'utf8',env,maxBuffer:16*1024*1024});
 const allowed=(result.stdout ?? '').split(/\r?\n/).filter(s=>/^(NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS|NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS|D32B1_LOCAL_PG17_ACL_RLS_P06_P07_PASS|D32B1_LOCAL_AUTH_EXPIRY_LIMIT_ZERO_NULL_NO_MUTATION_PASS|F52_LOCAL_AUTH_POSTGREST_BOUNDARY_PASS)$/.test(s));
 for (const line of allowed) console.log(line);
+if (stage === 'f52') { const m=(result.stderr ?? '').match(/^F52_LOCAL_STAGE_FAILED ([A-Z0-9_]+)$/m); if(m) console.error('F52_FAILURE_' + m[1]); }
 if (result.error || result.status !== 0) fail(`${stage.toUpperCase()}_EXIT_${Number.isInteger(result.status)?result.status:'START'}`);
 const required=stage==='authorization'?2:1;
 if (allowed.length !== required) fail(`${stage.toUpperCase()}_MARKER`);

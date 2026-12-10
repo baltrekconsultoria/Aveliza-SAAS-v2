@@ -54,6 +54,15 @@ DO $$ DECLARE x jsonb; BEGIN
  IF (x->>'replayed')::boolean OR (x->>'revision')::int<>1 THEN RAISE EXCEPTION 'request IDs not isolated by actor'; END IF;
 END $$;
 RESET SESSION AUTHORIZATION;
+-- Corrupt fixture linkage only to prove that a previous foreign destination fails closed.
+UPDATE f31_ledger.program SET resource_id='r2' WHERE id='p1';
+SET SESSION AUTHORIZATION f51_fixture_alice;
+DO $$ DECLARE blocked boolean:=false; BEGIN
+ BEGIN PERFORM f51_api.save_program('00000000-0000-4000-8000-000000000007','p1','2026-12-01','d1','r1','v1',1,20,'[{"order":"o1","truck":"t1","quantity":15},{"order":"o2","truck":"t2","quantity":5}]'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'previous foreign destination accepted'; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+UPDATE f31_ledger.program SET resource_id='r1' WHERE id='p1';
 UPDATE f51_private.operation_scope SET revoked_at=clock_timestamp() WHERE actor='00000000-0000-4000-8000-000000000011' AND operation='save' AND kind='order' AND reference='o2';
 SET SESSION AUTHORIZATION f51_fixture_alice;
 DO $$ DECLARE blocked boolean:=false; BEGIN

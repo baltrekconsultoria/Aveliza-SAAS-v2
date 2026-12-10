@@ -13,7 +13,7 @@ BEGIN
   actor:=auth.uid(); sid:=(claims->>'session_id')::uuid;
   IF actor IS NULL OR sid IS NULL OR actor IS DISTINCT FROM (claims->>'sub')::uuid THEN RETURN NULL; END IF;
  EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN RETURN NULL; END;
- IF NOT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.id=sid AND s.user_id=actor AND (s.not_after IS NULL OR s.not_after>clock_timestamp())) THEN RETURN NULL; END IF;
+ IF NOT EXISTS(SELECT 1 FROM auth.sessions s JOIN public.profiles p ON p.id=s.user_id WHERE s.id=sid AND s.user_id=actor AND (s.not_after IS NULL OR s.not_after>clock_timestamp()) AND p.is_active) THEN RETURN NULL; END IF;
  RETURN actor;
 END $$;
 REVOKE ALL ON FUNCTION f52_auth_fixture.principal() FROM PUBLIC,anon,authenticated,service_role;

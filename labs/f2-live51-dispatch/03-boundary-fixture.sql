@@ -66,6 +66,7 @@ BEGIN
  -- Replacement must not silently remove references outside the caller's scope.
  SELECT demand_id,resource_id INTO previous FROM f31_ledger.program WHERE id=p_id AND day=p_day;
  IF FOUND THEN
+  PERFORM f51_private.authorize(p_day,previous.resource_id);
   PERFORM f51_private.require_ref(actor,p_day,'save','demand',previous.demand_id);
   PERFORM f51_private.require_ref(actor,p_day,'save','resource',previous.resource_id);
   FOR old_assignment IN SELECT order_id,truck_id FROM f32_lab.assignments WHERE program_id=p_id LOOP

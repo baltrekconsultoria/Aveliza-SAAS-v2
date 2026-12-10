@@ -38,6 +38,7 @@ jobs:
           for sql in labs/f2-live31-ledger/01-schema.sql labs/f2-live32-planning/01-extension.sql labs/f2-live51-dispatch/01-extension.sql labs/f2-live51-dispatch/03-boundary-fixture.sql labs/f2-live51-dispatch/04-boundary-test.sql; do
             docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1 < "$sql"
           done
+          bash labs/f2-live51-dispatch/05-capture-race.sh
       - name: Stop owned fixture
         if: always()
         shell: bash

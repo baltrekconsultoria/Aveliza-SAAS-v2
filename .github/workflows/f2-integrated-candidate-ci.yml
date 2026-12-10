@@ -35,6 +35,7 @@ jobs:
           node --import tsx scripts/qa/f2LiveOperationalServices.qa.mjs
           node --import tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
           node --import tsx scripts/qa/f53RouteSupplyTransport.qa.mjs
+          node --import tsx scripts/qa/f54PlanningBatchTransport.qa.mjs
           node --import tsx scripts/qa/persist07AuthenticatedScope.qa.ts
           node --import tsx scripts/qa/f2DispatchRecoveryLifecycle.qa.ts
           node scripts/qa/f2SelectiveOrderCandidate.qa.mjs

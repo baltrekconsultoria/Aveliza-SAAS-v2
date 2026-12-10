@@ -11,6 +11,14 @@ INSERT INTO f51_private.operation_scope(actor,day,operation,kind,reference,expir
  SELECT '00000000-0000-4000-8000-000000000011'::uuid,'2026-12-01',o.operation,r.kind,r.reference,clock_timestamp()+interval '1 day'
  FROM (VALUES ('read'),('save'),('capture')) o(operation)
  CROSS JOIN (VALUES ('program','p3'),('demand','d2'),('resource','r4')) r(kind,reference);
+UPDATE f51_private.operation_scope SET revoked_at=clock_timestamp() WHERE actor='00000000-0000-4000-8000-000000000011' AND day='2026-12-01' AND operation='save' AND kind='program' AND reference='p3';
+SET SESSION AUTHORIZATION f51_fixture_alice;
+DO $$ DECLARE failed boolean:=false; BEGIN
+ BEGIN PERFORM f51_api.save_batch('00000000-0000-4000-8000-000000000100','2026-12-01','[{"id":"p3","demand":"d2","resource":"r4","source":"v2","expected":0,"quantity":5,"assignments":[]}]'); EXCEPTION WHEN insufficient_privilege THEN failed:=true; END;
+ IF NOT failed THEN RAISE EXCEPTION 'unscoped batch accepted'; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+UPDATE f51_private.operation_scope SET revoked_at=NULL WHERE actor='00000000-0000-4000-8000-000000000011' AND day='2026-12-01' AND operation='save' AND kind='program' AND reference='p3';
 SET SESSION AUTHORIZATION f51_fixture_alice;
 DO $$ DECLARE failed boolean; x jsonb; items jsonb; invalid_items jsonb; BEGIN
  items:='[{"id":"p2","demand":"d1","resource":"r1","source":"v1","expected":1,"quantity":0,"assignments":[]},{"id":"p3","demand":"d2","resource":"r4","source":"v2","expected":0,"quantity":5,"assignments":[]}]';

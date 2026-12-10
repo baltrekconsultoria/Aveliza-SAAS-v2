@@ -1,0 +1,15 @@
+# F53A — decisión propuesta: planificación separada de ejecución P06/P07
+
+## Problema
+
+P06 reserva contra un bucket con `reserved_qty <= physical_qty` y sus demandas imponen unicidad por pedido/línea, con una sola unidad y sexo. Roberto permite programar antes de llegada, y Cantidad, Macho y Hembra son componentes independientes. No puede representarse correctamente la planificación anticipada convirtiendo carga programada en stock ni enviando dos componentes como la misma demanda. Los comandos P06/P07 existentes son QA y no prueban un scope PRODUCTIVE.
+
+## Propuesta para revisión Data/TI
+
+1. Mantener P06 como ledger de ejecución y reserva física, sin reutilizar cantidades T1 programadas como inventario. Crear una capa aditiva versionada de planificación que conserve demanda original por fuente/línea/componente/unidad y su revisión; distribución, asignación y secuencias son estados distintos y transaccionales. El identificador de componente no altera el ID original del pedido.
+2. Registrar por distribución el vínculo server-side a `routeId`, `routeLineId`, `purchaseOrderId`, `purchaseOrderItemId`, `routeVersion` y `destinationId` que entregue el contrato certificado. La verificación de ámbito y destino Bambúes debe ocurrir en el servidor dentro de la transacción, contra la referencia autorizada vigente. Null, destino distinto o versión no verificable bloquean la operación afectada; no inferir por nombre. Varias rutas de una compra no multiplican la cantidad única de compra.
+3. Una revisión guarda instantánea, cambios, recibo e idempotencia por actor/petición atómicamente; los cambios de asignaciones con pesadas se rechazan hasta el procedimiento de corrección autorizado. Orden de bloqueo propuesto: sesión y autorización, jornada, fuentes/referencias en orden estable, ledger y asignaciones. Data/TI debe acordar el protocolo con todas las vías de revocación y cambios de fuente antes de certificarlo.
+4. Para ejecución, el puente hacia P06 exige disponibilidad física acreditada y una correspondencia comercial/unidad certificada. Cross-docking requiere su contrato específico de recepción y salida; no se habilita por la existencia de programación. La separación QA/PRODUCTIVE debe ser efectiva en tablas, permisos, funciones y RLS, y no una etiqueta enviada por el navegador.
+
+Esta decisión no es migración instalable ni autorización de escritura. Faltan el contrato real de identidad y scopes, vínculo fuente/ruta y su revisión, correspondencias comerciales M/H, protección concurrente de sesión/pesadas y revisión de mínimos privilegios y reversión. El transporte de `t1_ro_route_supply_v1` está preparado, desactivado por defecto; su parser no acredita cobertura, autorización ni recepción. No se ejecutaron lecturas reales ni se instaló nada.
+Data confirma la separación propuesta y advierte que el orden indicado difiere del fixture F51, que toma jornada antes de scopes. No combinar esas vías hasta acordar un único orden con todos los revocadores y probar ausencia de ciclos. `routeVersion` requiere revalidación server-side; el DTO F52B no acredita completitud ni correspondencia comercial.

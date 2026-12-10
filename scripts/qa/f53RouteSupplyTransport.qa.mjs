@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readRouteSupply,createRouteSupplyPort} from '../../src/f2Live/routeSupplyTransport.ts';
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const route=id(1),day='2026-12-01',actor=id(9),abort=new AbortController();
+const row={routeId:route,purchaseOrderId:id(2),routeDate:day,routeStatus:'scheduled',routeVersion:1,destinationId:null,lines:[{routeLineId:id(3),purchaseOrderItemId:id(4),assignedCrates:null,actualCrates:0}],linesHasMore:true};
+let calls=0,session={actor,token:'synthetic-token'};
+const port={enabled:true,actor,session:async()=>session,read:async()=>{calls++;return {status:200,data:row}}};
+assert.deepEqual(await readRouteSupply({...port,enabled:false},route,day,abort.signal),{ok:false,reason:'disabled'});assert.equal(calls,0);
+assert.equal((await readRouteSupply(port,'bad',day,abort.signal)).reason,'error');assert.equal(calls,0);
+let result=await readRouteSupply(port,route,day,abort.signal);assert.equal(result.ok,true);assert.equal(result.value.destination,'unknown');assert.equal(result.value.coverage,'partial');assert.equal(result.value.lines[0].assignedCrates,null);
+assert.equal((await readRouteSupply({...port,read:async()=>({status:403,data:null})},route,day,abort.signal)).reason,'denied');
+assert.equal((await readRouteSupply({...port,read:async()=>({status:200,data:{...row,routeDate:'2026-12-02'}})},route,day,abort.signal)).reason,'error');
+result=await readRouteSupply({...port,read:async()=>{session={actor,token:'refreshed'};return {status:200,data:row}}},route,day,abort.signal);assert.equal(result.reason,'denied');
+let finish;const pending=readRouteSupply({...port,read:()=>new Promise(resolve=>{finish=resolve})},route,day,abort.signal);await Promise.resolve();abort.abort();finish({status:200,data:row});assert.equal((await pending).reason,'cancelled');
+let invoked=0;const client={auth:{getSession:async()=>({data:{session:null},error:null})},rpc:()=>{invoked++;throw Error('must not call')}};const disabled=createRouteSupplyPort(client,actor);assert.equal((await readRouteSupply(disabled,route,day,new AbortController().signal)).reason,'disabled');assert.equal(invoked,0);
+console.log('F53_ROUTE_SUPPLY_TRANSPORT_PASS');

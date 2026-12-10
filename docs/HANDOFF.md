@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.51B - criterio Bambues, 10/12/2026
+
+Roberto excluye del cruce y abastecimiento Bambues los trailers de compra con destino Trapiche o Ica; no es prohibicion general de lectura de ventas. Modelo T1: routes.destination_id nullable, FK a destinations; snapshot legacy no acredita equivalencia y NET09 no expone ID. Clasificador por ruta preparado con pruebas sinteticas; no integrado ni instalado. CI 48570678616 SUCCESS sobre 66de11b incluye fallo de escritura /dev/full; custodia Windows y fuentes reales siguen por acreditar. Extraccion Data BI y transferencia a identidad Supabase individual requieren autorizacion administrativa concreta. Ver F2_LIVE_51B_CONTINUIDAD.md.
+
 ## F2-LIVE.51B — 10/12/2026
 
 Responsable: frente backend independiente `codex/f2-live-47b-offline`, base `060123893f2098697594f033d894858d373e0692` (CI 47972714336 SUCCESS comunicado). [Acciones y candidatos](F2_LIVE_51B_CONTINUIDAD.md): SQL separados con COMMIT y before-image para concesión/reversión P07 y NET-09, CI 48566019568 SUCCESS sobre 488ca367f7664f59cb75822517450c165466d44e; pendiente revisar durabilidad y custodia ante fallos; ninguna instalación o lectura real nueva. Juan debe revisar excepciones por elemento y autorizar extracción y transferencia Data BI → identidad individual; 01/11–07/12 sigue siendo el periodo propuesto, 24 h desde habilitación. Dos originales históricos requieren conciliación privada; no modificar el historial alojado. NET-09 se prepara independientemente; compras, stock y persistencia PRODUCTIVE permanecen pendientes. Siguiente acción: revisar CI y completar precondiciones y autorización agrupada de la intervención exacta antes de habilitar.

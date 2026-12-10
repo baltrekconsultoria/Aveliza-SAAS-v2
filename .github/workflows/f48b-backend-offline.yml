@@ -31,6 +31,7 @@ jobs:
           node --experimental-transform-types --test labs/f45b-p07/scope-provider.test.mjs
           node --test labs/f50b/before-image.test.mjs
           node --test labs/f51b/bambues-supply.test.mjs
+          node --test labs/f51b/before-image-cli.test.mjs
       - name: Test delegated extraction and manifest preparation with synthetic Graph
         shell: pwsh
         run: ./labs/f50b/Export-P07Headers.test.ps1

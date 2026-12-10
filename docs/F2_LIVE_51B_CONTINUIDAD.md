@@ -38,3 +38,36 @@ El modelo offline labs/f51b/bambues-supply.mjs recibe mapeo de IDs revisado y cl
 ## Evidencia adicional de reversibilidad
 
 CI 48570678616 SUCCESS sobre 66de11bed46ac141172b7bb9c33e39e18ca64f43: P07 aborta la transaccion cuando falla escritura de before-image hacia /dev/full en Linux desechable; ademas pasaron las pruebas previas de P07/NET09 y la clasificacion sintetica de destino. La preparacion local del before-image propuesto se refuerza con creacion exclusiva, fsync y lectura de verificacion; su prueba usa exclusivamente datos sinteticos. El before-image calculado debe conservarse antes de iniciar la concesion y cotejarse privadamente con el capturado bajo locks; una ruta valida o la existencia del archivo no acreditan confirmacion de la transaccion. La prueba no certifica ACL Windows, respaldos, fallos del dispositivo, cierre inesperado de directorio ni el entorno alojado. No afirmar integridad o reversibilidad operativa sin revisar custodia privada, condiciones de la cuenta y estado tras error.
+## Ejecucion administrativa agrupada: instrucciones para revision, no ejecutar aun
+
+Condiciones comunes: ACL y alcance de transferencia documentados; IDs efectivos del destinatario; manifiestos privados revisados; before-image previo verificado; originales de migracion en custodia privada; dry-run exclusivo de la migracion candidata; CI del SHA exacto; autorizacion expresa del paquete y ruta de recuperacion de la funcion. Configurar conexion psql mediante servicio y archivo de contrasenas del cliente, nunca mediante argumentos o logs. Verificar proyecto tvwjtuotawpamkgtiote y entorno por canal administrativo. Ejecutar cada fuente independientemente: NET09 no espera el manifiesto P07 si sus pares autorizados estan listos.
+
+En una carpeta privada con ACL restrictivas y ruta sencilla sin espacios ni caracteres especiales, preparar manualmente un archivo psql privado por lote, con las variables revisadas. No incluir estos archivos ni sus valores en Git o chat:
+```text
+\set actor_id 'UUID_INDIVIDUAL_SUPABASE'
+\set expiry 'FECHA_UTC_FUTURA_MENOR_O_IGUAL_A_24_HORAS'
+\set approved_md5 'HUELLA_MANIFIESTO_P07'
+\set manifest_json 'ARRAY_JSON_P07_REVISADO'
+\set before_path 'RUTA_ABSOLUTA_PRIVADA_NUEVA_P07'
+```
+El JSON se obtiene del manifiesto producido por manifest-cli; los campos son ID numerico, fecha, accion y vencimiento anterior. Confirmar que no contiene comillas simples ni saltos no escapados antes de introducirlo en psql. Fijar fecha de vencimiento al activar, no al preparar. Para NET09 usar:
+```text
+\set actor_id 'UUID_INDIVIDUAL_SUPABASE'
+\set expires_at 'FECHA_UTC_FUTURA_MENOR_O_IGUAL_A_24_HORAS'
+\set pairs_json 'ARRAY_JSON_DE_PARES_REVISADOS'
+\set before_path 'RUTA_ABSOLUTA_PRIVADA_NUEVA_NET09'
+```
+En PowerShell 7, desde la raiz de la rama revisada, tras la autorizacion y con servicio de conexion previamente configurado, la secuencia candidata es:
+```powershell
+$env:PGSERVICE = '<servicio administrativo del proyecto verificado>'
+psql -X -v ON_ERROR_STOP=1 -f "$private/p07-params.psql" -f "labs/f51b/p07-grant.sql"
+psql -X -v ON_ERROR_STOP=1 -f "$private/net09-params.psql" -f "labs/f51b/net09-grant.sql"
+```
+No ejecutar ambas automaticamente: validar resultado, before-image bajo lock y estado efectivo tras cada comando. Una salida incierta o un error detiene el procedimiento. Las concesiones son transacciones separadas: si falla la segunda, la primera no se revierte automaticamente. P07 necesita que la migracion y su postflight se hayan completado primero; NET09 no. El despliegue selectivo y postflight de Edge se detallan en 50B y requieren autorizacion agrupada. No ejecutar si la validacion de custodia, historial o entorno no esta completa.
+
+Para una reversion autorizada y despues de verificar el estado efectivo, preparar archivo psql privado distinto con `\set before_json 'ARRAY_BEFORE_IMAGE_REAL'`; ejecutar por separado el correspondiente:
+```powershell
+psql -X -v ON_ERROR_STOP=1 -f "$private/p07-reverse-params.psql" -f "labs/f51b/p07-reverse.sql"
+psql -X -v ON_ERROR_STOP=1 -f "$private/net09-reverse-params.psql" -f "labs/f51b/net09-reverse.sql"
+```
+Los SQL bloquean y rechazan revocacion o cambios concurrentes del estado esperado. Sus comentarios de borrador se heredaron de las plantillas; las versiones f51b terminan en COMMIT. Confirmar por separado el resultado de cada fuente y no reactivar revocadas.

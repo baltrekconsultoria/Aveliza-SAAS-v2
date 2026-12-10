@@ -21,6 +21,7 @@ try {
   if ($output.StartsWith($repo,[StringComparison]::OrdinalIgnoreCase)) { throw 'OUTPUT_INSIDE_REPOSITORY' }
   if ($SiteId -notmatch '^[A-Za-z0-9.,_-]{1,250}$') { throw 'INVALID_SITE' }
   if (-not (Get-Command Get-MgContext -ErrorAction SilentlyContinue) -or -not (Get-Command Invoke-MgGraphRequest -ErrorAction SilentlyContinue)) { throw 'GRAPH_MODULE_UNAVAILABLE' }
+  if (-not (Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { throw 'POWERSHELL_VERSION_UNSUPPORTED' }
   $ctx = Get-MgContext
   if ($null -eq $ctx -or "$($ctx.AuthType)" -ne 'Delegated' -or "$($ctx.TenantId)" -ne "$ExpectedTenantId" -or "$($ctx.Account)" -ine $ExpectedAccount) { throw 'IDENTITY_MISMATCH' }
   $me = Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id' -OutputType PSObject
@@ -30,13 +31,18 @@ try {
   $list = Invoke-MgGraphRequest -Method GET -Uri ($base + '?$select=id,displayName') -OutputType PSObject
   if ("$($list.id)" -ine "$ListId" -or "$($list.displayName)" -ne 'TBR_CLIENTES') { throw 'LIST_MISMATCH' }
   $columnsBase=$base+'/columns';$columnPath=[Uri]::UnescapeDataString(([Uri]$columnsBase).AbsolutePath)
-  $columnNext=$columnsBase+'?$select=name,indexed';$columnPages=0;$dateCount=0
+  $columnNext=$columnsBase+'?$select=name,indexed,dateTime';$columnPages=0;$dateCount=0;$dateFormat='unverified'
   while($columnNext){
     $columnUri=[Uri]$columnNext
     if($columnUri.Scheme -ne 'https' -or $columnUri.Host -ne 'graph.microsoft.com' -or $columnUri.Port -ne 443 -or $columnUri.UserInfo -or $columnUri.Fragment -or [Uri]::UnescapeDataString($columnUri.AbsolutePath) -ne $columnPath -or ++$columnPages -gt 50){throw 'DATE_INDEX_UNVERIFIED'}
     $cols=Invoke-MgGraphRequest -Method GET -Uri $columnUri.AbsoluteUri -OutputType PSObject
     if($null -eq $cols.value){throw 'DATE_INDEX_UNVERIFIED'}
-    $dateCount+=@($cols.value | Where-Object { $_.name -eq 'FechaEntrega' -and $_.indexed -eq $true }).Count
+    foreach($col in @($cols.value | Where-Object { $_.name -eq 'FechaEntrega' -and $_.indexed -eq $true })) {
+      $dateCount++
+      # Graph format describes presentation only; it does not establish the
+      # timezone interpretation of the stored value or override ambiguity checks.
+      if ("$($col.dateTime.format)" -in @('dateOnly','dateTime')) { $dateFormat="$($col.dateTime.format)" }
+    }
     $columnNext=$cols.'@odata.nextLink'
   }
   if($dateCount -ne 1){throw 'DATE_INDEX_UNVERIFIED'}
@@ -55,13 +61,17 @@ try {
     $uri = [Uri]$next
     if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'graph.microsoft.com' -or $uri.Port -ne 443 -or $uri.UserInfo -or $uri.Fragment -or [Uri]::UnescapeDataString($uri.AbsolutePath) -ne $expectedPath) { throw 'UNTRUSTED_CONTINUATION' }
     if (++$pages -gt 500) { throw 'PAGE_LIMIT' }
-    $page = Invoke-MgGraphRequest -Method GET -Uri $uri.AbsoluteUri -OutputType PSObject
+    # Preserve JSON date strings: PSObject output may coerce timestamps to DateTime
+    # and a subsequent interpolation depends on the Windows regional culture.
+    $pageJson = Invoke-MgGraphRequest -Method GET -Uri $uri.AbsoluteUri -OutputType Json
+    if ($pageJson -isnot [string]) { throw 'INVALID_JSON_RESPONSE' }
+    $page = ConvertFrom-Json -InputObject $pageJson -DateKind String
     if ($null -eq $page.value) { throw 'INVALID_PAGE' }
     foreach ($item in $page.value) {
       $id = "$($item.id)"; $value = $item.fields.FechaEntrega
       $etag="$($item.eTag)"
       if ($id -notmatch '^[1-9][0-9]{0,9}$' -or -not $seen.Add($id) -or $null -eq $value -or [string]::IsNullOrWhiteSpace($etag) -or $etag.Length -gt 200) { throw 'INVALID_OR_DUPLICATE_HEADER' }
-      $raw = "$value"; $day = $null; $parsed = [DateTime]::MinValue
+      if ($value -isnot [string]) { throw 'INVALID_DATE' }; $raw = $value; $day = $null; $parsed = [DateTime]::MinValue
       if ($raw -cmatch '^\d{4}-\d{2}-\d{2}$') {
         if (-not [DateTime]::TryParseExact($raw,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsed)) { throw 'INVALID_DATE' }
         $day = $raw
@@ -81,12 +91,12 @@ try {
   }
   $me=Invoke-MgGraphRequest -Method GET -Uri 'https://graph.microsoft.com/v1.0/me?$select=id' -OutputType PSObject
   if("$($me.id)" -ine "$ExpectedPrincipalId"){throw 'IDENTITY_CHANGED'}
-  $result = [ordered]@{ source='TBR_CLIENTES'; from='2026-11-01'; through='2026-12-07'; started_at=$started; completed_at=[DateTimeOffset]::UtcNow.ToString('o'); pages=$pages; outside=$outside; fetch_complete=$true; coverage_verified=$false; approval_reference=$ApprovalReference; rows=@($rows.ToArray()) }
+  $result = [ordered]@{ source='TBR_CLIENTES'; from='2026-11-01'; through='2026-12-07'; started_at=$started; completed_at=[DateTimeOffset]::UtcNow.ToString('o'); pages=$pages; outside=$outside; fetch_complete=$true; coverage_verified=$false; column_date_format=$dateFormat; approval_reference=$ApprovalReference; rows=@($rows.ToArray()) }
   $tempPath = Join-Path $parent ('.f50b-' + [guid]::NewGuid().ToString('N') + '.tmp')
   $stream = [IO.File]::Open($tempPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
   try { $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($result | ConvertTo-Json -Depth 8 -Compress)); $stream.Write($bytes,0,$bytes.Length) } finally { $stream.Dispose() }
   [IO.File]::Move($tempPath,$output); $tempPath = $null
-  Write-Output "F50B_EXTRACTED pages=$pages rows=$($rows.Count) outside=$outside coverage=unverified"
+  Write-Output "F50B_EXTRACTED pages=$pages rows=$($rows.Count) outside=$outside column_format=$dateFormat coverage=unverified"
 } catch {
   if ($tempPath -and (Test-Path -LiteralPath $tempPath)) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
   $code = if ($_.Exception.Message -cmatch '^[A-Z_]+$') { $_.Exception.Message } else { 'GRAPH_OR_IO_ERROR' }

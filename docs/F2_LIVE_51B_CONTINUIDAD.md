@@ -1,6 +1,6 @@
 # F2-LIVE.51B — preparación, 10/12/2026
 
-Base `060123893f2098697594f033d894858d373e0692`, CI 47972714336 comunicado SUCCESS. Frente aislado `codex/f2-live-47b-offline`. No implica una habilitación alojada. La certificación del SHA que contenga este documento se consulta en el workflow F48B de ese SHA.
+Base `060123893f2098697594f033d894858d373e0692`, CI 47972714336 comunicado SUCCESS. Frente aislado `codex/f2-live-47b-offline`. No implica una habilitación alojada. CI F48B 48566019568 SUCCESS en el candidato de código 488ca367f7664f59cb75822517450c165466d44e: Deno y stack desechable PG17/Auth/PostgREST; cubrió COMMIT, before-image, rechazo por ruta inválida y reversión. No certifica durabilidad ni custodia del archivo en el equipo administrativo.
 
 ## Acción inmediata de Juan
 
@@ -17,13 +17,13 @@ El workflow prueba exclusivamente datos y servicios desechables. Hasta que pasen
 
 ## Conciliación privada de migraciones
 
-Las versiones pendientes son `20261201154515` y `20261204190915`; los originales permanecen en `supabase_migrations.schema_migrations`, no en Git. Con una sesión administrativa autorizada, comprobar por versión que existe exactamente una fila y que `cardinality(statements)=1`. En psql `-X -v ON_ERROR_STOP=1 -At`, después de fijar y revisar una ruta privada nueva mediante `\\o <ruta-privada>`, ejecutar por separado:
+Las versiones pendientes son `20261201154515` y `20261204190915`; los originales permanecen en `supabase_migrations.schema_migrations`, no en Git. Con una sesión administrativa autorizada, comprobar por versión que existe exactamente una fila y que `cardinality(statements)=1`. En psql `-X -v ON_ERROR_STOP=1 -At`, después de fijar y revisar una ruta privada nueva mediante `\o <ruta-privada>`, ejecutar por separado:
 
 ```sql
 SELECT statements[1] FROM supabase_migrations.schema_migrations WHERE version = '20261201154515';
 SELECT statements[1] FROM supabase_migrations.schema_migrations WHERE version = '20261204190915';
 ```
 
-Cerrar `\\o` entre archivos. No imprimir resultados en consola, chat o CI. Guardar los originales en custodia privada con ACL revisadas; comparar contenido y versión de forma privada contra el historial local, registrar solo conteos y huellas que no revelen datos. La salida de psql puede añadir un salto de línea: comparar contenido normalizado de forma explícita, no afirmar identidad byte a byte sin comprobarla. No modificar ni reparar historial y no reaplicar versiones instaladas. Construir workdir privado completo y ejecutar solo el dry-run de 50B; ante discrepancias detenerse.
+Cerrar `\o` entre archivos. No imprimir resultados en consola, chat o CI. Guardar los originales en custodia privada con ACL revisadas; comparar contenido y versión de forma privada contra el historial local, registrar solo conteos y huellas que no revelen datos. La salida de psql puede añadir un salto de línea: comparar contenido normalizado de forma explícita, no afirmar identidad byte a byte sin comprobarla. No modificar ni reparar historial y no reaplicar versiones instaladas. Construir workdir privado completo y ejecutar solo el dry-run de 50B; ante discrepancias detenerse.
 
 NET-09 conserva su fuente independiente de siete candidatos históricos, sujeta a validación y autorización concreta; no demuestra cobertura de noviembre. Compras v2 y stock global no quedan habilitados por este frente. Persistencia PRODUCTIVE y su frontera transaccional siguen sin acreditación para activar escritura.

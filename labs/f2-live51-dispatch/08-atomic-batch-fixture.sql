@@ -16,7 +16,7 @@ CREATE POLICY f54_owner ON f51_private.batch_steps TO f51_boundary_owner USING(t
 -- All nested operations run in the caller transaction. This fixture still lacks a
 -- common lock protocol with non-F51 writers, and must never be installed in production.
 CREATE FUNCTION f51_api.save_batch(p_request uuid,p_day date,p_items jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE scope_row f51_private.actor_scope%ROWTYPE; old f51_private.batch_receipts%ROWTYPE; item jsonb; step uuid; result jsonb:='[]'::jsonb; response jsonb; lock_id text; assignment jsonb; previous record; old_assignment record;
+DECLARE scope_row f51_private.actor_scope%ROWTYPE; old f51_private.batch_receipts%ROWTYPE; item jsonb; step uuid; result jsonb:='[]'::jsonb; response jsonb; lock_id text; grant_key record;
 BEGIN
  IF p_request IS NULL OR p_day IS NULL OR jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items)<1 OR jsonb_array_length(p_items)>20 THEN RAISE EXCEPTION 'invalid batch' USING ERRCODE='22023'; END IF;
  PERFORM 1 FROM f31_ledger.day_lock WHERE day=p_day FOR UPDATE;
@@ -24,25 +24,22 @@ BEGIN
  SELECT * INTO scope_row FROM f51_private.actor_scope WHERE login=f51_private.current_login() AND day=p_day FOR SHARE;
  IF NOT FOUND OR scope_row.revoked_at IS NOT NULL OR scope_row.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'scope denied' USING ERRCODE='42501'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_items) e GROUP BY e->>'id' HAVING count(*)>1 OR coalesce(e->>'id','')='') THEN RAISE EXCEPTION 'duplicate or missing program' USING ERRCODE='22023'; END IF;
- -- Check and lock operation/reference grants before contending on shared resources.
- FOR item IN SELECT e FROM jsonb_array_elements(p_items) e ORDER BY e->>'id' LOOP
-  IF jsonb_typeof(item->'assignments') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'invalid item' USING ERRCODE='22023'; END IF;
-  PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','program',item->>'id');
-  PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','demand',item->>'demand');
-  PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','resource',item->>'resource');
-  FOR assignment IN SELECT e FROM jsonb_array_elements(item->'assignments') e ORDER BY e->>'order',e->>'truck' LOOP
-   PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','order',assignment->>'order');
-   PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','truck',assignment->>'truck');
-  END LOOP;
-  SELECT demand_id,resource_id INTO previous FROM f31_ledger.program WHERE day=p_day AND id=item->>'id';
-  IF FOUND THEN
-   PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','demand',previous.demand_id);
-   PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','resource',previous.resource_id);
-   FOR old_assignment IN SELECT order_id,truck_id FROM f32_lab.assignments WHERE program_id=item->>'id' ORDER BY order_id,truck_id LOOP
-    PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','order',old_assignment.order_id);
-    PERFORM f51_private.require_ref(scope_row.actor,p_day,'save','truck',old_assignment.truck_id);
-   END LOOP;
-  END IF;
+ -- Acquire old/new scope rows in one global kind/reference order before resources.
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_items) e WHERE jsonb_typeof(e->'assignments') IS DISTINCT FROM 'array') THEN RAISE EXCEPTION 'invalid item' USING ERRCODE='22023'; END IF;
+ FOR grant_key IN
+  SELECT kind,reference FROM (
+   SELECT 'program'::text AS kind,e->>'id' AS reference FROM jsonb_array_elements(p_items) e
+   UNION SELECT 'demand',e->>'demand' FROM jsonb_array_elements(p_items) e
+   UNION SELECT 'resource',e->>'resource' FROM jsonb_array_elements(p_items) e
+   UNION SELECT 'order',a->>'order' FROM jsonb_array_elements(p_items) e CROSS JOIN LATERAL jsonb_array_elements(e->'assignments') a
+   UNION SELECT 'truck',a->>'truck' FROM jsonb_array_elements(p_items) e CROSS JOIN LATERAL jsonb_array_elements(e->'assignments') a
+   UNION SELECT 'demand',p.demand_id FROM f31_ledger.program p WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+   UNION SELECT 'resource',p.resource_id FROM f31_ledger.program p WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+   UNION SELECT 'order',a.order_id FROM f32_lab.assignments a JOIN f31_ledger.program p ON p.id=a.program_id WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+   UNION SELECT 'truck',a.truck_id FROM f32_lab.assignments a JOIN f31_ledger.program p ON p.id=a.program_id WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+  ) q ORDER BY kind COLLATE "C",reference COLLATE "C"
+ LOOP
+  PERFORM f51_private.require_ref(scope_row.actor,p_day,'save',grant_key.kind,grant_key.reference);
  END LOOP;
  -- Acquire all old/new destination, demand and resource rows by type and ID.
  -- This serializes cooperating batch writers; other write paths remain uncertified.

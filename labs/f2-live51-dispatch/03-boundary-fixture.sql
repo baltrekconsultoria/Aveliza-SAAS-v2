@@ -14,6 +14,15 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA f31_ledger,f32_lab,f51_lab FROM PUBLIC,f51
 GRANT USAGE ON SCHEMA f31_ledger,f32_lab,f51_lab TO f51_boundary_owner;
 GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA f31_ledger,f32_lab,f51_lab TO f51_boundary_owner;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA f31_ledger,f32_lab,f51_lab TO f51_boundary_owner;
+-- Fixture defense in depth: only the no-login boundary owner has a policy.
+-- This broad internal owner policy does not replace per-reference checks in RPCs.
+DO $$ DECLARE t record; BEGIN
+ FOR t IN SELECT n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('f31_ledger','f32_lab','f51_lab') AND c.relkind='r' LOOP
+  EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY',t.nspname,t.relname);
+  EXECUTE format('ALTER TABLE %I.%I FORCE ROW LEVEL SECURITY',t.nspname,t.relname);
+  EXECUTE format('CREATE POLICY f51_owner_fixture ON %I.%I TO f51_boundary_owner USING (true) WITH CHECK (true)',t.nspname,t.relname);
+ END LOOP;
+END $$;
 CREATE SCHEMA f51_private AUTHORIZATION f51_boundary_owner;
 CREATE SCHEMA f51_api AUTHORIZATION f51_boundary_owner;
 REVOKE ALL ON SCHEMA f51_private,f51_api FROM PUBLIC;
@@ -23,6 +32,7 @@ CREATE TABLE f51_private.actor_scope(login name NOT NULL, day date NOT NULL, act
 CREATE TABLE f51_private.resource_destination(resource text PRIMARY KEY, destination uuid NOT NULL);
 CREATE TABLE f51_private.request_ids(actor uuid NOT NULL, request uuid NOT NULL, internal uuid NOT NULL DEFAULT gen_random_uuid(), PRIMARY KEY(actor,request), UNIQUE(internal));
 CREATE TABLE f51_private.operation_scope(actor uuid NOT NULL, day date NOT NULL, operation text NOT NULL CHECK(operation IN ('read','save','capture')), kind text NOT NULL CHECK(kind IN ('program','demand','resource','order','truck')), reference text NOT NULL, expires_at timestamptz NOT NULL, revoked_at timestamptz, PRIMARY KEY(actor,day,operation,kind,reference));
+CREATE FUNCTION f51_private.current_login() RETURNS name LANGUAGE sql STABLE SET search_path='' AS $$ SELECT session_user::name $$;
 CREATE FUNCTION f51_private.require_ref(p_actor uuid,p_day date,p_operation text,p_kind text,p_reference text) RETURNS void LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
  PERFORM 1 FROM f51_private.operation_scope WHERE actor=p_actor AND day=p_day AND operation=p_operation AND kind=p_kind AND reference=p_reference AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE;
@@ -32,7 +42,7 @@ END $$;
 CREATE FUNCTION f51_private.authorize(p_day date,p_resource text) RETURNS uuid LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE s f51_private.actor_scope%ROWTYPE; destination uuid;
 BEGIN
- SELECT * INTO s FROM f51_private.actor_scope WHERE login=session_user AND day=p_day FOR SHARE;
+ SELECT * INTO s FROM f51_private.actor_scope WHERE login=f51_private.current_login() AND day=p_day FOR SHARE;
  IF NOT FOUND OR s.revoked_at IS NOT NULL OR s.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'scope denied' USING ERRCODE='42501'; END IF;
  SELECT d.destination INTO destination FROM f51_private.resource_destination d WHERE resource=p_resource FOR SHARE;
  IF destination IS NULL OR destination<>s.destination THEN RAISE EXCEPTION 'destination unverified or different' USING ERRCODE='42501'; END IF;
@@ -104,7 +114,34 @@ BEGIN
  END LOOP;
  RETURN f51_lab.read_program(p_day,p_program);
 END $$;
+-- Read-back is bound to the actor, active scope and all visible references.
+CREATE FUNCTION f51_api.read_receipt(p_day date,p_request uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE scope_row f51_private.actor_scope%ROWTYPE; receipt f51_lab.receipts%ROWTYPE; program_id text; entry jsonb;
+BEGIN
+ PERFORM 1 FROM f31_ledger.day_lock WHERE day=p_day FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'scope denied' USING ERRCODE='42501'; END IF;
+ SELECT * INTO scope_row FROM f51_private.actor_scope WHERE login=f51_private.current_login() AND day=p_day FOR SHARE;
+ IF NOT FOUND OR scope_row.revoked_at IS NOT NULL OR scope_row.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'scope denied' USING ERRCODE='42501'; END IF;
+ SELECT r.* INTO receipt FROM f51_private.request_ids i JOIN f51_lab.receipts r ON r.request_id=i.internal WHERE i.actor=scope_row.actor AND i.request=p_request AND r.payload->>'day'=p_day::text;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ IF receipt.operation='save' THEN
+  program_id:=receipt.payload->>'id';
+  PERFORM f51_private.authorize(p_day,receipt.payload->>'resource');
+  PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','demand',receipt.payload->>'demand');
+  PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','resource',receipt.payload->>'resource');
+  FOR entry IN SELECT * FROM jsonb_array_elements(receipt.payload->'assignments') LOOP
+   PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','order',entry->>'order');
+   PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','truck',entry->>'truck');
+  END LOOP;
+ ELSIF receipt.operation='capture' THEN
+  program_id:=receipt.payload->>'program';
+  PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','order',receipt.payload->>'order');
+  PERFORM f51_private.require_ref(scope_row.actor,p_day,'read','truck',receipt.payload->>'truck');
+ ELSE RAISE EXCEPTION 'invalid receipt' USING ERRCODE='22023'; END IF;
+ PERFORM f51_api.read_program(p_day,program_id);
+ RETURN receipt.result;
+END $$;
 RESET ROLE;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA f51_private,f51_api FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION f51_api.save_program(uuid,text,date,text,text,text,integer,numeric,jsonb),f51_api.capture(uuid,date,text,text,text,numeric),f51_api.read_program(date,text) TO f51_boundary_client;
+GRANT EXECUTE ON FUNCTION f51_api.save_program(uuid,text,date,text,text,text,integer,numeric,jsonb),f51_api.capture(uuid,date,text,text,text,numeric),f51_api.read_program(date,text),f51_api.read_receipt(date,uuid) TO f51_boundary_client;
 COMMIT;

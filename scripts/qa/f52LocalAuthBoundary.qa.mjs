@@ -24,11 +24,14 @@ try{
  r=await request('/rest/v1/rpc/f52_fixture_save',save,anon,users[0].token);must(r.status===200&&r.data?.replayed,'REPLAY');
  const capture={p_request:'00000000-0000-4000-8000-000000000102',p_day:'2031-02-03',p_program:'p1',p_order:'o1',p_truck:'t1',p_quantity:4};
  r=await request('/rest/v1/rpc/f52_fixture_capture',capture,anon,users[0].token);must(r.status===200,'CAPTURE');
+ r=await request('/rest/v1/rpc/f52_fixture_receipt',{p_day:'2031-02-03',p_request:save.p_request},anon,users[0].token);must(r.status===200&&r.data?.revision===1,'RECEIPT_RECOVERY');
+ r=await request('/rest/v1/rpc/f52_fixture_receipt',{p_day:'2031-02-03',p_request:save.p_request},anon,users[1].token);must(r.status>=400,'RECEIPT_OTHER_ACTOR_DENIED');
  r=await request('/rest/v1/rpc/f52_fixture_save',{...save,p_request:'00000000-0000-4000-8000-000000000103',p_expected:1,p_quantity:5,p_assignments:[]},anon,users[0].token);must(r.status>=400,'WEIGHED_PROTECTED');
  sql(`UPDATE f51_private.operation_scope SET revoked_at=clock_timestamp() WHERE actor='${actor}' AND operation='capture' AND kind='truck' AND reference='t1'`);
  r=await request('/rest/v1/rpc/f52_fixture_capture',capture,anon,users[0].token);must(r.status>=400,'REVOKED_SCOPE_REPLAY_DENIED');
  r=await request('/auth/v1/logout',undefined,anon,users[0].token);must(r.status>=200&&r.status<300,'AUTH_LOGOUT');
  r=await request('/rest/v1/rpc/f52_fixture_save',save,anon,users[0].token);must(r.status>=400,'LOGOUT_REPLAY_DENIED');
+ r=await request('/rest/v1/rpc/f52_fixture_receipt',{p_day:'2031-02-03',p_request:save.p_request},anon,users[0].token);must(r.status>=400,'LOGOUT_RECEIPT_DENIED');
  must(sql("SELECT count(*) FROM f51_lab.weighings")==='1','CAPTURE_COUNT');
  console.log('F52_LOCAL_AUTH_POSTGREST_BOUNDARY_PASS');
 }catch(error){console.error('F52_LOCAL_STAGE_FAILED',typeof error?.message==='string'&&/^[A-Z0-9_]+$/.test(error.message)?error.message:'SQL_OR_NETWORK');process.exitCode=1}

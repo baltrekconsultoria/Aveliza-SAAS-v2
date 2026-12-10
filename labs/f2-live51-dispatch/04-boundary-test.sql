@@ -1,4 +1,9 @@
 \set ON_ERROR_STOP on
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('f31_ledger','f32_lab','f51_lab') AND c.relkind='r' AND NOT (c.relrowsecurity AND c.relforcerowsecurity)) THEN RAISE EXCEPTION 'fixture RLS not forced'; END IF;
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='f51_boundary_owner' AND (rolcanlogin OR rolbypassrls OR rolsuper)) THEN RAISE EXCEPTION 'unsafe owner'; END IF;
+ IF has_table_privilege('f51_boundary_client','f31_ledger.program','SELECT') OR has_table_privilege('f51_boundary_client','f51_lab.weighings','UPDATE') THEN RAISE EXCEPTION 'direct fixture grants'; END IF;
+END $$;
 INSERT INTO f31_ledger.day_lock VALUES ('2026-12-01');
 INSERT INTO f31_ledger.demand VALUES ('d1','v1','male','JABAS',30);
 INSERT INTO f31_ledger.resource VALUES ('r1','source-a','male','JABAS',25),('r2','source-b','male','JABAS',25),('r3','source-c','male','JABAS',25);
@@ -33,6 +38,7 @@ DO $$ DECLARE x jsonb; blocked boolean; BEGIN
  blocked:=false; BEGIN PERFORM f51_api.save_program('00000000-0000-4000-8000-000000000003','p1','2026-12-01','d1','r1','v1',1,20,'[{"order":"o1","truck":"t1","quantity":10}]'); EXCEPTION WHEN object_not_in_prerequisite_state THEN blocked:=true; END;
  IF NOT blocked THEN RAISE EXCEPTION 'weighed assignment changed'; END IF;
  IF (f51_api.read_program('2026-12-01','p1')->'program'->>'revision')::int<>1 THEN RAISE EXCEPTION 'read failed'; END IF;
+ IF (f51_api.read_receipt('2026-12-01','00000000-0000-4000-8000-000000000001')->>'revision')::int<>1 THEN RAISE EXCEPTION 'receipt recovery failed'; END IF;
 END $$;
 RESET SESSION AUTHORIZATION;
 SET SESSION AUTHORIZATION f51_fixture_bob;

@@ -20,6 +20,7 @@ REVOKE ALL ON FUNCTION f52_auth_fixture.principal() FROM PUBLIC,anon,authenticat
 GRANT EXECUTE ON FUNCTION f52_auth_fixture.principal() TO f51_boundary_owner;
 GRANT CREATE ON SCHEMA f51_private TO f51_boundary_owner;
 SET LOCAL ROLE f51_boundary_owner;
+CREATE OR REPLACE FUNCTION f51_private.current_login() RETURNS name LANGUAGE sql STABLE SET search_path='' AS $$ SELECT f52_auth_fixture.principal()::text::name $$;
 CREATE OR REPLACE FUNCTION f51_private.authorize(p_day date,p_resource text) RETURNS uuid LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE s f51_private.actor_scope%ROWTYPE; destination uuid; v_actor uuid;
 BEGIN
@@ -34,9 +35,12 @@ END $$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA f51_private FROM f51_boundary_owner;
 GRANT USAGE ON SCHEMA f51_api TO authenticated;
-GRANT EXECUTE ON FUNCTION f51_api.save_program(uuid,text,date,text,text,text,integer,numeric,jsonb),f51_api.capture(uuid,date,text,text,text,numeric),f51_api.read_program(date,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION f51_api.save_program(uuid,text,date,text,text,text,integer,numeric,jsonb),f51_api.capture(uuid,date,text,text,text,numeric),f51_api.read_program(date,text),f51_api.read_receipt(date,uuid) TO authenticated;
 CREATE FUNCTION public.f52_fixture_save(p_request uuid,p_id text,p_day date,p_demand text,p_resource text,p_source text,p_expected integer,p_quantity numeric,p_assignments jsonb) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$ SELECT f51_api.save_program(p_request,p_id,p_day,p_demand,p_resource,p_source,p_expected,p_quantity,p_assignments) $$;
 CREATE FUNCTION public.f52_fixture_capture(p_request uuid,p_day date,p_program text,p_order text,p_truck text,p_quantity numeric) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$ SELECT f51_api.capture(p_request,p_day,p_program,p_order,p_truck,p_quantity) $$;
+CREATE FUNCTION public.f52_fixture_receipt(p_day date,p_request uuid) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$ SELECT f51_api.read_receipt(p_day,p_request) $$;
+REVOKE ALL ON FUNCTION public.f52_fixture_receipt(date,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.f52_fixture_receipt(date,uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.f52_fixture_save(uuid,text,date,text,text,text,integer,numeric,jsonb),public.f52_fixture_capture(uuid,date,text,text,text,numeric) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.f52_fixture_save(uuid,text,date,text,text,text,integer,numeric,jsonb),public.f52_fixture_capture(uuid,date,text,text,text,numeric) TO authenticated;
 COMMIT;

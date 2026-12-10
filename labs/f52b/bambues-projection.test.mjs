@@ -17,6 +17,7 @@ test("zero is known; null and truncated pages remain unknown; canceled route add
 });
 test("conflicting identifiers and malformed quantities are rejected",()=>{
  assert.throws(()=>projectBambuesSupply([route("r1","b",[line("l1",-1)])],m));
+ assert.throws(()=>projectBambuesSupply([route("r1","b",[line("l1",1.5)])],m));
  assert.throws(()=>projectBambuesSupply([route("r1","b",[line("l1",5)]),route("r2","b",[line("l1",5)])],m));
  assert.throws(()=>projectBambuesSupply([route("r1","b",[line("l1",5)]),route("r1","b",[])],m));
 });

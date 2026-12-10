@@ -16,7 +16,7 @@ export function projectBambuesSupply(details, mapping) {
       if(!line || typeof line.routeLineId!=="string" || !line.routeLineId ||
         typeof line.purchaseOrderItemId!=="string" || !line.purchaseOrderItemId ||
         (line.assignedCrates!==null && (typeof line.assignedCrates!=="number" ||
-          !Number.isFinite(line.assignedCrates) || line.assignedCrates<0))) throw Error("INVALID_LINE");
+          !Number.isSafeInteger(line.assignedCrates) || line.assignedCrates<0))) throw Error("INVALID_LINE");
       const signature=JSON.stringify([route.routeId,route.purchaseOrderId,line.purchaseOrderItemId,line.assignedCrates,eligibility,route.routeStatus]);
       if(seenLines.has(line.routeLineId)) {
         if(seenLines.get(line.routeLineId)!==signature) throw Error("CONFLICTING_LINE");

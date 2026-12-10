@@ -2,7 +2,7 @@
 
 ## F2-LIVE.52B - 10/12/2026
 
-Fuente catalogo de destino comunicada por ChatGPT para proyecto Aveliza; IDs y alcance en F2_LIVE_52B_CONTINUIDAD.md. Endpoint NET09 adicional candidato y proyeccion sintetica por linea, sin cambios alojados: requiere CI del SHA, revision y autorizacion. P07 independiente; pendientes excepciones SharePoint, autorizacion concreta de transferencia y custodia privada de migraciones. Compras v2 y stock global siguen sin habilitacion adicional.
+Fuente catalogo de destino comunicada por ChatGPT para proyecto Aveliza; IDs y alcance en F2_LIVE_52B_CONTINUIDAD.md. Endpoint NET09 adicional y proyeccion sintetica por linea: CI 48577670356 SUCCESS en 42ec93c; migracion local y parada selectiva posteriores pendientes de CI propio y autorizacion, sin cambios alojados. P07 independiente; pendientes excepciones SharePoint, autorizacion concreta de transferencia y custodia privada de migraciones. Compras v2 y stock global siguen sin habilitacion adicional.
 
 ## F2-LIVE.51B - criterio Bambues, 10/12/2026
 

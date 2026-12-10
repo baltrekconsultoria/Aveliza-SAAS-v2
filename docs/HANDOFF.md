@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+## F2-LIVE.53B - autorizacion y preflight, 10/12/2026
+
+Alexis autorizo extraccion administrativa Data BI y transferencia temporal a identidad individual de evaluacion, solo lectura/pruebas 01/11-07/12/2026, 24 h desde habilitacion; Roberto confirmo periodo y regla de Bambues. No volver a solicitar esas decisiones. Cuenta individual Supabase comprobada en metadatos: un perfil activo net09_viewer. Proyecto tvwjtuotawpamkgtiote ACTIVE_HEALTHY; P07 v13 y stock v2 activos con JWT; concesion base P07 individual no revocada, sin acreditar por si sola alcance por objeto ni vencimiento; worker ventas OFF; P07 scope/list/detail candidatos y RPC NET09 destino no instalados, ambas versiones migratorias candidatas ausentes. NET09 tiene 0 vigentes, 21 vencidas y 1 revocada para la identidad; no reactivar en bloque. Lector NOLOGIN/NOBYPASSRLS, grants FORCE RLS y columna destination_id aun no concedida al lector. No se consultaron datos comerciales ni se escribio en alojamiento.
+
+Pendiente inmediato Juan: confirmar sesion Graph Data BI delegada, excepciones por elemento en ambas listas, directorio privado/ACL y conjunto revisado; ejecutar el procedimiento privado de 50B/51B. Conservar por separado la autorizacion de ejecucion concreta, seleccionar siete pares o conjunto legitimamente aprobado sin modificar revocados, completar custodia privada de originales 20261201154515 y 20261204190915 y dry-run. No instalar hasta precondiciones; cada fuente puede avanzar independientemente. Rutas a Ica/Trapiche excluidas del cruce y abastecimiento Bambues, no de lectura general de ventas. El contrato destino F52B continua certificado solo en stack desechable.
+
 ## F2-LIVE.52B - 10/12/2026
 
 Fuente catalogo de destino comunicada por ChatGPT para proyecto Aveliza; IDs y alcance en F2_LIVE_52B_CONTINUIDAD.md. Endpoint NET09 adicional y proyeccion sintetica por linea: CI 48581023206 SUCCESS en 31ee076 para migracion local y parada selectiva; pendientes conciliacion y autorizacion, sin cambios alojados. P07 independiente; pendientes excepciones SharePoint, autorizacion concreta de transferencia y custodia privada de migraciones. Compras v2 y stock global siguen sin habilitacion adicional.

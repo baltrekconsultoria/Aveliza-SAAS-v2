@@ -84,3 +84,9 @@ El gestor preparado verifica la cadena de revisiones y rechaza respuestas incons
 ## F2-LIVE.51A — frontera experimental
 
 F51A incorpora una frontera de laboratorio con identidad, permisos y destino sintéticos y pruebas PG17. No es instalación ni PRODUCTIVE: faltan contrato JWT/sesión, scopes por operación y referencia, políticas RLS, mínimos privilegios, pruebas del orden inverso de carreras e integración P06/P07. El destino T1 `routes.destination_id` aún no se expone en NET09 ni tiene mapa acreditado para Bambúes/Trapiche/Ica; no inferirlo por nombre ni filtrar ventas por geografía. Ver [laboratorio y límites](../labs/f2-live51-dispatch/README.md). Escrituras alojadas permanecen desactivadas.
+
+## F2-LIVE.52A — frontera de pruebas y destino
+
+Se preparó una extensión QA con permisos por operación y referencias previas/nuevas, y una prueba Auth/PostgREST en el stack desechable. La frontera sigue sin ser instalable: no hay separación PRODUCTIVE acreditada, ni conciliación con P06/P07, ni permisos reales, ni integración operativa conectada. Las primeras ejecuciones del nuevo ensayo Auth fallaron; verificar CI del SHA que incorpore la corrección y no afirmar certificación hasta que pase.
+
+Data certificó el DTO de ruta en entorno aislado: `t1_ro_route_supply_v1`, sin instalar. `src/f2Live/routeSupplyCandidate.ts` prepara parsing desconectado por ruta y fecha; distingue los tres UUID de destino acreditados por el operador, destino desconocido, ceros, nulos y líneas truncadas. No concede permisos, no une rutas con ventas, no acredita recepción ni habilita transporte. La integración productiva necesita contrato instalado, revisión de scope y prueba individual autorizada.

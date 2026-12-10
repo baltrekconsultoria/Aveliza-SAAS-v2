@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {parseRouteSupplyCandidate} from '../../src/f2Live/routeSupplyCandidate.ts';
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const row={routeId:id(1),purchaseOrderId:id(2),routeDate:'2026-12-01',routeStatus:'scheduled',routeVersion:1,destinationId:'9f014d6e-6291-42af-881d-5c583944a275',lines:[{routeLineId:id(3),purchaseOrderItemId:id(4),assignedCrates:0,actualCrates:null}],linesHasMore:false};
+const parse=x=>parseRouteSupplyCandidate(x,id(1),'2026-12-01');
+assert.equal(parse(row).destination,'bambues');assert.equal(parse(row).lines[0].assignedCrates,0);assert.equal(parse(row).lines[0].actualCrates,null);assert.equal(parse(row).coverage,'unverified');
+for(const destinationId of ['65099a37-ad55-464e-a7f8-9d18ba1a1187','4c51e740-09b9-44eb-949b-62c49dac861c'])assert.equal(parse({...row,destinationId}).destination,'excluded');
+for(const destinationId of [null,id(9)])assert.equal(parse({...row,destinationId}).destination,'unknown');
+assert.equal(parse({...row,linesHasMore:true}).coverage,'partial');
+assert.equal(parse({...row,routeDate:'2026-12-02'}),null);assert.equal(parse({...row,routeId:id(9)}),null);assert.equal(parse({...row,destinationId:undefined}),null);
+assert.equal(parse({...row,lines:[{...row.lines[0],actualCrates:-1}]}),null);assert.equal(parse({...row,lines:[{...row.lines[0],assignedCrates:1.5}]}),null);
+assert.equal(parse({...row,lines:[row.lines[0],row.lines[0]]}),null);assert.equal(parse({...row,routeVersion:0}),null);
+console.log('F52_ROUTE_SUPPLY_CANDIDATE_PASS');

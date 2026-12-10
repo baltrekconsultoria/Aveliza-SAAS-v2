@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F2-LIVE.51B — 10/12/2026
+
+Responsable: frente backend independiente `codex/f2-live-47b-offline`, base `060123893f2098697594f033d894858d373e0692` (CI 47972714336 SUCCESS comunicado). [Acciones y candidatos](F2_LIVE_51B_CONTINUIDAD.md): SQL separados con COMMIT y before-image para concesión/reversión P07 y NET-09, pendientes de certificar en el CI del SHA que los contenga y de revisar la custodia ante fallos; ninguna instalación o lectura real nueva. Juan debe revisar excepciones por elemento y autorizar extracción y transferencia Data BI → identidad individual; 01/11–07/12 sigue siendo el periodo propuesto, 24 h desde habilitación. Dos originales históricos requieren conciliación privada; no modificar el historial alojado. NET-09 se prepara independientemente; compras, stock y persistencia PRODUCTIVE permanecen pendientes. Siguiente acción: revisar CI y completar precondiciones y autorización agrupada de la intervención exacta antes de habilitar.
+
 ## Cierre F2-LIVE.50B — continuidad
 
 ChatGPT verificó CI `47972000736` SUCCESS para `8d43ea6b82f1ae8921bcee7d17343c37d7e1d8fd`. Juan informó que Data BI tiene Control total y Editar en `TBR_CLIENTES` y `TBR_CLIENTES_DETALLE`, con permisos exclusivos; la denegación visible corresponde a agregar y personalizar páginas. Su cuenta individual de trabajo es distinta y no tiene esos permisos administrativos de SharePoint; su identidad individual de evaluación Supabase conserva `net09_viewer`. No se ha acreditado ausencia de restricciones por elemento ni la transferencia de datos entre ambas identidades. El [procedimiento](F2_LIVE_50B_PROCEDIMIENTO.md) contempla extracción administrativa delegada por Data BI solo tras autorización expresa de la extracción y del alcance transferible; la concesión Supabase sería individual y separada. Sin extracción ni cambios alojados en este cierre.

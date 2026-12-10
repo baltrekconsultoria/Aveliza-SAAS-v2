@@ -1,0 +1,29 @@
+# F2-LIVE.51B — preparación, 10/12/2026
+
+Base `060123893f2098697594f033d894858d373e0692`, CI 47972714336 comunicado SUCCESS. Frente aislado `codex/f2-live-47b-offline`. No implica una habilitación alojada. La certificación del SHA que contenga este documento se consulta en el workflow F48B de ese SHA.
+
+## Acción inmediata de Juan
+
+1. En SharePoint, revisar en cada lista **Configuración de la lista → Permisos de esta lista** y las excepciones por elemento; registrar privadamente el alcance efectivo de Data BI en cabeceras y detalles. Los permisos exclusivos de lista y Control total ya comunicados no demuestran que no existan excepciones por elemento.
+2. Identificar privadamente Data BI y el UUID de la cuenta individual de evaluación Supabase. Son identidades distintas: no dar por transferido el permiso de una a otra.
+3. Registrar la autorización de extracción con Data BI y de transferencia del conjunto concreto hacia esa identidad individual, para 01/11–07/12/2026 inclusive, solo lectura, desarrollo/pruebas y vigencia propuesta de 24 horas desde activación. Si hay excepciones, incluir el criterio que limita el conjunto. No enviar registros, credenciales o manifiestos al chat.
+4. Solo tras esa autorización y revisión, usar los comandos de [50B](F2_LIVE_50B_PROCEDIMIENTO.md), secciones 1–2, en PowerShell 7 con la sesión delegada Data BI y carpeta privada con ACL del cliente. El script marca la cobertura no verificada: revisar paginación, fechas y cada registro autorizado antes de generar el manifiesto. La aplicación usa otra identidad técnica, a verificar por separado.
+
+## SQL candidatas
+
+`labs/f51b/{p07,net09}-{grant,reverse}.sql` son candidatas separadas generadas por `node labs/f51b/build-sql.mjs` a partir de las plantillas 49B, con los mismos locks, validaciones de vigencia y revocación. Las concesiones escriben el before-image real desde la transacción a `before_path` antes de COMMIT; las reversiones usan `before_json`. El path debe ser absoluto, privado, nuevo, revisado y sin tuberías de shell; psql puede sobrescribirlo. Conservarlo aunque la transacción falle: su sola existencia no prueba COMMIT. Una falla o incertidumbre detiene el proceso; verificar estado efectivo antes de usar la reversión. No registrar sus contenidos en chat, Git ni logs compartidos.
+
+El workflow prueba exclusivamente datos y servicios desechables. Hasta que pasen las nuevas pruebas y se revisen custodia, integridad y recuperación ante fallo de escritura del before-image, las candidatas no se consideran listas para intervención alojada. No cambiar los borradores originales ni quitar sus ROLLBACK. El entorno, la identidad, los lotes exactos, la caducidad y las acciones de migración/grants/deploy necesitan autorización agrupada aplicable.
+
+## Conciliación privada de migraciones
+
+Las versiones pendientes son `20261201154515` y `20261204190915`; los originales permanecen en `supabase_migrations.schema_migrations`, no en Git. Con una sesión administrativa autorizada, comprobar por versión que existe exactamente una fila y que `cardinality(statements)=1`. En psql `-X -v ON_ERROR_STOP=1 -At`, después de fijar y revisar una ruta privada nueva mediante `\\o <ruta-privada>`, ejecutar por separado:
+
+```sql
+SELECT statements[1] FROM supabase_migrations.schema_migrations WHERE version = '20261201154515';
+SELECT statements[1] FROM supabase_migrations.schema_migrations WHERE version = '20261204190915';
+```
+
+Cerrar `\\o` entre archivos. No imprimir resultados en consola, chat o CI. Guardar los originales en custodia privada con ACL revisadas; comparar contenido y versión de forma privada contra el historial local, registrar solo conteos y huellas que no revelen datos. La salida de psql puede añadir un salto de línea: comparar contenido normalizado de forma explícita, no afirmar identidad byte a byte sin comprobarla. No modificar ni reparar historial y no reaplicar versiones instaladas. Construir workdir privado completo y ejecutar solo el dry-run de 50B; ante discrepancias detenerse.
+
+NET-09 conserva su fuente independiente de siete candidatos históricos, sujeta a validación y autorización concreta; no demuestra cobertura de noviembre. Compras v2 y stock global no quedan habilitados por este frente. Persistencia PRODUCTIVE y su frontera transaccional siguen sin acreditación para activar escritura.

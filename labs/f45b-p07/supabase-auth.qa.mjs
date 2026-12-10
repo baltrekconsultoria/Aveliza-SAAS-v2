@@ -1,6 +1,8 @@
 // Disposable Supabase CLI stack only; never connect to an external project.
 import {execFileSync,spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const api=new URL(process.env.API_URL??''),db=new URL(process.env.DB_URL??'');
@@ -56,5 +58,16 @@ try{
  assert.equal(execFileSync('psql',reverseArgs,{input:admission+'\n'+reversal,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim(),'F49B_REVERSED=3');
  const stale=before.map((x,i)=>i?x:{...x,new_expiry:'2026-01-01T00:00:00Z'});
  assert.notEqual(spawnSync('psql',[...args,'-v',`before_json=${JSON.stringify(stale)}`],{input:admission+'\n'+reversal,encoding:'utf8',timeout:10000}).status,0);
+ // Exercise the actual commit candidates, including failure to save the before-image.
+ const temp=mkdtempSync(join(tmpdir(),'f51b-p07-'));
+ const committed=readFileSync('labs/f51b/p07-grant.sql','utf8');
+ assert.notEqual(spawnSync('psql',[...args,'-v',`before_path=${join(temp,'missing','before.json')}`],{input:committed,encoding:'utf8'}).status,0);
+ assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002')"),'0');
+ const imagePath=join(temp,'before.json');
+ execFileSync('psql',[...args,'-v',`before_path=${imagePath}`],{input:committed,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+ const actualBefore=JSON.parse(readFileSync(imagePath,'utf8'));assert.equal(actualBefore.length,3);
+ assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002') and revoked_at is null"),'2');
+ execFileSync('psql',[...args,'-v',`before_json=${JSON.stringify(actualBefore)}`],{input:readFileSync('labs/f51b/p07-reverse.sql','utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']});
+ assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002') and revoked_at is not null"),'2');
  console.log('F48B_LOCAL_AUTH_POSTGREST_SCOPE_PASS');
 }catch{console.error('F48B_LOCAL_AUTH_POSTGREST_SCOPE_FAIL');process.exitCode=1}

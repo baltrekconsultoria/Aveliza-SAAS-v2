@@ -1,6 +1,8 @@
 // Run only after d32b1Pg17Services.qa.mjs in its disposable Supabase stack.
 import {execFileSync,spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
 const db=new URL(process.env.DB_URL??'');
@@ -32,6 +34,15 @@ try{
  const stale=before.map(x=>({...x,new_expiry:'2026-01-01T00:00:00Z'}));
  const staleArgs=[...args,'-v',`before_json=${JSON.stringify(stale)}`];
  assert.notEqual(spawnSync('psql',staleArgs,{input:ren+'\n'+rev,encoding:'utf8',timeout:10000}).status,0);
+ const dir=mkdtempSync(join(tmpdir(),'f51b-net09-'));
+ const executable=readFileSync('labs/f51b/net09-grant.sql','utf8');
+ assert.notEqual(spawnSync('psql',[...args,'-v',`before_path=${join(dir,'missing','before.json')}`],{input:executable,encoding:'utf8'}).status,0);
+ const path=join(dir,'before.json');
+ execFileSync('psql',[...args,'-v',`before_path=${path}`],{input:executable,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+ const actual=JSON.parse(readFileSync(path,'utf8'));assert.equal(actual.length,1);
+ execFileSync('psql',[...args,'-v',`before_json=${JSON.stringify(actual)}`],{input:readFileSync('labs/f51b/net09-reverse.sql','utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']});
+ const after=JSON.parse(sql(`select row_to_json(q) from (select expires_at from net09_t1_private.route_grants where profile_id='${row.profile_id}'::uuid and route_id='${row.route_id}'::uuid) q`));
+ assert.equal(after.expires_at,row.expires_at);
  sql(`update net09_t1_private.route_grants set revoked_at=now() where profile_id='${row.profile_id}'::uuid and route_id='${row.route_id}'::uuid`);
  const denied=spawnSync('psql',args,{input:template,encoding:'utf8',timeout:10000});assert.notEqual(denied.status,0);
  console.log('F48B_NET09_ADMIN_REAL_SCHEMA_PASS');

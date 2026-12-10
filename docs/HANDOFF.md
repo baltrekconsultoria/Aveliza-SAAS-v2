@@ -80,3 +80,7 @@ Base `0f8989d09ab8522f8f41be0ec43f6f745f338fa2`, CI 47926412297. Se integró la 
 # F2-LIVE.50A — programación y recuperación
 
 El gestor preparado verifica la cadena de revisiones y rechaza respuestas inconsistentes; la recuperación del recibo de despacho sigue siendo QA. El vínculo productivo y la protección server-side de pesadas no están acreditados. Véase [checkpoint F2-LIVE.50A](F2_LIVE_50A_CHECKPOINT.md). P07/NET-09 esperan habilitación. No activar escrituras ni confundir pruebas aisladas con certificación productiva.
+
+## F2-LIVE.51A — frontera experimental
+
+F51A incorpora una frontera de laboratorio con identidad, permisos y destino sintéticos y pruebas PG17. No es instalación ni PRODUCTIVE: faltan contrato JWT/sesión, scopes por operación y referencia, políticas RLS, mínimos privilegios, pruebas del orden inverso de carreras e integración P06/P07. El destino T1 `routes.destination_id` aún no se expone en NET09 ni tiene mapa acreditado para Bambúes/Trapiche/Ica; no inferirlo por nombre ni filtrar ventas por geografía. Ver [laboratorio y límites](../labs/f2-live51-dispatch/README.md). Escrituras alojadas permanecen desactivadas.

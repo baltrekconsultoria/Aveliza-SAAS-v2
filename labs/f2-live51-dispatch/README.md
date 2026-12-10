@@ -15,3 +15,7 @@ Reproducir solo sobre un clúster aislado propio en 127.0.0.1:58491 y base nueva
 Roberto confirmó que Bambúes no debe cruzarse con compras destinadas a Trapiche o Ica. Data identificó `routes.destination_id` como FK T1, pero NET-09 no lo expone y faltan correspondencias de catálogo e históricos. La tabla `resource_destination` solo usa UUID ficticios; no acredita una relación real de compra/ruta/recurso ni autoriza filtros por nombres de cliente. Destino desconocido se rechaza en el fixture. La regla real requiere vínculo autoritativo por ruta y control transaccional en abastecimiento, distribución y asignación.
 
 La ejecución local de frontera en PostgreSQL 18 pasó antes de añadir el último caso de identidad. El workflow `f51-isolated-pg17.yml` intenta probar ambas suites en PG17 separado; consultar el CI del SHA exacto. Nunca interpretar su éxito como autorización o certificación de instalación.
+
+## Carreras en PG17
+
+En CI 48572441257, `05-capture-race.sh` observó con `pg_blocking_pids` una modificación que esperaba a una captura; al confirmar la captura, la modificación fue rechazada. `06-scope-races.sh` observó una lectura esperando al cambio de destino y otra esperando a la revocación; ambas fueron denegadas después de confirmar el cambio. Solo cubren esos órdenes, con identidades, recursos y protocolo de revocación sintéticos. No acreditan el orden inverso, el gateway JWT, revocación del proveedor real, ni que todos los escritores compartan los locks.

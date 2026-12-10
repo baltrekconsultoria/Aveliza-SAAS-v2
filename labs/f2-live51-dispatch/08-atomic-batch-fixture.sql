@@ -16,7 +16,7 @@ CREATE POLICY f54_owner ON f51_private.batch_steps TO f51_boundary_owner USING(t
 -- All nested operations run in the caller transaction. This fixture still lacks a
 -- common lock protocol with non-F51 writers, and must never be installed in production.
 CREATE FUNCTION f51_api.save_batch(p_request uuid,p_day date,p_items jsonb) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE scope_row f51_private.actor_scope%ROWTYPE; old f51_private.batch_receipts%ROWTYPE; item jsonb; step uuid; result jsonb:='[]'::jsonb; response jsonb;
+DECLARE scope_row f51_private.actor_scope%ROWTYPE; old f51_private.batch_receipts%ROWTYPE; item jsonb; step uuid; result jsonb:='[]'::jsonb; response jsonb; lock_id text;
 BEGIN
  IF p_request IS NULL OR p_day IS NULL OR jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items)<1 OR jsonb_array_length(p_items)>20 THEN RAISE EXCEPTION 'invalid batch' USING ERRCODE='22023'; END IF;
  PERFORM 1 FROM f31_ledger.day_lock WHERE day=p_day FOR UPDATE;
@@ -24,6 +24,28 @@ BEGIN
  SELECT * INTO scope_row FROM f51_private.actor_scope WHERE login=f51_private.current_login() AND day=p_day FOR SHARE;
  IF NOT FOUND OR scope_row.revoked_at IS NOT NULL OR scope_row.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'scope denied' USING ERRCODE='42501'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_items) e GROUP BY e->>'id' HAVING count(*)>1 OR coalesce(e->>'id','')='') THEN RAISE EXCEPTION 'duplicate or missing program' USING ERRCODE='22023'; END IF;
+ -- Acquire all old/new destination, demand and resource rows by type and ID.
+ -- This serializes cooperating batch writers; other write paths remain uncertified.
+ FOR lock_id IN SELECT resource FROM (
+  SELECT e->>'resource' AS resource FROM jsonb_array_elements(p_items) e
+  UNION SELECT p.resource_id FROM f31_ledger.program p WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+ ) q WHERE resource IS NOT NULL ORDER BY resource LOOP
+  PERFORM f51_private.authorize(p_day,lock_id);
+ END LOOP;
+ FOR lock_id IN SELECT demand FROM (
+  SELECT e->>'demand' AS demand FROM jsonb_array_elements(p_items) e
+  UNION SELECT p.demand_id FROM f31_ledger.program p WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+ ) q WHERE demand IS NOT NULL ORDER BY demand LOOP
+  PERFORM 1 FROM f31_ledger.demand WHERE id=lock_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'unknown demand' USING ERRCODE='42501'; END IF;
+ END LOOP;
+ FOR lock_id IN SELECT resource FROM (
+  SELECT e->>'resource' AS resource FROM jsonb_array_elements(p_items) e
+  UNION SELECT p.resource_id FROM f31_ledger.program p WHERE p.day=p_day AND p.id IN (SELECT e->>'id' FROM jsonb_array_elements(p_items) e)
+ ) q WHERE resource IS NOT NULL ORDER BY resource LOOP
+  PERFORM 1 FROM f31_ledger.resource WHERE id=lock_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'unknown resource' USING ERRCODE='42501'; END IF;
+ END LOOP;
  SELECT * INTO old FROM f51_private.batch_receipts WHERE actor=scope_row.actor AND request=p_request;
  IF FOUND AND (old.day<>p_day OR old.payload<>p_items) THEN RAISE EXCEPTION 'idempotency conflict' USING ERRCODE='22023'; END IF;
  FOR item IN SELECT e FROM jsonb_array_elements(p_items) e ORDER BY e->>'demand',e->>'resource',e->>'id' LOOP

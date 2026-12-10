@@ -62,6 +62,7 @@ try{
  const temp=mkdtempSync(join(tmpdir(),'f51b-p07-'));
  const committed=readFileSync('labs/f51b/p07-grant.sql','utf8');
  assert.notEqual(spawnSync('psql',[...args,'-v',`before_path=${join(temp,'missing','before.json')}`],{input:committed,encoding:'utf8'}).status,0);
+ if (process.platform !== "win32") assert.notEqual(spawnSync("psql",[...args,"-v","before_path=/dev/full"],{input:committed,encoding:"utf8"}).status,0);
  assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002')"),'0');
  const imagePath=join(temp,'before.json');
  execFileSync('psql',[...args,'-v',`before_path=${imagePath}`],{input:committed,encoding:'utf8',stdio:['pipe','pipe','pipe']});

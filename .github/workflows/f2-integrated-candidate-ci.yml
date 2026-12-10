@@ -219,6 +219,8 @@ jobs:
           set -euo pipefail
           node scripts/qa/d33b2Pg17State.mjs authorization
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: F52 Auth/PostgREST synthetic boundary
+        run: node scripts/qa/d33b2Pg17State.mjs f52
       - name: Remove only the disposable stack
         if: always()
         run: |

@@ -45,11 +45,11 @@ if (stage === 'binding' || stage === 'preflight') {
   if (command('psql',[state.DB_URL,'-X','-v','ON_ERROR_STOP=1','-Atq','-c',sql],'PG_PREFLIGHT').trim() !== 't|t|89|89') fail('PG17_IDENTITY_OR_HISTORY_89');
   console.log('D33B2_BINDING_NETWORK_PG17_HISTORY89_PASS'); process.exit(0);
 }
-const scripts={differential:'scripts/qa/d32b1Pg17Differential.qa.mjs',services:'scripts/qa/d32b1Pg17Services.qa.mjs',authorization:'scripts/qa/d32b1Pg17Authorization.qa.mjs'};
+const scripts={differential:'scripts/qa/d32b1Pg17Differential.qa.mjs',services:'scripts/qa/d32b1Pg17Services.qa.mjs',authorization:'scripts/qa/d32b1Pg17Authorization.qa.mjs',f52:'scripts/qa/f52LocalAuthBoundary.qa.mjs'};
 if (!(stage in scripts)) fail('UNKNOWN_STAGE');
 if (stage === 'services') command('psql',[state.DB_URL,'-X','-v','ON_ERROR_STOP=1','-q','-c',"NOTIFY pgrst, 'reload schema'"],'PGRST_RELOAD');
 const result=spawnSync(process.execPath,[scripts[stage]],{encoding:'utf8',env,maxBuffer:16*1024*1024});
-const allowed=(result.stdout ?? '').split(/\r?\n/).filter(s=>/^(NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS|NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS|D32B1_LOCAL_PG17_ACL_RLS_P06_P07_PASS|D32B1_LOCAL_AUTH_EXPIRY_LIMIT_ZERO_NULL_NO_MUTATION_PASS)$/.test(s));
+const allowed=(result.stdout ?? '').split(/\r?\n/).filter(s=>/^(NET09_F3D_PG17_89_TO_90_DIFFERENTIAL_PASS|NET09_F3D_AUTH_POSTGREST_SCOPE_AND_P07_PASS|D32B1_LOCAL_PG17_ACL_RLS_P06_P07_PASS|D32B1_LOCAL_AUTH_EXPIRY_LIMIT_ZERO_NULL_NO_MUTATION_PASS|F52_LOCAL_AUTH_POSTGREST_BOUNDARY_PASS)$/.test(s));
 for (const line of allowed) console.log(line);
 if (result.error || result.status !== 0) fail(`${stage.toUpperCase()}_EXIT_${Number.isInteger(result.status)?result.status:'START'}`);
 const required=stage==='authorization'?2:1;

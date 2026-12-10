@@ -3,6 +3,7 @@ set -euo pipefail
 : "${F51_CONTAINER:?}" "${RUNNER_TEMP:?}"
 psql=(docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1)
 "${psql[@]}" -c "UPDATE f51_private.actor_scope SET revoked_at=NULL WHERE login='f51_fixture_alice'" >/dev/null
+"${psql[@]}" -c "UPDATE f51_private.operation_scope SET revoked_at=NULL WHERE actor='00000000-0000-4000-8000-000000000011'" >/dev/null
 holder="$RUNNER_TEMP/f51-holder.log"
 waiter="$RUNNER_TEMP/f51-waiter.log"
 docker exec -i -e PGAPPNAME=f51_capture_holder "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1 >"$holder" 2>&1 <<'SQL' &

@@ -8,6 +8,11 @@ INSERT INTO f32_lab.order_ref VALUES ('2026-12-01','d1','o1'),('2026-12-01','d1'
 INSERT INTO f32_lab.truck_ref VALUES ('2026-12-01','t1'),('2026-12-01','t2');
 INSERT INTO f51_private.actor_scope VALUES ('f51_fixture_alice','2026-12-01','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000021',clock_timestamp()+interval '1 day',NULL);
 INSERT INTO f51_private.resource_destination VALUES ('r1','00000000-0000-4000-8000-000000000021'),('r2','00000000-0000-4000-8000-000000000022');
+INSERT INTO f51_private.operation_scope(actor,day,operation,kind,reference,expires_at)
+ SELECT a.actor,'2026-12-01',o.operation,r.kind,r.reference,clock_timestamp()+interval '1 day'
+ FROM (VALUES ('00000000-0000-4000-8000-000000000011'::uuid),('00000000-0000-4000-8000-000000000012'::uuid)) a(actor)
+ CROSS JOIN (VALUES ('read'),('save'),('capture')) o(operation)
+ CROSS JOIN (VALUES ('program','p1'),('program','p2'),('program','x'),('demand','d1'),('resource','r1'),('resource','r2'),('resource','r3'),('order','o1'),('order','o2'),('truck','t1'),('truck','t2')) r(kind,reference);
 SET SESSION AUTHORIZATION f51_fixture_alice;
 DO $$ DECLARE x jsonb; blocked boolean; BEGIN
  blocked:=false; BEGIN PERFORM f31_ledger.save('x','2026-12-01','d1','r1','v1',0,1,0); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END;
@@ -41,6 +46,20 @@ SET SESSION AUTHORIZATION f51_fixture_bob;
 DO $$ DECLARE x jsonb; BEGIN
  x:=f51_api.save_program('00000000-0000-4000-8000-000000000001','p2','2026-12-01','d1','r1','v1',0,0,'[]');
  IF (x->>'replayed')::boolean OR (x->>'revision')::int<>1 THEN RAISE EXCEPTION 'request IDs not isolated by actor'; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+UPDATE f51_private.operation_scope SET revoked_at=clock_timestamp() WHERE actor='00000000-0000-4000-8000-000000000011' AND operation='save' AND kind='order' AND reference='o2';
+SET SESSION AUTHORIZATION f51_fixture_alice;
+DO $$ DECLARE blocked boolean:=false; BEGIN
+ BEGIN PERFORM f51_api.save_program('00000000-0000-4000-8000-000000000006','p1','2026-12-01','d1','r1','v1',1,20,'[{"order":"o1","truck":"t1","quantity":15}]'); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'removed reference outside scope'; END IF;
+END $$;
+RESET SESSION AUTHORIZATION;
+UPDATE f51_private.operation_scope SET revoked_at=clock_timestamp() WHERE actor='00000000-0000-4000-8000-000000000011' AND operation='capture' AND kind='truck' AND reference='t2';
+SET SESSION AUTHORIZATION f51_fixture_alice;
+DO $$ DECLARE blocked boolean:=false; BEGIN
+ BEGIN PERFORM f51_api.capture('00000000-0000-4000-8000-000000000004','2026-12-01','p1','o2','t2',1); EXCEPTION WHEN insufficient_privilege THEN blocked:=true; END;
+ IF NOT blocked THEN RAISE EXCEPTION 'revoked operation reference allowed'; END IF;
 END $$;
 RESET SESSION AUTHORIZATION;
 UPDATE f51_private.actor_scope SET revoked_at=clock_timestamp() WHERE login='f51_fixture_alice';

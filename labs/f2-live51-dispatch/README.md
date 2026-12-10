@@ -19,3 +19,9 @@ La ejecución local de frontera en PostgreSQL 18 pasó antes de añadir el últi
 ## Carreras en PG17
 
 En CI 48572441257, `05-capture-race.sh` observó con `pg_blocking_pids` una modificación que esperaba a una captura; al confirmar la captura, la modificación fue rechazada. `06-scope-races.sh` observó una lectura esperando al cambio de destino y otra esperando a la revocación; ambas fueron denegadas después de confirmar el cambio. Solo cubren esos órdenes, con identidades, recursos y protocolo de revocación sintéticos. No acreditan el orden inverso, el gateway JWT, revocación del proveedor real, ni que todos los escritores compartan los locks.
+
+## F52A: permisos por referencia, aún sintéticos
+
+La frontera del fixture verifica permisos diferenciados `read`, `save` y `capture` para programa, demanda, recurso, pedido y camión. Antes de reemplazar una programación también comprueba los ámbitos de sus referencias anteriores, para impedir que se retiren por omisión. La prueba deniega una captura con permiso de camión revocado y un reemplazo que eliminaría un pedido fuera del alcance. Cada fila de permiso se bloquea en la transacción. Estos permisos usan `session_user`, no validan JWT ni representan el catálogo de permisos P06/P07; la creación de scopes y el orden global de locks siguen sin contrato productivo. La frontera aún no demuestra una separación PRODUCTIVE/QA más allá de que este laboratorio no está instalado ni montado.
+
+Data anunció un DTO NET09 por ruta con `routeId`, `purchaseOrderId`, `destinationId` nullable y líneas con `routeLineId` y `purchaseOrderItemId`; aún no certificado ni habilitado. `resource_destination` no acredita ese vínculo. Los UUID reales de destinos fueron informados por el operador y permanecen fuera de las semillas del fixture.

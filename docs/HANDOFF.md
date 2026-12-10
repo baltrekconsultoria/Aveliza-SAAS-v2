@@ -2,7 +2,7 @@
 
 ## F2-LIVE.55B - extraccion real y seleccion parcial
 
-Juan obtuvo 10880 cabeceras en 132 paginas, dateOnly, cobertura no verificada; 270 de 01/12. Archivo original solo en AVELIZA_PRIVATE. Selector sintetico por jornada en labs/f55b, limite 5000, huella SHA256 original y verificacion de igualdad exacta de filas extraidas; manifiesto conserva explicitamente origen no verificado. CI del SHA que lo contiene pendiente. No se han generado ni instalado concesiones reales. psql net09_f5b agoto conexion TCP 5432; identidad/proyecto/privilegios no acreditados, sin autenticacion, conciliacion privada/dry-run pendientes. P07 y NET09 independientes; 24h comienza al habilitar. Ver F2_LIVE_55B_GUIA.md.
+Juan obtuvo 10880 cabeceras en 132 paginas, dateOnly, cobertura no verificada; 270 de 01/12. Archivo original solo en AVELIZA_PRIVATE. Selector sintetico por jornada en labs/f55b, limite 5000, huella SHA256 original y verificacion de igualdad exacta de filas extraidas; manifiesto conserva explicitamente origen no verificado. CI 48654215332 SUCCESS en 3927fc96e54d7ee6ffd7763b3c3a2cab79f295d8. No se han generado ni instalado concesiones reales. psql net09_f5b agoto conexion TCP 5432; Juan confirmo Test-NetConnection TCP 6543=True sin autenticacion; identidad/proyecto/privilegios no acreditados, sin autenticacion, conciliacion privada/dry-run pendientes. P07 y NET09 independientes; 24h comienza al habilitar. Ver F2_LIVE_55B_GUIA.md.
 
 ## F2-LIVE.53B - autorizacion y preflight, 10/12/2026
 

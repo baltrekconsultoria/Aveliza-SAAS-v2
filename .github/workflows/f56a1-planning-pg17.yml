@@ -1,0 +1,33 @@
+name: F56A.1 closed planning model
+on:
+  push:
+    branches: [codex/f56a1-planning-foundation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: f56a1
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d f56a1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Apply, test and reverse on disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          set -euo pipefail
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/rollback.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0

@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F56A.1 — base cerrada de planificación
+
+Sobre `440e4185319a55b6c01b464661d0cf8fb3569025`, se prepara una migración aditiva de modelo y pruebas PostgreSQL 17 aisladas. El alcance, reversión y dependencias previas a habilitar escrituras están en [F56A.1](F2_LIVE_56A1_PLANNING.md). El SHA de entrega y CI se consultan en Git; no implica instalación alojada ni autorización productiva.
+
 ## GOV-SIMPLIFY-05 — adopción documental, 07/12/2026
 
 [Acuerdo de trabajo](GOV_ADOPTION_20261207.md): gobernanza incorporada en development por PR #57 (986e9ea), y propagada sin código funcional a ramas PERSIST-07 de PR #53 (ba4d28f) y #55 (ca088fc). Candidato funcional bce7641, F2-LIVE.45A, CI 47883968252 SUCCESS. Cada desarrollador debe sincronizar su copia preservando modificaciones locales y recargar las instrucciones en el agente. Confirmación humana pendiente. No implica autorización de operaciones productivas, nuevas lecturas o despliegues.

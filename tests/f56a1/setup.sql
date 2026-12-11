@@ -1,0 +1,10 @@
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table public.routes(id uuid primary key);
+create table public.route_lines(id uuid primary key);
+create table public.purchase_orders(id uuid primary key);
+create table public.purchase_order_items(id uuid primary key);
+create table public.destinations(id uuid primary key);

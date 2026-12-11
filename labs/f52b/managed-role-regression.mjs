@@ -27,7 +27,7 @@ try {
     IF EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles p ON p.oid=m.roleid JOIN pg_roles u ON u.oid=m.member WHERE p.rolname='aveliza_net09_reader' AND u.rolname='postgres' AND (m.set_option OR m.inherit_option)) THEN RAISE EXCEPTION 'TEMP_MEMBERSHIP_LEFT'; END IF;
   END $$; ROLLBACK;`;
   assert.match(candidate, /COMMIT;\s*$/);
-  run(enter + candidate.replace(/COMMIT;\s*$/, verify));
+  run(enter + candidate.replace(/COMMIT;\s*$/, () => verify));
   assert.equal(exists(), 'false:false:false:false', 'verification transaction rolled back');
   console.log('F56B_ROLE_SWITCH_ROLLBACK_PASS');
 } finally {

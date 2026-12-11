@@ -27,7 +27,11 @@ jobs:
           PGPASSWORD: fixture-only
         run: |
           set -euo pipefail
-          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/rollback.sql; do
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/writer.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/race.sh
+          for file in tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0

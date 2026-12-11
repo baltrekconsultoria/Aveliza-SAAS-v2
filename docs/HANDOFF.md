@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F56A.2 — escritor interno cerrado
+
+Sobre `0e8018f11f7e9341ccab31e098f157c9161008e7`, el escritor transaccional privado, sus pruebas aisladas y los límites de autorización se describen en [F56A.2](F2_LIVE_56A2_WRITER.md). La rama permanece local hasta verificar triggers; no hay concesiones operacionales ni instalación alojada.
+
 ## F56A.1 — base cerrada de planificación
 
 Sobre `440e4185319a55b6c01b464661d0cf8fb3569025`, se prepara una migración aditiva de modelo y pruebas PostgreSQL 17 aisladas. El alcance, reversión y dependencias previas a habilitar escrituras están en [F56A.1](F2_LIVE_56A1_PLANNING.md). El SHA de entrega y CI se consultan en Git; no implica instalación alojada ni autorización productiva.

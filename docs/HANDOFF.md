@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F56A.3 — barreras privadas de planificación
+
+Sobre `9f28b10c043b12dfe618d8c7f542718dbf2a3079`, se añadió una barrera de destino cerrada por defecto, una primitiva de identidad y serialización cooperante. Pruebas, reversión y límites de autorización y pesadas de despacho en [F56A.3](F2_LIVE_56A3_GUARDS.md). Ninguna operación alojada fue habilitada.
+
 ## F56A.2 — escritor interno cerrado
 
 Sobre `0e8018f11f7e9341ccab31e098f157c9161008e7`, el escritor transaccional privado, sus pruebas aisladas y los límites de autorización se describen en [F56A.2](F2_LIVE_56A2_WRITER.md). La rama permanece local hasta verificar triggers; no hay concesiones operacionales ni instalación alojada.

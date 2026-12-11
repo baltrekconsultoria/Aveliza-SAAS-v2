@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## F56B.1B.1 — NET-09 y rol administrativo
+
+Corrección local sobre `36d9914be114ab46690b6d1d49a7915260bbaf06`; causa, prueba de rollback y continuidad en [F56B.1B.1](F2_LIVE_56B1B1_NET09.md). No implica instalación alojada ni concesiones comerciales.
+
+
 ## F2-LIVE.55B - extraccion real y seleccion parcial
 
 Juan obtuvo 10880 cabeceras en 132 paginas, dateOnly, cobertura no verificada; 270 de 01/12. Archivo original solo en AVELIZA_PRIVATE. Selector sintetico por jornada en labs/f55b, limite 5000, huella SHA256 original y verificacion de igualdad exacta de filas extraidas; manifiesto conserva explicitamente origen no verificado. CI 48654215332 SUCCESS en 3927fc96e54d7ee6ffd7763b3c3a2cab79f295d8. No se han generado ni instalado concesiones reales. psql net09_f5b agoto conexion TCP 5432; Juan confirmo Test-NetConnection TCP 6543=True sin autenticacion; identidad/proyecto/privilegios no acreditados, sin autenticacion, conciliacion privada/dry-run pendientes. P07 y NET09 independientes; 24h comienza al habilitar. Ver F2_LIVE_55B_GUIA.md.

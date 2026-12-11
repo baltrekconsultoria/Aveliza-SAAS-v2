@@ -11,6 +11,7 @@ END $$;
 GRANT SELECT(destination_id) ON public.routes TO aveliza_net09_reader;
 GRANT aveliza_net09_reader TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
 GRANT CREATE ON SCHEMA net09_t1_private TO aveliza_net09_reader;
+SELECT set_config('f52b.admin_role', current_user, true);
 SET LOCAL ROLE aveliza_net09_reader;
 CREATE FUNCTION net09_t1_private.route_supply(p_route_id uuid,p_line_limit integer)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
@@ -56,7 +57,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION net09_t1_private.route_supply(uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION net09_t1_private.route_supply(uuid,integer) TO authenticated;
-RESET ROLE;
+SELECT set_config('role', current_setting('f52b.admin_role'), true);
 REVOKE CREATE ON SCHEMA net09_t1_private FROM aveliza_net09_reader;
 GRANT aveliza_net09_reader TO CURRENT_USER WITH SET FALSE, INHERIT FALSE;
 CREATE FUNCTION public.t1_ro_route_supply_v1(p_route_id uuid,p_line_limit integer)

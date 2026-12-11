@@ -2,7 +2,7 @@ name: F48B isolated backend review
 on:
   workflow_dispatch:
   push:
-    branches: [codex/f2-live-47b-offline]
+    branches: [codex/f2-live-47b-offline, codex/f56b1b1-net09-role-fix]
 permissions:
   contents: read
 jobs:
@@ -89,6 +89,7 @@ jobs:
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -q -c "NOTIFY pgrst, 'reload schema'"
           node scripts/qa/d32b1Pg17Services.qa.mjs
           cmp labs/f52b/net09-route-supply-candidate.sql labs/f48b-migration/supabase/migrations/20261210151736_f52b_route_supply.sql
+          node labs/f52b/managed-role-regression.mjs
           node labs/f52b/net09-route-supply.qa.mjs
           node labs/f45b-p07/net09-admin-supabase.qa.mjs
           node labs/f45b-p07/supabase-auth.qa.mjs

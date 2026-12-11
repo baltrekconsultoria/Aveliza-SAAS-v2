@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const db = new URL(process.env.DB_URL ?? '');
 if (process.env.NET09_LOCAL_STACK !== 'yes' || db.hostname !== '127.0.0.1' || db.port !== '58422' || db.pathname !== '/postgres') throw Error('LOCAL_STACK_REQUIRED');
-const run = (sql) => execFileSync('psql', [db.toString(), '-X', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-Atq'], {input: sql, encoding: 'utf8', stdio: ['pipe','pipe','pipe']}).trim();
+// supabase_admin exists only inside this named disposable local stack; postgres is managed/non-superuser.
+const run = (sql) => execFileSync('docker', ['exec', '-i', 'supabase_db_f48b-local-disposable', 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-X', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-Atq'], {input: sql, encoding: 'utf8', stdio: ['pipe','pipe','pipe']}).trim();
 const candidate = readFileSync('labs/f52b/net09-route-supply-candidate.sql', 'utf8');
 const enter = 'SET SESSION AUTHORIZATION f56b_role_login; SET ROLE postgres;\n';
 const exists = () => run("select (to_regprocedure('public.t1_ro_route_supply_v1(uuid,integer)') is not null)::text || ':' || (to_regprocedure('net09_t1_private.route_supply(uuid,integer)') is not null)::text || ':' || has_schema_privilege('aveliza_net09_reader','net09_t1_private','CREATE')::text || ':' || has_column_privilege('aveliza_net09_reader','public.routes','destination_id','SELECT')::text");

@@ -126,3 +126,7 @@ El fixture F51/F52 incorpora guardado atómico de hasta 20 programaciones, compo
 ## F56A.5 — continuación
 
 Añadida una guardia cerrada de referencias de pesadas de despacho con protección de la revisión y trazabilidad de asignaciones; no implementa captura real ni habilita escritura. PostgreSQL 18 aislado: regresiones, ambos órdenes de carrera y reversión PASS; pendiente CI PostgreSQL 17 del commit. P07 y NET-09 continúan sin concesiones vigentes; falta vínculo T2 comercial acreditado y contrato de captura física.
+
+## F56A.6 — composición cerrada
+
+La frontera interna compone identidad, ámbitos y guardado, y permite recuperar revisión y recibo con nueva validación. Incluye adaptador cliente sin montar para revisión y recibos, con resultado incierto ante pérdida de respuesta. Pruebas locales PG18, TypeScript, transporte sintético y build aislado pasan; verificar CI para el SHA correspondiente. No es contrato PRODUCTIVE ni cliente conectado: dependencias y pruebas pendientes en [F56A.6](F2_LIVE_56A6_COMPOSITION.md).

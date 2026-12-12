@@ -40,7 +40,22 @@ jobs:
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/weighing_guard_race.sh
-          for file in tests/f56a1/weighing_guard_rollback.sql tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
+          for file in supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/authorized_boundary.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          for file in tests/f56a1/authorized_boundary_rollback.sql tests/f56a1/weighing_guard_rollback.sql tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0
+  transport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
+      - run: npx tsc --noEmit

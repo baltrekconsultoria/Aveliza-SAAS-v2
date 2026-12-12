@@ -35,6 +35,7 @@ jobs:
           node --test labs/f52b/bambues-projection.test.mjs
           node --test labs/f56b/cli-plan.test.mjs
           node --test labs/f56b/prepare-cli.test.mjs
+          node --test labs/f56b/net09-selection.test.mjs
       - name: Test delegated extraction and manifest preparation with synthetic Graph
         shell: pwsh
         run: |

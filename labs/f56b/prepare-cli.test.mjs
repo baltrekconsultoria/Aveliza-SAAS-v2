@@ -19,4 +19,8 @@ test('private plan requires matching receipt and never overwrites before-image',
  assert.equal(invoke().status,0);const before=readFileSync(prefix+'-before.json','utf8');
  assert.equal(JSON.parse(before).p07.length,270);assert.ok(existsSync(prefix+'-grant.sql'));assert.ok(existsSync(prefix+'-reverse.sql'));
  assert.notEqual(invoke().status,0);assert.equal(readFileSync(prefix+'-before.json','utf8'),before);
+ const hook=join(dir,'fail-fsync.cjs'),failPrefix=join(dir,'failed');
+ writeFileSync(hook,"const fs=require('node:fs');fs.fsyncSync=()=>{throw Error('SYNTHETIC_FSYNC_FAIL')};require('node:module').syncBuiltinESMExports();");
+ const failed=spawnSync(process.execPath,[resolve('labs/f56b/prepare-cli.mjs'),'p07',cfg,manifest,receipt,failPrefix],{encoding:'utf8',env:{...process.env,NODE_OPTIONS:'--require "'+hook+'"'}});
+ assert.notEqual(failed.status,0);assert.equal(existsSync(failPrefix+'-grant.sql'),false);assert.equal(existsSync(failPrefix+'-reverse.sql'),false);
 });

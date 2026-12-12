@@ -110,3 +110,5 @@ Consulta el [roadmap](ROADMAP.md) y el [estado global](PROJECT_STATUS.md). Elige
 | F2 · Balanzas | [Lectura, captura supervisada y recuperación](handoff/F2_SCALES.md) |
 
 Cada frente actualiza su propio handoff. Para mantenimiento y operaciones remotas, aplica [AGENTS.md](../AGENTS.md).
+
+F56B continuidad 12/12: Juan acredito Supabase CLI 2.117.0 sobre proyecto tvwjtuotawpamkgtiote y lectura administrativa con privilegios P07/NET09; P07 270/270 revalidados, cobertura unverified. CI 48989113345 paso adaptacion CLI sintetica PG17 en 3bfb618. Selector privado NET09 pendiente de CI. No se ha aplicado ninguna concesion ni desplegado lector; vigencia 24h desde activacion, y preservar restricciones y custodia privada. Consultar docs/F2_LIVE_56B2_CLI_PREPARACION.md.

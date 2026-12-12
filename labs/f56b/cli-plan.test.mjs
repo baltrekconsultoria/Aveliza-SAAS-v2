@@ -15,8 +15,8 @@ const pairs=()=>{
 };
 test('P07 plan preserves locked before-image and exact 270 creates',()=>{
  const p=prepareCliBatch({kind:'p07',actor,expiry,approvalReference:'synthetic',approved:manifest(),now});
- assert.equal(p.before.p07.length,270);assert.match(p.grantSql,/F56B_BEFORE_IMAGE_MISMATCH/);assert.match(p.grantSql,/COMMIT;/);
- assert.ok(!p.grantSql.includes(":'actor_id'"));assert.match(p.reverseSql,/COMMIT;/);
+ assert.equal(p.before.p07.length,270);assert.match(p.grantSql,/F56B_BEFORE_IMAGE_MISMATCH/);assert.match(p.grantSql,/^DO \u0024f56b_outer\u0024 BEGIN/);
+ assert.ok(!p.grantSql.includes(":'actor_id'"));assert.match(p.reverseSql,/^DO \u0024f56b_outer\u0024 BEGIN/);
  const m=manifest();m.manifest[0].delivery_date='2026-12-02';assert.throws(()=>prepareCliBatch({kind:'p07',actor,expiry,approvalReference:'synthetic',approved:m,now}));
 });
 test('NET09 keeps seven renewals with fingerprint and one-day restriction',()=>{

@@ -18,6 +18,13 @@ function injectBeforeUpdate(sql,table,columns,expected,marker){
  if(sql.split(marker).length!==2)throw Error('TEMPLATE_DRIFT');
  return sql.replace(marker,check+marker);
 }
+function singleStatement(sql){
+ let body=sql.replace(/^BEGIN;[ \t]*\r?\n/m,'').replace(/^COMMIT;[ \t]*\r?\n?/m,'');
+ body=body.replace(/^SET LOCAL statement_timeout\s*=\s*'15s';[ \t]*$/m,"PERFORM pg_catalog.set_config('statement_timeout','15s',true);");
+ body=body.replace(/DO \$\$/g,'').replace(/END \$\$;/g,'END;').replace(/DO \$f56b\$/g,'').replace(/END \$f56b\$;/g,'END;');
+ if(/\bDO\s+\$\$|\bDO\s+\$f56b\$|^BEGIN;|^COMMIT;/m.test(body))throw Error('TEMPLATE_DRIFT');
+ return 'DO $f56b_outer$ BEGIN\n'+body+'\nEND $f56b_outer$;';
+}
 export function prepareCliBatch({kind,actor,expiry,approvalReference,approved,now=Date.now()},allowedFingerprint='60a685599244d260b3386264164fdef4'){
  if(!['p07','net09'].includes(kind)||!approved||typeof approved!=='object')throw Error('INVALID_INPUT');
  let orders=[],routes=[];
@@ -48,5 +55,5 @@ export function prepareCliBatch({kind,actor,expiry,approvalReference,approved,no
  const reverse=readFileSync(kind==='p07'?'labs/f51b/p07-reverse.sql':'labs/f51b/net09-reverse.sql','utf8')
    .replace(/^\\set ON_ERROR_STOP on\r?\n/m,'').replaceAll(":'before_json'",lit(JSON.stringify(kind==='p07'?before.p07:before.net09)));
  if(reverse.includes(":'before_json'")||reverse.includes('\\set'))throw Error('TEMPLATE_DRIFT');
- return {before,grantSql:sql+'COMMIT;\n',reverseSql:reverse};
+ return {before,grantSql:singleStatement(sql),reverseSql:singleStatement(reverse)};
 }

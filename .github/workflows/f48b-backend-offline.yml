@@ -33,12 +33,16 @@ jobs:
           node --test labs/f51b/bambues-supply.test.mjs
           node --test labs/f51b/before-image-cli.test.mjs
           node --test labs/f52b/bambues-projection.test.mjs
+          node --test labs/f56b/cli-plan.test.mjs
+          node --test labs/f56b/prepare-cli.test.mjs
       - name: Test delegated extraction and manifest preparation with synthetic Graph
         shell: pwsh
         run: |
           ./labs/f50b/Export-P07Headers.test.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./labs/f55b/Select-P07Days.test.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./labs/f56b/Test-P07Freshness.test.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   local-supabase:
     runs-on: ubuntu-latest
@@ -92,6 +96,7 @@ jobs:
           node labs/f52b/net09-route-supply.qa.mjs
           node labs/f45b-p07/net09-admin-supabase.qa.mjs
           node labs/f45b-p07/supabase-auth.qa.mjs
+          node labs/f56b/cli-admin.qa.mjs
       - name: Stop only the local disposable stack
         if: always()
         env:

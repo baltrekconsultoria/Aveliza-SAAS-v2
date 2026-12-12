@@ -1,0 +1,22 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+const sha=x=>createHash('sha256').update(x).digest('hex'),md5=x=>createHash('md5').update(x).digest('hex');
+test('private plan requires matching receipt and never overwrites before-image',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'f56b-plan-')), cfg=join(dir,'cfg.json'),manifest=join(dir,'manifest.json'),receipt=join(dir,'receipt.json'),prefix=join(dir,'p07');
+ const rows=Array.from({length:270},(_,i)=>({header_id:String(1000+i),delivery_date:'2026-12-01',action:'create'}));
+ const m={eligible:270,withheld_revoked:0,coverage:{sourceCoverage:'unverified',selectedDays:['2026-12-01']},manifest:rows,fingerprint_md5:md5(rows.map(r=>r.delivery_date+':'+r.header_id).sort().join(','))};
+ const raw=JSON.stringify(m);writeFileSync(manifest,raw);
+ writeFileSync(cfg,JSON.stringify({actor:'00000000-0000-4000-8000-000000000001',expiry:new Date(Date.now()+3600000).toISOString(),approvalReference:'fixture'}));
+ const invoke=()=>spawnSync(process.execPath,[resolve('labs/f56b/prepare-cli.mjs'),'p07',cfg,manifest,receipt,prefix],{encoding:'utf8'});
+ writeFileSync(receipt,JSON.stringify({manifest_sha256:'b'.repeat(64),day:'2026-12-01',count:270,unchanged:270,coverage:'unverified',completed_at:new Date().toISOString()}));
+ assert.notEqual(invoke().status,0);assert.equal(existsSync(prefix+'-before.json'),false);
+ writeFileSync(receipt,JSON.stringify({manifest_sha256:sha(raw),day:'2026-12-01',count:270,unchanged:270,coverage:'unverified',completed_at:new Date().toISOString()}));
+ assert.equal(invoke().status,0);const before=readFileSync(prefix+'-before.json','utf8');
+ assert.equal(JSON.parse(before).p07.length,270);assert.ok(existsSync(prefix+'-grant.sql'));assert.ok(existsSync(prefix+'-reverse.sql'));
+ assert.notEqual(invoke().status,0);assert.equal(readFileSync(prefix+'-before.json','utf8'),before);
+});

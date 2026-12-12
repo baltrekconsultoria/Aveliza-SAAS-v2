@@ -15,6 +15,10 @@ let stage='SETUP';
 const run=(query,name,expected=0)=>{
  const path=join(dir,name+'.sql');writeFileSync(path,query,{flag:'wx',mode:0o600});
  const r=spawnSync('supabase',['db','query','--local','--file',path,'--workdir',workdir],{encoding:'utf8',timeout:45000});
+ if(expected===0 && r.status!==0){
+  const clean=(r.stderr||r.stdout||'').replace(/postgres(?:ql)?:[/][/][^\s]+/g,'[redacted]').replaceAll(decodeURIComponent(db.password),'[redacted]').slice(-1200);
+  console.error('F56B_SYNTHETIC_CLI_ERROR',name,clean);
+ }
  if(expected===0)assert.equal(r.status,0);else assert.notEqual(r.status,0);
 };
 try{
@@ -31,10 +35,10 @@ try{
  const tampered=p.grantSql.replace('"prior_expiry":null','"prior_expiry":"2026-01-01T00:00:00Z"');
  assert.notEqual(tampered,p.grantSql);run(tampered,'p07-tampered',1);
  assert.equal(sql("select count(*) from p07_verified_scope.order_grants where profile_id='"+actor+"'"),'0');
- stage='P07_COMMIT_REVERSE';
+ stage='P07_COMMIT_EXEC';
  run(p.grantSql,'p07-grant');
- assert.equal(sql("select count(*) from p07_verified_scope.order_grants where profile_id='"+actor+"' and revoked_at is null"),'270');
- run(p.reverseSql,'p07-reverse');
+ stage='P07_COMMIT_CHECK'; assert.equal(sql("select count(*) from p07_verified_scope.order_grants where profile_id='"+actor+"' and revoked_at is null"),'270');
+ stage='P07_REVERSE_EXEC'; run(p.reverseSql,'p07-reverse');
  assert.equal(sql("select count(*) from p07_verified_scope.order_grants where profile_id='"+actor+"' and revoked_at is not null"),'270');
  stage='P07_REVOKED_FAIL_CLOSED';
  p=prepareCliBatch({kind:'p07',actor,expiry,approvalReference:'fixture',approved:mkManifest(7000000)});

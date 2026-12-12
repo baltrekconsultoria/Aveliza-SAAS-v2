@@ -122,3 +122,7 @@ La propuesta [planificación separada de ejecución P06/P07](F2_LIVE_53A_DECISIO
 ## F54A — planificación aislada por lote
 
 El fixture F51/F52 incorpora guardado atómico de hasta 20 programaciones, componentes independientes, revisiones, recibos y replay por actor; pruebas de rollback, Auth/PostgREST y carreras entre jornadas se ejecutan en CI. Las vías externas y revocadores aún no comparten el protocolo de bloqueo y falta un contrato PRODUCTIVE instalable. Véase [laboratorio](../labs/f2-live51-dispatch/README.md). El cliente `src/qaPersistence/planningBatchQaTransport.ts` es exclusivo QA, desactivado por defecto y excluido del bundle conectado; ante resultado incierto conserva la necesidad de consultar el recibo antes de reintentar. La conexión productiva, fuente T1 certificada y puente a P06 siguen pendientes. No activar escrituras alojadas.
+
+## F56A.5 — continuación
+
+Añadida una guardia cerrada de referencias de pesadas de despacho con protección de la revisión y trazabilidad de asignaciones; no implementa captura real ni habilita escritura. PostgreSQL 18 aislado: regresiones, ambos órdenes de carrera y reversión PASS; pendiente CI PostgreSQL 17 del commit. P07 y NET-09 continúan sin concesiones vigentes; falta vínculo T2 comercial acreditado y contrato de captura física.

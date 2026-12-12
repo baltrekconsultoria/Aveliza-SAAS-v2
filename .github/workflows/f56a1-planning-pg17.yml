@@ -36,7 +36,11 @@ jobs:
           done
           PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/authorization_race.sh
           PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/guards_race.sh
-          for file in tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
+          for file in supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql tests/f56a1/weighing_guard.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/weighing_guard_race.sh
+          for file in tests/f56a1/weighing_guard_rollback.sql tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0

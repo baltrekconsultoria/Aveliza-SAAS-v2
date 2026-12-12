@@ -25,8 +25,8 @@ function singleStatement(sql){
  if(/\bDO\s+\$\$|\bDO\s+\$f56b\$|^BEGIN;|^COMMIT;/m.test(body))throw Error('TEMPLATE_DRIFT');
  return 'DO $f56b_outer$ BEGIN\n'+body+'\nEND $f56b_outer$;';
 }
-export function prepareCliBatch({kind,actor,expiry,approvalReference,approved,now=Date.now()},allowedFingerprint='60a685599244d260b3386264164fdef4'){
- if(!['p07','net09'].includes(kind)||!approved||typeof approved!=='object')throw Error('INVALID_INPUT');
+export function prepareCliBatch({kind,actor,expiry,approvalReference,approved,now=Date.now(),transport='single'},allowedFingerprint='60a685599244d260b3386264164fdef4'){
+ if(!['p07','net09'].includes(kind)||!['single','transaction'].includes(transport)||!approved||typeof approved!=='object')throw Error('INVALID_INPUT');
  let orders=[],routes=[];
  if(kind==='p07'){
   if(approved.eligible!==270||approved.withheld_revoked!==0||approved.coverage?.sourceCoverage!=='unverified'||JSON.stringify(approved.coverage?.selectedDays)!=='["2026-12-01"]'||!Array.isArray(approved.manifest)||approved.manifest.length!==270||approved.manifest.some(x=>x.delivery_date!=='2026-12-01'||x.action!=='create'))throw Error('INVALID_APPROVED_MANIFEST');
@@ -55,5 +55,5 @@ export function prepareCliBatch({kind,actor,expiry,approvalReference,approved,no
  const reverse=readFileSync(kind==='p07'?'labs/f51b/p07-reverse.sql':'labs/f51b/net09-reverse.sql','utf8')
    .replace(/^\\set ON_ERROR_STOP on\r?\n/m,'').replaceAll(":'before_json'",lit(JSON.stringify(kind==='p07'?before.p07:before.net09)));
  if(reverse.includes(":'before_json'")||reverse.includes('\\set'))throw Error('TEMPLATE_DRIFT');
- return {before,grantSql:singleStatement(sql),reverseSql:singleStatement(reverse)};
+ return {before,grantSql:transport==='transaction'?sql.trimEnd()+'\nCOMMIT;\n':singleStatement(sql),reverseSql:transport==='transaction'?reverse:singleStatement(reverse)};
 }

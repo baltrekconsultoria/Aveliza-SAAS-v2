@@ -15,7 +15,7 @@ try{
   const receipt=JSON.parse(readFileSync(privatePath(freshnessPath),'utf8'));
   if(receipt.manifest_sha256!==sha(raw)||receipt.day!=='2026-12-01'||receipt.count!==270||receipt.unchanged!==270||receipt.coverage!=='unverified'||!Number.isFinite(Date.parse(receipt.completed_at)))throw Error('FRESHNESS_MISMATCH');
  }else if(freshnessPath!=='-')throw Error('INVALID_ARGUMENTS');
- const plan=prepareCliBatch({kind,actor:cfg.actor,expiry:cfg.expiry,approvalReference:cfg.approvalReference,approved});
+ const plan=prepareCliBatch({kind,actor:cfg.actor,expiry:cfg.expiry,approvalReference:cfg.approvalReference,approved,transport:cfg.transport??'single'});
  const prefix=privatePath(outputPrefix);
  const before=Buffer.from(JSON.stringify(plan.before));
  const grant=Buffer.from(plan.grantSql);const reverse=Buffer.from(plan.reverseSql);

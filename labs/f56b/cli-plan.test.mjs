@@ -24,4 +24,13 @@ test('NET09 keeps seven renewals with fingerprint and one-day restriction',()=>{
  assert.equal(p.before.net09.length,7);assert.match(p.grantSql,/r.route_date <> DATE '2026-12-01'/);assert.match(p.grantSql,/F56B_BEFORE_IMAGE_MISMATCH/);
  assert.throws(()=>prepareCliBatch({kind:'net09',actor,expiry,approvalReference:'synthetic',approved:v,now}));
  v.pairs[0].action='create';assert.throws(()=>prepareCliBatch({kind:'net09',actor,expiry,approvalReference:'synthetic',approved:v,now},v.fingerprint));
+});test('transaction transport keeps timeout before work and strips psql meta-commands',()=>{
+ for(const kind of ['p07','net09']){
+  const data=kind==='p07'?manifest():pairs();
+  const p=prepareCliBatch({kind,actor,expiry,approvalReference:'synthetic',approved:data,now,transport:'transaction'},data.fingerprint);
+  for(const sql of [p.grantSql,p.reverseSql]){
+   assert.match(sql,/\bBEGIN;\s*SET LOCAL statement_timeout\s*=\s*'15s';/);
+   assert.match(sql,/COMMIT;\s*$/);assert.doesNotMatch(sql,/^\\(?:set|o|pset)\b/m);
+  }
+ }
 });

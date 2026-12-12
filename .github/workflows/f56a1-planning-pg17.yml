@@ -59,3 +59,37 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
       - run: npx tsc --noEmit
+  mounted_qa:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '58492'
+      PGUSER: f56_local
+      PGDATABASE: f56a7qa
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Local PostgreSQL and mounted synthetic demo
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name f56a7qa --network host -e POSTGRES_USER=f56_local -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=f56a7qa postgres:17 -c listen_addresses=127.0.0.1 -c port=58492
+          trap 'if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi; docker stop f56a7qa >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa && break; sleep 1; done
+          pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql; do
+            psql -X -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+          npx vite build --config vite.f2-live22-demo.config.ts --outDir .qa-f56a7-build --emptyOutDir
+          node scripts/qa/f56a7LocalServer.mjs .qa-f56a7-build >/tmp/f56a7.log 2>&1 & server_pid=$!
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4186/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4186/ >/dev/null
+          node scripts/qa/f56a7Mounted.browser.mjs 1366 768
+          node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
+          npx vite build --config vite.f2-live.config.ts --outDir .qa-f56a7-connected --emptyOutDir
+          if rg -l 'Persistencia QA local|__f56qa|linea-ruta-ficticia' .qa-f56a7-connected; then echo 'Synthetic QA leaked into connected build'; exit 1; else test $? -eq 1; fi

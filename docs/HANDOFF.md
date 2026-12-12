@@ -130,3 +130,7 @@ Añadida una guardia cerrada de referencias de pesadas de despacho con protecci�
 ## F56A.6 — composición cerrada
 
 La frontera interna compone identidad, ámbitos y guardado, y permite recuperar revisión y recibo con nueva validación. Incluye adaptador cliente sin montar para revisión y recibos, con resultado incierto ante pérdida de respuesta. Pruebas locales PG18, TypeScript, transporte sintético y build aislado pasan; verificar CI para el SHA correspondiente. No es contrato PRODUCTIVE ni cliente conectado: dependencias y pruebas pendientes en [F56A.6](F2_LIVE_56A6_COMPOSITION.md).
+
+## F56A.7 — demo con persistencia QA montada
+
+La demo de cuatro vistas puede guardar y recuperar una distribución ficticia y dos asignaciones en PostgreSQL local descartable mediante F56A.6; incluye selección explícita de una línea ficticia y recuperación de recibo. Capturas y ajustes siguen en memoria. P07/NET09 reales siguen cerrados; la propuesta de vinculación manual múltiple espera confirmación funcional y contrato server-side. Pruebas, límites y arranque en [F56A.7](F2_LIVE_56A7_MOUNTED_QA.md). Verificar CI del SHA final.

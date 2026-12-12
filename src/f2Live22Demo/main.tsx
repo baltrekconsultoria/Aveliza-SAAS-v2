@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {addExampleOrder,distribute,distributionDTO,totals,type DemoState,type Result} from './model';
 import {DemoAssignmentBoard} from './DemoAssignmentBoard';
 import {DemoWeighing} from './DemoWeighing';
+import {F56QaPanel} from './F56QaPanel';
 import type {ScaleReading} from '../features/warehouseT2/types';
 import '../qaDemo/style.css';
 import {initialDemo} from './fixture';
@@ -44,6 +45,7 @@ function App(){
  const focusIncident=state.weighings.some(w=>w.incidence)||session.flow.observations.length>0;
  return <div className="warehouse-t2-qa"><main className="demo-root"><header><h1>Aveliza · cuatro vistas</h1><p className="warning">DEMOSTRACIÓN LOCAL SINTÉTICA · datos ficticios y cambios solo en memoria. No acredita recepción, stock ni despacho real.</p></header>
  <nav aria-label="Vistas de demostración">{(Object.keys(tabs) as View[]).map(v=><button key={v} aria-pressed={view===v} onClick={()=>{setView(v);setNotice('')}}>{tabs[v]}</button>)}</nav>
+ <F56QaPanel state={state} restore={next=>{if(currentVersion.current!==next.version-1){setNotice('La revisión cambió; la respuesta QA se descartó.');return false;}try{distributionDTO(next);currentVersion.current=next.version;setSession(withDemoSnapshot(session,next));return true;}catch{setNotice('No se pudo validar la programación QA recuperada.');return false;}}}/>
  <div className="summary"><span>Guía {t.guide}</span><span>Ajuste {planning.supplies[0].adjusted}</span><span>Margen frente a carga ajustada: {session.conciliation_history?.some(h=>h.conflict==='open')?'no utilizable por conflicto':resource.resources[0].planning_remaining}</span><span>Demanda {t.demand}</span><span>Distribuidas {t.distributed}</span><span>Faltante {t.missing}</span><span>Asignadas {t.assigned}</span><span>Pesadas simuladas {t.weighed}</span></div>
  <section aria-label="Cobertura de ejemplo" className="demo-card"><b>Cobertura de ejemplo · misma sesión en las cuatro vistas</b><label>Ruta ficticia <select aria-label="Ruta para cobertura de ejemplo" value={presenceRoute} onChange={e=>setPresenceRoute(e.target.value)}>{state.supplies.map(s=><option key={s.routeLineId} value={s.routeLineId}>{s.supplier} · {s.trailer}</option>)}</select></label><label><input type="checkbox" disabled={!selectedPresence} checked={!!selectedPresence&&coverageAssumptions.includes(selectedPresence.id)} onChange={e=>{if(!selectedPresence)return;const checked=e.target.checked;setCoverageAssumptions(current=>checked?[...new Set([...current,selectedPresence.id])]:current.filter(id=>id!==selectedPresence.id));}}/> En este ejemplo, la presencia inicial incluye lo pesado de esta ruta y no hay otros compromisos; las asignaciones indicadas son las elegibles.</label>
  {coverage.status==='ready'?<p>Asignadas de ejemplo: {coverage.assigned} · pesadas: {coverage.weighed} · pendientes: {coverage.pending} · pendientes cubiertas: {coverage.covered} · sin cobertura: {coverage.uncovered} jabas.</p>:<p role="status">Cobertura de ejemplo {coverage.status==='review'?'requiere revisión':'desconocida'}: {coverage.reason}</p>}

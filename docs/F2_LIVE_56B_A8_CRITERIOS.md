@@ -1,0 +1,30 @@
+# F56B / F56A.8 — selección manual y continuidad (12/12/2026)
+
+Responsable funcional Roberto: «Por ahora que ellos asignen». Los operadores seleccionan explícitamente las líneas; no se autoriza emparejamiento automático. Contrato aquí propuesto para QA; sin nuevas escrituras ni activación PRODUCTIVE.
+
+## Identidades y evidencia existente
+
+- P07: `externalId` de cabecera y `externalLineId` de detalle proceden de `item.id` Graph de listas distintas (`labs/f45b-p07/src/features/warehouseT2/warehouseT2SalesRecordAdapter.ts`). Identidad persistible propuesta: origen/sitio, ID de lista e ID de elemento; guardar además ID de cabecera y versión o evidencia de lectura. Identidad no equivale a relación acreditada.
+- La asociación vigente entre cabecera y detalle usa igualdad literal de `Title`, búsqueda de cabecera única, cotejo de cliente, lectura por ID, límites/paginación y comprobación de versiones antes/después. La respuesta completa selectiva rechaza con 409 si hay diagnóstico o resultado parcial. `Title` puede duplicarse, cambiar o reutilizarse; no prueba una FK inmutable ni atomicidad entre lecturas. Fuente: `labs/f45b-p07/supabase/functions/warehouse-t2-sharepoint-qa-read/handler.ts` y `warehouseT2SalesOrderMapping.ts`.
+- Alternativa acreditable: Data identificar y demostrar un lookup/ID estable existente, o diseñar vínculo versionado explícito con procedencia y verificación. No afirmar que ese campo ya existe ni introducir cambios en SharePoint. Mientras tanto la asociación de lectura conserva sus límites y no acredita vínculo operativo durable.
+- NET09 F52B: `t1_ro_route_supply_v1` devuelve ruta/compra, fecha, estado, `routeVersion`, destino y líneas `{routeLineId,purchaseOrderItemId,assignedCrates,actualCrates}` con `linesHasMore`. Valida que la línea de compra pertenezca a la compra de la ruta. La RPC está instalada según postflight comunicado, pero ninguna concesión vigente/acceso efectivo nuevo se ha acreditado en este incremento.
+- T1 tiene `purchase_orders.commercial_version` y una vía `update_route` que compara versión de ruta, bloquea líneas y aumenta la versión; dicha vía también puede borrar y recrear líneas al retirar/reagregar producto. El DTO F52B no expone versión individual de línea ni versión comercial de compra. No tratar `routeLineId` como inmutable tras recreación ni afirmar que la versión de ruta cubre todos los escritores sin certificación.
+- F52B no acredita categoría de precio por línea, proveedor/producto/ave por ID, desglose M/H ni cantidad total única de compra. `assignedCrates`/`actualCrates` no acreditan recepción o disponibilidad física. Categoría por línea y densidad con procedencia siguen requisitos del contrato comercial, no deducciones de ese DTO.
+
+## Contrato para QA de selección explícita
+
+El operador selecciona una o varias referencias concretas de línea de ruta/compra para cada línea de demanda y componente. Registrar actor, jornada, operación, versión/evidencia de cabecera y detalle, compra, ruta, línea, destino, unidad, componente, cantidades y revisión; no convertir una selección humana en equivalencia comercial universal.
+
+Server-side debe validar ámbitos vigentes, asociaciones y destino, estado, referencias anteriores/nuevas, duplicados, compatibilidad acreditada, versión y límites con escritura/recibo atómicos y protocolo de locks común. Separar M, H y cantidad sin inferir unas de otras. Una ruta no se convierte en varias compras: deduplicar compras por `purchaseOrderItemId` y conservar vínculos por `routeLineId`. Mantener disponibles por ruta los límites con evidencia; null, dato incompleto y página truncada son desconocidos, nunca cero. Excluir Trapiche/Ica del abastecimiento Bambúes y mantener destino desconocido como desconocido. Preservar pesadas e historial; bloquear la modificación de una asignación que ya contiene pesadas.
+
+En el fixture los topes y unidades deben ser explícitos y cada componente controlarse acumulativamente por demanda y por línea de abastecimiento; prueba de dos selecciones concurrentes, duplicados, cantidad cero/nula, ruta cambiada, lote parcial y preservación de captura. Esto no convierte automáticamente un límite sintético en regla T1: una vía T1 existente informa sobreasignación como advertencia. Roberto/Data deben decidir límites aplicables, compatibilidad, conversión y comportamiento de sobreasignación; PRODUCTIVE requiere fuentes/identidades, permisos y locks certificados.
+
+## F56B — una intervención pendiente
+
+La selección NET09 de siete pares fue verificada y existe before-image/reversión privados. Juan autorizó dry-run y renovación; el dry-run recibió 403 y el grant no se envió. Alexis debe revisar el acceso de la cuenta administrativa al transporte, sin cambiar el perfil net09_viewer. Mantener archivos privados y no repetir consultas, login o escrituras durante este incremento.
+
+Al restablecer el acceso, usar el procedimiento certificado F56B existente en una única intervención coordinada por fuente: contrastar cuenta y alcance, hashes, vigencia de 24h y estado anterior/no revocado bajo locks; revalidar el conjunto y ETags de P07 según actualidad; si expiró la vigencia o cambió estado, volver a preparar/revisar el lote antes de ejecutar. Dry-run, aprobación aplicable, grant, postflight y reversión independiente; en resultado incierto consultar estado antes de reintentar. P07 requiere stage JWT, cotejo UID real y aceptación propia, con cobertura `unverified`. No reactivar worker, compras v2, stock global o escrituras T2.
+
+## Evidencia del incremento
+
+Revisión estática sobre backend `a071de532fe3a8c8636d638e4be29782bb916de8` y T1 del worktree de Codex 1. `node --test labs/f52b/bambues-projection.test.mjs`: 3/3 PASS (fixture: compra compartida, destinos, null/cero, truncado y cancelación). Esto no certifica datos reales, capacidad física ni entorno alojado. Codex 1 recibió los criterios y limitaciones. No hubo consultas alojadas, cambios de permisos ni escrituras productivas.

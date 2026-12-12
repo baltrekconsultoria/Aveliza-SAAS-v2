@@ -92,4 +92,5 @@ jobs:
           node scripts/qa/f56a7Mounted.browser.mjs 1366 768
           node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
           npx vite build --config vite.f2-live.config.ts --outDir .qa-f56a7-connected --emptyOutDir
-          if rg -l 'Persistencia QA local|__f56qa|linea-ruta-ficticia' .qa-f56a7-connected; then echo 'Synthetic QA leaked into connected build'; exit 1; else test $? -eq 1; fi
+          if command -v rg >/dev/null; then scanner=(rg -l); else scanner=(grep -R -l -E); fi
+          if "${scanner[@]}" 'Persistencia QA local|__f56qa|linea-ruta-ficticia' .qa-f56a7-connected; then echo 'Synthetic QA leaked into connected build'; exit 1; else test $? -eq 1; fi

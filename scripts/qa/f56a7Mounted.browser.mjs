@@ -53,6 +53,9 @@ try{
   await selectBlock(0);await setNumber('Editar Jabas','8');await setNumber('Editar Tara kg','1');await click('Capturar BAL-01 · simulado');await contains('Pesadas simuladas 8');
   await selectBlock(1);await setNumber('Editar Jabas','4');await setNumber('Editar Tara kg','1');await until(()=>evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Capturar BAL-02 · simulado');return !!b&&!b.disabled}));await click('Capturar BAL-02 · simulado');await contains('Pesadas simuladas 12');
  }
+ await click('Entrar en Modo Pesaje');
+ const geometry=await evaluate(()=>{const h=document.querySelector('.warehouse-weighing-hmi[data-weighing-focus="active"]').getBoundingClientRect(),p=document.querySelector('[aria-label="Persistencia QA local"]');return {top:h.top,height:h.height,width:h.width,viewport:innerHeight,viewportWidth:innerWidth,scroll:document.documentElement.scrollHeight,hidden:getComputedStyle(p).display==='none'}});
+ assert.equal(geometry.hidden,true,JSON.stringify(geometry));assert.ok(geometry.top<=48&&geometry.height>=geometry.viewport*.9&&geometry.width>=geometry.viewportWidth*.95&&geometry.scroll<=geometry.viewport+1,JSON.stringify(geometry));
  if(evidence){await mkdir(evidence,{recursive:true});const s=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,'f56a7-pesadas-'+width+'.png'),Buffer.from(s.data,'base64'));}
  assert.deepEqual(errors,[]);console.log('F56A7_MOUNTED_QA_PASS '+width+'x'+height);
 } finally{if(socket)socket.close();browser.kill();}

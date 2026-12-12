@@ -15,10 +15,10 @@ El clúster y build son exclusivamente ficticios. Abrir PowerShell en el worktre
 ```powershell
 & 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe' -D 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\f56a7-isolated-pg' -l 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\f56a7-isolated-pg\server.log' -o '-p 58492 -h 127.0.0.1' start
 $env:F56_QA_PSQL='C:\Program Files\PostgreSQL\18\bin\psql.exe'
-node scripts/qa/f56a7LocalServer.mjs 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\F56A7-demo-4-20261212'
+node scripts/qa/f56a7LocalServer.mjs 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\F56A7-demo-5-20261212'
 ```
 
-Abrir `http://127.0.0.1:4186/`. En Compras habilitar permiso simulado y ajustar la guía 30 a 25; en Grilla distribuir 25; en Asignación utilizar QA-A/QA-B y 15/10. En el panel de persistencia seleccionar la línea ficticia y guardar. Tras recargar, se recuperan solo distribución y asignaciones; volver a habilitar permiso simulado y presencia 25 para capturar 8 y 4 en Pesadas. Si ya existe una revisión, se recupera al abrir; no asumir una base vacía. Para terminar, detener el servidor con Ctrl+C y el clúster con:
+Abrir `http://127.0.0.1:4186/`. En Compras habilitar permiso simulado y ajustar la guía 30 a 25; en Grilla distribuir 25; en Asignación utilizar QA-A/QA-B y 15/10. En el panel de persistencia seleccionar la línea ficticia y guardar. Tras recargar, se recuperan solo distribución y asignaciones; volver a habilitar permiso simulado y presencia 25 para capturar 8 y 4 en Pesadas. Si ya existe una revisión, se recupera al abrir; no asumir una base vacía ni volver a asignar los mismos 25. El Modo Pesaje oculta el panel QA para conservar el HMI. Para terminar, detener el servidor con Ctrl+C y el clúster con:
 
 ```powershell
 & 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe' -D 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\f56a7-isolated-pg' stop -m fast

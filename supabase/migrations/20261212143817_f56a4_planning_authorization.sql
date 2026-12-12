@@ -31,11 +31,11 @@ revoke all on function f56_planning.require_reference(uuid,date,text,text,text) 
 
 -- Binds actor to the live session, and validates both submitted and previous
 -- references in one deterministic order. This function does not write plans.
-create function f56_planning.check_batch_scope(p_day date,p_items jsonb)
+create function f56_planning.check_batch_references(p_day date,p_items jsonb,p_operation text)
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare actor uuid; ref record;
 begin
- if p_day is null or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 20 then
+ if p_operation is null or p_operation not in ('READ','WRITE') or p_day is null or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 20 then
   raise exception 'planning.invalid_batch' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements(p_items) i where jsonb_typeof(i)<>'object' or jsonb_typeof(i->'distributions') is distinct from 'array'
@@ -45,7 +45,7 @@ begin
  -- Same advisory key as F56A.3 cooperating writers, acquired before identity.
  perform pg_advisory_xact_lock(31856,3);
  actor:=f56_planning.require_live_identity();
- perform f56_planning.require_reference(actor,p_day,'WRITE','day',p_day::text);
+ perform f56_planning.require_reference(actor,p_day,p_operation,'day',p_day::text);
  for ref in
   with submitted as (select i from jsonb_array_elements(p_items) i),
   current_distributions as (
@@ -71,11 +71,34 @@ begin
    union select 'resource',jsonb_build_array(a.resource_system,a.resource_id)::text from current_distributions d join f56_planning.assignments a on a.program_id=d.program_id and a.revision=d.revision and a.distribution_id=d.id
   ) select kind,reference from refs order by kind collate "C",reference collate "C"
  loop
-  perform f56_planning.require_reference(actor,p_day,'WRITE',ref.kind,ref.reference);
+  perform f56_planning.require_reference(actor,p_day,p_operation,ref.kind,ref.reference);
  end loop;
  return actor;
 end $$;
+revoke all on function f56_planning.check_batch_references(date,jsonb,text) from public,anon,authenticated,service_role;
+create function f56_planning.check_batch_scope(p_day date,p_items jsonb) returns uuid
+language sql volatile security invoker set search_path='' as $$
+ select f56_planning.check_batch_references(p_day,p_items,'WRITE')
+$$;
 revoke all on function f56_planning.check_batch_scope(date,jsonb) from public,anon,authenticated,service_role;
+
+-- Receipt checks use the stored payload, never a replacement supplied by a client.
+create function f56_planning.check_receipt_scope(p_day date,p_request uuid) returns uuid
+language plpgsql security invoker set search_path='' as $$
+declare actor uuid; checked uuid; original_items jsonb;
+begin
+ if p_day is null or p_request is null then raise exception 'planning.scope_denied' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(31856,3);
+ actor:=f56_planning.require_live_identity();
+ select r.request_payload->'items' into original_items from f56_planning.receipts r
+ join f56_planning.days d on d.id=r.day_id
+ where r.actor_id=actor and r.request_id=p_request and d.operational_date=p_day;
+ if not found then raise exception 'planning.scope_denied' using errcode='42501'; end if;
+ checked:=f56_planning.check_batch_references(p_day,original_items,'READ');
+ if checked is distinct from actor then raise exception 'planning.scope_denied' using errcode='42501'; end if;
+ return actor;
+end $$;
+revoke all on function f56_planning.check_receipt_scope(date,uuid) from public,anon,authenticated,service_role;
 
 -- No public writer is created: commercial scope, aggregate limits and dispatch
 -- weighing/correction ownership are still required before activation.

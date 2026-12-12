@@ -6,7 +6,7 @@ export type F56ProgramInput={id:string;expected:number;distributions:unknown[]};
 export type F56ReceiptItem={program:string;revision:number};
 export type F56Receipt={items:F56ReceiptItem[];replayed:boolean};
 export type F56Port={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(kind:'save'|'receipt'|'load',payload:Record<string,unknown>,signal:AbortSignal)=>Promise<{status:number;data:unknown}>};
-export type F56Result={ok:true;receipt:F56Receipt}|{ok:false;reason:'disabled'|'invalid'|'denied'|'conflict'|'cancelled'|'unknown'};
+export type F56Result={ok:true;receipt:F56Receipt}|{ok:false;reason:'disabled'|'invalid'|'denied'|'conflict'|'rejected'|'cancelled'|'unknown'};
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const fail=(reason:Extract<F56Result,{ok:false}>['reason']):F56Result=>({ok:false,reason});
 const record=(x:unknown):x is Record<string,unknown>=>typeof x==='object'&&x!==null&&!Array.isArray(x);
@@ -40,6 +40,7 @@ export async function invokeF56(port:F56Port,kind:'save'|'receipt',day:string,re
   const after=await port.session();if(signal.aborted||!after||after.actor!==before.actor||after.token!==before.token)return fail('unknown');
   if(response.status===401||response.status===403)return fail('denied');
   if(response.status===409)return fail('conflict');
+  if(response.status===422)return fail('rejected');
   if(response.status!==200)return fail('unknown');
   const receipt=parseReceipt(response.data,expected);return receipt?{ok:true,receipt}:fail('unknown');
  }catch{return fail(sent?'unknown':signal.aborted?'cancelled':'denied');}

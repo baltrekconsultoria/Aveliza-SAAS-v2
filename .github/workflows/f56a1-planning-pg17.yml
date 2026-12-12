@@ -83,13 +83,14 @@ jobs:
           trap 'if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi; docker stop f56a7qa >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa && break; sleep 1; done
           pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa
-          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql; do
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql tests/f56a1/mounted_qa_limits.sql tests/f56a1/mounted_qa_limits_test.sql; do
             psql -X -v ON_ERROR_STOP=1 -q -f "$file"
           done
           npx vite build --config vite.f2-live22-demo.config.ts --outDir .qa-f56a7-build --emptyOutDir
           node scripts/qa/f56a7LocalServer.mjs .qa-f56a7-build >/tmp/f56a7.log 2>&1 & server_pid=$!
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4186/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:4186/ >/dev/null
+          node scripts/qa/f56a8Limits.http.mjs
           node scripts/qa/f56a7Mounted.browser.mjs 1366 768
           node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
           test "$(psql -X -Atc "select (select quantity from f56_planning.distributions where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=2 and (select sum(quantity) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.dispatch_weighing_refs)=0")" = t

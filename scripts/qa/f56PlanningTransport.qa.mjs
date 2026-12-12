@@ -12,6 +12,7 @@ result=await invokeF56(port,'receipt','2026-12-11',request,items,signal);assert.
 assert.deepEqual(await invokeF56(port,'save','2026-12-11',request,[...items,...items],signal),{ok:false,reason:'invalid'});
 assert.deepEqual(await invokeF56({...port,invoke:async()=>({status:200,data:{items:[{program,revision:8}],replayed:false}})},'save','2026-12-11',request,items,signal),{ok:false,reason:'unknown'});
 assert.deepEqual(await invokeF56({...port,invoke:async()=>({status:409,data:null})},'save','2026-12-11',request,items,signal),{ok:false,reason:'conflict'});
+assert.deepEqual(await invokeF56({...port,invoke:async()=>({status:422,data:null})},'save','2026-12-11',request,items,signal),{ok:false,reason:'rejected'});
 assert.deepEqual(await invokeF56({...port,invoke:async()=>({status:403,data:null})},'save','2026-12-11',request,items,signal),{ok:false,reason:'denied'});
 const delayed={...port,invoke:async()=>{session={actor:'other',token:'other'};return {status:200,data:{items:[{program,revision:7}],replayed:false}}}};
 assert.deepEqual(await invokeF56(delayed,'save','2026-12-11',request,items,signal),{ok:false,reason:'unknown'});

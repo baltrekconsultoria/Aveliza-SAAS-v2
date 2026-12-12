@@ -134,3 +134,7 @@ La frontera interna compone identidad, ámbitos y guardado, y permite recuperar 
 ## F56A.7 — demo con persistencia QA montada
 
 La demo de cuatro vistas puede guardar y recuperar una distribución ficticia y dos asignaciones en PostgreSQL local descartable mediante F56A.6; incluye selección explícita de una línea ficticia y recuperación de recibo. Capturas y ajustes siguen en memoria. P07/NET09 reales siguen cerrados; la propuesta de vinculación manual múltiple espera confirmación funcional y contrato server-side. Pruebas, límites y arranque en [F56A.7](F2_LIVE_56A7_MOUNTED_QA.md). Verificar CI del SHA final.
+
+## F56A.8 — límites sintéticos server-side
+
+Confirmada selección manual por operadores. La fixture montada prueba compatibilidad y límites/versiones acumulados, dos líneas y componentes Cantidad/M/H separados; la interfaz todavía permite una sola línea ficticia. Tickets/pesadas permanecen simulados en memoria. Detalles y pendientes en [F56A.8](F2_LIVE_56A8_CHECKPOINT.md); verificar CI por SHA. No activar PRODUCTIVE.

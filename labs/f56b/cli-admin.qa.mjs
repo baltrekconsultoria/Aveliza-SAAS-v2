@@ -66,5 +66,16 @@ try{
  sql("update net09_t1_private.route_grants set revoked_at=now() where profile_id='"+actor+"' and route_id='"+pairs[0].route_id+"'");
  run(p.grantSql,'net09-revoked',1);
  assert.equal(sql("select count(*) from net09_t1_private.route_grants where profile_id='"+actor+"' and expires_at='2026-12-02T23:00:00Z'"),'7');
+ stage='TIMEOUT_BEHAVIOUR';
+ const timeoutProbe=spawnSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-c',"DO $$ BEGIN PERFORM set_config('statement_timeout','80ms',true); PERFORM pg_sleep(0.3); END $$;"],{encoding:'utf8',timeout:5000});
+ if(timeoutProbe.status===null)throw Error('TIMEOUT_PROBE_INDETERMINATE');
+ if(timeoutProbe.status!==0)assert.match(timeoutProbe.stderr,/statement timeout/i);
+ console.log('F56B_INNER_SETCONFIG_TIMEOUT='+ (timeoutProbe.status===0?'NOT_EFFECTIVE_FOR_CURRENT_STATEMENT':'CANCELLED_OR_ERROR'));
+ const cancelActor='f5600000-0000-4000-8000-000000000099';
+ const cancelled=spawnSync('psql',[db.toString(),'-X','-v','ON_ERROR_STOP=1','-c',"BEGIN; INSERT INTO auth.users(id) VALUES ('"+cancelActor+"'); SELECT pg_sleep(1); COMMIT;"],{encoding:'utf8',timeout:5000,env:{...process.env,PGOPTIONS:'-c statement_timeout=100ms'}});
+ assert.notEqual(cancelled.status,0);
+ assert.match(cancelled.stderr,/statement timeout/i);
+ assert.equal(sql("select count(*) from auth.users where id='"+cancelActor+"'"),'0');
+ console.log('F56B_EXTERNAL_TIMEOUT_ROLLBACK_SYNTHETIC_PASS');
  console.log('F56B_CLI_TRANSACTION_SYNTHETIC_PASS');
 }catch{console.error('F56B_CLI_TRANSACTION_SYNTHETIC_FAIL '+stage);process.exitCode=1}

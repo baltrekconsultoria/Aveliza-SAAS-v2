@@ -1,0 +1,9 @@
+# F56A.4 — scopes de referencias, frontera cerrada
+
+Base `7f83790c7b79b5e24584e2d0c09d61dc2dfc5dc6`, CI 48838097099. `20261212143817_f56a4_planning_authorization.sql` agrega tabla privada de scopes por identidad, jornada, operación y referencia; RLS y ausencia de grants para aplicaciones. `check_batch_scope` obtiene el actor desde `require_live_identity`, toma el lock cooperante F56 y valida scopes de referencias enviadas y de la revisión anterior en orden estable. No se acepta actor desde el navegador. No se expone RPC ni se conecta el escritor: la migración es una pieza cerrada revisable, no un flujo productivo.
+
+Pruebas locales en PostgreSQL 18 aislado: `F56A4_SCOPES_PASS`, referencias nuevas no autorizadas, referencias anteriores retiradas, identidad distinta, revocación y reversión. `F56A4_SCOPE_RACES_PASS` observó con `pg_blocking_pids` la espera entre autorización y un revocador sintético que toma el mismo lock, en ambos órdenes. Las políticas/grants amplios en `tests/f56a1/authorization.sql` son transaccionales y solo de fixture; nunca trasladarlos a producción. CI PG17 debe verificarse en el SHA exacto.
+
+Pendiente antes de un endpoint: enlazar grants P07/NET09 y comprobar su vigencia y fuentes comerciales, límites agregados, autorización de lectura, destino Bambúes configurado administrativamente, captura de despacho con protección de asignaciones y protocolo compartido de locks/revocación con T1/P06. La tabla nueva no concede ni sustituye derechos de P07/NET09. Auth/PostgREST real, roles y RLS productivos no están certificados. No activar ni instalar sin autorización.
+
+Reversión para entorno aislado y autorizado: `tests/f56a1/authorization_rollback.sql`; elimina la tabla de scopes y sus datos, por lo que cualquier uso sobre datos persistentes exige respaldo y autorización expresa. No ejecutar en alojado como parte de este checkpoint.

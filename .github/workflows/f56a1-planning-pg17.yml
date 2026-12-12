@@ -1,7 +1,7 @@
 name: F56A.1 closed planning model
 on:
   push:
-    branches: [codex/f56a1-planning-foundation]
+    branches: [codex/f56a4-operational-boundary-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,11 +31,12 @@ jobs:
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/race.sh
-          for file in tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql tests/f56a1/guards.sql; do
+          for file in tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql tests/f56a1/guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql tests/f56a1/authorization.sql; do
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/authorization_race.sh
           PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/guards_race.sh
-          for file in tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
+          for file in tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0

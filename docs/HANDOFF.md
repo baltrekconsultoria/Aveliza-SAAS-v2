@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## F56A.4 — scopes cerrados de planificación
+
+Migración aditiva de scopes por actor/jornada/operación/referencia y comprobación de referencias anteriores/nuevas, sin RPC ni grants. Estado, pruebas y bloqueantes en [F56A.4](F2_LIVE_56A4_AUTHORIZATION.md). No activar escrituras alojadas ni asumir que estos scopes sustituyen P07/NET09.
+
 ## F56A.3 — barreras privadas de planificación
 
 Sobre `9f28b10c043b12dfe618d8c7f542718dbf2a3079`, se añadió una barrera de destino cerrada por defecto, una primitiva de identidad y serialización cooperante. Pruebas, reversión y límites de autorización y pesadas de despacho en [F56A.3](F2_LIVE_56A3_GUARDS.md). Ninguna operación alojada fue habilitada.

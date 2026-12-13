@@ -93,6 +93,7 @@ jobs:
           node scripts/qa/f56a8Limits.http.mjs
           node scripts/qa/f56a7Mounted.browser.mjs 1366 768
           node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
+          bash tests/f56a1/mounted_qa_capacity_race.sh
           test "$(psql -X -Atc "select (select quantity from f56_planning.distributions where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=2 and (select sum(quantity) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.dispatch_weighing_refs)=0")" = t
           npx vite build --config vite.f2-live.config.ts --outDir .qa-f56a7-connected --emptyOutDir
           if command -v rg >/dev/null; then scanner=(rg -l); else scanner=(grep -R -l -E); fi

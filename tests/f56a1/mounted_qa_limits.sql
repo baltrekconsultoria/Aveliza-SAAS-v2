@@ -43,7 +43,9 @@ begin
    end loop;
    if (select count(*) from f56_planning.qa_limits where (kind='demand' and reference=v_dist->>'demand_id') or (kind='route_line' and reference=v_dist->>'route_line_id'))<>2 then raise exception 'qa.limit_missing' using errcode='42501'; end if;
    for v_assignment in select x from jsonb_array_elements(v_dist->'assignments') x loop
-    if v_assignment->>'resource_system'<>'SYNTHETIC_QA' or not exists(select 1 from f56_planning.qa_limits l where l.kind='resource' and l.reference=v_assignment->>'resource_id' and l.version::text=v_assignment->>'capacity_version') then raise exception 'qa.stale_capacity' using errcode='40001'; end if;
+    if v_assignment->>'resource_system'<>'SYNTHETIC_QA' then raise exception 'qa.stale_capacity' using errcode='40001'; end if;
+    perform 1 from f56_planning.qa_limits l where l.kind='resource' and l.reference=v_assignment->>'resource_id' and l.version::text=v_assignment->>'capacity_version' for share;
+    if not found then raise exception 'qa.stale_capacity' using errcode='40001'; end if;
    end loop;
   end loop;
  end loop;

@@ -62,7 +62,7 @@ try{
   await evaluate(()=>{const original=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='aveliza:f56a9:qa:captures')return;return original.call(this,k)}});
   await click('Archivar capturas simuladas QA');await contains('Capturas simuladas archivadas: 2');
   await cdp('Page.reload',{});await contains('Capturas simuladas archivadas: 2');await click('Reintentar capturas QA');await contains('Archivo QA recuperado');
-  await cdp('Page.reload',{});await contains('Capturas simuladas archivadas: 2');await click('Recuperar capturas en HMI');await contains('Pesadas simuladas 12');await click('Pesadas');await contains('Jabas registradas: 8');await contains('Jabas registradas: 4');await click('Entrar en Modo Pesaje');if(evidence){const shot=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,'f56a9-recuperado-'+width+'.png'),Buffer.from(shot.data,'base64'));}
+  await cdp('Page.reload',{});await contains('Capturas simuladas archivadas: 2');await contains('Programación QA recuperada');await click('Recuperar capturas en HMI');await contains('Pesadas simuladas 12');await click('Pesadas');await contains('Jabas registradas: 8');await contains('Jabas registradas: 4');await click('Entrar en Modo Pesaje');if(evidence){const shot=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,'f56a9-recuperado-'+width+'.png'),Buffer.from(shot.data,'base64'));}
  }
  assert.deepEqual(errors,[]);console.log('F56A7_MOUNTED_QA_PASS '+width+'x'+height);
 } finally{if(socket)socket.close();browser.kill();}

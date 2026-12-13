@@ -26,3 +26,6 @@ dist-qa-hardware/
 
 # Generated Hostinger release artifact (never commit production bundles)
 release/
+
+# Isolated synthetic QA clusters and build outputs; retain locally, never commit.
+.f56a9-qa-*/

@@ -60,6 +60,7 @@ jobs:
       - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
+      - run: npm run qa:warehouse-t2-weighing-hmi
   mounted_qa:
     runs-on: ubuntu-latest
     env:
@@ -83,7 +84,7 @@ jobs:
           trap 'if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi; docker stop f56a7qa >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa && break; sleep 1; done
           pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa
-          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql tests/f56a1/mounted_qa_limits.sql tests/f56a1/mounted_qa_limits_test.sql; do
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql tests/f56a1/mounted_qa_limits.sql tests/f56a1/mounted_qa_limits_test.sql tests/f56a1/mounted_qa_captures.sql; do
             psql -X -v ON_ERROR_STOP=1 -q -f "$file"
           done
           npx vite build --config vite.f2-live22-demo.config.ts --outDir .qa-f56a7-build --emptyOutDir
@@ -92,9 +93,12 @@ jobs:
           curl -fsS http://127.0.0.1:4186/ >/dev/null
           node scripts/qa/f56a8Limits.http.mjs
           node scripts/qa/f56a7Mounted.browser.mjs 1366 768
-          node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
+          psql -X -v ON_ERROR_STOP=1 -q -f tests/f56a1/mounted_qa_captures_test.sql
           bash tests/f56a1/mounted_qa_capacity_race.sh
-          test "$(psql -X -Atc "select (select quantity from f56_planning.distributions where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=2 and (select sum(quantity) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.dispatch_weighing_refs)=0")" = t
+          node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
+          node scripts/qa/f56a9Views.browser.mjs 1366 768
+          node scripts/qa/f56a9Views.browser.mjs 1920 1080
+          test "$(psql -X -Atc "select (select quantity from f56_planning.distributions where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=2 and (select sum(quantity) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.dispatch_weighing_refs)=0 and (select count(*) from f56_planning.qa_simulated_captures)=2")" = t
           npx vite build --config vite.f2-live.config.ts --outDir .qa-f56a7-connected --emptyOutDir
           if command -v rg >/dev/null; then scanner=(rg -l); else scanner=(grep -R -l -E); fi
           if "${scanner[@]}" 'Persistencia QA local|__f56qa|linea-ruta-ficticia' .qa-f56a7-connected; then echo 'Synthetic QA leaked into connected build'; exit 1; else test $? -eq 1; fi

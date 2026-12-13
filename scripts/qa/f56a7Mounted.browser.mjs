@@ -57,5 +57,12 @@ try{
  const geometry=await evaluate(()=>{const h=document.querySelector('.warehouse-weighing-hmi[data-weighing-focus="active"]').getBoundingClientRect(),p=document.querySelector('[aria-label="Persistencia QA local"]');return {top:h.top,height:h.height,width:h.width,viewport:innerHeight,viewportWidth:innerWidth,scroll:document.documentElement.scrollHeight,hidden:getComputedStyle(p).display==='none'}});
  assert.equal(geometry.hidden,true,JSON.stringify(geometry));assert.ok(geometry.top<=48&&geometry.height>=geometry.viewport*.9&&geometry.width>=geometry.viewportWidth*.95&&geometry.scroll<=geometry.viewport+1,JSON.stringify(geometry));
  if(evidence){await mkdir(evidence,{recursive:true});const s=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,'f56a7-pesadas-'+width+'.png'),Buffer.from(s.data,'base64'));}
+ if(width===1920){
+  await click('Salir del Modo Pesaje');
+  await evaluate(()=>{const original=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='aveliza:f56a9:qa:captures')return;return original.call(this,k)}});
+  await click('Archivar capturas simuladas QA');await contains('Capturas simuladas archivadas: 2');
+  await cdp('Page.reload',{});await contains('Capturas simuladas archivadas: 2');await click('Reintentar capturas QA');await contains('Archivo QA recuperado');
+  await cdp('Page.reload',{});await contains('Capturas simuladas archivadas: 2');await click('Recuperar capturas en HMI');await contains('Pesadas simuladas 12');await click('Pesadas');await contains('Jabas registradas: 8');await contains('Jabas registradas: 4');await click('Entrar en Modo Pesaje');if(evidence){const shot=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(evidence,'f56a9-recuperado-'+width+'.png'),Buffer.from(shot.data,'base64'));}
+ }
  assert.deepEqual(errors,[]);console.log('F56A7_MOUNTED_QA_PASS '+width+'x'+height);
 } finally{if(socket)socket.close();browser.kill();}

@@ -9,7 +9,7 @@ const base=['-h','127.0.0.1','-p','58492','-U','f56_local','-d','f56a7qa','-X','
 function sql(query){return execFileSync(psql,[...base,'-c',query],{encoding:'utf8',timeout:10000,stdio:['ignore','pipe','pipe']}).trim();}
 if(sql("select current_database()||':'||current_setting('port')||':'||(select count(*) from public.f56a7_qa_marker)")!=='f56a7qa:58492:1')throw Error('Isolated F56 QA fixture required');
 const claims='{"role":"authenticated","aud":"authenticated","is_anonymous":false,"sub":"00000000-0000-0000-0000-000000000001","session_id":"70000000-0000-0000-0000-000000000001","exp":4102444800}';
-const functions={save:"public.f56a8_qa_save((j->>'p_request')::uuid,(j->>'p_day')::date,j->'p_items')",receipt:"f56_planning.authorized_read_receipt((j->>'p_request')::uuid,(j->>'p_day')::date)",load:"f56_planning.authorized_read_program((j->>'p_day')::date,(j->>'p_program')::uuid)"};
+const functions={captures_save:"public.f56a9_qa_save_captures((j->>'p_day')::date,(j->>'p_program')::uuid,j->'p_events')",captures_list:"public.f56a9_qa_list_captures((j->>'p_day')::date,(j->>'p_program')::uuid)",save:"public.f56a8_qa_save((j->>'p_request')::uuid,(j->>'p_day')::date,j->'p_items')",receipt:"f56_planning.authorized_read_receipt((j->>'p_request')::uuid,(j->>'p_day')::date)",load:"f56_planning.authorized_read_program((j->>'p_day')::date,(j->>'p_program')::uuid)"};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml'};
 createServer(async(req,res)=>{
  try{
@@ -20,7 +20,7 @@ createServer(async(req,res)=>{
    const data=JSON.parse(body);if(data.p_day!=='2026-01-01')throw Error('day');
    const b64=Buffer.from(JSON.stringify(data),'utf8').toString('base64');
    const q=`set session authorization authenticator; set role authenticated; select set_config('request.jwt.claims','${claims}',false); with input as (select convert_from(decode('${b64}','base64'),'UTF8')::jsonb j) select ${functions[op]} from input;`;
-   let output;try{output=sql(q)}catch(error){const msg=String(error.stderr||'');res.writeHead(/stale_revision|qa.stale_source|qa.stale_capacity/.test(msg)?409:/qa.accumulated_limit|qa.incompatible_or_stale|qa.unit_not_accredited/.test(msg)?422:/scope_denied|identity_denied|destination_denied/.test(msg)?403:500).end('{}');return;}
+   let output;try{output=sql(q)}catch(error){const msg=String(error.stderr||'');res.writeHead(/stale_revision|qa.stale_source|qa.stale_capacity/.test(msg)?409:/qa.accumulated_limit|qa.incompatible_or_stale|qa.unit_not_accredited|qa.simulated_captures_protected|qa.capture_id_conflict|qa.assignment_missing|qa.capture_component_mismatch/.test(msg)?422:/scope_denied|identity_denied|destination_denied/.test(msg)?403:500).end('{}');return;}
    const lines=output.split('\n');const result=JSON.parse(lines.at(-1));res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result));return;
   }
   if(req.method!=='GET'){res.writeHead(405).end();return;}

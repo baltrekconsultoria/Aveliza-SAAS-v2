@@ -138,3 +138,7 @@ La demo de cuatro vistas puede guardar y recuperar una distribución ficticia y 
 ## F56A.8 — límites sintéticos server-side
 
 Confirmada selección manual por operadores. La fixture montada prueba compatibilidad y límites/versiones acumulados, dos líneas y componentes Cantidad/M/H separados; la interfaz todavía permite una sola línea ficticia. Tickets/pesadas permanecen simulados en memoria. Detalles y pendientes en [F56A.8](F2_LIVE_56A8_CHECKPOINT.md); verificar CI por SHA. No activar PRODUCTIVE.
+
+## F56A.9 — archivo de capturas QA
+
+La demo puede archivar capturas sintéticas por separado, recuperarlas tras recargar y reconstruir listas del HMI; no hay pesada física ni ticket productivo persistido. El arranque local usa `scripts/qa/start-f56a9.ps1`. La selección múltiple/MH en UI y vínculo por asignación-origen siguen pendientes. Ver [F56A.9](F2_LIVE_56A9_CHECKPOINT.md) y CI del SHA exacto.

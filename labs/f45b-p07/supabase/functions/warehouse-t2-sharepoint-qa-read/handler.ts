@@ -208,15 +208,19 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         // Revalidate every ID, but avoid serial network latency exhausting the
         // request budget. Never return a partial list after a denial.
         const checkScope=scopeCheck;
-        let next=0,denied=false;
+        let next=0,denied=false,failed=false;
+        let failure:unknown;
         await Promise.all(Array.from({length:Math.min(8,list.ids.length)},async()=>{
-          while(!denied){
+          while(!denied&&!failed){
             const index=next++;
             if(index>=list.ids.length)return;
-            if(await checkScope({...scope,headerId:list.ids[index]})!==true){denied=true;return;}
+            try{
+              if(await checkScope({...scope,headerId:list.ids[index]})!==true){denied=true;return;}
+            }catch(error){failed=true;failure=error;return;}
           }
         }));
         if(denied)throw new QaReadError(403,'forbidden');
+        if(failed)throw failure;
         if(performance.now()>=deadline)throw new DOMException('Read timeout.','TimeoutError');
         return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,next_cursor:list.next_cursor,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
       }

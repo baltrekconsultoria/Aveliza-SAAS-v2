@@ -141,10 +141,10 @@ Deno.test('47B concurrent candidate denial exposes no partial list',async()=>{
  const body=await r.json();if(r.status!==403||body.candidates||m.graph()!==0)throw Error('denied candidates leaked');
 });
 Deno.test('47B concurrent candidate check failure exposes no partial list',async()=>{
- const m=mock('date_valid');const ids=Array.from({length:100},(_,i)=>String(1000+i));
- const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>{await new Promise(resolve=>setTimeout(resolve,2));if(s.headerId==='1003')throw new DOMException('aborted','AbortError');return true},async()=>({ids,has_more:true,next_cursor:ids.at(-1)!}));
+ const m=mock('date_valid');const ids=Array.from({length:100},(_,i)=>String(1000+i));let active=0;
+ const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>{active++;try{await new Promise(resolve=>setTimeout(resolve,2));if(s.headerId==='1003')throw new DOMException('aborted','AbortError');return true}finally{active--}},async()=>({ids,has_more:true,next_cursor:ids.at(-1)!}));
  const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({delivery_date:'2026-12-02'})}));
- const body=await r.json();if(r.status===200||body.candidates||m.graph()!==0)throw Error('failed checks leaked candidates');
+ const body=await r.json();if(r.status===200||body.candidates||m.graph()!==0||active!==0)throw Error('failed checks leaked candidates or active work');
 });
 Deno.test('50B preserves sanitized 409 reasons from v13',async()=>{
  const m=mock('partial'),h=createQaReadHandler(name=>base[name],m.fetchFn,async()=>true);

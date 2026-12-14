@@ -8,7 +8,7 @@ export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise
 type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
-export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number):Promise<Result>{
+export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;checked:number;verified:number;rejected:number})=>void):Promise<Result>{
  if(!port.enabled)return {ok:false,reason:'disabled'};
  if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20)return {ok:false,reason:'error'};
  const fail=(reason:'denied'|'cancelled'|'error'):Result=>({ok:false,reason});
@@ -33,15 +33,18 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
   const detailLimit=40;if(ids.length>detailLimit)coverage='partial';
   const orders:SalesOrder[]=[];let rejected=0,interrupted=false;
+  const progress=()=>onProgress?.({candidates:ids.length,checked:orders.length+rejected,verified:orders.length,rejected});
+  progress();
   for(const id of ids.slice(0,detailLimit)){
    if(!await valid())return fail(signal.aborted?'cancelled':'denied');
    const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
    let reply:Reply;
    try{reply=await port.invoke(body,signal)}catch{if(!await valid())return fail(signal.aborted?'cancelled':'denied');interrupted=true;coverage='partial';break;}
    if(!await valid())return fail(signal.aborted?'cancelled':'denied');
-   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;continue;}if(reply.status>=500){interrupted=true;coverage='partial';break;}if(reply.status!==200)return fail('error');
+   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;progress();continue;}if(reply.status>=500){interrupted=true;coverage='partial';break;}if(reply.status!==200)return fail('error');
    const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){interrupted=true;coverage='partial';break;}
    orders.push({...parsed.order,verified_at:parsed.consultedAt});
+   progress();
   }
   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
   return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted};

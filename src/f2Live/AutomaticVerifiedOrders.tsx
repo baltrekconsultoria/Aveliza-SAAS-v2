@@ -34,7 +34,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   void (async()=>{setProgress({...initial,phase:'loading'});try{
    if(!await sessionOk())return;let ids:string[],coverage:string;
    if(selectiveEnabled){
-    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20);
+    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:Math.min(p.candidates,40),checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});});
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
     for(const order of result.orders)callbacks.current.onOrder(order);

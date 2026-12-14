@@ -5,7 +5,7 @@ import type {SalesOrder} from './SalesRead';
 type Session={actor:string;token:string};
 type Reply={status:number;data:unknown};
 export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
-type Result={ok:true;orders:SalesOrder[];rejected:number;coverage:'partial'|'unverified'}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
+type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified'}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
 export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number):Promise<Result>{
@@ -30,8 +30,10 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    seenCursors.add(parsed.nextCursor);cursor=parsed.nextCursor;
   }
   if(cursor!==null)coverage='partial';
+  // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
+  const detailLimit=40;if(ids.length>detailLimit)coverage='partial';
   const orders:SalesOrder[]=[];let rejected=0;
-  for(const id of ids){
+  for(const id of ids.slice(0,detailLimit)){
    if(!await valid())return fail(signal.aborted?'cancelled':'denied');
    const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
    const reply=await port.invoke(body,signal);if(!await valid())return fail(signal.aborted?'cancelled':'denied');
@@ -39,6 +41,6 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed)return fail('error');
    orders.push({...parsed.order,verified_at:parsed.consultedAt});
   }
-  return {ok:true,orders,rejected,coverage};
+  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage};
  }catch{return fail(signal.aborted?'cancelled':'error');}
 }

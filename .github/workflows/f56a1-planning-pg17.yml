@@ -58,6 +58,7 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
+      - run: npx tsx scripts/qa/f2SelectiveOrderTransport.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi

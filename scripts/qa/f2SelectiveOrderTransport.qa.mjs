@@ -13,6 +13,9 @@ try{
  let result=await readSelectiveOrders({...port,enabled:false},day,signal,3);assert.deepEqual(result,{ok:false,reason:'disabled'});assert.equal(calls.length,0);
  result=await readSelectiveOrders(port,day,signal,3);assert.equal(result.ok,true);assert.deepEqual(result.orders.map(x=>x.id),['10']);assert.equal(result.rejected,1);assert.equal(result.coverage,'partial');assert.deepEqual(calls[1],{delivery_date:day,cursor:'10'});assert.deepEqual(calls[2],{header_id:'10',delivery_date:day});
  calls=[];result=await readSelectiveOrders(port,day,signal,1);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,1);
+ const fortyOne=Array.from({length:41},(_,i)=>String(100+i));let detailCalls=0;
+ const bounded={...port,invoke:async body=>body.header_id?(detailCalls++,{status:200,data:order(body.header_id)}):{status:200,data:page(fortyOne,null)}};
+ result=await readSelectiveOrders(bounded,day,signal,3);assert.equal(result.ok,true);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,40);assert.equal(detailCalls,40);
  let count=0;const denied={...port,invoke:async body=>{count++;return count===1?{status:200,data:page(['10'],'10')}:{status:403,data:null}}};assert.deepEqual(await readSelectiveOrders(denied,day,signal,3),{ok:false,reason:'denied'});
  count=0;const changed={...port,invoke:async body=>{count++;if(count===1)session={actor:'other',token:'two'};return {status:200,data:page(['10'],'10')}}};session={actor,token:'one'};assert.deepEqual(await readSelectiveOrders(changed,day,signal,3),{ok:false,reason:'denied'});
  session={actor,token:'one'};const invalid={...port,invoke:async()=>({status:200,data:page(['10'],'not-last')})};assert.deepEqual(await readSelectiveOrders(invalid,day,signal,3),{ok:false,reason:'error'});

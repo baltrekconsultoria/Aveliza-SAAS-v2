@@ -1,5 +1,7 @@
 # F56B.2/.3 - transporte CLI candidato
 
+**Estado efectivo 14/12:** NET09 habilitado por MCP autorizado: dry-run ROLLBACK PASS, renovación exacta siete no revocadas, postflight 7/7 y huella histórica coincidente. Expira 2026-12-15 14:29:27 UTC (09:29 Lima). Before-image y reversión nuevos custodiados en AVELIZA_PRIVATE; no divulgar. Verificación con sesión individual y UI aún pendiente. P07 sigue sin grants y v13 JWT: stage selectivo verificado, revalidación Graph actual, concesión y despliegue pendientes. Evidencia MCP: actor con privilegios, transacción READ ONLY con SET LOCAL/ROLLBACK y conteos; no se usó la CLI ni se modificaron pedidos. Las secciones históricas inferiores no describen el estado actual.
+
 Estado: no habilitado. Autorizacion comunicada por Juan 12/12 para siete renovaciones historicas NET09 y 270 grants P07, lectura, identidad individual y maximo 24 h desde activacion. No extender a worker, compras v2, stock o escrituras. La identidad del UUID debe ser cotejada privadamente contra Juan; el generador no prueba esa correspondencia.
 
 Juan comunico manifiesto 270 eligible, 0 revocados omitidos, 01/12, cobertura no verificada. Control local de integridad: SHA del original coincide con seleccion y manifiesto; filas del dia, entrada y manifiesto comparadas exactamente; 270 creatables, sin divulgar registros. Esto no acredita que las cabeceras no hayan cambiado desde 10/12.

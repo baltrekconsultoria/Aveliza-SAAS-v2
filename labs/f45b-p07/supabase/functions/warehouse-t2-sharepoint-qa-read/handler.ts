@@ -205,7 +205,18 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if (!headerId) {
         if (day<'2026-11-01'||day>'2026-12-07'||!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
         const list=await grantedIds({authorization,day,cursor,signal:requestDeadlineSignal});
-        for(const id of list.ids) if(await scopeCheck({...scope,headerId:id})!==true) throw new QaReadError(403,'forbidden');
+        // Revalidate every ID, but avoid serial network latency exhausting the
+        // request budget. Never return a partial list after a denial.
+        const checkScope=scopeCheck;
+        let next=0,denied=false;
+        await Promise.all(Array.from({length:Math.min(8,list.ids.length)},async()=>{
+          while(!denied){
+            const index=next++;
+            if(index>=list.ids.length)return;
+            if(await checkScope({...scope,headerId:list.ids[index]})!==true){denied=true;return;}
+          }
+        }));
+        if(denied)throw new QaReadError(403,'forbidden');
         if(performance.now()>=deadline)throw new DOMException('Read timeout.','TimeoutError');
         return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,next_cursor:list.next_cursor,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
       }

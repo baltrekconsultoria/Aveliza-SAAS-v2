@@ -123,6 +123,29 @@ Deno.test('47B candidate list uses only authorized ids and no Graph',async()=>{
  const r=await h(request());const body=await r.json();if(r.status!==200||body.candidates.length!==1||body.candidates[0].header_id!=='101'||body.candidates[0].sales_status!=='unknown'||m.graph()!==0)throw Error('unsafe candidates');
  permitted=false;const denied=await h(request());if(denied.status!==403||(await denied.json()).candidates||m.graph()!==0)throw Error('revoked candidate leaked');
 });
+Deno.test('47B candidate authorization is bounded and checks every ID',async()=>{
+ const m=mock('date_valid');let active=0,max=0;const checked:string[]=[];
+ const ids=Array.from({length:100},(_,i)=>String(1000+i));
+ const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>{
+  active++;max=Math.max(max,active);
+  try{await new Promise(resolve=>setTimeout(resolve,2));checked.push(s.headerId!);return true}finally{active--}
+ },async()=>({ids,has_more:true,next_cursor:ids.at(-1)!}));
+ const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({delivery_date:'2026-12-02'})}));
+ const body=await r.json();
+ if(r.status!==200||body.candidates.length!==100||checked.length!==100||new Set(checked).size!==100||max<2||max>8||m.graph()!==0)throw Error('bounded authorization failed');
+});
+Deno.test('47B concurrent candidate denial exposes no partial list',async()=>{
+ const m=mock('date_valid');const ids=Array.from({length:100},(_,i)=>String(1000+i));
+ const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>{await new Promise(resolve=>setTimeout(resolve,2));return s.headerId!=='1003'},async()=>({ids,has_more:true,next_cursor:ids.at(-1)!}));
+ const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({delivery_date:'2026-12-02'})}));
+ const body=await r.json();if(r.status!==403||body.candidates||m.graph()!==0)throw Error('denied candidates leaked');
+});
+Deno.test('47B concurrent candidate check failure exposes no partial list',async()=>{
+ const m=mock('date_valid');const ids=Array.from({length:100},(_,i)=>String(1000+i));
+ const h=createQaReadHandler(name=>base[name],m.fetchFn,async s=>{await new Promise(resolve=>setTimeout(resolve,2));if(s.headerId==='1003')throw new DOMException('aborted','AbortError');return true},async()=>({ids,has_more:true,next_cursor:ids.at(-1)!}));
+ const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({delivery_date:'2026-12-02'})}));
+ const body=await r.json();if(r.status===200||body.candidates||m.graph()!==0)throw Error('failed checks leaked candidates');
+});
 Deno.test('50B preserves sanitized 409 reasons from v13',async()=>{
  const m=mock('partial'),h=createQaReadHandler(name=>base[name],m.fetchFn,async()=>true);
  const r=await h(new Request('https://example.invalid/',{method:'POST',headers:{Origin:'https://avelizafase2.vercel.app',Authorization:'Bearer synthetic','Content-Type':'application/json'},body:JSON.stringify({header_id:'101',delivery_date:'2026-12-02'})}));

@@ -122,3 +122,5 @@ F56B 14/12 resultado: NET09 siete concesiones renovadas por MCP bajo autorizaci�
 F56B 14/12 actual: NET09 7/7 aceptadas por Juan en web, expires 15/12 14:29 UTC; P07 270/270 grants, lector v14 JWT activo 6/6 archivos coinciden y anónimo 401, expires 15/12 14:44 UTC. Pendiente publicar frontend selectivo y smoke P07. Ver docs/F2_LIVE_56B2_CLI_PREPARACION.md.
 
 F56B 14/12 publicación: frontend c5869c1 en Vercel dpl_2BLoTPVZKSXapv249SCP2SrywB32, HTML/4 assets/CSP verificados. NET09 7/7 aceptado. P07 v14 JWT y 270 grants; smoke individual pendiente, máximo 40 detalles y cobertura parcial.
+
+P07 14/12: logs v14 confirmaron 504 en presupuesto de 18 s, con RPC de candidatos/scope 200 y validaciones secuenciales. Parche 83f78f2 CI 49373607588 SUCCESS, lector v15 JWT activo, 6/6 archivos cotejados; una prueba de sesión individual solicitada. Sin cambios a grants.

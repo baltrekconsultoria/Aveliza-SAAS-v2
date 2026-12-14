@@ -38,7 +38,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
     for(const order of result.orders)callbacks.current.onOrder(order);
-    settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.authorizedCandidates} identificadores autorizados consultados; se verifican hasta 40 pedidos por carga. Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; concesiones y fuente pueden cambiar entre páginas.`});return;
+    settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} identificadores autorizados consultados; se verifican hasta 40 pedidos por carga. Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; concesiones y fuente pueden cambiar entre páginas.`});return;
    }
    {
     const response=await supabase.functions.invoke('p07-verified-order-read',{body:{delivery_date:date}});

@@ -5,7 +5,7 @@ import type {SalesOrder} from './SalesRead';
 type Session={actor:string;token:string};
 type Reply={status:number;data:unknown};
 export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
-type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified'}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
+type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
 export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number):Promise<Result>{
@@ -32,15 +32,18 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   if(cursor!==null)coverage='partial';
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
   const detailLimit=40;if(ids.length>detailLimit)coverage='partial';
-  const orders:SalesOrder[]=[];let rejected=0;
+  const orders:SalesOrder[]=[];let rejected=0,interrupted=false;
   for(const id of ids.slice(0,detailLimit)){
    if(!await valid())return fail(signal.aborted?'cancelled':'denied');
    const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
-   const reply=await port.invoke(body,signal);if(!await valid())return fail(signal.aborted?'cancelled':'denied');
-   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;continue;}if(reply.status!==200)return fail('error');
-   const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed)return fail('error');
+   let reply:Reply;
+   try{reply=await port.invoke(body,signal)}catch{if(!await valid())return fail(signal.aborted?'cancelled':'denied');interrupted=true;coverage='partial';break;}
+   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;continue;}if(reply.status>=500){interrupted=true;coverage='partial';break;}if(reply.status!==200)return fail('error');
+   const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){interrupted=true;coverage='partial';break;}
    orders.push({...parsed.order,verified_at:parsed.consultedAt});
   }
-  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage};
+  if(!await valid())return fail(signal.aborted?'cancelled':'denied');
+  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted};
  }catch{return fail(signal.aborted?'cancelled':'error');}
 }

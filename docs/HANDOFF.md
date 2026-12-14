@@ -124,3 +124,5 @@ F56B 14/12 actual: NET09 7/7 aceptadas por Juan en web, expires 15/12 14:29 UTC;
 F56B 14/12 publicación: frontend c5869c1 en Vercel dpl_2BLoTPVZKSXapv249SCP2SrywB32, HTML/4 assets/CSP verificados. NET09 7/7 aceptado. P07 v14 JWT y 270 grants; smoke individual pendiente, máximo 40 detalles y cobertura parcial.
 
 P07 14/12: logs v14 confirmaron 504 en presupuesto de 18 s, con RPC de candidatos/scope 200 y validaciones secuenciales. Parche 83f78f2 CI 49373607588 SUCCESS, lector v15 JWT activo, 6/6 archivos cotejados; una prueba de sesión individual solicitada. Sin cambios a grants.
+
+P07 14/12 lectura real: logs identidad individual muestran tres RPC de candidatos 200 y 37 respuestas 200 con patrón de detalle; no acreditan visualización final ni pedidos únicos/confirmados. UI 0/0 durante carga porque publica progreso al terminar; Codex 1 informado. Persistencia: planificación separada de P06, revisión en curso; no escrituras alojadas.

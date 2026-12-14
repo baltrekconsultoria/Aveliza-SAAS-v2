@@ -25,6 +25,13 @@ export function addExampleOrder(s:DemoState,id:string,version=s.version):Result{
  const nextDistribution={...distribution,id:'distribucion-'+id,demandId:id,quantity:0};
  return accept({...s,version:s.version+1,demands:[...s.demands,demand],distributions:[...s.distributions,nextDistribution]});
 }
+/** A second source is a separate distribution for the same demand; QA only. */
+export function addQaSourceDistribution(s:DemoState,version=s.version):Result{
+ if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');
+ if(s.weighings.length||s.demands.length!==1||s.distributions.some(d=>d.id==='distribucion-qa-b'))return fail('No se puede añadir otra fuente en esta revisión.');
+ const first=s.distributions[0];if(!first)return fail('Falta la distribución de evaluación.');
+ return accept({...s,version:s.version+1,distributions:[...s.distributions,{...first,id:'distribucion-qa-b',quantity:0}]});
+}
 export function distribute(s:DemoState,crates:number,version=s.version,distributionId=s.distributions[0]?.id):Result{
  if(!versionOk(s,version))return fail('Revisión obsoleta; actualice antes de continuar.');
  if(!valid(crates))return fail('Ingrese jabas enteras no negativas.');

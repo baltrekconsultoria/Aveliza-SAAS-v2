@@ -3,7 +3,7 @@ import {createServer} from 'vite';
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
 try{
  const {distribute,assign,assignMany,capture,totals,transfer,release,reorder}=await server.ssrLoadModule('/src/f2Live22Demo/model.ts');
- const {initialSession,adjustDemo,planningDemo,resourceDemo,redistributeDemo,withDemoSnapshot}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
+ const {initialSession,adjustDemo,planningDemo,resourceDemo,redistributeDemo,withDemoSnapshot,presenceDemo,crossdockDemo}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
  const {initialDemo}=await server.ssrLoadModule('/src/f2Live22Demo/fixture.ts');
  let session=initialSession(initialDemo);const policy={simulation:true,actor:'Ejemplo',role:'weigher',permissions:['adjust_load'],blocked:false,later_movement:false};
  session=adjustDemo(session,policy,25,'Ajuste de ejemplo','a1','2026-01-01T12:00:00Z').session;
@@ -22,6 +22,12 @@ try{
  let partial=assign(s,'partial','CAMIÓN A',10).state;assert.equal(assign(partial,'bad','CAMIÓN B',16).ok,false);assert.equal(assign(partial,'late','CAMIÓN B',1,partial.version-1).ok,false);partial=release(partial,'partial',3).state;assert.equal(totals(partial).unassigned,18);partial=transfer(partial,'partial','CAMIÓN B').state;assert.equal(partial.assignments[0].truck,'CAMIÓN B');assert.equal(partial.sequences.orders.find(x=>x.truckId==='CAMIÓN B').orderId,'pedido-ficticio');partial=reorder(partial,'zones','Zona ejemplo B',-1).state;assert.equal(partial.sequences.zones.find(x=>x.position===1).zoneId,'Zona ejemplo B');
  s=assign(s,'a','CAMIÓN A',15).state;s=assign(s,'b','CAMIÓN B',10).state;
  assert.equal(totals(s).assigned,25);assert.equal(totals(s).weighed,0);assert.equal(assign(s,'c','C',1).ok,false);
+ let bound=withDemoSnapshot(session,s);const capturePolicy={...policy,permissions:['confirm_presence','crossdock']};
+ const marked=presenceDemo(bound,capturePolicy,'linea-ruta-ficticia',25,'presence-1','2026-01-01T12:10:00Z');assert.equal(marked.ok,true);bound=marked.session;
+ const scale={stable:true,reading_id:'reading-1',scale_id:'BAL-01',origin:'QA',gross_g:96000,tare_g:8000,net_g:88000};
+ const captured=crossdockDemo(bound,capturePolicy,'a',8,scale,'capture-safe','2026-01-01T12:11:00Z');assert.equal(captured.ok,true);assert.equal(captured.session.flow.crossdock[0].assignment_id,'a');assert.equal(captured.session.flow.crossdock[0].presence_id,'presence-1');
+ const ambiguous={...bound,bindings:[{...bound.bindings[0],quantity:15},{...bound.bindings[0],id:'other-binding',routeLineId:'linea-ruta-ficticia-b',quantity:10}]};
+ assert.equal(crossdockDemo(ambiguous,capturePolicy,'a',8,scale,'capture-ambiguous','2026-01-01T12:12:00Z').ok,false);assert.throws(()=>withDemoSnapshot(ambiguous,s),/ambiguous/);assert.equal(redistributeDemo(ambiguous,{...policy,permissions:['redistribute']},'distribucion','linea-ruta-ficticia','Prueba','r2','2026-01-01T12:12:00Z').ok,false);assert.equal(ambiguous.snapshot.weighings.length,0);
  assert.equal(distribute(s,24).ok,false);
  s=capture(s,'capture-a','a',12,80,8,'1').state;s=capture(s,'capture-b','b',10,70,7,'2').state;
  assert.equal(totals(s).weighed,22);assert.equal(s.weighings[0].source,'simulated');assert.equal(s.weighings[0].grossKg-s.weighings[0].tareKg,72);

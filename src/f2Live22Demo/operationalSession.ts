@@ -16,7 +16,7 @@ export function initialSession(snapshot:DemoState):DemoSession{const a=snapshot.
 export function planningDemo(session:DemoSession):DemoState{return projectSyntheticPlanning(session).snapshot as DemoState;}
 /** Each fictional distribution is bound explicitly to one fixture route. */
 export function withDemoSnapshot(session:DemoSession,snapshot:DemoState):DemoSession{
- const bindings=snapshot.distributions.filter(d=>d.quantity>0).map(d=>{const old=session.bindings.find(b=>b.distributionId===d.id);return {...(old??{id:'fixture-'+d.id,distributionId:d.id,routeLineId:snapshot.supplies[0].routeLineId}),quantity:d.quantity};});
+ const bindings=snapshot.distributions.filter(d=>d.quantity>0).map(d=>{const matches=session.bindings.filter(b=>b.distributionId===d.id);if(matches.length>1)throw new Error('ambiguous distribution route');const old=matches[0];return {...(old??{id:'fixture-'+d.id,distributionId:d.id,routeLineId:snapshot.supplies[0].routeLineId}),quantity:d.quantity};});
  return {...session,snapshot,bindings};
 }
 export function resourceDemo(session:DemoSession){return evaluateSyntheticResources(session,session.bindings,session.equivalences);}
@@ -35,7 +35,7 @@ export function recordProgramDemo(session:DemoSession,policy:DemoPolicy,reason:s
  try{return {ok:true,session:captureSyntheticProgram(session,session.snapshot.version,policy,{id,reason,occurred_at:at}) as DemoSession}}catch(error){return failure(error)}
 }
 export function conciliateDemo(session:DemoSession,policy:DemoPolicy,assignmentId:string,release:number,capacity:number,reason:string,id:string,at:string):SessionResult{
- const a=session.snapshot.assignments.find(x=>x.id===assignmentId),d=session.snapshot.distributions.find(x=>x.id===a?.distributionId),binding=session.bindings.find(x=>x.distributionId===d?.id),supply=planningDemo(session).supplies.find(x=>x.routeLineId===binding?.routeLineId);
+ const a=session.snapshot.assignments.find(x=>x.id===assignmentId),d=session.snapshot.distributions.find(x=>x.id===a?.distributionId),matches=session.bindings.filter(x=>x.distributionId===d?.id),binding=matches.length===1?matches[0]:undefined,supply=planningDemo(session).supplies.find(x=>x.routeLineId===binding?.routeLineId);
  if(!a||!d||!binding||!supply)return {ok:false,message:'Seleccione una asignación con vínculo de ejemplo vigente.'};
  try{return {ok:true,session:conciliateSyntheticUnweighed(session,session.snapshot.version,policy,{id,reason,occurred_at:at,route_line_id:supply.routeLineId,purchase_line_id:supply.purchaseItemId,expected_adjusted:supply.adjusted,capacity,changes:[{assignment_id:a.id,source_revision:d.sourceRevision,release}]}) as DemoSession}}catch{return {ok:false,message:'Conciliación rechazada: revise bloqueo, referencia, pesada y cantidades de ejemplo.'}}
 }
@@ -43,13 +43,13 @@ export function presenceDemo(session:DemoSession,policy:DemoPolicy,routeLineId:s
  try{return {ok:true,session:recordSyntheticPresence(physicalScope(session),session.snapshot.version,policy,{id,reason:'Presencia ficticia observada',occurred_at:at,route_line_id:routeLineId,evidence_ref:'observacion-sintetica',quantity}) as DemoSession}}catch(error){return failure(error)}
 }
 export function redistributeDemo(session:DemoSession,policy:DemoPolicy,distributionId:string,routeLineId:string,reason:string,id:string,at:string):SessionResult{
- const source=session.snapshot.supplies.find(s=>s.routeLineId===routeLineId),old=session.bindings.find(b=>b.distributionId===distributionId);
- if(!source||!old)return {ok:false,message:'Seleccione una distribución con saldo y una ruta ficticia.'};
+ const source=session.snapshot.supplies.find(s=>s.routeLineId===routeLineId),matches=session.bindings.filter(b=>b.distributionId===distributionId),old=matches[0];
+ if(matches.length!==1||!source||!old)return {ok:false,message:'Seleccione una distribución con saldo y una ruta ficticia.'};
  const bindings=session.bindings.map(b=>b.distributionId!==distributionId?b:{id:b.id,distributionId:b.distributionId,routeLineId,quantity:b.quantity,...(routeLineId===session.snapshot.supplies[1].routeLineId?{equivalenceId:'eq-ficticia-b'}:{})});
  try{return {ok:true,session:replaceSyntheticBindings(session,session.snapshot.version,policy,{id,reason,occurred_at:at},bindings,session.equivalences) as DemoSession}}catch(error){return failure(error)}
 }
 export function crossdockDemo(session:DemoSession,policy:DemoPolicy,assignmentId:string,quantity:number,scale:Scale,id:string,at:string):SessionResult{
- const assignment=session.snapshot.assignments.find(a=>a.id===assignmentId),binding=session.bindings.find(b=>b.distributionId===assignment?.distributionId),presence=session.flow.presence.find(p=>(p as PhysicalEvent&{route_line_id:string}).route_line_id===binding?.routeLineId);if(!presence)return {ok:false,message:'Confirme la presencia simulada de la ruta asignada antes de pesar.'};
+ const assignment=session.snapshot.assignments.find(a=>a.id===assignmentId),bindings=session.bindings.filter(b=>b.distributionId===assignment?.distributionId);if(!assignment||bindings.length!==1)return {ok:false,message:'Origen de la asignación ambiguo o no disponible; no se registra la captura.'};const binding=bindings[0],presence=session.flow.presence.find(p=>(p as PhysicalEvent&{route_line_id:string}).route_line_id===binding.routeLineId);if(!presence)return {ok:false,message:'Confirme la presencia simulada de la ruta asignada antes de pesar.'};
  const event={id,reason:'Lectura de evaluación simulada',occurred_at:at,presence_id:presence.id,assignment_id:assignmentId,quantity,scale};
  try{return {ok:true,session:recordSyntheticCrossdock(physicalScope(session),session.snapshot.version,policy,event) as DemoSession}}
  catch(error){

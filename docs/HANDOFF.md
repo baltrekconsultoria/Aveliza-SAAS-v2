@@ -142,3 +142,7 @@ Confirmada selección manual por operadores. La fixture montada prueba compatibi
 ## F56A.9 — archivo de capturas QA
 
 La demo puede archivar capturas sintéticas por separado, recuperarlas tras recargar y reconstruir listas del HMI; no hay pesada física ni ticket productivo persistido. El arranque local usa `scripts/qa/start-f56a9.ps1`. La selección múltiple/MH en UI y vínculo por asignación-origen siguen pendientes. Ver [F56A.9](F2_LIVE_56A9_CHECKPOINT.md) y CI del SHA exacto.
+
+## F56A.10 — evaluación 14/12/2026
+
+La candidata local incorpora dos rutas sintéticas explícitas y mantiene la atribución de cada captura simulada a su asignación. El build web de evaluación elimina el puente QA y funciona exclusivamente en memoria; no es una integración comercial ni una instalación productiva. Ver `docs/F2_LIVE_56A10_EVALUACION.md`. Conservar cb769917 publicado y F56A.9 como respaldo; no desplegar antes de revisar el paquete y autorizar la intervención.

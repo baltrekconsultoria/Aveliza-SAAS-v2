@@ -32,13 +32,18 @@ try{
  await evaluate(()=>{const d=[...document.querySelectorAll('details')].find(x=>x.textContent.includes('Controles de evaluación simulados'));d.open=true;[...d.querySelectorAll('label')].find(x=>x.textContent.includes('Permiso simulado')).querySelector('input').click()});
  await click('Compras');await fill('Motivo de ajuste','Evaluación QA');await fill('Ajuste de carga','25');await click('Aplicar ajuste en sesión');await contains('Diferencia frente a guía: -5');
  if(!await evaluate(()=>document.body.textContent.includes('Asignadas 25'))){
- await click('Grilla de Ventas');await fill('Jabas a distribuir','25');await click('Guardar distribución en sesión');await contains('Distribuidas 25');
- await click('Asignación de Pedidos');await fill('Camión de evaluación','QA-A');await fill('Jabas a asignar','15');await click('Asignar parte');await fill('Camión de evaluación','QA-B');await fill('Jabas a asignar','10');await click('Asignar parte');await contains('Asignadas 25');
+ await click('Grilla de Ventas');await click('Añadir segunda distribución QA');await fill('Jabas a distribuir','15');await click('Guardar distribución en sesión');
+ await evaluate(()=>{const e=document.querySelector('select[aria-label="Distribución para grilla"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'distribucion-qa-b');e.dispatchEvent(new Event('change',{bubbles:true}))});
+ await fill('Jabas a distribuir','10');await click('Guardar distribución en sesión');await click('Redistribuir selección ficticia');await contains('Distribución distribucion-qa-b: 10 jabas hacia linea-ruta-ficticia-b');await contains('Distribuidas 25');
+ await click('Asignación de Pedidos');await fill('Camión de evaluación','QA-A');await fill('Jabas a asignar','15');await click('Asignar parte');
+ await evaluate(()=>{const e=document.querySelector('select[aria-label="Distribución de evaluación"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'distribucion-qa-b');e.dispatchEvent(new Event('change',{bubbles:true}))});
+ await fill('Camión de evaluación','QA-B');await fill('Jabas a asignar','10');await click('Asignar parte');await contains('Asignadas 25');
  // Preserve the journal to emulate a committed write whose acknowledgement was lost.
 
  } else {await click('Asignación de Pedidos');await contains('QA-A');await contains('QA-B');}
  await click('Guardar programación QA');await contains('Seleccione la ruta ficticia');
  await evaluate(()=>{const e=document.querySelector('select[aria-label="Ruta QA seleccionada"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'linea-ruta-ficticia');e.dispatchEvent(new Event('change',{bubbles:true}))});
+ await evaluate(()=>{const e=document.querySelector('select[aria-label="Ruta QA segunda distribución"]');if(e){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'linea-ruta-ficticia-b');e.dispatchEvent(new Event('change',{bubbles:true}))}});
  await evaluate(()=>{const original=Storage.prototype.removeItem;Storage.prototype.removeItem=function(k){if(k==='aveliza:f56a7:qa:pending')return;return original.call(this,k)}});
  await click('Guardar programación QA');await contains('Programación guardada en PostgreSQL QA: revisión');
  await cdp('Page.reload',{});await contains('Recibo QA pendiente');await click('Consultar recibo QA');await contains('Recibo QA confirmado');
@@ -46,7 +51,9 @@ try{
  } else {await contains('Distribuidas 25');await contains('Asignadas 25');await click('Asignación de Pedidos');await contains('QA-A');await contains('QA-B');}
  {
   await click('Compras');await evaluate(()=>{const d=[...document.querySelectorAll('details')].find(x=>x.textContent.includes('Controles de evaluación simulados'));d.open=true;const c=[...d.querySelectorAll('label')].find(x=>x.textContent.includes('Permiso simulado')).querySelector('input');if(!c.checked)c.click()});
-  await fill('Jabas presentes simuladas','25');await click('Confirmar presencia simulada');await contains('Presencia ficticia: 25 jabas');
+  await fill('Jabas presentes simuladas','15');await click('Confirmar presencia simulada');await contains('Presencia ficticia: 15 jabas');
+  await evaluate(()=>{const e=document.querySelector('select[aria-label="Ruta para presencia simulada"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'linea-ruta-ficticia-b');e.dispatchEvent(new Event('change',{bubbles:true}))});
+  await fill('Jabas presentes simuladas','10');await click('Confirmar presencia simulada');await contains('Presencia ficticia: 10 jabas');
   await click('Pesadas');
   const selectBlock=async index=>evaluate(index=>{const p=document.querySelector('[aria-label="Clientes de despacho · Secuencia de evaluación"]');const b=p?.querySelectorAll('button')[index];if(!b)throw Error('missing block');b.click()},index);
   const setNumber=async(label,digit)=>{await click(label);await evaluate(digit=>{const p=document.querySelector('[aria-label="Teclado táctil numérico QA"]');const b=[...p.querySelectorAll('button')].find(x=>x.textContent.trim()===digit);if(!b)throw Error('missing digit');b.click()},digit);await evaluate(()=>{const p=document.querySelector('[aria-label="Teclado táctil numérico QA"]');[...p.querySelectorAll('button')].find(x=>x.textContent.trim()==='Confirmar').click()});};

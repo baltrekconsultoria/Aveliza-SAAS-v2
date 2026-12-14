@@ -16,8 +16,8 @@ for(const f of assets){
 }
 await copyFile(join(root,'f2-live22-demo.html'),join(root,'index.html'));
 await writeFile(join(root,'vercel.json'),JSON.stringify({headers:[{source:'/(.*)',headers:[{key:'X-Content-Type-Options',value:'nosniff'},{key:'Referrer-Policy',value:'no-referrer'},{key:'Content-Security-Policy',value:"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"}]}]},null,2));
+await writeFile(join(root,'.vercelignore'),'f2-live22-demo.html\nMANIFEST.json\n.htaccess\n.vercelignore\n');
 const files=['index.html','vercel.json',...assets.map(x=>'assets/'+x)];
 const hashes={};for(const f of files) hashes[f]=createHash('sha256').update(await readFile(join(root,f))).digest('hex');
 await writeFile(join(root,'MANIFEST.json'),JSON.stringify({sha,kind:'synthetic-evaluation-only',persistence:'none',files:hashes},null,2)+'\n');
-await writeFile(join(root,'.vercelignore'),'f2-live22-demo.html\nMANIFEST.json\n');
 console.log('F56A10_WEB_PREFLIGHT_PASS',sha,root);

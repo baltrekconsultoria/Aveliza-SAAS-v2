@@ -114,3 +114,5 @@ Cada frente actualiza su propio handoff. Para mantenimiento y operaciones remota
 F56B continuidad 12/12: Juan acredito Supabase CLI 2.117.0 sobre proyecto tvwjtuotawpamkgtiote y lectura administrativa con privilegios P07/NET09; P07 270/270 revalidados, cobertura unverified. CI 48989113345 paso adaptacion CLI sintetica PG17 en 3bfb618. Selector privado NET09 pendiente de CI. No se ha aplicado ninguna concesion ni desplegado lector; vigencia 24h desde activacion, y preservar restricciones y custodia privada. Consultar docs/F2_LIVE_56B2_CLI_PREPARACION.md.
 
 F56B/F56A.8 12/12: Roberto confirma selección manual por operadores; criterios y única intervención pendiente en docs/F2_LIVE_56B_A8_CRITERIOS.md. NET09 dry-run recibió 403 y grant no se envió; Alexis revisa acceso. P07 independiente, PRODUCTIVE cerrado.
+
+F56B 14/12: estado alojado comunicado por ChatGPT: 0 grants P07, 0 NET09 vigentes; v13 JWT. Lotes/recibo del 12/12 vencidos o sin actualidad acreditada; no reutilizar. Alexis debe aclarar 403 y vía administrativa; fuentes independientes. Actualización y acción mínima en docs/F2_LIVE_56B2_CLI_PREPARACION.md.

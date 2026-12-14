@@ -23,8 +23,8 @@ export function RouteSupplyDetails({actor,day,routeId,code,rows}:{actor:string;d
   {state.status==='error'&&<p role="status">No fue posible verificar esta ruta. Revise su sesión y concesión.</p>}
   {value&&<><p>Destino: {value.destination==='bambues'?'Bambúes':value.destination==='excluded'?'Ica o Trapiche · fuera del abastecimiento de Bambúes':'no acreditado'} · versión {value.routeVersion}.</p>
    {(value.routeStatus==='cancelled'||value.routeStatus==='annulled')&&<p>Ruta cancelada o anulada: no computa como abastecimiento.</p>}
-   <p>{value.linesHasMore?'Líneas incompletas: se muestran las primeras 50.':'Líneas de esta ruta; cobertura de jornada no acreditada.'} Cantidades previstas/observadas en ruta no acreditan recepción ni stock.</p>
-   <ul>{value.lines.map((line,i)=>{const match=rows.filter(row=>row.routeId?.toLowerCase()===routeId.toLowerCase()&&row.id.toLowerCase()===line.routeLineId.toLowerCase()&&row.routeVersion===value.routeVersion);return <li key={line.routeLineId}>Línea {i+1} · {match.length===1?match[0].product:'producto no acreditado'} · programadas {line.assignedCrates??'no informado'} · observadas en ruta {line.actualCrates??'no informado'} jabas</li>})}</ul>
+   <p>{value.linesHasMore?'Líneas incompletas: se muestran las primeras 50.':'Líneas de esta ruta; cobertura de jornada no acreditada.'} Producto de lectura de ruta, sin corte común. Cantidades previstas/observadas en ruta no acreditan recepción ni stock.</p>
+   <ul>{value.lines.map((line,i)=>{const match=rows.filter(row=>row.routeId?.toLowerCase()===routeId.toLowerCase()&&row.id.toLowerCase()===line.routeLineId.toLowerCase()&&row.routeVersion===value.routeVersion&&!row.diagnostics?.some(d=>/diverg|ausente|no sincronizada/i.test(d)));return <li key={line.routeLineId}>Línea {i+1} · {match.length===1?match[0].product:'producto no acreditado'} · programadas {line.assignedCrates??'no informado'} · observadas en ruta {line.actualCrates??'no informado'} jabas</li>})}</ul>
   </>}
  </div>;
 }

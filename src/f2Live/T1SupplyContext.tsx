@@ -4,6 +4,7 @@ import {createMinimalRouteCandidate} from '../features/warehouseT2/intF037Minima
 import {createProvisionalMinimalRouteTransport,MINIMAL_T1_RPC,type InjectedRpcClient} from '../features/warehouseT2/intF037MinimalRpcTransport';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
+import {RouteSupplyDetails} from './RouteSupplyDetails';
 
 /** Read the existing individually authorized NET-09 channel; never infer receipt or stock. */
 export function T1SupplyContext({actor,role,date}:{actor:string;role:string;date:string}){
@@ -27,6 +28,7 @@ export function T1SupplyContext({actor,role,date}:{actor:string;role:string;date
  },[actor,role,date,attempt]);
  return <section className="mt-1 text-xs" aria-label="Abastecimiento T1 de la jornada"><p className="font-bold">Abastecimiento T1 · {state.status==='loading'?'consultando':state.status==='ready'?`${state.routes} rutas visibles${state.partial?' · parcial':''}`:state.status==='error'?'consulta no disponible':state.status==='date_required'?'seleccione 01/12/2026 para esta evaluación':'sin alcance acreditado'}</p>
   {state.status==='ready'&&<><p>Programación de rutas autorizadas; no acredita recepción, compra completa ni stock. {state.partial?'Consulta limitada a la primera página.':'Cobertura limitada a las concesiones vigentes.'}</p>{state.rows.length===0?<p>No hay líneas de ruta visibles en esta consulta; esto no acredita que no existan rutas ni que el acceso esté vigente.</p>:<div className="mt-1 flex max-w-full gap-2 overflow-x-auto">{state.rows.map(row=><article key={row.id} className="min-w-56 rounded border border-slate-600 bg-slate-950 px-2 py-1"><b>{row.supplier} · {row.product}</b><p>Tipo de ave: no informado</p><p>{row.crates===null?'Jabas programadas: no informadas':`Jabas programadas en ruta: ${row.crates}`}</p><p>Ruta {row.route} · compra {row.order}</p></article>)}</div>}<p>La recepción física no está acreditada.</p></>}
+  {state.status==='ready'&&[...new Map<string,string>(state.rows.flatMap(row=>row.routeId?[[row.routeId,row.route] as [string,string]]:[])).entries()].map(([routeId,code])=><div key={routeId}><RouteSupplyDetails actor={actor} day={date} routeId={routeId} code={code}/></div>)}
   {state.status==='error'&&<p>No se pudo consultar T1; revise sesión, concesiones y conexión. No se muestran datos de reemplazo. <button type="button" className="rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Reintentar T1</button></p>}
  </section>;
 }

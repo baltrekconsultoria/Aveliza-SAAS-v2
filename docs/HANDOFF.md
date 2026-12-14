@@ -146,3 +146,7 @@ La demo puede archivar capturas sintéticas por separado, recuperarlas tras reca
 ## F56A.10 — evaluación 14/12/2026
 
 La candidata local incorpora dos rutas sintéticas explícitas y mantiene la atribución de cada captura simulada a su asignación. El build web de evaluación elimina el puente QA y funciona exclusivamente en memoria; no es una integración comercial ni una instalación productiva. Ver `docs/F2_LIVE_56A10_EVALUACION.md`. Conservar cb769917 publicado y F56A.9 como respaldo; no desplegar antes de revisar el paquete y autorizar la intervención.
+
+## Lecturas conectadas — 14/12
+
+`c5869c1` publicado y verificado; Juan confirmó siete rutas NET-09. P07 respondió 504 porque el servidor comprobaba los permisos secuencialmente; Data prepara la corrección. La siguiente candidata permite consultar el destino y las líneas de una ruta ya autorizada, sin asumir recepción ni disponibilidad. La persistencia y captura física PRODUCTIVE siguen sin contrato habilitado; las capturas QA no son movimientos reales.

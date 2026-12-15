@@ -73,5 +73,15 @@ try{
  await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'hardware');assert.equal(saved.captures[0].physical.stability,'not_verified');assert.equal(saved.captures[0].physical.operatorConfirmed,true);assert.ok(saved.captures[0].physical.samples>=6);
  await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');await act(async()=>setView('weighing'));await click('Seleccionar CLIENTE-QA');assert.match(text(),/PESADA FÍSICA · 2 jabas/);
  up=false;for(let i=0;i<4;i++)await act(async()=>{await wait(500)});assert.match(text(),/sin conexión/);assert.ok(find('Registrar pesada física').disabled);
- console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover; supervised physical capture');
+ // Compras: ajuste de carga frente a la guia, persistido; orden de salida de camiones
+ physical=false;globalThis.fetch=async()=>{throw Error('unexpected network')};await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign(2);
+ await act(async()=>setView('purchases'));await act(async()=>{await wait(60)});
+ const loadLine=document.querySelector('select[aria-label="Línea de carga"]');assert.ok(loadLine,'load lines');await setValue(loadLine,[...loadLine.options].find(o=>o.value).value);await setValue(document.querySelector('input[aria-label="Jabas cargadas"]'),'4');await click('Registrar ajuste');assert.match(text(),/Indique el motivo/);
+ await setValue(document.querySelector('select[aria-label="Tipo de jaba de la carga"]'),'JA');await setValue(document.querySelector('input[aria-label="Motivo del ajuste"]'),'diferencia en carga');await click('Registrar ajuste');assert.match(text(),/DIFERENCIA · diferencia en carga/);
+ await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Nueva referencia de tráiler"]'),'CAMION-2');await click('Agregar tráiler');
+ await act(async()=>{document.querySelector('button[aria-label="Retrasar salida de CAMION-QA"]').click();await wait(20)});
+ await click('Consultar revisión');await click('Guardar evaluación');assert.deepEqual(saved.trailers,['CAMION-2','CAMION-QA']);assert.equal(saved.loadAdjustments[0].guideCrates,5);assert.equal(saved.loadAdjustments[0].crates,4);assert.equal(saved.plans[0].position,1);
+ await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');await act(async()=>setView('purchases'));await act(async()=>{await wait(60)});assert.match(text(),/DIFERENCIA · diferencia en carga/);
+ await act(async()=>setView('weighing'));assert.match(text(),/Salida 2 · tráiler CAMION-QA/);
+ console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover; supervised physical capture; load adjustment and truck order');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

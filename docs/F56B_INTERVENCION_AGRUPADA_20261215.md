@@ -96,5 +96,16 @@ Persistencia solo de evaluación; revocación según snapshot de sentencia (una 
 ## Pendientes de cierre
 
 - Criterio funcional (Roberto): aceptación provisional de Cantidad nula con M/H informados.
-- Antes de operación productiva: restricción Bambúes validada en servidor (hoy solo cliente).
-- Balanzas físicas: contrato HW01, simulador y `build:qa-hardware` pasan. Faltan, en orden: laboratorio Windows con la balanza real (TI y operador), conectar el proveedor TCP de solo lectura a Pesadas, aceptar en servidor el origen físico diferenciado del simulado, y autorización con plan de vuelta atrás (`docs/handoff/F2_SCALES.md`). Sin activación.
+- Aplicado `20261215240000` (Bambúes, rutas canceladas y versión validadas en servidor; `hardware_scope` vacío; reversión `...rollback.sql`).
+- Balanzas físicas: panel preparado y desactivado; ver `docs/F2_BALANZA_FISICA_PRUEBA.md`.
+
+## Contraste con las cuatro vistas (15/12)
+
+Cubierto en evaluación: compras y rutas con ajuste de carga frente a guía y tipo de jaba; grilla de demanda con distribución y pendiente en jabas; asignación por pedido y parcial, orden de salida de camiones y de atención; pesadas con origen, simulación, tickets y guardado.
+
+No implementado, con lo que necesita:
+- Zona de entrega y asignación por zona: lectura acreditada de la zona del cliente.
+- Recepción certificada, disponibilidad, stock/Almacén y capacidad del camión: reglas de negocio (A03, A04, capacidad).
+- Redistribuir o cambiar el pedido comercial, sustituciones, devoluciones, anulaciones y cierre de despacho: reglas de negocio.
+- Lista de cola 1–7, tara, redondeos, lectura estable y campos del ticket: definición con el pesador (D04–D06).
+- Operación definitiva: jornada fija 01/12, concesiones que vencen el 23/12 y guardado solo de evaluación; requieren autorización productiva.

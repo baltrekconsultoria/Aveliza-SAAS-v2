@@ -90,6 +90,10 @@ jobs:
       - run: npx tsx scripts/qa/f2EvaluationPersistence.qa.mjs
       - run: npx tsx scripts/qa/f2EvaluationWorkspace.qa.mjs
       - run: npx tsx scripts/qa/f2WeighingFlow.qa.mjs
+      - run: npx tsx scripts/qa/f2IntegratedOrders.qa.mjs
+      - run: npx tsx scripts/qa/f2DaySupply.qa.mjs
+      - run: npx tsx scripts/qa/f2CommercialComponents.qa.mjs
+      - run: npx tsx scripts/qa/f2SalesDemandGrid.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi

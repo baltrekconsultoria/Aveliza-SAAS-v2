@@ -80,15 +80,21 @@ Persistencia solo de evaluación; revocación según snapshot de sentencia (una 
 - Interfaz: Pesadas explica los prerrequisitos (asignación, selección, lecturas simuladas); Asignación de pedidos muestra los pasos y un acceso a Pesadas.
 - Defecto corregido: tras renovar el token la revisión se perdía y «Consultar» solo funcionaba con sesión vacía, por lo que no se podía guardar con cambios sin guardar. Ahora «Consultar revisión» no sustituye la sesión en memoria y habilita Guardar.
 - Restricción Bambúes: sigue verificándose solo en cliente; el trigger del servidor no puede leer rutas T1 sin ampliar permisos, por lo que no se añadió.
-- Pedidos M/H: una línea con Macho y Hembra informados (enteros, suma > 0), unidad JABAS/UND y Cantidad general 0 o no informada es asignable manualmente, hasta M+H jabas y con tope M/H por componente. Si la asignación cubre M+H se precarga el desglose del pedido; no hay conversiones ni cambios al pedido. Se mantiene el rechazo de Cantidad positiva junto con M/H positivos (inconsistencia), unidad no acreditada, componentes sin informar y excesos. La prueba `f2WeighingFlow` cubre Cantidad, M/H con Cantidad 0 y M/H con Cantidad no informada: asignación, origen Bambúes, pesada simulada, guardado y recuperación.
+- Pedidos M/H: una línea con Macho y Hembra informados (enteros, suma > 0), unidad JABAS y Cantidad general 0 o no informada es asignable manualmente, hasta M+H jabas y con tope M/H por componente. Si la asignación cubre M+H se precarga el desglose del pedido; no hay conversiones ni cambios al pedido. Se mantiene el rechazo de Cantidad positiva junto con M/H positivos (inconsistencia), unidad no acreditada, componentes sin informar y excesos. La prueba `f2WeighingFlow` cubre Cantidad, M/H con Cantidad 0 y M/H con Cantidad no informada: asignación, origen Bambúes, pesada simulada, guardado y recuperación.
 - Límite acumulado: `lineLimits.ts` suma las asignaciones por pedido y línea contra Cantidad (JABAS) o M+H, y los componentes M y H por separado. Se aplica al crear, ajustar jabas, cambiar desglose y recuperar (la recuperación falla cerrada si excede). Solo se compara en JABAS.
 - UND y JABAS no son equivalentes (INT03 y F2_LIVE_38: no se convierte UND a jabas sin correspondencia acreditada). Una línea M/H en UND se rechaza con ese motivo; las líneas M/H asignables exigen unidad JABAS.
 - Criterio pendiente de confirmación funcional (Roberto): se acepta provisionalmente, solo para evaluación, Cantidad nula con M/H informados; un nulo no prueba campo vacío en origen.
-- Pendiente antes de operación productiva: restricción Bambúes validada en servidor (hoy solo cliente).
-- Habilitación de Roberto: mismo mecanismo (concesiones P07/NET09 por perfil y alcance de evaluación), con su propia identidad; plantilla privada fuera de Git a la espera del UUID de su perfil, autorización y vigencia.
-- Balanzas físicas: sin cambios ni activación; condiciones previas en `docs/handoff/F2_SCALES.md` (laboratorio Windows, autorización vigente y plan de reversión).
-- Compatibilidad del rol `administrator` (verificado en definiciones efectivas, solo lectura): pedidos P07, persistencia de evaluación y pantallas, compatibles. NET09 no: `net09_t1_private.verified_actor` exige `net09_viewer`; sin un cambio de servidor no hay rutas T1, orígenes ni verificación Bambúes. Candidato `20261215230000` preparado, no aplicado ni probado en base; requiere autorización expresa.
-- Compras consolidadas: la función efectiva `net09_t1_private.list_purchase_items` tiene identidad, fecha (02/12) y vencimiento (04/12) fijos, así que hoy deniega a todos. La integración de `626fc20` no puede considerarse operativa; el abastecimiento visible es el de rutas T1.
 - Corregido: en la app publicada las líneas de ruta nunca llegaban al editor de orígenes (solo las pruebas las inyectaban). Pesadas consulta ahora T1 y entrega las líneas al editor.
-- Balanzas: contrato HW01 (`qa:warehouse-t2-local-tcp-hardware`), simulador y `build:qa-hardware` pasan en este HEAD; falta la prueba de laboratorio Windows. Sin cambios ni activación.
-- Vigencia de concesiones sin cambios (vence 16/12/2026 15:00 UTC); la ampliación al 23/12 espera la confirmación de Data.
+
+## Habilitación de Roberto y vigencia (autorizada 15/12; aplicada)
+
+- Roberto (rol administrator sin cambios): 270 concesiones P07, 7 NET09 y alcance propio de evaluación del 01/12; no se copiaron evaluaciones de otros usuarios.
+- Concesiones y alcances de Juan y Roberto vigentes hasta el 23/12/2026 23:59 Lima.
+- Aplicados `20261215230000` (NET09 para administrator con concesión vigente) y `20261215231000` (compras consolidadas limitadas a las concesiones individuales, sin identidad, fecha ni vencimiento fijos). Prueba `tests/f56a1/net09_access.sql` en PG17. Una sola transacción; membresías restituidas; 99 migraciones sin cambios. Vuelta atrás documentada en `AVELIZA_PRIVATE`.
+- Verificado por consulta: conteos, propietario y permisos de función, y datos visibles (7 rutas, 5 de destino Bambúes, 8 líneas de compra). No verificado: sesión web real de Roberto; su QA funcional es esa comprobación.
+
+## Pendientes de cierre
+
+- Criterio funcional (Roberto): aceptación provisional de Cantidad nula con M/H informados.
+- Antes de operación productiva: restricción Bambúes validada en servidor (hoy solo cliente).
+- Balanzas físicas: contrato HW01, simulador y `build:qa-hardware` pasan. Faltan, en orden: laboratorio Windows con la balanza real (TI y operador), conectar el proveedor TCP de solo lectura a Pesadas, aceptar en servidor el origen físico diferenciado del simulado, y autorización con plan de vuelta atrás (`docs/handoff/F2_SCALES.md`). Sin activación.

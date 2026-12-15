@@ -47,6 +47,17 @@ Cierre inmediato: `f56b-eval-scope-close-20261215.sql` y revocación de las conc
 - Vigencia hasta 23/12 23:59 Lima: propuesta de Data, **no aplicada** hasta confirmación.
 - Pendiente: prueba de guardado/recuperación/recibo desde la aplicación con la sesión de Juan.
 
+## Recorrido E2E de evaluación (15/12/2026, `2760297`, CI 49590712491 SUCCESS)
+
+Ya existían: lectura de pedidos verificados, asignación manual por tráiler con M/H, historial, ajustes, pesadas simuladas con progreso, tickets simulados por asignación y guardado/recuperación. Se añadió lo que faltaba conectar:
+
+- **Orígenes manuales múltiples** por asignación (`PlanOriginsEditor`, `planOrigins.ts`): líneas de ruta T1 con jabas y M/H por origen; suma ≤ asignación (jabas, M, H) y ≤ jabas previstas de la línea; la ruta debe verificarse como destino Bambúes (Ica/Trapiche o destino no acreditado se rechazan; cancelada/anulada y cambio de versión también).
+- **Pesada ↔ asignación ↔ origen**: cada captura simulada guarda `originId`/`originLabel` (obligatorio elegir si hay varios; tope por origen) y se lista por origen; la captura sigue siendo `simulator`, inmutable en servidor.
+- **Persistencia**: los orígenes viajan en la clave `origins` de la sesión (servidor no la valida; el vínculo de capturas sí es inmutable). Restauración estricta y falla cerrada.
+- Tickets: continúan siendo vista derivada de las capturas persistidas; no hay numeración ni impresión oficial.
+- Pruebas: `planOrigins.qa.ts`, QA montadas de persistencia y espacio de trabajo, `tsc`. Deploy `avelizafase2.vercel.app` verificado por hashes; reversión al `dpl_HdkHvVxygU1gxAWLNQ4W2jZdq7CW`.
+- Fuera de alcance: balanzas físicas, movimientos físicos, escrituras T1/SharePoint, compras v2.
+
 ## Cierre y custodia
 
 Cierre del alcance: marcar la fila de `f2_eval_private.actor_scope` como revocada (SQL privado). Desactivación del frontend: redespliegue con la variable en `false` o rollback Vercel. `session_history` conserva cada revisión; no hay desinstalador.

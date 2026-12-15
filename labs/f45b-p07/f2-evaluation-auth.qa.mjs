@@ -19,6 +19,7 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   console.log('EVAL_STAGE_AFTER_INSTALL');
   assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
   console.log('EVAL_ROLE_ATTRIBUTES_PASS');
+  console.log('EVAL_SYNTHETIC_MEMBERSHIP',sql(`select m.admin_option::text||','||m.inherit_option::text||','||m.set_option::text||','||g.rolname from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member join pg_roles g on g.oid=m.grantor where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer' order by g.rolname`));
   assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer'`),'t');
   console.log('EVAL_INSTALLER_MEMBERSHIP_PASS');
   assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');

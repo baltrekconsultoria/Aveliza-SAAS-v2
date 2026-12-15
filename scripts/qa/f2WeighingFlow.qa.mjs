@@ -31,7 +31,7 @@ try{
   await fresh(data);assert.match(text(),/Cree una asignación/);
   await prepare();await assign(5);assert.match(text(),/Asignación de 5 jabas preparada/,name);
   await act(async()=>setView('weighing'));
-  assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.doesNotMatch(text(),/Sin cliente marcado/);
+  assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.match(text(),/Pulse «Seleccionar»/);await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/Sin cliente marcado/);
   // Origen manual (destino Bambúes verificado por contrato de ruta)
   await setValue(document.querySelector('select[aria-label="Línea de ruta de origen"]'),'row-qa');await setValue(document.querySelector('input[aria-label="Jabas del origen"]'),'5');
   if(sexed){await setValue(document.querySelector('input[aria-label="Machos del origen"]'),'3');await setValue(document.querySelector('input[aria-label="Hembras del origen"]'),'2')}
@@ -46,7 +46,7 @@ try{
   if(sexed){assert.equal(saved.plans[0].male,3);assert.equal(saved.plans[0].female,2)}
   await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});
   await click('Consultar y recuperar');await act(async()=>setView('weighing'));
-  assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
+  await click('Seleccionar CLIENTE-QA');assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
  }
  console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

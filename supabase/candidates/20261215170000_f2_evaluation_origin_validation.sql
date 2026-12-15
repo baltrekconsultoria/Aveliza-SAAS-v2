@@ -64,8 +64,11 @@ end $$;
 
 create function f2_eval_private.origins_trigger() returns trigger
 language plpgsql set search_path='' as $$
+declare previous jsonb;
 begin
- perform f2_eval_private.validate_origins(case when tg_op='UPDATE' then old.payload end,new.payload);
+ -- An upsert fires the INSERT trigger first, so read the stored revision explicitly.
+ select payload into previous from f2_eval_private.session_current where actor=new.actor and day=new.day;
+ perform f2_eval_private.validate_origins(previous,new.payload);
  return new;
 end $$;
 revoke all on function f2_eval_private.validate_origins(jsonb,jsonb),f2_eval_private.origins_trigger() from public,anon,authenticated;

@@ -1,11 +1,11 @@
-// Candidate 4959584fffc10eceae8543b8bc9da953d2a7cef1, disposable stack only.
+// Candidate 769af6839d66daa86bb719715ad2afb6f76aab86, disposable stack only.
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 export async function testEvaluationBoundary({sql,request,anon,a,b}) {
-  const path='labs/f45b-p07/f2-evaluation-4959584.sql';
-  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'2d2160ae92d67245aa67f1c79a9c098cbc206493','CANDIDATE_DRIFT');
+  const path='labs/f45b-p07/f2-evaluation-769af68.sql';
+  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'bb895bd9061e751447d7798fa8105b84a6d98dec','CANDIDATE_DRIFT');
   sql(readFileSync(path,'utf8'));
   sql(`insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('${a.id}','2026-12-01',clock_timestamp()+interval '1 hour'); notify pgrst,'reload schema';`);
   await new Promise(resolve=>setTimeout(resolve,1200));
@@ -19,6 +19,9 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   r=await call('save',{...save,p_payload:{...payload,trailers:[{id:'changed'}]}});assert.ok(r.status>=400);
   r=await call('load',day);assert.equal(r.status,200);assert.equal(r.value.revision,1);
   r=await call('receipt',{...day,p_request:requestId});assert.equal(r.status,200);assert.equal(r.value.found,true);
+  sql(`update persist07_sales_api.individual_read_grants set revoked_at=clock_timestamp() where profile_id='${a.id}'`);
+  for(const result of [await call('load',day),await call('save',save),await call('receipt',{...day,p_request:requestId})]) assert.ok(result.status>=400);
+  sql(`update persist07_sales_api.individual_read_grants set revoked_at=null where profile_id='${a.id}'`);
   for(const result of [await call('load',day,b.token),await call('load',{p_day:'2026-12-02'}),await call('load',day,anon),await call('receipt',{...day,p_request:requestId},b.token)]) assert.ok(result.status>=400);
   sql(`update p07_verified_scope.order_grants set revoked_at=clock_timestamp() where profile_id='${a.id}' and header_id='101' and delivery_date='2026-12-01'`);
   for(const result of [await call('load',day),await call('save',save),await call('receipt',{...day,p_request:requestId})]) assert.ok(result.status>=400);

@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {testEvaluationBoundary} from './f2-evaluation-auth.qa.mjs';
 const api=new URL(process.env.API_URL??''),db=new URL(process.env.DB_URL??'');
 const service=process.env.SERVICE_ROLE_KEY,anon=process.env.ANON_KEY;
 if(process.env.F48B_LOCAL_STACK!=='yes'||api.protocol!=='http:'||api.hostname!=='127.0.0.1'||db.hostname!=='127.0.0.1'||db.pathname!=='/postgres'||!service||!anon)throw Error('LOCAL_STACK_REQUIRED');
@@ -27,6 +28,7 @@ try{
  const list=(token,cursor=null)=>request('/rest/v1/rpc/p07_verified_order_granted_ids_v1',{p_delivery_date:'2026-12-01',p_after_header_id:cursor},anon,token);
  let r=await check(a.token,'101');assert.equal(r.status,200);assert.equal(r.value,false);
  sql(`insert into persist07_sales_api.individual_read_grants(profile_id) values ('${a.id}')`);
+ await testEvaluationBoundary({sql,request,anon,a,b});
  r=await check(a.token,'101');assert.equal(r.status,200);assert.equal(r.value,true);
  for(const x of [await check(b.token,'101'),await check(a.token,'102'),await check(a.token,'101','2026-12-02')]){assert.equal(x.status,200);assert.equal(x.value,false)}
  r=await list(a.token);assert.equal(r.status,200);assert.deepEqual(r.value,{ids:['101'],has_more:false,next_cursor:null});
@@ -70,5 +72,10 @@ try{
  assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002') and revoked_at is null"),'2');
  execFileSync('psql',[...args,'-v',`before_json=${JSON.stringify(actualBefore)}`],{input:readFileSync('labs/f51b/p07-reverse.sql','utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']});
  assert.equal(sql("select count(*) from p07_verified_scope.order_grants where header_id in ('2001','2002') and revoked_at is not null"),'2');
+ sql(`update p07_verified_scope.order_grants set revoked_at=null,expires_at=clock_timestamp()+interval '1 hour' where profile_id='${a.id}' and header_id='101'`);
+ sql(`update persist07_sales_api.individual_read_grants set revoked_at=null where profile_id='${a.id}'`);
+ let logout=await fetch(new URL('/auth/v1/logout',api),{method:'POST',headers:{apikey:anon,Authorization:`Bearer ${a.token}`}});
+ assert.ok(logout.status>=200&&logout.status<300);
+ const loggedOut=await request('/rest/v1/rpc/f2_eval_session_load',{p_day:'2026-12-01'},anon,a.token);assert.ok(loggedOut.status>=400);
  console.log('F48B_LOCAL_AUTH_POSTGREST_SCOPE_PASS');
 }catch{console.error('F48B_LOCAL_AUTH_POSTGREST_SCOPE_FAIL');process.exitCode=1}

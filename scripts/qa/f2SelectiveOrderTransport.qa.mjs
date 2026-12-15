@@ -12,7 +12,9 @@ try{
  const port={enabled:true,actor,session:async()=>session,invoke:async body=>{calls.push(body);if(body.header_id)return body.header_id==='2'?{status:409,data:null}:{status:200,data:order(body.header_id)};return {status:200,data:body.cursor?page(['2'],null):page(['10'],'10')}}};
  let result=await readSelectiveOrders({...port,enabled:false},day,signal,3);assert.deepEqual(result,{ok:false,reason:'disabled'});assert.equal(calls.length,0);
  result=await readSelectiveOrders(port,day,signal,3);assert.equal(result.ok,true);assert.deepEqual(result.orders.map(x=>x.id),['10']);assert.equal(result.rejected,1);assert.equal(result.coverage,'partial');assert.deepEqual(calls[1],{delivery_date:day,cursor:'10'});assert.deepEqual(calls[2],{header_id:'10',delivery_date:day});
- calls=[];result=await readSelectiveOrders(port,day,signal,1);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,1);
+ calls=[];result=await readSelectiveOrders(port,day,signal,1);assert.equal(result.coverage,'partial');assert.equal(result.listTruncated,true);assert.equal(result.orders.length,1);
+ result=await readSelectiveOrders(port,day,signal,1,undefined,null,['2']);assert.deepEqual(result,{ok:false,reason:'error'});
+ result=await readSelectiveOrders(port,day,signal,1,undefined,null,['1']);assert.deepEqual(result,{ok:false,reason:'denied'});
  const fortyOne=Array.from({length:41},(_,i)=>String(100+i));let detailCalls=0;
  const bounded={...port,invoke:async body=>body.header_id?(detailCalls++,{status:200,data:order(body.header_id)}):{status:200,data:page(fortyOne,null)}};
  const progress=[];result=await readSelectiveOrders(bounded,day,signal,3,p=>progress.push(p));assert.equal(result.ok,true);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,40);assert.equal(result.nextCursor,'139');assert.equal(result.hasMore,true);assert.equal(detailCalls,40);assert.deepEqual(progress[0],{candidates:41,batchTotal:40,checked:0,verified:0,rejected:0});assert.equal(progress.at(-1).checked,40);

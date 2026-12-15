@@ -5,7 +5,7 @@ import type {SalesOrder} from './SalesRead';
 type Session={actor:string;token:string};
 type Reply={status:number;data:unknown};
 export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
-type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean;nextCursor:string|null;hasMore:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
+type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean;nextCursor:string|null;hasMore:boolean;listTruncated:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
 export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;batchTotal:number;checked:number;verified:number;rejected:number})=>void,afterId:string|null=null,requiredIds:readonly string[]=[]):Promise<Result>{
@@ -29,8 +29,10 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    if(!last||parsed.nextCursor!==last||seenCursors.has(parsed.nextCursor))return fail('error');
    seenCursors.add(parsed.nextCursor);cursor=parsed.nextCursor;
   }
-  if(cursor!==null)coverage='partial';
-  if(requiredIds.some(id=>!ids.includes(id)))return fail('denied');
+  const listTruncated=cursor!==null;if(listTruncated)coverage='partial';
+  const missing=requiredIds.filter(id=>!ids.includes(id));
+  if(missing.some(id=>listTruncated&&last!==null&&id>last))return fail('error');
+  if(missing.length)return fail('denied');
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
   const detailLimit=40,remaining=ids.filter(id=>afterId===null||id>afterId),batch=remaining.slice(0,detailLimit);if(afterId!==null||ids.length>detailLimit)coverage='partial';
   const orders:SalesOrder[]=[];let rejected=0,interrupted=false,lastProcessed=afterId;
@@ -49,6 +51,6 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   }
   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
   const hasMore=interrupted||remaining.length>batch.length;
-  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted,nextCursor:lastProcessed,hasMore};
+  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted,nextCursor:lastProcessed,hasMore,listTruncated};
  }catch{return fail(signal.aborted?'cancelled':'error');}
 }

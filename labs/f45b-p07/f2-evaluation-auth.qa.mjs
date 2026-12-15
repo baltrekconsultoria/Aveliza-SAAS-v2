@@ -1,20 +1,23 @@
-// Candidate 1392a07a5b6220b8e9dbe47f986c10bc8b972bed, disposable stack only.
+// Candidate d1eed01f48ee0218e5f2bc39e8d6005f5b7daeaf, disposable stack only.
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 export async function testEvaluationBoundary({sql,request,anon,a,b}) {
-  const path='labs/f45b-p07/f2-evaluation-1392a07.sql';
-  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'31515a480c64d615491ad1babc1d86185b40dcec','CANDIDATE_DRIFT');
+  const path='labs/f45b-p07/f2-evaluation-d1eed01.sql';
+  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'75608b4f26080e40fbeb16a661962b04d01b3210','CANDIDATE_DRIFT');
+  // Synthetic installer approximates known role attributes; its grant options
+  // are explicit test prerequisites, not evidence of hosted privileges.
+  sql(`create role f2_fixture_installer nologin nosuperuser createrole bypassrls; grant create on database postgres to f2_fixture_installer; grant usage,create on schema public to f2_fixture_installer with grant option; grant usage on schema persist07_sales_api to f2_fixture_installer with grant option; grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_fixture_installer with grant option`);
   console.log('EVAL_STAGE_BEFORE_INSTALL');
-  try { sql(readFileSync(path,'utf8')); } catch (e) {
+  try { sql(`set session authorization f2_fixture_installer;\n${readFileSync(path,'utf8')}\nreset session authorization;`); } catch (e) {
     const message=String(e.stderr??'');
     const kind=message.match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE';
     console.error('EVAL_SYNTHETIC_INSTALL_ERROR',kind.slice(0,180)); throw e;
   }
   console.log('EVAL_STAGE_AFTER_INSTALL');
   assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
-  assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname=current_user`),'t');
+  assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer'`),'t');
   assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');
   assert.equal(sql(`select (not has_schema_privilege('authenticated','f2_eval_private','USAGE') and not has_table_privilege('f2_eval_executor','p07_verified_scope.order_grants','SELECT') and not has_table_privilege('f2_eval_executor','auth.sessions','SELECT'))`),'t');
   console.log('EVAL_STAGE_OWNER_CHECKS_PASS');

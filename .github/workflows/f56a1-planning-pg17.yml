@@ -67,6 +67,12 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h 127.0.0.1 -U postgres -d net09 -X -v ON_ERROR_STOP=1 -f tests/f56a1/net09_access.sql
+      - name: Physical capture and Bambues origin validation
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          createdb -h 127.0.0.1 -U postgres physical
+          psql -h 127.0.0.1 -U postgres -d physical -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_physical.sql
   transport:
     runs-on: ubuntu-latest
     steps:
@@ -87,6 +93,8 @@ jobs:
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi
+      - run: npm run qa:warehouse-t2-local-tcp-hardware
+      - run: npx tsx src/features/warehouseT2/hardwareQaTrial.qa.ts
   mounted_qa:
     runs-on: ubuntu-latest
     env:

@@ -17,7 +17,13 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
    for(let i=0;i<ids.length&&active;i+=100){
     const {data,error}=await supabase.functions.invoke('f2-delivery-zones-read',{body:{delivery_date:day,header_ids:ids.slice(i,i+100)}}).catch(()=>({data:null,error:true}));
     const page=error?null:parseZones(data,day);
-    if(!page){if(active)setProblem('No se pudieron consultar las zonas de entrega. Los pedidos siguen disponibles sin agrupar.');return;}
+    if(!page){
+     // The function answers with a short cause code and no data; showing it allows diagnosis from a screenshot.
+     const context=(error as {context?:{json?:()=>Promise<{code?:unknown}>}}|null)?.context;
+     const code=await context?.json?.().then(body=>typeof body.code==='string'&&/^[a-z0-9_]{1,60}$/.test(body.code)?body.code:null).catch(()=>null);
+     if(active)setProblem('No se pudieron consultar las zonas de entrega'+(code?' (causa: '+code+')':'')+'. Los pedidos siguen disponibles sin agrupar.');
+     return;
+    }
     page.forEach((v,k)=>found.set(k,v));
    }
    if(active)setZones(found);

@@ -6,18 +6,25 @@ import assert from 'node:assert/strict';
 export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   const path='labs/f45b-p07/f2-evaluation-1392a07.sql';
   assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'31515a480c64d615491ad1babc1d86185b40dcec','CANDIDATE_DRIFT');
-  sql(readFileSync(path,'utf8'));
+  console.log('EVAL_STAGE_BEFORE_INSTALL');
+  try { sql(readFileSync(path,'utf8')); } catch (e) {
+    const message=String(e.stderr??'');
+    const kind=message.match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE';
+    console.error('EVAL_SYNTHETIC_INSTALL_ERROR',kind.slice(0,180)); throw e;
+  }
+  console.log('EVAL_STAGE_AFTER_INSTALL');
   assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
   assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname=current_user`),'t');
   assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');
   assert.equal(sql(`select (not has_schema_privilege('authenticated','f2_eval_private','USAGE') and not has_table_privilege('f2_eval_executor','p07_verified_scope.order_grants','SELECT') and not has_table_privilege('f2_eval_executor','auth.sessions','SELECT'))`),'t');
+  console.log('EVAL_STAGE_OWNER_CHECKS_PASS');
   sql(`insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('${a.id}','2026-12-01',clock_timestamp()+interval '1 hour'); notify pgrst,'reload schema';`);
   await new Promise(resolve=>setTimeout(resolve,1200));
   const call=(name,body,token=a.token)=>request(`/rest/v1/rpc/f2_eval_session_${name}`,body,anon,token);
   const day={p_day:'2026-12-01'},requestId='72000000-0000-4000-8000-000000000001';
   const payload={plans:[{id:'a',orderId:'101',lineId:'l',crates:5}],captures:[],history:[],trailers:[]};
   const save={...day,p_expected:0,p_request:requestId,p_payload:payload};
-  let r=await call('load',day);assert.equal(r.status,200);assert.equal(r.value.revision,0);
+  let r=await call('load',day);if(r.status!==200)console.error('EVAL_SYNTHETIC_LOAD_STATUS',r.status,r.value?.code??'unknown');assert.equal(r.status,200);assert.equal(r.value.revision,0);
   r=await call('save',save);assert.equal(r.status,200);assert.equal(r.value.revision,1);assert.equal(r.value.replayed,false);
   r=await call('save',save);assert.equal(r.status,200);assert.equal(r.value.replayed,true);
   r=await call('save',{...save,p_payload:{...payload,trailers:[{id:'changed'}]}});assert.ok(r.status>=400);

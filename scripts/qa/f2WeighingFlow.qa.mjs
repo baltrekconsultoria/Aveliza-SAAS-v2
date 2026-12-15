@@ -4,42 +4,49 @@ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});for(const
 const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client');const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});let root,client;
 try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;const {SalesWorkspace}=await server.ssrLoadModule('/src/f2Live/SalesWorkspace.tsx');
- const actor='00000000-0000-4000-8000-000000000001',day='2026-12-01',line='00000000-0000-4000-8000-000000000003',current={user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'};
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),actor=id(1),day='2026-12-01',line=id(3),route=id(7),current={user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'};
  supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
- let saved=null,revision=0;
- supabase.rpc=(name,args)=>({abortSignal:async()=>name==='f2_eval_session_load'?{data:{mode:'evaluation',day,revision,payload:saved},error:null,status:200}:name==='f2_eval_session_save'?(saved=args.p_payload,revision++,{data:{mode:'evaluation',revision,replayed:false},error:null,status:200}):{data:null,error:{code:'unexpected'},status:500}});
- Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(_,{body})=>body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:[{header_id:'1',sales_status:'confirmed'}]}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:'1',display_label:'PED-QA',customer_name:'CLIENTE-QA',sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:[{id:line,product_name:'PRODUCTO-QA',supplier_name:null,bird_type:null,unit:'JABAS',quantity:5,male_quantity:0,female_quantity:0,presale_quantity:null}]}}}}});
+ let saved=null,revision=0,lineData={};
+ supabase.rpc=(name,args)=>({abortSignal:async()=>name==='f2_eval_session_load'?{data:{mode:'evaluation',day,revision,payload:saved},error:null,status:200}:name==='f2_eval_session_save'?(saved=args.p_payload,revision++,{data:{mode:'evaluation',revision,replayed:false},error:null,status:200}):name==='t1_ro_route_supply_v1'?{status:200,error:null,data:{routeId:route,purchaseOrderId:id(8),routeDate:day,routeStatus:'scheduled',routeVersion:2,destinationId:'9f014d6e-6291-42af-881d-5c583944a275',lines:[{routeLineId:id(9),purchaseOrderItemId:id(10),assignedCrates:0,actualCrates:null}],linesHasMore:false}}:{data:null,error:{code:'unexpected'},status:500}});
+ Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(_,{body})=>body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:[{header_id:'1',sales_status:'confirmed'}]}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:'1',display_label:'PED-QA',customer_name:'CLIENTE-QA',sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:[{id:line,product_name:'PRODUCTO-QA',supplier_name:null,bird_type:null,unit:'JABAS',presale_quantity:null,...lineData}]}}}}});
+ const row={id:'row-qa',unitId:null,tripId:null,plate:null,trailer:null,order:'OC-QA',route:'R-QA',supplier:'PROV-QA',product:'PRODUCTO-QA',crates:5,density:null,coverage:'complete',routeId:route,routeVersion:2,routeStatus:'scheduled'};
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
- let setView;function Host(){const [view,v]=React.useState('weighing');setView=v;return React.createElement(SalesWorkspace,{actor,view,canPlan:true,onNavigate:v})}
- root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Host)));
+ let setView;function Host(){const [view,v]=React.useState('weighing');setView=v;return React.createElement(SalesWorkspace,{actor,view,canPlan:true,onNavigate:v,routeRows:[row]})}
  const text=()=>document.body.textContent;
  const find=t=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===t||x.textContent.trim().startsWith(t));
  const click=async t=>act(async()=>{const b=find(t);assert.ok(b,'button '+t);assert.ok(!b.disabled,'disabled '+t);b.click();await wait(15)});
  const setValue=async(el,v)=>act(async()=>{assert.ok(el,'control');const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));await wait(15)});
- const dump=label=>console.log('--- '+label+'\n'+text().replace(/\s+/g,' ').slice(0,3500));
- // 0. Sin asignaciones: la interfaz debe explicar el prerrequisito
- assert.match(text(),/Cree una asignación/);
- await act(async()=>setView('dispatch'));
- const date=document.querySelector('input[aria-label="Jornada operacional"]');await setValue(date,day);await act(async()=>{await wait(40)});assert.match(text(),/PED-QA/);
- await setValue(document.querySelector('input[aria-label="Nueva referencia de tráiler"]'),'CAMION-QA');await click('Agregar tráiler');
- await click('PED-QA');await click('Preparar asignación a CAMION-QA');
- await setValue(document.querySelector('select[aria-label="Línea para asignación parcial"]'),line);await setValue(document.querySelector('select[aria-label="Tipo de jaba parcial"]'),'JA');await setValue(document.querySelector('input[aria-label="Jabas de asignación parcial"]'),'5');
- await click('Confirmar asignación');assert.match(text(),/Asignación de 5 jabas preparada/);
- await act(async()=>setView('weighing'));
- assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.doesNotMatch(text(),/Sin cliente marcado/);assert.match(text(),/Active las lecturas simuladas/);
- await click('Activar lecturas simuladas');await act(async()=>{await wait(1500)});
+ const mount=async()=>{if(root)await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Host)))};
+ const prepare=async()=>{await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});assert.match(text(),/PED-QA/);await setValue(document.querySelector('input[aria-label="Nueva referencia de tráiler"]'),'CAMION-QA');await click('Agregar tráiler');await click('PED-QA');await click('Preparar asignación a CAMION-QA');await setValue(document.querySelector('select[aria-label="Línea para asignación parcial"]'),line);await setValue(document.querySelector('select[aria-label="Tipo de jaba parcial"]'),'JA')};
+ const assign=async n=>{await setValue(document.querySelector('input[aria-label="Jabas de asignación parcial"]'),String(n));await click('Confirmar asignación')};
  const pad=async digits=>{for(const d of digits)await click(d);await click('Confirmar')};
- await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');
- assert.match(text(),/Jabas2/);
- const capturar=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-01'));assert.ok(capturar&&!capturar.disabled,'capture enabled');
- await act(async()=>{capturar.click();await wait(20)});
- assert.match(text(),/Pesada simulada · 2 jabas/);
- assert.match(text(),/Pendiente de pesar: 3 jabas/);
- // Guardar y recuperar
- await click('Consultar revisión');assert.match(text(),/Ya puede guardar/);await click('Guardar evaluación');assert.equal(revision,1);assert.equal(saved.plans.length,1);assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'simulator');assert.equal(saved.captures[0].crates,2);
- await act(async()=>{root.unmount()});root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Host)));
- await act(async()=>setView('dispatch'));const date2=document.querySelector('input[aria-label="Jornada operacional"]');await setValue(date2,day);await act(async()=>{await wait(40)});
- await click('Consultar y recuperar');await act(async()=>setView('weighing'));
- assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
- console.log('F2_WEIGHING_FLOW_PASS: assign, select, capture, ticket, save and recover');
+ const fresh=async data=>{saved=null;revision=0;lineData=data;await mount()};
+ // Rechazos: inconsistencia real (Cantidad y M/H positivos) y exceso sobre lo confirmado
+ await fresh({quantity:5,male_quantity:3,female_quantity:2});await prepare();await assign(5);assert.match(text(),/Inconsistencia/);assert.doesNotMatch(text(),/preparada en esta sesión/);
+ await fresh({quantity:0,male_quantity:3,female_quantity:2});await prepare();await assign(6);assert.match(text(),/confirma 5 jabas/);
+ await fresh({quantity:null,male_quantity:null,female_quantity:null});await prepare();await assign(5);assert.match(text(),/no tiene una cantidad confirmada positiva/);
+ // Recorrido completo: Cantidad general y pedidos M/H (Cantidad 0 o no informada)
+ for(const [name,data] of [['cantidad',{quantity:5,male_quantity:0,female_quantity:0}],['M/H con cantidad 0',{quantity:0,male_quantity:3,female_quantity:2}],['M/H con cantidad no informada',{quantity:null,male_quantity:3,female_quantity:2}]]){
+  const sexed=data.male_quantity>0;
+  await fresh(data);assert.match(text(),/Cree una asignación/);
+  await prepare();await assign(5);assert.match(text(),/Asignación de 5 jabas preparada/,name);
+  await act(async()=>setView('weighing'));
+  assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.doesNotMatch(text(),/Sin cliente marcado/);
+  // Origen manual (destino Bambúes verificado por contrato de ruta)
+  await setValue(document.querySelector('select[aria-label="Línea de ruta de origen"]'),'row-qa');await setValue(document.querySelector('input[aria-label="Jabas del origen"]'),'5');
+  if(sexed){await setValue(document.querySelector('input[aria-label="Machos del origen"]'),'3');await setValue(document.querySelector('input[aria-label="Hembras del origen"]'),'2')}
+  await click('Verificar destino y agregar');assert.match(text(),/Origen agregado/,name);
+  await click('Activar lecturas simuladas');await act(async()=>{await wait(1500)});
+  await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');
+  const capturar=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-01'));assert.ok(capturar&&!capturar.disabled,'capture enabled '+name);
+  await act(async()=>{capturar.click();await wait(20)});
+  assert.match(text(),/Pesada simulada · 2 jabas/,name);assert.match(text(),/PROV-QA/);assert.match(text(),/Pendiente de pesar: 3 jabas/);
+  await click('Consultar revisión');assert.match(text(),/Ya puede guardar/);await click('Guardar evaluación');
+  assert.equal(revision,1);assert.equal(saved.plans.length,1);assert.equal(saved.origins.length,1);assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'simulator');assert.equal(saved.captures[0].crates,2);assert.equal(saved.captures[0].originId,saved.origins[0].id);
+  if(sexed){assert.equal(saved.plans[0].male,3);assert.equal(saved.plans[0].female,2)}
+  await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});
+  await click('Consultar y recuperar');await act(async()=>setView('weighing'));
+  assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
+ }
+ console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

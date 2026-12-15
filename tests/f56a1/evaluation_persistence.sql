@@ -13,6 +13,7 @@ create function persist07_sales_api.can_read_orders() returns boolean language s
  where s.id=(current_setting('request.jwt.claims',true)::jsonb->>'session_id')::uuid and s.user_id=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid and (s.not_after is null or s.not_after>clock_timestamp()) and p.is_active and g.revoked_at is null)
 $$;
 \ir ../../supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql
+\ir ../../supabase/candidates/20261215170000_f2_evaluation_origin_validation.sql
 insert into auth.users(id) values ('70000000-0000-4000-8000-000000000001'),('70000000-0000-4000-8000-000000000002');
 insert into auth.sessions(id,user_id,not_after) values ('71000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',now()+interval '1 hour');
 insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000001',true),('70000000-0000-4000-8000-000000000002',true);
@@ -38,6 +39,24 @@ begin
  begin perform public.f2_eval_session_save('2026-12-01',2,'72000000-0000-4000-8000-000000000004',jsonb_set(p,'{plans,0,crates}','3'));raise exception 'captured plan modified';exception when check_violation then null;end;
  begin perform public.f2_eval_session_save('2026-12-01',2,'72000000-0000-4000-8000-000000000005',jsonb_set(p,'{captures}','[]'));raise exception 'capture erased';exception when check_violation then null;end;
  begin perform public.f2_eval_session_save('2026-12-01',2,'72000000-0000-4000-8000-000000000006',jsonb_set(p,'{captures,0,source}','"physical"'));raise exception 'physical accepted';exception when invalid_parameter_value then null;end;
+end $$;
+do $$ declare
+ base jsonb:='{"plans":[{"id":"a","orderId":"o","lineId":"l","crates":5},{"id":"b","orderId":"o","lineId":"l2","crates":4,"male":2,"female":2}],"captures":[{"id":"capture-a","assignmentId":"a","orderId":"o","lineId":"l","source":"simulator","crates":2}],"history":[],"trailers":[]}'::jsonb;
+ og jsonb:='{"id":"og1","assignmentId":"a","rowId":"r","routeId":"rt","route":"R","supplier":"S","product":"P","crates":2,"male":null,"female":null,"routeVersion":1}'::jsonb;
+ p jsonb; r jsonb;
+begin
+ begin perform public.f2_eval_session_save('2026-12-01',2,'73000000-0000-4000-8000-000000000001',jsonb_set(base,'{origins}',jsonb_build_array(jsonb_set(og,'{crates}','6'))));raise exception 'origin above assignment accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',2,'73000000-0000-4000-8000-000000000002',jsonb_set(base,'{origins}',jsonb_build_array(jsonb_set(og,'{assignmentId}','"zz"'))));raise exception 'orphan origin accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',2,'73000000-0000-4000-8000-000000000003',jsonb_set(base,'{origins}',jsonb_build_array(jsonb_set(jsonb_set(og,'{assignmentId}','"b"'),'{male}','3'))));raise exception 'origin male above assignment accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',2,'73000000-0000-4000-8000-000000000004',jsonb_set(base,'{origins}',jsonb_build_array(jsonb_set(jsonb_set(og,'{male}','1'),'{female}','2'))));raise exception 'origin M+H mismatch accepted';exception when invalid_parameter_value then null;end;
+ p:=jsonb_set(base,'{origins}',jsonb_build_array(og));
+ r:=public.f2_eval_session_save('2026-12-01',2,'73000000-0000-4000-8000-000000000005',p);if (r->>'revision')::int<>3 then raise exception 'origin save';end if;
+ p:=jsonb_set(p,'{captures}',(base->'captures')||'[{"id":"capture-b","assignmentId":"a","orderId":"o","lineId":"l","source":"simulator","crates":2,"originId":"og1"}]'::jsonb);
+ r:=public.f2_eval_session_save('2026-12-01',3,'73000000-0000-4000-8000-000000000006',p);if (r->>'revision')::int<>4 then raise exception 'origin capture save';end if;
+ begin perform public.f2_eval_session_save('2026-12-01',4,'73000000-0000-4000-8000-000000000007',jsonb_set(p,'{origins}','[]'));raise exception 'bound origin removed';exception when check_violation then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',4,'73000000-0000-4000-8000-000000000008',jsonb_set(p,'{origins,0,route}','"X"'));raise exception 'bound origin modified';exception when check_violation then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',4,'73000000-0000-4000-8000-000000000009',jsonb_set(p,'{captures}',(p->'captures')||'[{"id":"capture-c","assignmentId":"a","orderId":"o","lineId":"l","source":"simulator","crates":1,"originId":"nope"}]'::jsonb));raise exception 'unknown origin accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.f2_eval_session_save('2026-12-01',4,'73000000-0000-4000-8000-00000000000a',jsonb_set(p,'{captures}',(p->'captures')||'[{"id":"capture-c","assignmentId":"a","orderId":"o","lineId":"l","source":"simulator","crates":1,"originId":"og1"}]'::jsonb));raise exception 'origin capacity exceeded';exception when invalid_parameter_value then null;end;
 end $$;
 select public.f2_eval_session_save('2026-12-02',0,'72000000-0000-4000-8000-000000000007','{"plans":[],"captures":[],"history":[{"after":{"orderId":"o"}}],"trailers":[]}'::jsonb);
 select set_config('test.revoked','true',true);

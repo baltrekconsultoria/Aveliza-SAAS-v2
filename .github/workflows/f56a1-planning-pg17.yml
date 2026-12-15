@@ -73,6 +73,8 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres physical
           psql -h 127.0.0.1 -U postgres -d physical -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_physical.sql
+          createdb -h 127.0.0.1 -U postgres annulment
+          psql -h 127.0.0.1 -U postgres -d annulment -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_annulment.sql
   transport:
     runs-on: ubuntu-latest
     steps:
@@ -94,6 +96,7 @@ jobs:
       - run: npx tsx scripts/qa/f2DaySupply.qa.mjs
       - run: npx tsx scripts/qa/f2CommercialComponents.qa.mjs
       - run: npx tsx scripts/qa/f2SalesDemandGrid.qa.mjs
+      - run: npx tsx scripts/qa/f2DeliveryZones.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi

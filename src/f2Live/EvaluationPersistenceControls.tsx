@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 
-type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[]};
+type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];annulments?:unknown[]};
 type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void};
 const button='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm font-semibold text-cyan-950 disabled:opacity-50';
 const originRejection:Record<string,string>={EVAL_ORIGIN_DESTINATION:'No se guardó: un origen no corresponde a una ruta con destino Bambúes. Quítelo y vuelva a agregarlo.',EVAL_ORIGIN_ROUTE_CANCELLED:'No se guardó: la ruta de un origen está cancelada o anulada.',EVAL_ORIGIN_ROUTE_VERSION:'No se guardó: la ruta de un origen cambió de versión. Actualice las rutas T1 y vuelva a agregar el origen.'};

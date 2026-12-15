@@ -1,0 +1,45 @@
+import {useEffect,useState} from 'react';
+import {supabase} from '../lib/supabase';
+import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import type {SalesOrder} from './SalesRead';
+
+import {parseZones,zoneLabel,type ZoneInfo,type Zones} from './zoneModel';
+/** Delivery zones of the individually verified orders already loaded. Nothing is stored. */
+export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
+ const [zones,setZones]=useState<Map<string,ZoneInfo>>(new Map()),[problem,setProblem]=useState(''),[attempt,setAttempt]=useState(0);
+ const key=orders.filter(o=>o.verified_at&&/^[1-9]\d{0,9}$/.test(o.id)).map(o=>o.id).sort().join(',');
+ useEffect(()=>{
+  let active=true;setProblem('');setZones(new Map());
+  if(!key||!day)return;
+  // Wait until the progressive order load settles before asking once for all of them.
+  const timer=window.setTimeout(async()=>{
+   const ids=key.split(','),found=new Map<string,ZoneInfo>();
+   for(let i=0;i<ids.length&&active;i+=100){
+    const {data,error}=await supabase.functions.invoke('f2-delivery-zones-read',{body:{delivery_date:day,header_ids:ids.slice(i,i+100)}}).catch(()=>({data:null,error:true}));
+    const page=error?null:parseZones(data,day);
+    if(!page){if(active)setProblem('No se pudieron consultar las zonas de entrega. Los pedidos siguen disponibles sin agrupar.');return;}
+    page.forEach((v,k)=>found.set(k,v));
+   }
+   if(active)setZones(found);
+  },600);
+  return()=>{active=false;window.clearTimeout(timer);};
+ },[key,day,attempt]);
+ return {zones,problem,retry:()=>setAttempt(n=>n+1)};
+}
+const button='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm font-semibold text-cyan-950 disabled:opacity-50';
+export function ZonePanel({orders,zones,problem,onRetry,selected,onSelect,trailers,onAssign}:{orders:readonly SalesOrder[];zones:Zones;problem:string;onRetry:()=>void;selected:string;onSelect:(zone:string)=>void;trailers:readonly string[];onAssign:(zone:string,trailer:string,crate:string)=>string}){
+ const [trailer,setTrailer]=useState(''),[crate,setCrate]=useState(''),[notice,setNotice]=useState('');
+ const groups=new Map<string,number>();orders.forEach(o=>{const z=zoneLabel(zones,o.id);groups.set(z,(groups.get(z)??0)+1);});
+ return <div className="space-y-2 p-3 text-sm">
+  {problem&&<p role="alert">{problem} <button type="button" className={button} onClick={onRetry}>Reintentar zonas</button></p>}
+  {orders.length===0&&<p>Sin pedidos confirmados cargados.</p>}
+  <ul>{[...groups].sort(([a],[b])=>a.localeCompare(b,'es')).map(([zone,count])=><li key={zone}><button type="button" className={button+' mb-1 w-full text-left'} aria-pressed={selected===zone} onClick={()=>{onSelect(selected===zone?'':zone);setNotice('');}}>{zone} · {count} pedido(s)</button></li>)}</ul>
+  {selected&&<div className="space-y-1 rounded border border-cyan-700 bg-cyan-50 p-2">
+   <b>Asignar zona {selected}</b>
+   <label className="block">Tráiler <select aria-label="Tráiler para la zona" className="block w-full rounded border p-1" value={trailer} onChange={e=>setTrailer(e.target.value)}><option value="">Seleccione</option>{trailers.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
+   <label className="block">Tipo de jaba <select aria-label="Tipo de jaba para la zona" className="block w-full rounded border p-1" value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Seleccione</option>{warehouseT2QaCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
+   <button type="button" className={button} disabled={!trailer||!crate} onClick={()=>setNotice(onAssign(selected,trailer,crate))}>Asignar saldo de la zona</button>
+  </div>}
+  {notice&&<p role="status">{notice}</p>}
+ </div>;
+}

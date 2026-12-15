@@ -1,0 +1,58 @@
+import {useEffect,useRef,useState} from 'react';
+import {supabase} from '../lib/supabase';
+import {isCurrentEvaluationDay} from './authorizedDayScope';
+
+type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[]};
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void};
+const button='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm font-semibold text-cyan-950 disabled:opacity-50';
+const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+/** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied}:Props){
+ const enabled=import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true';
+ const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [pending,setPending]=useState<string|null>(null),epoch=useRef(0),abort=useRef<AbortController|null>(null),pristineRef=useRef(pristine),restoreRef=useRef(onRestore),contextRef=useRef({actor,day}),snapshotRef=useRef({digest:'',version:0});
+ pristineRef.current=pristine;
+ restoreRef.current=onRestore;
+ contextRef.current={actor,day};
+ const digest=JSON.stringify([snapshot,pristine]);if(snapshotRef.current.digest!==digest)snapshotRef.current={digest,version:snapshotRef.current.version+1};
+ const storageKey=`aveliza:eval-receipt:${actor}:${day}`;
+ useEffect(()=>{epoch.current++;abort.current?.abort();setRevision(null);setBusy(false);setNotice('');setPending(enabled?sessionStorage.getItem(storageKey):null);return()=>{epoch.current++;abort.current?.abort();};},[actor,day,enabled,storageKey]);
+ useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+  if(event==='INITIAL_SESSION')return;
+  if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous){epoch.current++;abort.current?.abort();sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();}
+  else if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){epoch.current++;abort.current?.abort();setRevision(null);setBusy(false);setNotice('La sesión cambió. Vuelva a consultar la revisión.');}
+ });return()=>subscription.unsubscribe();},[actor,enabled,onDenied,storageKey]);
+ const call=async(kind:'load'|'save'|'receipt')=>{
+  if(!enabled||!isCurrentEvaluationDay(day)||busy)return;
+  if(kind==='load'&&!pristine){setNotice('Para recuperar, abra una sesión sin cambios en memoria.');return;}
+  if(kind==='save'&&(revision===null||pending)){setNotice('Consulte primero la revisión o el recibo pendiente.');return;}
+  if(kind==='receipt'&&!pending)return;
+  const generation=epoch.current,snapshotVersion=snapshotRef.current.version,controller=new AbortController();abort.current=controller;setBusy(true);setNotice('');let sent=false,requestId=pending;
+  try{
+   const before=await supabase.auth.getSession();const s=before.data.session;
+   if(before.error||!s||s.user.id!==actor||s.user.role!=='authenticated'||s.user.is_anonymous||!s.access_token){onDenied();setNotice('Sesión no autorizada.');return;}
+   if(kind==='save'){requestId=crypto.randomUUID();sessionStorage.setItem(storageKey,requestId);setPending(requestId);}
+   const name=kind==='load'?'f2_eval_session_load':kind==='save'?'f2_eval_session_save':'f2_eval_session_receipt';
+   const params=kind==='load'?{p_day:day}:kind==='save'?{p_day:day,p_expected:revision,p_request:requestId,p_payload:snapshot}:{p_day:day,p_request:requestId};
+   sent=true;const reply=await supabase.rpc(name as never,params as never).abortSignal(controller.signal);
+   const after=await supabase.auth.getSession();if(controller.signal.aborted||epoch.current!==generation||contextRef.current.actor!==actor||contextRef.current.day!==day)return;
+   if(after.error||!after.data.session||after.data.session.user.id!==actor||after.data.session.access_token!==s.access_token){setNotice('La sesión cambió; consulte el recibo antes de continuar.');return;}
+   if(reply.error){if(reply.error.code==='42501'||reply.status===401||reply.status===403){sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();setNotice('Sin autorización para esta evaluación.');return;}if(kind==='save'&&(['40001','22023','23514','23505','40P01','55P03'].includes(reply.error.code)||reply.status===409)){sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);setNotice('La revisión cambió, hubo un bloqueo o el contenido fue rechazado. Se conserva la sesión en memoria.');return;}setNotice(kind==='save'?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');return;}
+   const data:unknown=reply.data;if(!obj(data)||data.mode!=='evaluation'){setNotice('Respuesta no verificable; consulte el recibo.');return;}
+   if(kind==='receipt'){
+    if(data.found===false){sessionStorage.removeItem(storageKey);setPending(null);setNotice('No hay recibo confirmado; consulte la revisión antes de volver a guardar.');setRevision(null);return;}
+    if(data.found!==true||!Number.isSafeInteger(data.revision)){setNotice('Recibo no verificable.');return;}
+    sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);setNotice('Guardado confirmado. Consulte la revisión para recuperar el estado.');return;
+   }
+   if(typeof data.revision!=='number'||!Number.isSafeInteger(data.revision)||data.revision<0){setNotice('Revisión no verificable.');return;}
+   if(kind==='load'&&data.day!==day){setNotice('La respuesta no corresponde a la jornada seleccionada.');return;}
+   if(kind==='load'&&(!pristineRef.current||snapshotRef.current.version!==snapshotVersion)){setNotice('La sesión cambió durante la consulta; no se sustituyeron sus datos.');return;}
+   if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada.');return;}
+   setRevision(data.revision);if(kind==='save'){sessionStorage.removeItem(storageKey);setPending(null);}
+   setNotice(kind==='save'?'Copia de evaluación guardada; los cambios posteriores permanecen en sesión.':'Revisión de evaluación consultada.');
+  }catch{if(epoch.current===generation)setNotice(kind==='save'&&sent?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');}
+  finally{if(epoch.current===generation)setBusy(false);}
+ };
+ if(!enabled)return null;
+ return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||!pristine} onClick={()=>void call('load')}>Consultar y recuperar</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{notice&&<p role="status">{notice}</p>}</section>;
+}

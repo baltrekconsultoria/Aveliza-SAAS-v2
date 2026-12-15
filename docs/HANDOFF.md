@@ -150,3 +150,7 @@ La candidata local incorpora dos rutas sintéticas explícitas y mantiene la atr
 ## Lecturas conectadas — 14/12
 
 `c5869c1` publicado y verificado; Juan confirmó siete rutas NET-09. P07 respondió 504 porque el servidor comprobaba los permisos secuencialmente; Data prepara la corrección. La siguiente candidata permite consultar el destino y las líneas de una ruta ya autorizada, sin asumir recepción ni disponibilidad. La persistencia y captura física PRODUCTIVE siguen sin contrato habilitado; las capturas QA no son movimientos reales.
+
+## Persistencia de evaluación — candidata local
+
+`1d06f6a` publicado; P07 v15 pasó CI y está instalado. El guardado de evaluación se prepara en `supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql`, fuera de migraciones automáticas, con interfaz tras `VITE_ENABLE_F2_EVAL_PERSISTENCE` apagado por defecto. Separa snapshots, revisiones, recibos y capturas simuladas de P06/T1; no acredita líneas, rutas, stock ni pesadas físicas. No hay scopes de evaluación concedidos ni instalación alojada. Antes de habilitar: revisar owner/privilegios, orden de revocadores y carreras, probar Auth/PostgREST y alcance individual; decidir y autorizar intervención de migración y concesión acotada. Ante conflicto o denegación no alterar registros previos. Las listas de tickets siguen siendo una proyección de capturas, no tickets persistidos independientes.

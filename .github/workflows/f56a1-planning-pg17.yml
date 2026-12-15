@@ -60,6 +60,8 @@ jobs:
       - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
       - run: npx tsx scripts/qa/f2SelectiveOrderTransport.qa.mjs
       - run: npx tsx scripts/qa/f2RouteSupplyDetails.qa.mjs
+      - run: npx tsx scripts/qa/f2EvaluationPersistence.qa.mjs
+      - run: npx tsx scripts/qa/f2EvaluationWorkspace.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi
@@ -94,6 +96,7 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4186/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:4186/ >/dev/null
           node scripts/qa/f56a8Limits.http.mjs
+          psql -X -v ON_ERROR_STOP=1 -q -f tests/f56a1/evaluation_persistence.sql
           node scripts/qa/f56a7Mounted.browser.mjs 1366 768
           psql -X -v ON_ERROR_STOP=1 -q -f tests/f56a1/mounted_qa_captures_test.sql
           bash tests/f56a1/mounted_qa_capacity_race.sh

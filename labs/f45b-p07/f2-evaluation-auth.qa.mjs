@@ -11,6 +11,13 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   sql(`create role f2_fixture_installer login password 'f2-synthetic-only' nosuperuser createrole bypassrls; grant create on database postgres to f2_fixture_installer; grant usage,create on schema public to f2_fixture_installer with grant option; grant usage on schema persist07_sales_api to f2_fixture_installer with grant option; grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_fixture_installer with grant option`);
   console.log('EVAL_STAGE_BEFORE_INSTALL');
   const installerDb=new URL(process.env.DB_URL);installerDb.username='f2_fixture_installer';installerDb.password='f2-synthetic-only';
+  // Probe PG17 membership semantics in rolled-back, synthetic transactions.
+  for (const [label,adminClause] of [['DEFAULT',''],['CREATE_ADMIN',' ADMIN f2_fixture_installer']]) {
+    const membership=`select 'probe_'||m.admin_option||','||m.inherit_option||','||m.set_option||','||g.rolname from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member join pg_roles g on g.oid=m.grantor where r.rolname='f2_probe_owner' and u.rolname='f2_fixture_installer' order by g.rolname`;
+    const probe=`begin; create role f2_probe_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls${adminClause}; ${membership}; grant f2_probe_owner to f2_fixture_installer with set true; ${membership}; grant f2_probe_owner to f2_fixture_installer with inherit false,set false; ${membership}; rollback;`;
+    try { console.log('EVAL_PROBE_'+label,execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:probe,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim()); }
+    catch(e) { console.log('EVAL_PROBE_'+label+'_ERROR',String(e.stderr??'').match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE'); }
+  }
   try { execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:readFileSync(path,'utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']}); } catch (e) {
     const message=String(e.stderr??'');
     const kind=message.match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE';

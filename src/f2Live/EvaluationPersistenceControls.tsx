@@ -24,10 +24,9 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
  });return()=>subscription.unsubscribe();},[actor,enabled,onDenied,storageKey]);
  const call=async(kind:'load'|'save'|'receipt')=>{
   if(!enabled||!isCurrentEvaluationDay(day)||busy)return;
-  if(kind==='load'&&!pristine){setNotice('Para recuperar, abra una sesión sin cambios en memoria.');return;}
   if(kind==='save'&&(revision===null||pending)){setNotice('Consulte primero la revisión o el recibo pendiente.');return;}
   if(kind==='receipt'&&!pending)return;
-  const generation=epoch.current,snapshotVersion=snapshotRef.current.version,controller=new AbortController();abort.current=controller;setBusy(true);setNotice('');let sent=false,requestId=pending;
+  const revisionOnly=kind==='load'&&!pristineRef.current,generation=epoch.current,snapshotVersion=snapshotRef.current.version,controller=new AbortController();abort.current=controller;setBusy(true);setNotice('');let sent=false,requestId=pending;
   try{
    const before=await supabase.auth.getSession();const s=before.data.session;
    if(before.error||!s||s.user.id!==actor||s.user.role!=='authenticated'||s.user.is_anonymous||!s.access_token){onDenied();setNotice('Sesión no autorizada.');return;}
@@ -46,6 +45,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    }
    if(typeof data.revision!=='number'||!Number.isSafeInteger(data.revision)||data.revision<0){setNotice('Revisión no verificable.');return;}
    if(kind==='load'&&data.day!==day){setNotice('La respuesta no corresponde a la jornada seleccionada.');return;}
+   if(revisionOnly){setRevision(data.revision);setNotice(data.payload!==null?'Revisión consultada. Existe una evaluación guardada: al guardar se reemplazará con la sesión actual; no se recuperó nada.':'Revisión consultada; la sesión actual no se sustituyó. Ya puede guardar.');return;}
    if(kind==='load'&&(!pristineRef.current||snapshotRef.current.version!==snapshotVersion)){setNotice('La sesión cambió durante la consulta; no se sustituyeron sus datos.');return;}
    if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada.');return;}
    setRevision(data.revision);if(kind==='save'){sessionStorage.removeItem(storageKey);setPending(null);}
@@ -54,5 +54,5 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   finally{if(epoch.current===generation)setBusy(false);}
  };
  if(!enabled)return null;
- return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||!pristine} onClick={()=>void call('load')}>Consultar y recuperar</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{notice&&<p role="status">{notice}</p>}</section>;
+ return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending} onClick={()=>void call('load')}>{pristine?'Consultar y recuperar':'Consultar revisión'}</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{notice&&<p role="status">{notice}</p>}</section>;
 }

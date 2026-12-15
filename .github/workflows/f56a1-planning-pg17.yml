@@ -63,6 +63,7 @@ jobs:
       - run: npx tsx scripts/qa/f2RouteSupplyDetails.qa.mjs
       - run: npx tsx scripts/qa/f2EvaluationPersistence.qa.mjs
       - run: npx tsx scripts/qa/f2EvaluationWorkspace.qa.mjs
+      - run: npx tsx scripts/qa/f2WeighingFlow.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit
       - run: npm run qa:warehouse-t2-weighing-hmi

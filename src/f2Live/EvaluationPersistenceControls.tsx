@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 
-type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[]};
+type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[]};
 type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void};
 const button='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm font-semibold text-cyan-950 disabled:opacity-50';
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);

@@ -3,7 +3,7 @@ import type {ScaleReading} from './types';
 import {evaluationWeighingProgress,type EvaluationProjection} from './evaluationWeighingProgress';
 
 export type EvaluationAssignment={id:string;orderId:string;lineId:string;label:string;customer?:string;trailer:string;crates:number;crate:string};
-export type EvaluationCapture={id:string;assignmentId:string;orderId:string;lineId:string;assignmentLabel:string;customer?:string;trailer:string;crate:string;crates:number;tarePerCrate:number;gross:number;net:number;scaleId:string;capturedAt:string;source:'simulator';incidence?:boolean};
+export type EvaluationCapture={id:string;assignmentId:string;orderId:string;lineId:string;assignmentLabel:string;customer?:string;trailer:string;crate:string;crates:number;tarePerCrate:number;gross:number;net:number;scaleId:string;capturedAt:string;source:'simulator';incidence?:boolean;originId?:string;originLabel?:string};
 export type ConnectedSimulation={assignments:readonly EvaluationAssignment[];captures:readonly EvaluationCapture[];readings:readonly ScaleReading[];capture:(assignmentId:string,reading:ScaleReading,crates:number,tare:number)=>string|null;allowDiscrepancy?:boolean;selectedAssignmentId?:string|null;onSelectAssignment?:(id:string|null)=>void;progress?:EvaluationProjection};
 /** Uses the original HMI ticket band layout without introducing QA destinations. */
 export function WarehouseT2ConnectedTickets({model}:{model:ConnectedSimulation}){

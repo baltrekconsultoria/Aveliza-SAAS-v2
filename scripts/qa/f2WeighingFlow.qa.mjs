@@ -48,5 +48,17 @@ try{
   await click('Consultar y recuperar');await act(async()=>setView('weighing'));
   await click('Seleccionar CLIENTE-QA');assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
  }
+ // Límite acumulado por pedido/línea/componente; UND no equivale a JABAS; recuperación fail-closed
+ const again=async n=>{const b=find('PED-QA');if(b&&!b.disabled){await click('PED-QA');await click('Preparar asignación a CAMION-QA')}await setValue(document.querySelector('select[aria-label="Línea para asignación parcial"]'),line);await setValue(document.querySelector('select[aria-label="Tipo de jaba parcial"]'),'JA');await assign(n)};
+ await fresh({quantity:0,male_quantity:3,female_quantity:2});await prepare();await assign(3);assert.match(text(),/preparada en esta sesión/);
+ await again(3);assert.match(text(),/ya hay 3 asignadas/);assert.doesNotMatch(text(),/Asignación de 3 jabas preparada[\s\S]*Asignación de 3 jabas preparada/);
+ await again(2);assert.match(text(),/Asignación de 2 jabas preparada/);await again(1);assert.match(text(),/ya hay 5 asignadas/);
+ await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign(3);await again(3);assert.match(text(),/ya hay 3 asignadas/);await again(2);assert.match(text(),/Asignación de 2 jabas preparada/);
+ await fresh({unit:'UND',quantity:0,male_quantity:3,female_quantity:2});await prepare();await assign(5);assert.match(text(),/UND no equivale a jabas/);
+ const mk=(i,crates,male,female)=>({id:'plan-'+i,orderId:'1',lineId:line,trailer:'CAMION-QA',crate:'JA',crates,male,female,position:i});
+ await fresh({quantity:0,male_quantity:3,female_quantity:2});saved={plans:[mk(1,3,3,0),mk(2,3,0,2)],captures:[],history:[],trailers:['CAMION-QA'],origins:[]};revision=1;await mount();
+ await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');assert.match(text(),/No se recuperó/);assert.doesNotMatch(text(),/Asignación en sesión/);
+ saved={plans:[mk(1,3,3,0),mk(2,2,0,2)],captures:[],history:[],trailers:['CAMION-QA'],origins:[]};await mount();
+ await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');assert.doesNotMatch(text(),/No se recuperó/);assert.match(text(),/Revisión: 1/);
  console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

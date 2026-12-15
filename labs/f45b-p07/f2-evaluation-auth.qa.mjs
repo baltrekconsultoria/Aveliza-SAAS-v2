@@ -1,11 +1,11 @@
-// Candidate d1eed01f48ee0218e5f2bc39e8d6005f5b7daeaf, disposable stack only.
+// Candidate 8ec0b826dbe3bbb39cb9acfcaf8f241490426636, disposable stack only.
 import {readFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 export async function testEvaluationBoundary({sql,request,anon,a,b}) {
-  const path='labs/f45b-p07/f2-evaluation-d1eed01.sql';
-  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'75608b4f26080e40fbeb16a661962b04d01b3210','CANDIDATE_DRIFT');
+  const path='labs/f45b-p07/f2-evaluation-8ec0b82.sql';
+  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'893fe815a95ba160d7df910c1d78a267c43f4a44','CANDIDATE_DRIFT');
   // Synthetic installer approximates known role attributes; its grant options
   // are explicit test prerequisites, not evidence of hosted privileges.
   sql(`create role f2_fixture_installer login password 'f2-synthetic-only' nosuperuser createrole bypassrls; grant create on database postgres to f2_fixture_installer; grant usage,create on schema public to f2_fixture_installer with grant option; grant usage on schema persist07_sales_api to f2_fixture_installer with grant option; grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_fixture_installer with grant option`);
@@ -18,7 +18,14 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
     try { console.log('EVAL_PROBE_'+label,execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:probe,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim()); }
     catch(e) { console.log('EVAL_PROBE_'+label+'_ERROR',String(e.stderr??'').match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE'); }
   }
-  try { execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:readFileSync(path,'utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']}); } catch (e) {
+  const candidate=readFileSync(path,'utf8');
+  const forcedGuard=candidate.replace("if not coalesce((select rolsuper", "if true or not coalesce((select rolsuper");
+  assert.notEqual(forcedGuard,candidate,'ROLLBACK_PROBE_GUARD');
+  const failed=spawnSync('psql',[installerDb.toString(),'-X','-1','-v','ON_ERROR_STOP=1','-Atq'],{input:forcedGuard,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+  assert.notEqual(failed.status,0,'ROLLBACK_PROBE_MUST_FAIL');
+  assert.equal(sql(`select (not exists(select 1 from pg_roles where rolname='f2_eval_executor') and to_regnamespace('f2_eval_private') is null and to_regprocedure('public.f2_eval_session_load(date)') is null)`),'t','ROLLBACK_PROBE_RESIDUE');
+  console.log('EVAL_FORCED_GUARD_ROLLBACK_PASS');
+  try { execFileSync('psql',[installerDb.toString(),'-X','-1','-v','ON_ERROR_STOP=1','-Atq'],{input:candidate,encoding:'utf8',stdio:['pipe','pipe','pipe']}); } catch (e) {
     const message=String(e.stderr??'');
     const kind=message.match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE';
     console.error('EVAL_SYNTHETIC_INSTALL_ERROR',kind.slice(0,180)); throw e;
@@ -26,8 +33,8 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   console.log('EVAL_STAGE_AFTER_INSTALL');
   assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
   console.log('EVAL_ROLE_ATTRIBUTES_PASS');
-  console.log('EVAL_SYNTHETIC_MEMBERSHIP',sql(`select m.admin_option::text||','||m.inherit_option::text||','||m.set_option::text||','||g.rolname from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member join pg_roles g on g.oid=m.grantor where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer' order by g.rolname`));
-  assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer'`),'t');
+  const installerMembership=execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:`select coalesce(bool_or(m.admin_option),false) and not coalesce(bool_or(m.inherit_option),false) and not coalesce(bool_or(m.set_option),false) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname=current_user`,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+  assert.equal(installerMembership,'t');
   console.log('EVAL_INSTALLER_MEMBERSHIP_PASS');
   assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');
   console.log('EVAL_FUNCTION_OWNER_PASS');

@@ -31,8 +31,8 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   }
   const listTruncated=cursor!==null;if(listTruncated)coverage='partial';
   const missing=requiredIds.filter(id=>!ids.includes(id));
-  if(missing.some(id=>listTruncated&&last!==null&&id>last))return fail('error');
-  if(missing.length)return fail('denied');
+  if(missing.some(id=>!listTruncated||last!==null&&id<=last))return fail('denied');
+  if(missing.length)return fail('error');
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
   const detailLimit=40,remaining=ids.filter(id=>afterId===null||id>afterId),batch=remaining.slice(0,detailLimit);if(afterId!==null||ids.length>detailLimit)coverage='partial';
   const orders:SalesOrder[]=[];let rejected=0,interrupted=false,lastProcessed=afterId;

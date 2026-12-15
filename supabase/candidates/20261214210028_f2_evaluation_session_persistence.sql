@@ -1,15 +1,23 @@
 -- Separate, opt-in evaluation records. No P06, stock, T1 or physical events.
--- Installing this migration creates NO actor grants and activates no frontend.
-create schema if not exists f2_eval_private;
+-- Evaluation only: P07 authorization follows its statement snapshot. An
+-- already-started operation may finish while a commercial grant is revoked.
+-- No actor grants or frontend activation are created by this candidate.
+create role f2_eval_executor nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+do $$begin execute format('grant f2_eval_executor to %I with set true',current_user);end$$;
+grant usage on schema public,persist07_sales_api to f2_eval_executor;
+grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_eval_executor;
+grant create on schema public to f2_eval_executor;
+create schema f2_eval_private authorization f2_eval_executor;
+set role f2_eval_executor;
 revoke all on schema f2_eval_private from public, anon, authenticated;
 
 create table f2_eval_private.actor_scope (
- actor uuid not null references auth.users(id), day date not null,
+ actor uuid not null, day date not null,
  expires_at timestamptz not null, revoked_at timestamptz,
  primary key(actor,day)
 );
 create table f2_eval_private.session_current (
- actor uuid not null references auth.users(id), day date not null,
+ actor uuid not null, day date not null,
  revision bigint not null check(revision>0), payload jsonb not null,
  updated_at timestamptz not null default now(), primary key(actor,day)
 );
@@ -33,26 +41,17 @@ revoke all on all tables in schema f2_eval_private from public, anon, authentica
 -- finite, revocable actor/day scope must have been provisioned by an operator.
 create function f2_eval_private.require_scope(p_day date) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare a uuid; sid uuid; token_exp double precision; profile_role text; scope_row f2_eval_private.actor_scope%rowtype;
+declare a uuid; sid uuid; token_exp double precision; claims jsonb; scope_row f2_eval_private.actor_scope%rowtype;
 begin
- a:=auth.uid();
- begin sid:=(auth.jwt()->>'session_id')::uuid;token_exp:=(auth.jwt()->>'exp')::double precision; exception when others then raise exception 'EVAL_DENIED' using errcode='42501'; end;
+ begin claims:=current_setting('request.jwt.claims',true)::jsonb;a:=(claims->>'sub')::uuid;sid:=(claims->>'session_id')::uuid;token_exp:=(claims->>'exp')::double precision; exception when others then raise exception 'EVAL_DENIED' using errcode='42501'; end;
  if session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated'
-    or auth.jwt()->>'role' is distinct from 'authenticated' or auth.jwt()->>'aud' is distinct from 'authenticated'
-    or auth.jwt()->'is_anonymous' is distinct from 'false'::jsonb
-    or auth.jwt()->>'sub' is distinct from a::text
+    or claims->>'role' is distinct from 'authenticated' or claims->>'aud' is distinct from 'authenticated'
+    or claims->'is_anonymous' is distinct from 'false'::jsonb
+    or claims->>'sub' is distinct from a::text
     or a is null or sid is null or token_exp is null or token_exp<=extract(epoch from clock_timestamp()) or p_day is null then
   raise exception 'EVAL_DENIED' using errcode='42501';
  end if;
- perform 1 from auth.sessions s where s.id=sid and s.user_id=a and (s.not_after is null or s.not_after>clock_timestamp()) for share;
- if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
- select p.role::text into profile_role from public.profiles p where p.id=a and p.is_active=true for share;
- if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
- if profile_role is null or profile_role not in ('net09_viewer','administrator','buyer') then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
- if profile_role='net09_viewer' then
-  perform 1 from persist07_sales_api.individual_read_grants g where g.profile_id=a and g.revoked_at is null for share;
-  if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
- end if;
+ if persist07_sales_api.can_read_orders() is distinct from true then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
  select * into scope_row from f2_eval_private.actor_scope where actor=a and day=p_day for share;
  if not found or scope_row.revoked_at is not null or scope_row.expires_at<=clock_timestamp() then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
  return a;
@@ -63,7 +62,7 @@ revoke all on function f2_eval_private.require_scope(date) from public,anon,auth
 -- Include references retained by prior captures and client-supplied history.
 create function f2_eval_private.require_order_scopes(p_day date,p_payload jsonb) returns void
 language plpgsql security definer set search_path='' as $$
-declare order_id text; grant_expiry timestamptz; earliest_expiry timestamptz;
+declare order_id text;
 begin
  for order_id in
   select distinct id collate "C" from (
@@ -73,12 +72,8 @@ begin
    union all select x->'after'->>'orderId' from jsonb_array_elements(p_payload->'history') x
   ) refs where id is not null order by id collate "C"
  loop
-  select g.expires_at into grant_expiry from p07_verified_scope.order_grants g where g.profile_id=auth.uid() and g.delivery_date=p_day and g.header_id=order_id and g.revoked_at is null and g.expires_at>clock_timestamp() for share;
-  if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
-  earliest_expiry:=least(earliest_expiry,grant_expiry);
   if public.p07_verified_order_scope_v1(p_day,order_id) is distinct from true then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
  end loop;
- if earliest_expiry is not null and earliest_expiry<=clock_timestamp() then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
 end $$;
 revoke all on function f2_eval_private.require_order_scopes(date,jsonb) from public,anon,authenticated;
 
@@ -183,3 +178,6 @@ begin
 end $$;
 revoke all on function public.f2_eval_session_load(date),public.f2_eval_session_save(date,bigint,uuid,jsonb),public.f2_eval_session_receipt(date,uuid) from public,anon,authenticated;
 grant execute on function public.f2_eval_session_load(date),public.f2_eval_session_save(date,bigint,uuid,jsonb),public.f2_eval_session_receipt(date,uuid) to authenticated;
+reset role;
+revoke create on schema public from f2_eval_executor;
+do $$begin execute format('grant f2_eval_executor to %I with admin true, inherit false, set false',current_user);end$$;

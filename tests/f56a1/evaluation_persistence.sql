@@ -8,6 +8,10 @@ create table p07_verified_scope.order_grants(profile_id uuid,delivery_date date,
 create schema persist07_sales_api;
 create table persist07_sales_api.individual_read_grants(profile_id uuid primary key,revoked_at timestamptz);
 alter table public.profiles add column role text not null default 'net09_viewer';
+create function persist07_sales_api.can_read_orders() returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from auth.sessions s join public.profiles p on p.id=s.user_id join persist07_sales_api.individual_read_grants g on g.profile_id=p.id
+ where s.id=(current_setting('request.jwt.claims',true)::jsonb->>'session_id')::uuid and s.user_id=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid and (s.not_after is null or s.not_after>clock_timestamp()) and p.is_active and g.revoked_at is null)
+$$;
 \ir ../../supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql
 insert into auth.users(id) values ('70000000-0000-4000-8000-000000000001'),('70000000-0000-4000-8000-000000000002');
 insert into auth.sessions(id,user_id,not_after) values ('71000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',now()+interval '1 hour');
@@ -17,6 +21,7 @@ insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-
 insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-02',now()+interval '1 hour');
 insert into p07_verified_scope.order_grants(profile_id,delivery_date,header_id,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-01','o',now()+interval '1 hour'),('70000000-0000-4000-8000-000000000001','2026-12-02','o',now()+interval '1 hour');
 do $$begin if has_schema_privilege('authenticated','f2_eval_private','USAGE') or has_table_privilege('authenticated','f2_eval_private.session_current','SELECT') then raise exception 'direct access granted';end if;end$$;
+do $$begin if (select rolcanlogin or rolbypassrls from pg_roles where rolname='f2_eval_executor') or pg_has_role('authenticated','f2_eval_executor','member') or has_table_privilege('f2_eval_executor','auth.sessions','SELECT') or has_table_privilege('f2_eval_executor','p07_verified_scope.order_grants','SELECT') then raise exception 'executor privileges excessive';end if;end$$;
 select set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000001","session_id":"71000000-0000-4000-8000-000000000001","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
 set session authorization authenticator;
 set local role authenticated;

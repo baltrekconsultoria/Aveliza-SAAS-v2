@@ -40,15 +40,6 @@ begin
    raise exception 'EVAL_ORIGIN_LIMIT' using errcode='22023';
   end if;
  end loop;
- for c in select value from jsonb_array_elements(p_new->'captures') loop
-  if c ? 'originId' then
-   if jsonb_typeof(c->'originId')<>'string' then raise exception 'EVAL_ORIGIN_LINK' using errcode='22023'; end if;
-   select x into o from jsonb_array_elements(org) x where x->>'id'=c->>'originId';
-   if o is null or o->>'assignmentId' is distinct from c->>'assignmentId' then raise exception 'EVAL_ORIGIN_LINK' using errcode='22023'; end if;
-   select sum((x->>'crates')::numeric) into sc from jsonb_array_elements(p_new->'captures') x where x->>'originId'=c->>'originId';
-   if sc>(o->>'crates')::numeric then raise exception 'EVAL_ORIGIN_LIMIT' using errcode='22023'; end if;
-  end if;
- end loop;
  -- An origin already bound to a persisted capture can be neither changed nor removed.
  if p_old is not null then
   for c in select value from jsonb_array_elements(p_old->'captures') loop
@@ -60,6 +51,15 @@ begin
    end if;
   end loop;
  end if;
+ for c in select value from jsonb_array_elements(p_new->'captures') loop
+  if c ? 'originId' then
+   if jsonb_typeof(c->'originId')<>'string' then raise exception 'EVAL_ORIGIN_LINK' using errcode='22023'; end if;
+   select x into o from jsonb_array_elements(org) x where x->>'id'=c->>'originId';
+   if o is null or o->>'assignmentId' is distinct from c->>'assignmentId' then raise exception 'EVAL_ORIGIN_LINK' using errcode='22023'; end if;
+   select sum((x->>'crates')::numeric) into sc from jsonb_array_elements(p_new->'captures') x where x->>'originId'=c->>'originId';
+   if sc>(o->>'crates')::numeric then raise exception 'EVAL_ORIGIN_LIMIT' using errcode='22023'; end if;
+  end if;
+ end loop;
 end $$;
 
 create function f2_eval_private.origins_trigger() returns trigger

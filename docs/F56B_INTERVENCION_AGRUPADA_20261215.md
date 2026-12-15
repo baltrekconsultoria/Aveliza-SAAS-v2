@@ -58,6 +58,14 @@ Ya existían: lectura de pedidos verificados, asignación manual por tráiler co
 - Pruebas: `planOrigins.qa.ts`, QA montadas de persistencia y espacio de trabajo, `tsc`. Deploy `avelizafase2.vercel.app` verificado por hashes; reversión al `dpl_HdkHvVxygU1gxAWLNQ4W2jZdq7CW`.
 - Fuera de alcance: balanzas físicas, movimientos físicos, escrituras T1/SharePoint, compras v2.
 
+## Cierre funcional (15/12/2026, `626fc20`, CI 49594898292 SUCCESS)
+
+- **Validación de orígenes en servidor**: candidato aditivo `20261215170000_f2_evaluation_origin_validation.sql` (trigger `BEFORE INSERT/UPDATE` sobre `session_current`; `save/load/receipt` intactos). Rechaza forma inválida, asignación inexistente, excesos de jabas/M/H por asignación, más de 8 orígenes, capturas con origen inexistente o de otra asignación, exceso por origen y cambio o retiro de un origen ya vinculado a una captura. Probado en PG17 (CI). Aplicado en el entorno alojado el 15/12 con el mismo procedimiento transitorio del instalador; membresía restablecida; sin EXECUTE para clientes. No acredita destino, recepción ni stock de la ruta: el destino Bambúes se verifica en cliente por lectura de ruta.
+- **Compras consolidadas**: vista Compras ahora usa `PurchaseBalanceConnected` (RPC candidata `t1_ro_purchase_items_by_date_candidate`, ya existente) solo para la jornada 01/12; cobertura parcial, sin recepción ni asignación global.
+- **Tickets**: sin cambios; vista derivada de las capturas persistidas (se recuperan al restaurar). Sin numeración ni impresión oficial: no figuran en el alcance acordado.
+- **Balanzas**: existen `SimulatorScaleProvider`, `LocalTcpReadonlyScaleProvider` (lectura TCP de solo lectura) y build `build:qa-hardware`; la app integrada solo usa el simulador y el servidor solo acepta capturas `simulator`. La captura física queda cerrada hasta laboratorio Windows, autorización y plan de reversión (ver `docs/handoff/F2_SCALES.md`).
+- Deploy `avelizafase2.vercel.app` con `626fc20`, verificación pública por hashes PASS. Reversión: `dpl_HdkHvVxygU1gxAWLNQ4W2jZdq7CW` (persistencia sin orígenes) o el trigger se retira sin tocar datos.
+
 ## Cierre y custodia
 
 Cierre del alcance: marcar la fila de `f2_eval_private.actor_scope` como revocada (SQL privado). Desactivación del frontend: redespliegue con la variable en `false` o rollback Vercel. `session_history` conserva cada revisión; no hay desinstalador.

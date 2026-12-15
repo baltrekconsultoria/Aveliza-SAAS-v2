@@ -69,5 +69,23 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   sql(`update public.profiles set is_active=false where id='${a.id}'`);
   assert.ok((await call('load',day)).status>=400);
   sql(`update public.profiles set is_active=true where id='${a.id}'`);
+  // Destructive only inside a rolled-back disposable fixture. Real data needs
+  // custody and a separately reviewed reversal before any DROP is considered.
+  const reverse=`begin;
+    grant f2_eval_executor to f2_fixture_installer with set true;
+    set role f2_eval_executor;
+    drop function public.f2_eval_session_load(date),public.f2_eval_session_save(date,bigint,uuid,jsonb),public.f2_eval_session_receipt(date,uuid);
+    drop schema f2_eval_private cascade;
+    reset role;
+    revoke execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() from f2_eval_executor;
+    revoke usage on schema public,persist07_sales_api from f2_eval_executor;
+    drop role f2_eval_executor;
+    do $$begin if exists(select 1 from pg_roles where rolname='f2_eval_executor') or to_regnamespace('f2_eval_private') is not null or to_regprocedure('public.f2_eval_session_load(date)') is not null then raise exception 'EVAL_REVERSE_RESIDUE'; end if; end$$;
+    rollback;`;
+  try { execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:reverse,encoding:'utf8',stdio:['pipe','pipe','pipe']}); }
+  catch(e) { console.error('EVAL_SYNTHETIC_REVERSE_ERROR',String(e.stderr??'').match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE'); throw e; }
+  assert.equal(scopeAdmin(`select count(*) from f2_eval_private.session_current`),'1','REVERSE_ROLLBACK_MUST_RESTORE_FIXTURE');
+  r=await call('load',day);assert.equal(r.status,200);assert.equal(r.value.revision,1);
+  console.log('EVAL_DISPOSABLE_FULL_REVERSE_ROLLBACK_PASS');
   console.log('F2_EVALUATION_LOCAL_AUTH_POSTGREST_PASS');
 }

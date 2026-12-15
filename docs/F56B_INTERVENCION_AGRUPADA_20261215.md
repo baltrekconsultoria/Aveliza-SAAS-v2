@@ -87,4 +87,8 @@ Persistencia solo de evaluación; revocación según snapshot de sentencia (una 
 - Pendiente antes de operación productiva: restricción Bambúes validada en servidor (hoy solo cliente).
 - Habilitación de Roberto: mismo mecanismo (concesiones P07/NET09 por perfil y alcance de evaluación), con su propia identidad; plantilla privada fuera de Git a la espera del UUID de su perfil, autorización y vigencia.
 - Balanzas físicas: sin cambios ni activación; condiciones previas en `docs/handoff/F2_SCALES.md` (laboratorio Windows, autorización vigente y plan de reversión).
+- Compatibilidad del rol `administrator` (verificado en definiciones efectivas, solo lectura): pedidos P07, persistencia de evaluación y pantallas, compatibles. NET09 no: `net09_t1_private.verified_actor` exige `net09_viewer`; sin un cambio de servidor no hay rutas T1, orígenes ni verificación Bambúes. Candidato `20261215230000` preparado, no aplicado ni probado en base; requiere autorización expresa.
+- Compras consolidadas: la función efectiva `net09_t1_private.list_purchase_items` tiene identidad, fecha (02/12) y vencimiento (04/12) fijos, así que hoy deniega a todos. La integración de `626fc20` no puede considerarse operativa; el abastecimiento visible es el de rutas T1.
+- Corregido: en la app publicada las líneas de ruta nunca llegaban al editor de orígenes (solo las pruebas las inyectaban). Pesadas consulta ahora T1 y entrega las líneas al editor.
+- Balanzas: contrato HW01 (`qa:warehouse-t2-local-tcp-hardware`), simulador y `build:qa-hardware` pasan en este HEAD; falta la prueba de laboratorio Windows. Sin cambios ni activación.
 - Vigencia de concesiones sin cambios (vence 16/12/2026 15:00 UTC); la ampliación al 23/12 espera la confirmación de Data.

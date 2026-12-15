@@ -18,8 +18,11 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   }
   console.log('EVAL_STAGE_AFTER_INSTALL');
   assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
+  console.log('EVAL_ROLE_ATTRIBUTES_PASS');
   assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname='f2_fixture_installer'`),'t');
+  console.log('EVAL_INSTALLER_MEMBERSHIP_PASS');
   assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');
+  console.log('EVAL_FUNCTION_OWNER_PASS');
   assert.equal(sql(`select (not has_schema_privilege('authenticated','f2_eval_private','USAGE') and not has_table_privilege('f2_eval_executor','p07_verified_scope.order_grants','SELECT') and not has_table_privilege('f2_eval_executor','auth.sessions','SELECT'))`),'t');
   console.log('EVAL_STAGE_OWNER_CHECKS_PASS');
   sql(`insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('${a.id}','2026-12-01',clock_timestamp()+interval '1 hour'); notify pgrst,'reload schema';`);

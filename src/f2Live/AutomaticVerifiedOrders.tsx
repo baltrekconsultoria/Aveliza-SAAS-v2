@@ -14,30 +14,31 @@ export {parseDateCandidates} from './dateCandidates';
 /** Session-only convenience reads; candidates are never treated as complete orders. */
 export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch}:{actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
  const [progress,setProgress]=useState<Progress>(initial),[mode,setMode]=useState<'confirmed'|'presale'|'unknown'>('confirmed'),[attempt,setAttempt]=useState(0);
+ const [pageOffset,setPageOffset]=useState(0),[nextOffset,setNextOffset]=useState<number|null>(null),loadedIds=useRef(new Set<string>());
  const selectiveEnabled=import.meta.env.VITE_ENABLE_P07_SELECTIVE_READ==='true';
  const pendingAbort=useRef<AbortController|null>(null);
  const started=useRef(''),generation=useRef(0),callbacks=useRef({onOrder,onInvalidate});callbacks.current={onOrder,onInvalidate};
- useEffect(()=>{if(accessEpoch>0){generation.current++;setProgress(p=>({...p,phase:'denied'}));}},[accessEpoch]);
+ useEffect(()=>{if(accessEpoch>0){generation.current++;loadedIds.current.clear();setNextOffset(null);setProgress(p=>({...p,phase:'denied'}));}},[accessEpoch]);
  useEffect(()=>()=>{generation.current++;},[]);
  useEffect(()=>{const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
   if(event==='INITIAL_SESSION')return;
-  if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous===true){generation.current++;setProgress(p=>({...p,phase:'denied'}));}
+  if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous===true){generation.current++;loadedIds.current.clear();setNextOffset(null);setProgress(p=>({...p,phase:'denied'}));}
  });return()=>subscription.unsubscribe();},[actor]);
  useEffect(()=>{
   if(!active||accessEpoch>0||!isCurrentEvaluationDay(date))return;
-  const key=`${actor}:${date}:${mode}:${attempt}`;if(started.current===key)return;started.current=key;
+  const key=`${actor}:${date}:${mode}:${attempt}:${pageOffset}`;if(started.current===key)return;started.current=key;
   let settled=false;const abort=new AbortController();pendingAbort.current=abort;
   const run=++generation.current,version=invalidation.current;
   const valid=()=>generation.current===run&&invalidation.current===version;
-  const denied=()=>{if(!valid())return;generation.current++;callbacks.current.onInvalidate();setProgress(p=>({...p,phase:'denied'}));};
+  const denied=()=>{if(!valid())return;generation.current++;loadedIds.current.clear();setNextOffset(null);callbacks.current.onInvalidate();setProgress(p=>({...p,phase:'denied'}));};
   const sessionOk=async()=>{const s=await supabase.auth.getSession();if(!valid())return false;if(s.error)throw Error('session');const u=s.data.session?.user;if(!u||u.id!==actor||u.role!=='authenticated'||u.is_anonymous===true){denied();return false;}return true;};
   void (async()=>{setProgress({...initial,phase:'loading'});try{
    if(!await sessionOk())return;let ids:string[],coverage:string;
    if(selectiveEnabled){
-    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:Math.min(p.candidates,40),checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});});
+    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:Math.min(Math.max(p.candidates-pageOffset,0),40),checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});},pageOffset,[...loadedIds.current]);
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
-    for(const order of result.orders)callbacks.current.onOrder(order);
+    for(const order of result.orders){callbacks.current.onOrder(order);loadedIds.current.add(order.id);}setNextOffset(result.nextOffset);
     settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} identificadores autorizados consultados; se verifican hasta 40 pedidos por carga. Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; concesiones y fuente pueden cambiar entre páginas.`});return;
    }
    {
@@ -59,12 +60,13 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
    await Promise.all([worker(),worker()]);if(valid()){settled=true;setProgress(p=>({...p,phase:'done'}));}
   }catch{if(valid()){settled=true;setProgress(p=>({...p,phase:'error'}));}}})();
   return()=>{abort.abort();if(pendingAbort.current===abort)pendingAbort.current=null;generation.current++;if(!settled&&started.current===key)started.current='';};
- },[actor,active,date,mode,attempt,invalidation,accessEpoch]);
+ },[actor,active,date,mode,attempt,pageOffset,invalidation,accessEpoch]);
  const cancel=()=>{pendingAbort.current?.abort();generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
  return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos':progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
   {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: 01/12/2026.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
   {progress.phase==='loading'&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
   {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}
+  {selectiveEnabled&&nextOffset!==null&&progress.phase==='done'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>{if(nextOffset===pageOffset)setAttempt(n=>n+1);else setPageOffset(nextOffset);}}>{progress.coverage.startsWith('Carga interrumpida')?'Reintentar desde interrupción':'Consultar siguientes pedidos'}</button>}
   {!selectiveEnabled&&isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('confirmed')}>Consultar confirmados</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('presale')}>Consultar preventas</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('unknown')}>Consultar estado desconocido</button></>}
  </div></details>;
 }

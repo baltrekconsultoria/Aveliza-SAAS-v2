@@ -15,7 +15,9 @@ try{
  calls=[];result=await readSelectiveOrders(port,day,signal,1);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,1);
  const fortyOne=Array.from({length:41},(_,i)=>String(100+i));let detailCalls=0;
  const bounded={...port,invoke:async body=>body.header_id?(detailCalls++,{status:200,data:order(body.header_id)}):{status:200,data:page(fortyOne,null)}};
- const progress=[];result=await readSelectiveOrders(bounded,day,signal,3,p=>progress.push(p));assert.equal(result.ok,true);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,40);assert.equal(detailCalls,40);assert.deepEqual(progress[0],{candidates:41,checked:0,verified:0,rejected:0});assert.equal(progress.at(-1).checked,40);
+ const progress=[];result=await readSelectiveOrders(bounded,day,signal,3,p=>progress.push(p));assert.equal(result.ok,true);assert.equal(result.coverage,'partial');assert.equal(result.orders.length,40);assert.equal(result.nextOffset,40);assert.equal(detailCalls,40);assert.deepEqual(progress[0],{candidates:41,checked:0,verified:0,rejected:0});assert.equal(progress.at(-1).checked,40);
+ result=await readSelectiveOrders(bounded,day,signal,3,undefined,40,['100']);assert.equal(result.ok,true);assert.deepEqual(result.orders.map(x=>x.id),['140']);assert.equal(result.nextOffset,null);
+ result=await readSelectiveOrders(bounded,day,signal,3,undefined,40,['999']);assert.deepEqual(result,{ok:false,reason:'denied'});
  let count=0;const denied={...port,invoke:async body=>{count++;return count===1?{status:200,data:page(['10'],'10')}:{status:403,data:null}}};assert.deepEqual(await readSelectiveOrders(denied,day,signal,3),{ok:false,reason:'denied'});
  count=0;const changed={...port,invoke:async body=>{count++;if(count===1)session={actor:'other',token:'two'};return {status:200,data:page(['10'],'10')}}};session={actor,token:'one'};assert.deepEqual(await readSelectiveOrders(changed,day,signal,3),{ok:false,reason:'denied'});
  session={actor,token:'one'};const invalid={...port,invoke:async()=>({status:200,data:page(['10'],'not-last')})};assert.deepEqual(await readSelectiveOrders(invalid,day,signal,3),{ok:false,reason:'error'});

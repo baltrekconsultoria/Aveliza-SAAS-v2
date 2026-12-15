@@ -5,12 +5,12 @@ import type {SalesOrder} from './SalesRead';
 type Session={actor:string;token:string};
 type Reply={status:number;data:unknown};
 export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
-type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
+type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean;nextOffset:number|null}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
-export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;checked:number;verified:number;rejected:number})=>void):Promise<Result>{
+export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;checked:number;verified:number;rejected:number})=>void,startOffset=0,requiredIds:readonly string[]=[]):Promise<Result>{
  if(!port.enabled)return {ok:false,reason:'disabled'};
- if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20)return {ok:false,reason:'error'};
+ if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20||!Number.isSafeInteger(startOffset)||startOffset<0||startOffset>2000)return {ok:false,reason:'error'};
  const fail=(reason:'denied'|'cancelled'|'error'):Result=>({ok:false,reason});
  try{
   const initial=await port.session();if(signal.aborted)return fail('cancelled');
@@ -30,12 +30,13 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    seenCursors.add(parsed.nextCursor);cursor=parsed.nextCursor;
   }
   if(cursor!==null)coverage='partial';
+  if(requiredIds.some(id=>!ids.includes(id)))return fail('denied');
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
-  const detailLimit=40;if(ids.length>detailLimit)coverage='partial';
+  const detailLimit=40;if(startOffset>0||ids.length>detailLimit)coverage='partial';
   const orders:SalesOrder[]=[];let rejected=0,interrupted=false;
   const progress=()=>onProgress?.({candidates:ids.length,checked:orders.length+rejected,verified:orders.length,rejected});
   progress();
-  for(const id of ids.slice(0,detailLimit)){
+  for(const id of ids.slice(startOffset,startOffset+detailLimit)){
    if(!await valid())return fail(signal.aborted?'cancelled':'denied');
    const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
    let reply:Reply;
@@ -47,6 +48,7 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    progress();
   }
   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
-  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted};
+  const end=startOffset+orders.length+rejected;
+  return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted,nextOffset:end<ids.length?end:null};
  }catch{return fail(signal.aborted?'cancelled':'error');}
 }

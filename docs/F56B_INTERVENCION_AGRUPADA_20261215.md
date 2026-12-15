@@ -37,6 +37,16 @@ Cierre inmediato: `f56b-eval-scope-close-20261215.sql` y revocación de las conc
 - Alcance individual de evaluación (actor/jornada 2026-12-01): **no insertado**; se crea al renovar P07, con vigencia no mayor que la de P07.
 - Frontend: paquete con `VITE_ENABLE_F2_EVAL_PERSISTENCE=true` preparado en `F2-LIVE-VERCEL`; **no desplegado**.
 
+## Habilitación (15/12/2026 ~11:10 Lima)
+
+- Recibo de frescura P07 nuevo (270/270 sin cambios, cobertura `unverified`) vinculado por SHA al manifiesto aprobado.
+- **P07**: renovadas exclusivamente las 270 concesiones existentes del 01/12 (no revocadas, mismo actor, vencimiento previo exacto). Sin altas ni duplicados. Comprobación en la base bajo locks: 270 filas, huella MD5 del manifiesto aprobado, ninguna revocada. Vigencia hasta 16/12 15:00 UTC (≤24 h). SQL compacto equivalente a la plantilla `renew`, no el SQL vencido; before-image: vencimiento único previo.
+- **NET09**: renovados los 7 pares históricos del 01/12 (huella verificada, ruta/compra coinciden, sin revocados), misma vigencia.
+- **Alcance de evaluación**: una fila actor/jornada 01/12 con la misma vigencia, insertada con la ADMIN OPTION del instalador de forma transitoria; membresía restablecida a `inherit false, set false`.
+- **Frontend**: `093af97a` (código idéntico a `8ec0b82`) con `VITE_ENABLE_F2_EVAL_PERSISTENCE=true`, `dpl_HdkHvVxygU1gxAWLNQ4W2jZdq7CW` READY, producción; verificación pública por hashes, CSP y rutas restringidas PASS. Reversión: `vercel rollback dpl_8vBFin26LxFneGZLcRuoRo97hkkc` (versión sin persistencia).
+- Vigencia hasta 23/12 23:59 Lima: propuesta de Data, **no aplicada** hasta confirmación.
+- Pendiente: prueba de guardado/recuperación/recibo desde la aplicación con la sesión de Juan.
+
 ## Cierre y custodia
 
 Cierre del alcance: marcar la fila de `f2_eval_private.actor_scope` como revocada (SQL privado). Desactivación del frontend: redespliegue con la variable en `false` o rollback Vercel. `session_history` conserva cada revisión; no hay desinstalador.

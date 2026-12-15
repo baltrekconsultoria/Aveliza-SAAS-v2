@@ -27,7 +27,7 @@ try{
  result=await readSelectiveOrders(revokeDuringDetails,day,signal,3);assert.deepEqual(result,{ok:false,reason:'denied'});assert.equal('orders' in result,false,'partial private data must not survive source denial');
  for(const failure of [{status:503,data:null},{status:200,data:{}},'throw']){
   const transient={...port,invoke:async body=>!body.header_id?{status:200,data:page(['10','2'],null)}:body.header_id==='10'?{status:200,data:order('10')}:failure==='throw'?Promise.reject(Error('timeout')):failure};
-  result=await readSelectiveOrders(transient,day,signal,3);assert.equal(result.ok,true);assert.equal(result.interrupted,true);assert.equal(result.coverage,'partial');assert.deepEqual(result.orders.map(x=>x.id),['10']);
+  result=await readSelectiveOrders(transient,day,signal,3);assert.equal(result.ok,true);assert.equal(result.interrupted,true);assert.equal(result.coverage,'partial');assert.equal(result.nextCursor,'10');assert.equal(result.hasMore,true);assert.deepEqual(result.orders.map(x=>x.id),['10']);
  }
  const wrongDay={...port,invoke:async()=>({status:200,data:{...page(['10'],null),delivery_date:'2026-11-06'}})};assert.deepEqual(await readSelectiveOrders(wrongDay,day,signal,3),{ok:false,reason:'error'});
  const abort=new AbortController();abort.abort();assert.deepEqual(await readSelectiveOrders(port,day,abort.signal,3),{ok:false,reason:'cancelled'});

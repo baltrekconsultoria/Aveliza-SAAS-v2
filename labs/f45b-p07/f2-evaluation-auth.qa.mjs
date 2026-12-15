@@ -8,9 +8,10 @@ export async function testEvaluationBoundary({sql,request,anon,a,b}) {
   assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'75608b4f26080e40fbeb16a661962b04d01b3210','CANDIDATE_DRIFT');
   // Synthetic installer approximates known role attributes; its grant options
   // are explicit test prerequisites, not evidence of hosted privileges.
-  sql(`create role f2_fixture_installer nologin nosuperuser createrole bypassrls; grant create on database postgres to f2_fixture_installer; grant usage,create on schema public to f2_fixture_installer with grant option; grant usage on schema persist07_sales_api to f2_fixture_installer with grant option; grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_fixture_installer with grant option`);
+  sql(`create role f2_fixture_installer login password 'f2-synthetic-only' nosuperuser createrole bypassrls; grant create on database postgres to f2_fixture_installer; grant usage,create on schema public to f2_fixture_installer with grant option; grant usage on schema persist07_sales_api to f2_fixture_installer with grant option; grant execute on function public.p07_verified_order_scope_v1(date,text),persist07_sales_api.can_read_orders() to f2_fixture_installer with grant option`);
   console.log('EVAL_STAGE_BEFORE_INSTALL');
-  try { sql(`set session authorization f2_fixture_installer;\n${readFileSync(path,'utf8')}\nreset session authorization;`); } catch (e) {
+  const installerDb=new URL(process.env.DB_URL);installerDb.username='f2_fixture_installer';installerDb.password='f2-synthetic-only';
+  try { execFileSync('psql',[installerDb.toString(),'-X','-v','ON_ERROR_STOP=1','-Atq'],{input:readFileSync(path,'utf8'),encoding:'utf8',stdio:['pipe','pipe','pipe']}); } catch (e) {
     const message=String(e.stderr??'');
     const kind=message.match(/ERROR:\s+([^\r\n]+)/)?.[1]??'SQL_FAILURE';
     console.error('EVAL_SYNTHETIC_INSTALL_ERROR',kind.slice(0,180)); throw e;

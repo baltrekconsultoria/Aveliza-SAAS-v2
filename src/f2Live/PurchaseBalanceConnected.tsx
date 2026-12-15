@@ -9,7 +9,7 @@ export function PurchaseBalanceConnected({actor,role,date}:{actor:string;role:st
  const [attempt,setAttempt]=useState(0),[state,setState]=useState<State>({status:'loading'});
  useEffect(()=>{
   const abort=new AbortController();let active=true;
-  if(role!=='net09_viewer'){setState({status:'unavailable'});return()=>{active=false;abort.abort();};}
+  if(role!=='net09_viewer'&&role!=='administrator'){setState({status:'unavailable'});return()=>{active=false;abort.abort();};}
   const refresh=()=>{if(!active)return;abort.abort();setState({status:'loading'});setAttempt(n=>n+1);};
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==='INITIAL_SESSION')return;

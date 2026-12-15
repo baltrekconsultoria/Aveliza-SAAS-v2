@@ -47,6 +47,26 @@ jobs:
             psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
           done
           test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0
+  net09_access:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: net09
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d net09"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: NET09 individual access on disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d net09 -X -v ON_ERROR_STOP=1 -f tests/f56a1/net09_access.sql
   transport:
     runs-on: ubuntu-latest
     steps:

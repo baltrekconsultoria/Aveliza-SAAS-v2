@@ -180,4 +180,4 @@ revoke all on function public.f2_eval_session_load(date),public.f2_eval_session_
 grant execute on function public.f2_eval_session_load(date),public.f2_eval_session_save(date,bigint,uuid,jsonb),public.f2_eval_session_receipt(date,uuid) to authenticated;
 reset role;
 revoke create on schema public from f2_eval_executor;
-do $$begin execute format('grant f2_eval_executor to %I with admin true, inherit false, set false',current_user);end$$;
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;

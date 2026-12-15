@@ -33,7 +33,7 @@ revoke all on all tables in schema f2_eval_private from public, anon, authentica
 -- finite, revocable actor/day scope must have been provisioned by an operator.
 create function f2_eval_private.require_scope(p_day date) returns uuid
 language plpgsql security definer set search_path='' as $$
-declare a uuid; sid uuid; token_exp double precision; scope_row f2_eval_private.actor_scope%rowtype;
+declare a uuid; sid uuid; token_exp double precision; profile_role text; scope_row f2_eval_private.actor_scope%rowtype;
 begin
  a:=auth.uid();
  begin sid:=(auth.jwt()->>'session_id')::uuid;token_exp:=(auth.jwt()->>'exp')::double precision; exception when others then raise exception 'EVAL_DENIED' using errcode='42501'; end;
@@ -46,8 +46,13 @@ begin
  end if;
  perform 1 from auth.sessions s where s.id=sid and s.user_id=a and (s.not_after is null or s.not_after>clock_timestamp()) for share;
  if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
- perform 1 from public.profiles p where p.id=a and p.is_active=true for share;
+ select p.role::text into profile_role from public.profiles p where p.id=a and p.is_active=true for share;
  if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ if profile_role is null or profile_role not in ('net09_viewer','administrator','buyer') then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ if profile_role='net09_viewer' then
+  perform 1 from persist07_sales_api.individual_read_grants g where g.profile_id=a and g.revoked_at is null for share;
+  if not found then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ end if;
  select * into scope_row from f2_eval_private.actor_scope where actor=a and day=p_day for share;
  if not found or scope_row.revoked_at is not null or scope_row.expires_at<=clock_timestamp() then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
  return a;

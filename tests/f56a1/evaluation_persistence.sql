@@ -5,10 +5,14 @@ create function auth.jwt() returns jsonb language sql stable as $$select current
 create function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2='o' and coalesce(current_setting('test.revoked',true),'')<>'true'$$;
 create schema p07_verified_scope;
 create table p07_verified_scope.order_grants(profile_id uuid,delivery_date date,header_id text,expires_at timestamptz,revoked_at timestamptz,primary key(profile_id,delivery_date,header_id));
+create schema persist07_sales_api;
+create table persist07_sales_api.individual_read_grants(profile_id uuid primary key,revoked_at timestamptz);
+alter table public.profiles add column role text not null default 'net09_viewer';
 \ir ../../supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql
 insert into auth.users(id) values ('70000000-0000-4000-8000-000000000001'),('70000000-0000-4000-8000-000000000002');
 insert into auth.sessions(id,user_id,not_after) values ('71000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',now()+interval '1 hour');
 insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000001',true),('70000000-0000-4000-8000-000000000002',true);
+insert into persist07_sales_api.individual_read_grants(profile_id) values ('70000000-0000-4000-8000-000000000001');
 insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-01',now()+interval '1 hour');
 insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-02',now()+interval '1 hour');
 insert into p07_verified_scope.order_grants(profile_id,delivery_date,header_id,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-01','o',now()+interval '1 hour'),('70000000-0000-4000-8000-000000000001','2026-12-02','o',now()+interval '1 hour');
@@ -46,6 +50,13 @@ do $$ begin begin perform public.f2_eval_session_load('2026-12-01');raise except
 select set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000001","session_id":"71000000-0000-4000-8000-000000000001","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
 reset role;
 reset session authorization;
+update persist07_sales_api.individual_read_grants set revoked_at=now() where profile_id='70000000-0000-4000-8000-000000000001';
+set session authorization authenticator;
+set local role authenticated;
+do $$ begin begin perform public.f2_eval_session_load('2026-12-01');raise exception 'base grant revocation ignored';exception when insufficient_privilege then null;end;end $$;
+reset role;
+reset session authorization;
+update persist07_sales_api.individual_read_grants set revoked_at=null where profile_id='70000000-0000-4000-8000-000000000001';
 update f2_eval_private.actor_scope set revoked_at=now() where actor='70000000-0000-4000-8000-000000000001';
 set session authorization authenticator;
 set local role authenticated;

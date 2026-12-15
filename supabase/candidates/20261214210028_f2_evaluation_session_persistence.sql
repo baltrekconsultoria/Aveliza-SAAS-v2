@@ -1,4 +1,5 @@
 -- Separate, opt-in evaluation records. No P06, stock, T1 or physical events.
+-- Execute the complete file in one transaction (for example, psql -1).
 -- Evaluation only: P07 authorization follows its statement snapshot. An
 -- already-started operation may finish while a commercial grant is revoked.
 -- No actor grants or frontend activation are created by this candidate.
@@ -181,3 +182,15 @@ grant execute on function public.f2_eval_session_load(date),public.f2_eval_sessi
 reset role;
 revoke create on schema public from f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
+-- An installer that cannot subsequently administer the role cannot safely
+-- maintain or reverse this candidate. Run the entire script transactionally.
+do $$begin
+ if not coalesce((select rolsuper from pg_catalog.pg_roles where rolname=current_user),false)
+ and not exists (select 1 from pg_catalog.pg_auth_members m
+   join pg_catalog.pg_roles r on r.oid=m.roleid
+   join pg_catalog.pg_roles u on u.oid=m.member
+   where r.rolname='f2_eval_executor' and u.rolname=current_user
+     and m.admin_option and not m.inherit_option and not m.set_option) then
+  raise exception 'EVAL_INSTALLER_ROLE_ADMIN_REQUIRED' using errcode='42501';
+ end if;
+end$$;

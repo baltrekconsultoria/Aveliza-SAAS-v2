@@ -37,10 +37,13 @@ end $$;
 
 create function f2_eval_private.require_bambues_origins(p_old jsonb,p_new jsonb) returns void
 language plpgsql set search_path='' as $$
-declare o jsonb; supply jsonb;
+declare o jsonb; supply jsonb; is_new boolean;
 begin
  for o in select value from jsonb_array_elements(coalesce(p_new->'origins','[]'::jsonb)) loop
-  continue when exists(select 1 from jsonb_array_elements(coalesce(p_old->'origins','[]'::jsonb)) x where x=o);
+  is_new:=not exists(select 1 from jsonb_array_elements(coalesce(p_old->'origins','[]'::jsonb)) x where x=o);
+  -- Un origen ya aceptado se vuelve a consultar solo si recibe una pesada nueva.
+  continue when not is_new and not exists(select 1 from jsonb_array_elements(p_new->'captures') c where c->>'originId'=o->>'id'
+    and not exists(select 1 from jsonb_array_elements(coalesce(p_old->'captures','[]'::jsonb)) k where k=c));
   if coalesce(o->>'routeId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
    raise exception 'EVAL_ORIGIN_DESTINATION' using errcode='23514';
   end if;
@@ -48,6 +51,13 @@ begin
   if supply->>'destinationId' is distinct from '9f014d6e-6291-42af-881d-5c583944a275'
      or not exists(select 1 from jsonb_array_elements(supply->'lines') l where l->>'routeLineId'=o->>'rowId') then
    raise exception 'EVAL_ORIGIN_DESTINATION' using errcode='23514';
+  end if;
+  if supply->>'routeStatus' in ('cancelled','annulled') then
+   raise exception 'EVAL_ORIGIN_ROUTE_CANCELLED' using errcode='23514';
+  end if;
+  -- La version solo se exige al vincular: despues el origen con pesadas queda bloqueado.
+  if is_new and o->>'routeVersion' is not null and supply->>'routeVersion' is not null and o->>'routeVersion' is distinct from supply->>'routeVersion' then
+   raise exception 'EVAL_ORIGIN_ROUTE_VERSION' using errcode='23514';
   end if;
  end loop;
 end $$;

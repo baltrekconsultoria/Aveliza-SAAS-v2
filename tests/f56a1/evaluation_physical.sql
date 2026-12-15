@@ -20,8 +20,9 @@ create function persist07_sales_api.can_read_orders() returns boolean language s
 create schema net09_t1_private;
 grant usage on schema net09_t1_private to authenticated,aveliza_net09_reader;
 create function net09_t1_private.route_supply(p_route_id uuid,p_line_limit integer) returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('destinationId',case when p_route_id='b0000000-0000-4000-8000-000000000001' then '9f014d6e-6291-42af-881d-5c583944a275' else '65099a37-ad55-464e-a7f8-9d18ba1a1187' end,
-  'lines',jsonb_build_array(jsonb_build_object('routeLineId','line-1')))$$;
+ select case when session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated' then null else jsonb_build_object(
+  'routeStatus',case when p_route_id='c0000000-0000-4000-8000-000000000001' then 'cancelled' else 'scheduled' end,'routeVersion',case when p_route_id='d0000000-0000-4000-8000-000000000001' then 2 else 1 end,'destinationId',case when p_route_id::text ~ '^[bcd]' then '9f014d6e-6291-42af-881d-5c583944a275' else '65099a37-ad55-464e-a7f8-9d18ba1a1187' end,
+  'lines',jsonb_build_array(jsonb_build_object('routeLineId','line-1'))) end$$;
 alter function net09_t1_private.route_supply(uuid,integer) owner to aveliza_net09_reader;
 
 \ir ../../supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql
@@ -50,6 +51,8 @@ insert into public.fx values ('{"id":"c1","assignmentId":"a","orderId":"o","line
 
 set session authorization authenticator; set role authenticated;
 insert into public.results values
+ ('00a_cancelada',public.t_save(0,10,public.t_payload('c0000000-0000-4000-8000-000000000001','line-1',null))),
+ ('00b_version',public.t_save(0,11,public.t_payload('d0000000-0000-4000-8000-000000000001','line-1',null))),
  ('01_excluido',public.t_save(0,1,public.t_payload('e0000000-0000-4000-8000-000000000001','line-1',null))),
  ('02_linea_ajena',public.t_save(0,2,public.t_payload('b0000000-0000-4000-8000-000000000001','line-9',null))),
  ('03_sin_habilitacion',public.t_save(0,3,public.t_payload('b0000000-0000-4000-8000-000000000001','line-1',(select c from public.fx))));
@@ -74,7 +77,20 @@ insert into public.results values ('07_conservada_tras_revocar',public.t_save(1,
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'01_excluido=EVAL_ORIGIN_DESTINATION 02_linea_ajena=EVAL_ORIGIN_DESTINATION 03_sin_habilitacion=EVAL_INVALID_CAPTURE 04_sin_confirmacion=EVAL_INVALID_CAPTURE 05_simulada_con_evidencia=EVAL_INVALID_CAPTURE 06_fisica=OK 07_conservada_tras_revocar=OK' then raise exception 'EVAL_PHYSICAL_FAIL %',got; end if;
+ if got<>'00a_cancelada=EVAL_ORIGIN_ROUTE_CANCELLED 00b_version=EVAL_ORIGIN_ROUTE_VERSION 01_excluido=EVAL_ORIGIN_DESTINATION 02_linea_ajena=EVAL_ORIGIN_DESTINATION 03_sin_habilitacion=EVAL_INVALID_CAPTURE 04_sin_confirmacion=EVAL_INVALID_CAPTURE 05_simulada_con_evidencia=EVAL_INVALID_CAPTURE 06_fisica=OK 07_conservada_tras_revocar=OK' then raise exception 'EVAL_PHYSICAL_FAIL %',got; end if;
  if has_table_privilege('authenticated','f2_eval_private.hardware_scope','select') then raise exception 'acceso directo'; end if;
  raise notice 'EVAL_PHYSICAL_PASS %',got;
+end$$;
+
+-- Vuelta atras: se restablece el comportamiento anterior y lo guardado se conserva.
+\ir ../../supabase/candidates/20261215240000_f2_evaluation_physical_capture_and_bambues.rollback.sql
+set session authorization authenticator; set role authenticated;
+insert into public.results values
+ ('r1_simulada',public.t_save(2,20,public.t_payload('b0000000-0000-4000-8000-000000000001','line-1',(select c from public.fx)))),
+ ('r2_sin_destino',public.t_save(2,21,jsonb_set(jsonb_set(public.t_payload('b0000000-0000-4000-8000-000000000001','line-1',(select c from public.fx)),'{origins,0,routeId}','"b0000000-0000-4000-8000-000000000001"'),'{captures}',(select jsonb_build_array(c) from public.fx))));
+reset role; reset session authorization;
+do $$begin
+ if (select v from public.results where k='r1_simulada')<>'EVAL_INVALID_CAPTURE' then raise exception 'EVAL_ROLLBACK_FAIL %',(select v from public.results where k='r1_simulada'); end if;
+ if to_regprocedure('f2_eval_private.require_bambues_origins(jsonb,jsonb)') is not null or has_schema_privilege('f2_eval_executor','net09_t1_private','usage') then raise exception 'EVAL_ROLLBACK_PRIVILEGES'; end if;
+ raise notice 'EVAL_ROLLBACK_PASS';
 end$$;

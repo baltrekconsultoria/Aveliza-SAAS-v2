@@ -1,12 +1,16 @@
-// Candidate 769af6839d66daa86bb719715ad2afb6f76aab86, disposable stack only.
+// Candidate 1392a07a5b6220b8e9dbe47f986c10bc8b972bed, disposable stack only.
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 export async function testEvaluationBoundary({sql,request,anon,a,b}) {
-  const path='labs/f45b-p07/f2-evaluation-769af68.sql';
-  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'bb895bd9061e751447d7798fa8105b84a6d98dec','CANDIDATE_DRIFT');
+  const path='labs/f45b-p07/f2-evaluation-1392a07.sql';
+  assert.equal(execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim(),'31515a480c64d615491ad1babc1d86185b40dcec','CANDIDATE_DRIFT');
   sql(readFileSync(path,'utf8'));
+  assert.equal(sql(`select (not r.rolcanlogin and not r.rolsuper and not r.rolbypassrls and not r.rolinherit and not r.rolcreaterole) from pg_roles r where r.rolname='f2_eval_executor'`),'t');
+  assert.equal(sql(`select (m.admin_option and not m.inherit_option and not m.set_option) from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where r.rolname='f2_eval_executor' and u.rolname=current_user`),'t');
+  assert.equal(sql(`select (pg_get_userbyid(p.proowner)='f2_eval_executor') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='f2_eval_session_save'`),'t');
+  assert.equal(sql(`select (not has_schema_privilege('authenticated','f2_eval_private','USAGE') and not has_table_privilege('f2_eval_executor','p07_verified_scope.order_grants','SELECT') and not has_table_privilege('f2_eval_executor','auth.sessions','SELECT'))`),'t');
   sql(`insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('${a.id}','2026-12-01',clock_timestamp()+interval '1 hour'); notify pgrst,'reload schema';`);
   await new Promise(resolve=>setTimeout(resolve,1200));
   const call=(name,body,token=a.token)=>request(`/rest/v1/rpc/f2_eval_session_${name}`,body,anon,token);

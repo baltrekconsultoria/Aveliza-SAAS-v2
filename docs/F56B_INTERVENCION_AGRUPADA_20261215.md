@@ -1,6 +1,6 @@
 # F56B — Solicitud de intervención agrupada (15/12/2026)
 
-Estado: **pendiente de autorización**. No ejecutada. Sin IDs ni datos comerciales; los artefactos con identificadores están en `AVELIZA_PRIVATE`.
+Estado 15/12 ~10:55 Lima: **persistencia instalada; alcance y concesiones comerciales pendientes**. Sin IDs ni datos comerciales; los artefactos con identificadores están en `AVELIZA_PRIVATE`.
 
 ## Verificado hoy
 
@@ -27,6 +27,19 @@ Estado: **pendiente de autorización**. No ejecutada. Sin IDs ni datos comercial
 ## Reversión
 
 Cierre inmediato: `f56b-eval-scope-close-20261215.sql` y revocación de las concesiones P07/NET09 por las reversiones privadas; la UI vuelve a cerrar al apagar la variable. No se borran registros de evaluación. El retiro de funciones/esquema se prepara aparte, solo tras exportar los datos y con autorización expresa.
+
+## Resultado de la intervención (15/12/2026, Supabase MCP, `postgres`)
+
+- Autorización expresa del responsable de la entrega para instalar `8ec0b82` por la vía MCP ya acreditada; preflight previo satisfactorio.
+- Candidato `20261214210028` instalado en una sola sentencia transaccional, sin error. Verificado: `f2_eval_executor` NOLOGIN, sin BYPASSRLS ni superusuario, sin CREATE en `public`; tres RPC propiedad del owner con EXECUTE solo para `authenticated` (no `anon`/`public`); cuatro tablas privadas con RLS y sin acceso de clientes; `authenticated` sin USAGE sobre `f2_eval_private`; 0 alcances.
+- No se usó `apply_migration`: la historia de migraciones alojada (99) no cambia; el objeto se aplicó manualmente como candidato.
+- P07: 270 concesiones del 01/12, todas vencidas (14:44 UTC), 0 vigentes. La renovación exige recibo de frescura Graph (`labs/f56b/Test-P07Freshness.ps1`, sesión delegada Data BI de Juan), que no se generó. Sin él las RPC deniegan.
+- Alcance individual de evaluación (actor/jornada 2026-12-01): **no insertado**; se crea al renovar P07, con vigencia no mayor que la de P07.
+- Frontend: paquete con `VITE_ENABLE_F2_EVAL_PERSISTENCE=true` preparado en `F2-LIVE-VERCEL`; **no desplegado**.
+
+## Cierre y custodia
+
+Cierre del alcance: marcar la fila de `f2_eval_private.actor_scope` como revocada (SQL privado). Desactivación del frontend: redespliegue con la variable en `false` o rollback Vercel. `session_history` conserva cada revisión; no hay desinstalador.
 
 ## Límites
 

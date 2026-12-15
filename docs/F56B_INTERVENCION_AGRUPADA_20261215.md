@@ -73,3 +73,11 @@ Cierre del alcance: marcar la fila de `f2_eval_private.actor_scope` como revocad
 ## Límites
 
 Persistencia solo de evaluación; revocación según snapshot de sentencia (una operación en curso puede concluir). No certifica operación productiva, pesadas físicas ni vínculo comercial por línea.
+
+## Recorrido de pesaje: prerrequisitos (25f59aa)
+
+- Prueba del recorrido real (`scripts/qa/f2WeighingFlow.qa.mjs`, en CI): tráiler, pedido, asignación, Pesadas, captura simulada, guardar y recuperar. Con una asignación creada el Modo Pesaje la muestra y conserva el estado entre vistas; no se halló pérdida de estado. El caso reportado (cero asignaciones guardadas) corresponde a no haber confirmado una asignación.
+- Interfaz: Pesadas explica los prerrequisitos (asignación, selección, lecturas simuladas); se auto-selecciona la única asignación; Asignación de pedidos muestra los pasos y un acceso a Pesadas.
+- Defecto corregido: tras renovar el token la revisión se perdía y «Consultar» solo funcionaba con sesión vacía, por lo que no se podía guardar con cambios sin guardar. Ahora «Consultar revisión» no sustituye la sesión en memoria y habilita Guardar.
+- Restricción Bambúes: sigue verificándose solo en cliente; el trigger del servidor no puede leer rutas T1 sin ampliar permisos, por lo que no se añadió.
+- Vigencia de concesiones sin cambios (vence 16/12/2026 15:00 UTC); la ampliación al 23/12 espera la confirmación de Data.

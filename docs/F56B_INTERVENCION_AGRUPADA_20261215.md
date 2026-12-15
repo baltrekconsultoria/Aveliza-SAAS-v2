@@ -103,9 +103,18 @@ Persistencia solo de evaluación; revocación según snapshot de sentencia (una 
 
 Cubierto en evaluación: compras y rutas con ajuste de carga frente a guía y tipo de jaba; grilla de demanda con distribución y pendiente en jabas; asignación por pedido y parcial, orden de salida de camiones y de atención; pesadas con origen, simulación, tickets y guardado.
 
-No implementado, con lo que necesita:
-- Zona de entrega y asignación por zona: lectura acreditada de la zona del cliente.
-- Recepción certificada, disponibilidad, stock/Almacén y capacidad del camión: reglas de negocio (A03, A04, capacidad).
-- Redistribuir o cambiar el pedido comercial, sustituciones, devoluciones, anulaciones y cierre de despacho: reglas de negocio.
-- Lista de cola 1–7, tara, redondeos, lectura estable y campos del ticket: definición con el pesador (D04–D06).
-- Operación definitiva: jornada fija 01/12, concesiones que vencen el 23/12 y guardado solo de evaluación; requieren autorización productiva.
+Añadido con respaldo documental: zonas de entrega (`f2-delivery-zones-read`, solo lectura; TBM_CLIENTE autorizada el 15/12), tara precargada por tipo de jaba, listas por cliente (RF-24; sin máximo de siete), capacidad en jabas con aviso no bloqueante (B5) y enlace de pesada sustituta (RF-28).
+
+Preparado sin activar: anulación de pesadas (`VITE_F2_CAPTURE_ANNULMENT`), requiere aplicar `20261216100000`.
+
+### Consultas para Roberto
+1. Recepción (A03): qué evento y qué persona certifican lo recibido.
+2. Disponibilidad y stock (A04): fórmula, unidad y momento de corte; fuente del stock inicial.
+3. Redistribución: ¿se puede cambiar proveedor o cantidad del pedido? ¿Quién autoriza? Sustituciones entre productos o sexos.
+4. Devoluciones: efecto sobre el pedido y el stock.
+5. Cierre: qué condición da un despacho por completado y quién cierra la jornada.
+6. Tickets: campos obligatorios, numeración (se usa TKT-fecha-correlativo provisional) e impresión.
+7. Pesaje: redondeo, tolerancia y criterio de lectura estable.
+8. Cantidad vacía con M/H informados: confirmar la aceptación provisional.
+
+Restricciones para operar en definitivo (autorización productiva, no de Roberto): jornada fija 01/12, ventana de lectura 01/11–07/12, concesiones hasta el 23/12, guardado solo de evaluación.

@@ -64,7 +64,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
   const [weighingFocus, setWeighingFocus] = useState(false);
   const [evaluationCrates,setEvaluationCrates]=useState<number|null>(null),[evaluationTare,setEvaluationTare]=useState<number|null>(null),[evaluationDraftId,setEvaluationDraftId]=useState<string|null>(null);
   const evaluationAssignment=props.connectedSimulation?.assignments.find(item=>item.id===props.connectedSimulation?.selectedAssignmentId);
-  useEffect(()=>{setEvaluationCrates(null);setEvaluationTare(null);setEvaluationDraftId(props.connectedSimulation?.selectedAssignmentId??null);setActiveNumericField(null);setNumericEditBuffer("");},[props.connectedSimulation?.selectedAssignmentId]);
+  useEffect(()=>{setEvaluationCrates(null);setEvaluationTare(findWarehouseT2QaCrateType(props.connectedSimulation?.assignments.find(item=>item.id===props.connectedSimulation?.selectedAssignmentId)?.crate)?.tareKg??null);setEvaluationDraftId(props.connectedSimulation?.selectedAssignmentId??null);setActiveNumericField(null);setNumericEditBuffer("");},[props.connectedSimulation?.selectedAssignmentId]);
   const [isCaptureTrayOpen, setIsCaptureTrayOpen] = useState(false);
   const [activeNumericField, setActiveNumericField] = useState<WarehouseT2NumericQaField | null>(null);
   const [numericEditBuffer, setNumericEditBuffer] = useState("");

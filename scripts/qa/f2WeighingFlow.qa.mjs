@@ -96,6 +96,10 @@ try{
  await act(async()=>takes().click());assert.match(text(),/1 registrada\(s\) · 0 anulada\(s\)/);
  await click('Anular pesada');await click('Confirmar anulación');assert.match(text(),/Indique el motivo/);
  await setValue(document.querySelector('input[aria-label="Motivo de anulación"]'),'lectura errada');await click('Confirmar anulación');assert.match(text(),/1 registrada\(s\) · 1 anulada\(s\)/);assert.match(text(),/ANULADA · lectura errada/);
- await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,1);assert.equal(saved.annulments.length,1);assert.equal(saved.annulments[0].captureId,saved.captures[0].id);
+ await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');await act(async()=>takes().click());assert.match(text(),/Sustituye a una anulada/);
+ await click('Cerrar lista de CLIENTE-QA');assert.match(text(),/TKT-20261201-01 · CLIENTE-QA · cerrada/);
+ await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Capacidad en jabas de CAMION-QA"]'),'1');assert.match(text(),/superan la capacidad de 1\. No bloquea/);
+ await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,2);assert.equal(saved.annulments.length,1);assert.equal(saved.annulments[0].captureId,saved.captures[0].id);assert.equal(saved.captures[1].replacesCaptureId,saved.captures[0].id);assert.deepEqual(saved.lists[0].captureIds,[saved.captures[1].id]);assert.equal(saved.trailerCapacity['CAMION-QA'],1);
+ await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');await act(async()=>setView('weighing'));assert.match(text(),/TKT-20261201-01/);assert.match(text(),/1 anulada\(s\)/);
  console.log('F2_WEIGHING_FLOW_PASS: quantity and M/H orders, origin, simulated capture, save and recover; supervised physical capture; load adjustment, truck order and zone assignment');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

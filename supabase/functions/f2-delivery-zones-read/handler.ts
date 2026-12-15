@@ -25,10 +25,10 @@ async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T)
 
 export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch) {
   return async (request: Request): Promise<Response> => {
-    const allowed = env('WAREHOUSE_T2_QA_ALLOWED_ORIGIN')?.trim();
+    const allowed = new Set(['https://avelizafase2.vercel.app']);
     const origin = request.headers.get('Origin');
     const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' });
-    if (origin && origin === allowed) {
+    if (origin && allowed.has(origin)) {
       headers.set('Access-Control-Allow-Origin', origin);
       headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info');
       headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -36,7 +36,7 @@ export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch)
     const reply = (status: number, body: Json) => new Response(JSON.stringify(body), {
       status, headers: { ...Object.fromEntries(headers), 'Content-Type': 'application/json' },
     });
-    if (!origin || origin !== allowed) return reply(403, { code: 'origin_forbidden' });
+    if (!origin || !allowed.has(origin)) return reply(403, { code: 'origin_forbidden' });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'POST') return reply(405, { code: 'method_not_allowed' });
     const authorization = request.headers.get('Authorization');

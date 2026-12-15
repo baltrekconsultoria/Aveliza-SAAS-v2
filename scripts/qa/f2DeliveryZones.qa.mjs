@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createZonesHandler} from '../../supabase/functions/f2-delivery-zones-read/handler.ts';
 
 const uuid='11111111-1111-4111-8111-111111111111',site='baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f';
-const env=name=>({WAREHOUSE_T2_QA_ALLOWED_ORIGIN:'https://app.test',SUPABASE_URL:'https://db.test',SUPABASE_ANON_KEY:'anon',WAREHOUSE_T2_MS_SITE_ID:site,WAREHOUSE_T2_MS_TENANT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'})[name];
+const env=name=>({SUPABASE_URL:'https://db.test',SUPABASE_ANON_KEY:'anon',WAREHOUSE_T2_MS_SITE_ID:site,WAREHOUSE_T2_MS_TENANT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'})[name];
 const customers={'1':"CLIENTE O'UNO",'2':'CLIENTE DOS','3':'','4':'CLIENTE CUATRO'};
 const calls=[];let denied=null;
 const answer=body=>new Response(JSON.stringify(body),{status:200});
@@ -22,7 +22,7 @@ const fetcher=async(input,init={})=>{
   if(filter.includes('DOS'))return answer({value:[{fields:{field_7:'SUR'}},{fields:{field_7:'ESTE'}}]});
   return answer({value:[]});
 };
-const run=(body,origin='https://app.test')=>createZonesHandler(env,fetcher)(new Request('https://fn.test/',{method:'POST',headers:{Origin:origin,Authorization:'Bearer user'},body:JSON.stringify(body)}));
+const run=(body,origin='https://avelizafase2.vercel.app')=>createZonesHandler(env,fetcher)(new Request('https://fn.test/',{method:'POST',headers:{Origin:origin,Authorization:'Bearer user'},body:JSON.stringify(body)}));
 
 const ok=await run({delivery_date:'2026-12-01',header_ids:['1','2','3','4']}),payload=await ok.json();
 assert.equal(ok.status,200);

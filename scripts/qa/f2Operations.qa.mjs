@@ -66,5 +66,22 @@ try{
  assert.equal(checkLineLimits([part('a',1),part('b',2)],()=>hen),null);assert.match(checkLineLimits([part('a',2),part('b',2)],()=>hen),/no puede superarlas/);
  const card=orderBreakdown({id:'o',lines:[hen,{id:'P',product_name:'Pollo',supplier_name:'ALFA',unit:'JABAS',quantity:null,male_quantity:4,female_quantity:6,bird_type:'Pollo'}]},emptyGrid());
  assert.equal(card.crates,13);assert.deepEqual(card.rows.map(r=>[r.name,r.values.join(' ')]),[['ALFA','M 4 H 6'],['GAMA','D 13 und']]);
+ // Estacion de pesaje: capturar, agregar a lista, quitar con motivo y grabar registro.
+ const {WeighingBoard}=await server.ssrLoadModule('/src/f2Live/WeighingBoard.tsx');
+ const plans=[{id:'A1',customer:'CLIENTE UNO',order:'P-1',product:'Pollo Hembra',crates:20,male:0,female:20,crate:'JA',trailer:'T1'}];
+ let caps=[],annulled=new Set(),closed=[],calls=[];
+ const show=async()=>act(async()=>root.render(React.createElement(WeighingBoard,{day:'2026-12-01',plans,captures:caps,annulled,listed:new Set(closed.flatMap(l=>l.captureIds)),lists:closed,readings:[{scaleId:'BAL-01',weightKg:96.8,stable:true,online:true,source:'simulator',capturedAt:'x'},{scaleId:'BAL-02',weightKg:26.9,stable:false,online:true},{scaleId:'BAL-03',weightKg:0,stable:true,online:false}],simulatorOn:true,onToggleSimulator(){},
+  onCapture:(id,r,crates,tare,extra)=>{calls.push([id,r.weightKg,crates,tare,extra]);caps=[...caps,{id:'c'+caps.length,assignmentId:id,customer:'CLIENTE UNO',crates,gross:r.weightKg,net:r.weightKg-crates*tare,tarePerCrate:tare,...extra}];return null;},
+  canAnnul:true,onAnnul:id=>{annulled=new Set([...annulled,id]);},onCloseList:l=>{closed=[...closed,l];},supply:[{id:'r',route:'R',supplier:'ALFA',product:'Pollo Hembra',crates:20,density:8,plate:'ABC-123'}],adjustments:[],origins:[],originId:'',onOrigin(){},selectedPlan:'A1',onSelectPlan(){},onExit(){}})));
+ const hit=async name=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===name);assert.ok(b,name);assert.ok(!b.disabled,name);await act(async()=>b.click());await show();};
+ await show();assert.equal(document.querySelectorAll('[aria-label^="Lista "]').length,7);assert.equal(document.querySelectorAll('[aria-label^="Captura balanza"]').length,3);
+ assert.ok(document.querySelector('[aria-label="Captura balanza 2"]').disabled);assert.ok(document.querySelector('[aria-label="Jaba JR"]').disabled);
+ await hit('AGREGAR A LISTA 1');assert.match(text(),/Capture primero/);
+ await hit('Captura balanza 1');await hit('5');await hit('Jaba JC');await hit('M 7');await hit('AGREGAR A LISTA 1');assert.match(text(),/no corresponde al sexo/);assert.equal(calls.length,0);
+ await hit('H 8');await hit('AGREGAR A LISTA 1');assert.deepEqual(calls[0],['A1',96.8,5,6.9,{crate:'JC',bird:'H8',units:40}]);
+ assert.match(document.querySelector('[aria-label="Totales lista 1"]').textContent,/96\.862\.35/);
+ await act(async()=>document.querySelector('[aria-label="Lista 1"] tbody tr').click());await show();await hit('QUITAR PESADA');await set('Motivo para quitar la pesada','jaba mal contada');await hit('Confirmar');assert.deepEqual([...annulled],['c0']);
+ await hit('GRABAR REGISTRO');assert.equal(closed.length,0);assert.match(text(),/No hay pesadas abiertas/);
+ await hit('Captura balanza 1');await hit('4');await hit('AGREGAR A LISTA 1');await hit('GRABAR REGISTRO');assert.deepEqual(closed[0].captureIds,['c1']);assert.equal(closed[0].code,'TKT-20261201-01');
  console.log('F2_OPERATIONS_PASS: reception, cross-dock, transfer and warehouse shrinkage, stock, load sheet, returns and strict restore');
 }finally{if(root){const React=await import('react');await React.act(async()=>root.unmount());}await server.close();dom.window.close()}

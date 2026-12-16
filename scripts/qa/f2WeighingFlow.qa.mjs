@@ -13,7 +13,7 @@ try{
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  let setView,physical=false,annulment=false;function Host(){const [view,v]=React.useState('weighing');setView=v;return React.createElement(SalesWorkspace,{actor,role:'net09_viewer',view,canPlan:true,onNavigate:v,physicalScale:physical,captureAnnulment:annulment})}
  const text=()=>document.body.textContent;
- const find=t=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===t||x.textContent.trim().startsWith(t));
+ const find=t=>[...document.querySelectorAll('button')].filter(x=>!x.closest('[aria-label="Estación de pesaje"]')).find(x=>x.textContent.trim()===t||x.textContent.trim().startsWith(t));
  const click=async t=>act(async()=>{const b=find(t);assert.ok(b,'button '+t);assert.ok(!b.disabled,'disabled '+t);b.click();await wait(15)});
  const setValue=async(el,v)=>act(async()=>{assert.ok(el,'control');const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));await wait(15)});
  const mount=async()=>{if(root)await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Host)))};

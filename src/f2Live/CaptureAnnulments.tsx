@@ -19,7 +19,7 @@ export function activeCaptures(captures:readonly EvaluationCapture[],annulments:
  return captures.filter(c=>!gone.has(c.id));
 }
 const button='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm font-semibold text-cyan-950';
-export function CaptureHistory({captures,annulments,canAnnul,onAnnul}:{captures:readonly EvaluationCapture[];annulments:readonly Annulment[];canAnnul:boolean;onAnnul:(captureId:string,reason:string)=>void}){
+export function CaptureHistory({captures,annulments,canAnnul,listed,onAnnul}:{listed:ReadonlyMap<string,string>;captures:readonly EvaluationCapture[];annulments:readonly Annulment[];canAnnul:boolean;onAnnul:(captureId:string,reason:string)=>void}){
  const [target,setTarget]=useState(''),[reason,setReason]=useState(''),[notice,setNotice]=useState('');
  if(!captures.length||(!canAnnul&&!annulments.length))return null;
  function confirm(){
@@ -31,7 +31,7 @@ export function CaptureHistory({captures,annulments,canAnnul,onAnnul}:{captures:
   <ul>{captures.map(c=>{const gone=annulments.find(a=>a.captureId===c.id);return <li key={c.id} className="mt-1 flex flex-wrap items-center gap-2">
    <span className={gone?'line-through':''}>{(c as {replacesCaptureId?:string}).replacesCaptureId&&'Sustituye a una anulada · '}{c.assignmentLabel} · {c.crates} jabas · {c.net.toFixed(2)} kg · {c.capturedAt}</span>
    {gone?<strong className="rounded bg-amber-200 px-1">ANULADA · {gone.reason} · {gone.at}</strong>
-    :canAnnul&&(target===c.id?<><label>Motivo <input aria-label="Motivo de anulación" className="rounded border p-1" maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className={button} onClick={confirm}>Confirmar anulación</button><button type="button" className={button} onClick={()=>setTarget('')}>Cancelar</button></>
+    :canAnnul&&(listed.has(c.id)?<span className="text-xs">En la lista cerrada {listed.get(c.id)}: anularla requiere Supervisor Logístico.</span>:target===c.id?<><label>Motivo <input aria-label="Motivo de anulación" className="rounded border p-1" maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className={button} onClick={confirm}>Confirmar anulación</button><button type="button" className={button} onClick={()=>setTarget('')}>Cancelar</button></>
      :<button type="button" className={button} onClick={()=>{setTarget(c.id);setReason('');setNotice('');}}>Anular pesada</button>)}
   </li>;})}</ul>
   {notice&&<p role="status">{notice}</p>}

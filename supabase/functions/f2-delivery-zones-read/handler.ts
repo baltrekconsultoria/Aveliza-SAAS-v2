@@ -8,14 +8,16 @@ type Json = Record<string, unknown>;
 const GRAPH = 'https://graph.microsoft.com';
 const SITE = 'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f';
 const HEADER_LIST = 'aad2d504-bf05-4cef-a14b-17dc69068aa5';
-const CUSTOMER_LIST = 'TBM_CLIENTE';
+// TBM_CLIENTE (site AVELIZA_APPS): internal column names accredited on 2026-12-15.
+const CUSTOMER_LIST = 'a2f5db8b-4c58-493e-bdda-03522a22e038';
+const NAME_COLUMN = 'Title';
+const ZONE_COLUMN = 'ZONADEENTREGA';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ITEM_ID = /^[1-9]\d{0,9}$/;
 const BUDGET_MS = 25_000;
 
 class Failure extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
 const record = (v: unknown): Json | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Json : null;
-const norm = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[_\s]+/g, ' ').trim().toLowerCase();
 
 async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
@@ -103,18 +105,6 @@ export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch)
         return json(response, stage + '_unreadable');
       };
 
-      const lists = await graph('/lists', { $filter: "displayName eq '" + CUSTOMER_LIST + "'", $select: 'id,displayName' }, 'customer_list');
-      const list = Array.isArray(lists.value) && lists.value.length === 1 ? record(lists.value[0]) : null;
-      if (!list || typeof list.id !== 'string' || !UUID.test(list.id)) throw new Failure(502, 'customer_list_not_found');
-      const columnPage = await graph('/lists/' + list.id + '/columns', { $top: '200' }, 'customer_columns');
-      const columns = (Array.isArray(columnPage.value) ? columnPage.value : []).map(record)
-        .filter((c): c is Json => !!c && typeof c.name === 'string' && /^[A-Za-z0-9_]+$/.test(c.name) && typeof c.displayName === 'string');
-      const zoneColumns = columns.filter(c => /^zona( de)? entrega$/.test(norm(c.displayName as string)));
-      if (zoneColumns.length !== 1) throw new Failure(502, 'zone_column_unresolved');
-      const zoneColumn = zoneColumns[0].name as string;
-      const named = columns.filter(c => /^(nombre( del?)? )?(cliente|razon social)$|^nombre$/.test(norm(c.displayName as string))).map(c => c.name as string);
-      const nameColumns = [...new Set([...named, 'Title'])].filter(name => name !== zoneColumn);
-
       const customers = await inBatches(headerIds, 8, async id => {
         const item = await graph('/lists/' + HEADER_LIST + '/items/' + id, { $select: 'id', $expand: 'fields($select=cliente)' }, 'order_header');
         const value = record(item.fields)?.cliente;
@@ -122,23 +112,17 @@ export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch)
       });
 
       const lookup = async (customer: string): Promise<{ zone: string | null; status: ZoneStatus }> => {
-        for (const column of nameColumns) {
-          const page = await graph('/lists/' + list.id + '/items', {
-            $filter: 'fields/' + column + " eq '" + customer.replaceAll("'", "''") + "'",
-            $select: 'id', $expand: 'fields($select=' + column + ',' + zoneColumn + ')', $top: '5',
-          }, 'customer_query');
-          const rows = Array.isArray(page.value) ? page.value : [];
-          if (!rows.length) continue;
-          if (page['@odata.nextLink']) return { zone: null, status: 'ambiguous' };
-          const zones = new Set(rows.map(row => {
-            const value = record(record(row)?.fields)?.[zoneColumn];
-            return typeof value === 'string' ? value.trim() : '';
-          }));
-          if (zones.size > 1) return { zone: null, status: 'ambiguous' };
-          const zone = [...zones][0];
-          return zone && zone.length <= 80 ? { zone, status: 'available' } : { zone: null, status: 'empty' };
-        }
-        return { zone: null, status: 'not_found' };
+        const page = await graph('/lists/' + CUSTOMER_LIST + '/items', {
+          $filter: 'fields/' + NAME_COLUMN + " eq '" + customer.replaceAll("'", "''") + "'",
+          $select: 'id', $expand: 'fields($select=' + NAME_COLUMN + ',' + ZONE_COLUMN + ')', $top: '2',
+        }, 'customer_query');
+        const rows = Array.isArray(page.value) ? page.value : [];
+        if (!rows.length) return { zone: null, status: 'not_found' };
+        // More than one customer with that name is not a verified match, whatever their zones say.
+        if (rows.length > 1 || page['@odata.nextLink']) return { zone: null, status: 'ambiguous' };
+        const value = record(record(rows[0])?.fields)?.[ZONE_COLUMN];
+        const zone = typeof value === 'string' ? value.trim() : '';
+        return zone && zone.length <= 80 ? { zone, status: 'available' } : { zone: null, status: 'empty' };
       };
       const names = [...new Set(customers.map(c => c.customer).filter(Boolean))];
       const found = new Map((await inBatches(names, 8, async name => [name, await lookup(name)] as const)));

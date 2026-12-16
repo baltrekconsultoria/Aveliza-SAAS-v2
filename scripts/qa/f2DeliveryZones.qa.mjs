@@ -12,14 +12,12 @@ const fetcher=async(input,init={})=>{
   if(url.pathname.includes('p07_verified_order_scope_v1'))return answer(JSON.parse(init.body).p_header_id!==denied);
   if(url.hostname==='login.microsoftonline.com')return answer({access_token:'token'});
   assert.equal(init.method,'GET');
-  if(url.pathname.endsWith('/lists'))return answer({value:[{id:uuid,displayName:'TBM_CLIENTE'}]});
-  if(url.pathname.endsWith('/columns'))return answer({value:[{name:'Title',displayName:'Cliente'},{name:'field_7',displayName:'ZONA DE ENTREGA'},{name:'field_9',displayName:'RUC'}]});
   const header=url.pathname.match(/aad2d504[^/]*\/items\/(\d+)$/);
   if(header){assert.equal(url.searchParams.get('$expand'),'fields($select=cliente)');return answer({fields:{cliente:customers[header[1]]}});}
-  assert.equal(url.searchParams.get('$expand'),'fields($select=Title,field_7)');
+  assert.match(url.pathname,/lists\/a2f5db8b-4c58-493e-bdda-03522a22e038\/items$/);assert.equal(url.searchParams.get('$expand'),'fields($select=Title,ZONADEENTREGA)');
   const filter=url.searchParams.get('$filter');
-  if(filter.includes("O''UNO"))return answer({value:[{fields:{field_7:' NORTE '}}]});
-  if(filter.includes('DOS'))return answer({value:[{fields:{field_7:'SUR'}},{fields:{field_7:'ESTE'}}]});
+  if(filter.includes("O''UNO"))return answer({value:[{fields:{ZONADEENTREGA:' NORTE '}}]});
+  if(filter.includes('DOS'))return answer({value:[{fields:{ZONADEENTREGA:'SUR'}},{fields:{ZONADEENTREGA:'SUR'}}]});
   return answer({value:[]});
 };
 const run=(body,origin='https://avelizafase2.vercel.app')=>createZonesHandler(env,fetcher)(new Request('https://fn.test/',{method:'POST',headers:{Origin:origin,Authorization:'Bearer user'},body:JSON.stringify(body)}));

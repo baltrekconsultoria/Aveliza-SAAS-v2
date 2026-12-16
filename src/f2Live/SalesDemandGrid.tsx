@@ -27,11 +27,11 @@ export const supplierKey=(name:string)=>name.normalize('NFD').replace(/[̀-ͯ]/g
 const PARTS:readonly GridPart[]=['male','female','quantity'];
 const partLabel={male:'M',female:'H',quantity:'Cant.'} as const;
 const supplyPart=(product:string):GridPart=>/hembra/i.test(product)?'female':/macho/i.test(product)?'male':'quantity';
-/** Commercial components of a line: M/H when informed, otherwise the quantity. */
+/** Independent commercial components of a line; an empty field means nothing was ordered in it. */
 export function lineParts(line:SalesLine):Partial<Record<GridPart,number>>{
  const male=line.male_quantity??0,female=line.female_quantity??0,quantity=line.quantity??0,out:Partial<Record<GridPart,number>>={};
  if(male>0)out.male=male;if(female>0)out.female=female;
- if(!(male>0||female>0)&&quantity>0)out.quantity=quantity;
+ if(quantity>0)out.quantity=quantity;
  return out;
 }
 const orderSupplier=(line:SalesLine)=>line.supplier_name?.trim()||'Proveedor no informado';

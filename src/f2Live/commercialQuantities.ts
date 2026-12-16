@@ -15,21 +15,18 @@ export function commercialQuantities(line:SalesLine,origin:CommercialOrigin){
 export function commercialComponentLabel(component:CommercialComponent,unit:string|null){
  if(component.state==='not_projected')return 'No proyectado';
  if(component.state==='invalid')return 'Invalido';
- if(component.state==='unknown')return 'No acreditado';
+ if(component.state==='unknown')return 'Sin pedido';
  return String(component.value)+' '+(unit?.trim()||'(unidad no informada)');
 }
 
 export type CommercialScope='quantity'|'sexed'|'unaccredited';
-export type CommercialEligibility='eligible'|'empty'|'pending'|'invalid'|'ambiguous'|'inconsistent';
-/** Scope must come from an accredited source. Never infer it from names or nulls. */
+export type CommercialEligibility='eligible'|'empty'|'pending'|'invalid'|'ambiguous';
+/** Scope must come from an accredited source. Macho, Hembra and Cantidad are independent; empty means not ordered. */
 export function commercialEligibility(line:SalesLine,scope:CommercialScope):CommercialEligibility {
- const c=commercialQuantities(line,'sharepoint_verified'),fields=[c.quantity,c.male,c.female];
- const positive=(v:CommercialComponent)=>v.state==='reported'&&v.value!==null&&v.value>0;
- if(positive(c.quantity)&&(positive(c.male)||positive(c.female)))return 'inconsistent';
- if(fields.some(field=>field.state==='invalid'))return 'invalid';
- if(fields.some(field=>field.state!=='reported'))return 'pending';
+ const c=commercialQuantities(line,'sharepoint_verified');
+ if([c.quantity,c.male,c.female].some(field=>field.state==='invalid'))return 'invalid';
  const unit=c.unit?.trim().toUpperCase();if(unit!=='UND'&&unit!=='JABAS')return 'pending';
- const quantity=c.quantity.value!,male=c.male.value!,female=c.female.value!;
+ const quantity=c.quantity.value??0,male=c.male.value??0,female=c.female.value??0;
  if(quantity===0&&male===0&&female===0)return 'empty';
  if(scope==='unaccredited')return 'pending';
  if(scope==='quantity')return quantity>0?'eligible':'ambiguous';

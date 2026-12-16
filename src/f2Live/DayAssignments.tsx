@@ -46,7 +46,7 @@ export function DayAssignments({day,loadedOrders}:{day:string;loadedOrders:{id:s
    if(current!==generation.current)return;
    const found=reply.error?null:parseDayOrders(reply.data,day);
    if(!found){setNotice('No se pudieron consultar los pedidos del día.');return;}
-   setListed(found.ids);setNotice(found.partial?'Lista parcial: hay más pedidos de los mostrados.':found.ids.length+' pedidos encontrados. No se garantiza que la lista esté completa.');
+   setListed(found.ids);setNotice(found.partial?'Lista parcial: hay más pedidos de los mostrados.':(found.ids.length===1?'1 pedido encontrado':found.ids.length+' pedidos encontrados')+'. No se garantiza que la lista esté completa.');
   }catch{if(current===generation.current)setNotice('No se pudieron consultar los pedidos del día.');}
   finally{if(current===generation.current)setBusy(false);}
  }

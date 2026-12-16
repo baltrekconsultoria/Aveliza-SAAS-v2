@@ -1,18 +1,26 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 18:10 Lima — estado vigente
+## Checkpoint 16/12/2026, noche (Lima) — estado vigente
 
-**Publicado:** web `7fc2c01` (inventario desactivado, balanza física desactivada). QA autenticado del 01/12 satisfactorio según el responsable (sobre `d414d87` y función v16).
+**Incremento T2 certificado:** `ed65e56fcdea378dfdb1f92a3fe9ab78b51470e2`, CI 49932592537 aprobada, **pendiente de instalación y despliegue**. Posterior a ese SHA solo hay texto de interfaz y este HANDOFF.
 
-**Instalado:** sin cambios, hasta `20261216270000`.
+**Publicado:** web `7fc2c01` (inventario y balanza física desactivados). QA autenticado del 01/12 satisfactorio según el responsable (sobre `d414d87` y función v16). **Instalado:** hasta `20261216270000`.
 
-**`20261216280000` (pendiente, sin instalar):** ahora también reemplaza la restricción de fecha de `p07_verified_scope.order_grants`, que admitía solo 01/11–07/12. Contra la base real: 1 restricción coincidente, 0 filas bajo el límite inferior, ventana 1 vez en cada función, el rol de evaluación puede usar la puerta de lectura y no hay objetos duplicados.
+**Contenido del incremento** (propuesta pendiente de validación funcional):
+- `20261216280000`: jornadas reales; reemplaza la ventana 01/11–07/12 en las dos funciones de lectura y en la restricción de `order_grants` (condiciones comprobadas contra la base en solo lectura el 16/12).
+- `20261216290000`: el superior abre y habilita; el Supervisor distribuye solo lo que tiene; el pesador usa lo recibido; cada entrega y retiro queda registrado.
+- Función `p07-verified-order-read`: `{delivery_date, list:"day"}` devuelve números de pedido solo si `f2_can_list_day` lo concede.
+- Web: «Distribución de la jornada» en «Tráileres programados».
 
-**Distribución de pedidos y rutas (candidato `20261216290000`, INCOMPLETO, no instalar):** propuesta por validar (superior abre y habilita; Supervisor distribuye lo que tiene; pesador usa lo recibido). La CI de `b226fd0` falla: la variable `level` es ambigua en las funciones SQL y la prueba pasa mal el indicador de retiro. La corrección quedó detenida por el control Control Rod «Auth / security surfaces» (HARD_STOP, perfil conservador); no se rodeó. Falta además la interfaz en «Tráileres programados» y habilitar en la función de lectura la lista de pedidos por fecha para el nivel superior.
+**Siguiente paso operativo:** validación funcional de la jerarquía y, después, activar en este orden, cada paso con autorización propia: instalar 280000; instalar 290000; desplegar la función; publicar la web; asignar funciones T2; probar una jornada con usuarios reales.
 
-**Avance posterior (16/12, noche):** controles «Distribución de la jornada» preparados en «Tráileres programados» (sin publicar; muestran «todavía no está habilitada» sin las funciones). Probados con servidor simulado, QA `f2DayAssignments`, tipos, compilación y batería local.
+**Dependencias y límites:**
+- Decidir si retirar al Supervisor debe retirar también lo que entregó a pesadores (hoy no).
+- Cuentas: falta la del Supervisor Logístico y confirmar las de los pesadores; sin función T2 nadie aparece en el equipo.
+- `FechaEntrega` debe estar indexada en SharePoint (no comprobado en real); la lista por fecha puede ser parcial.
+- Sin conteo inicial ni prueba física de balanza; inventario apagado.
 
-**Pendiente, por este orden:** (1) corregir `…290000` y su prueba; (2) lectura de pedidos por fecha para el nivel superior; (3) CI en verde. Los dos primeros requieren el procedimiento de Control Rod (`/loto-clearance` y `/issue-permit`, dominio `auth_security_surfaces`, sesión en curso), que autoriza el dominio completo de la sesión, no archivos concretos. No se emitió ningún permiso. Observación: el control decide por palabras del comando o nombre de archivo; los archivos de permisos ya escritos no fueron detenidos.
+**Control Rod:** habilitación y permiso temporales revocados por el responsable. El control decide por palabras del comando o nombre de archivo; puede bloquear texto inocuo en español.
 
 ## Checkpoint 16/12/2026 17:50 Lima (superado)
 

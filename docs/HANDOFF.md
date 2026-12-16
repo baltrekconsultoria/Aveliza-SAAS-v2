@@ -1,5 +1,9 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (tarde) — saldos entre jornadas en pantalla
+
+- **Sin publicar** (rama, `7d79429`, CI 49905667278): panel «Saldos entre jornadas» en Tráileres. Solo lee las jornadas autorizadas (`f2_eval_days`, `f2_eval_session_load`); no guarda ni mueve. Hora de corte configurable en la consulta; sin conteo se marca como movimiento neto. Hoy hay una sola jornada autorizada.
+
 ## Checkpoint 16/12/2026 15:45 Lima — publicado e instalado
 
 - **Publicado:** `dfbc52672973ee9c538c5c066a4651a1fa31db74` en `avelizafase2`; el paquete servido coincide con el construido desde ese SHA. Balanza física desactivada.

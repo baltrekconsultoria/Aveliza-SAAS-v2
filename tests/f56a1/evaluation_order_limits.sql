@@ -183,6 +183,12 @@ alter table f2_eval_private.session_current disable trigger user;
 update f2_eval_private.session_current set payload=public.p('[]','[{"orderId":"p","lineId":"l","supplier":"S","part":"male","amount":1}]') where actor='70000000-0000-4000-8000-000000000001';
 alter table f2_eval_private.session_current enable trigger user;
 -- Guardado directo sin cargar antes: tampoco puede reemplazar contenido que no puede leer.
+create function public.t_shared() returns text language plpgsql as $$
+begin
+ perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000002","session_id":"71000000-0000-4000-8000-000000000002","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
+ return public.f2_eval_day_shared('2026-12-01')::text;
+end$$;
+grant execute on function public.t_shared() to authenticated;
 create function public.t_member_save(rev int,n int) returns text language plpgsql as $$
 begin
  perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000002","session_id":"71000000-0000-4000-8000-000000000002","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
@@ -204,7 +210,7 @@ reset role; reset session authorization;
 insert into net09_t1_private.route_grants values ('70000000-0000-4000-8000-000000000002','a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',null,null);
 set session authorization authenticator; set role authenticated;
 insert into public.results select '4_con_ruta',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
-insert into public.results select '5_compartida',public.f2_eval_day_shared('2026-12-01')::text;
+insert into public.results select '5_compartida',public.t_shared();
 reset role; reset session authorization;
 alter table f2_eval_private.session_current disable trigger user;
 update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{stockCounts}','[{"supplier":"OTRO"}]') where actor='70000000-0000-4000-8000-000000000001';

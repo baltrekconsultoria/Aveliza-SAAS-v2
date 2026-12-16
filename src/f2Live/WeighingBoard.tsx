@@ -14,7 +14,7 @@ type Capture=EvaluationCapture&{bird?:string;units?:number};
 type Props={day:string;plans:readonly BoardPlan[];captures:readonly EvaluationCapture[];annulled:ReadonlySet<string>;listed:ReadonlySet<string>;lists:readonly DispatchList[];
  readings:readonly ScaleReading[];simulatorOn:boolean;onToggleSimulator:()=>void;onCapture:(planId:string,reading:ScaleReading,crates:number,tare:number,extra:BoardExtra)=>string|null;
  canAnnul:boolean;onAnnul:(captureId:string,reason:string)=>void;onCloseList:(list:DispatchList)=>void;supply:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];
- origins:readonly {id:string;label:string;rowId:string}[];originId:string;onOrigin:(id:string)=>void;selectedPlan:string|null;onSelectPlan:(id:string)=>void;onExit:()=>void;ranges:WeightRanges;onRanges:(next:WeightRanges)=>void};
+ origins:readonly {id:string;label:string;rowId:string}[];originId:string;onOrigin:(id:string)=>void;selectedPlan:string|null;onSelectPlan:(id:string)=>void;onExit:()=>void;ranges:WeightRanges};
 
 const SLOTS=7;
 const keys=[1,2,3,4,5,6,7,0,10,11,12] as const;
@@ -26,7 +26,7 @@ const th='border border-zinc-300 px-0.5 font-semibold';
 const td='border border-zinc-200 px-0.5';
 const kg=(n:number)=>n.toFixed(1);
 export function WeighingBoard(p:Props){
- const [quantity,setQuantity]=useState(0),[adding,setAdding]=useState(false),[crate,setCrate]=useState(''),[rangeDraft,setRangeDraft]=useState<Record<string,string>>({});
+ const [quantity,setQuantity]=useState(0),[adding,setAdding]=useState(false),[crate,setCrate]=useState('');
  const [bird,setBird]=useState(''),[units,setUnits]=useState<string|null>(null),[pending,setPending]=useState<ScaleReading|null>(null),[moreCrates,setMoreCrates]=useState(false);
  const [slot,setSlot]=useState(0),[chosen,setChosen]=useState<Record<number,string>>({}),[panel,setPanel]=useState<''|'clients'|'records'|'ranges'>(''),[tab,setTab]=useState<'providers'|'modules'>('providers');
  const [row,setRow]=useState(''),[annulling,setAnnulling]=useState(false),[reason,setReason]=useState(''),[notice,setNotice]=useState('');
@@ -37,7 +37,6 @@ export function WeighingBoard(p:Props){
  // La tara unitaria sale del catálogo: el pesador solo elige el envase y la cantidad.
  const tare=warehouseT2QaCrateTypes.find(c=>c.code===code)?.tareKg;
  const products=[...new Set(p.plans.map(x=>shortProduct(x.product)))];
- function saveRange(product:string){const min=Number(rangeDraft[product+'|min']??p.ranges[product]?.min),max=Number(rangeDraft[product+'|max']??p.ranges[product]?.max),next={...p.ranges};if(min>0&&max>=min){next[product]={min,max};setNotice('Rango guardado para '+product+'.');}else{delete next[product];setNotice('Sin rango para '+product+'.');}p.onRanges(next);}
  const perCrate=bird?Number(bird.slice(1)):0;
  const unitCount=units!==null?Number(units):perCrate*quantity;
  const alert=plan&&pending&&quantity&&tare!==undefined?weightAlert(p.ranges,shortProduct(plan.product),pending.weightKg-quantity*tare,unitCount):null;
@@ -103,7 +102,7 @@ export function WeighingBoard(p:Props){
    </div>
   </div>
   {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!p.plans.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{p.plans.map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'} onClick={()=>{setChosen(c=>({...Object.fromEntries(Object.entries(c).filter(([,v])=>v!==x.id)),[slot]:x.id}));setPanel('');setRow('');setCrate('');p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {x.crates} jabas · {x.trailer}</button>)}</div></div>}
-  {panel==='ranges'&&<div role="group" aria-label="Rangos kg por ave" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Rangos kg/ave por producto</b><p className="text-xs">Sin valores predeterminados. Fuera de rango solo se muestra una alerta; no bloquea la pesada.</p>{!products.length&&<p>No hay productos asignados.</p>}{products.map(name=><div key={name} className="flex flex-wrap items-center gap-2"><span className="min-w-32">{name}</span>{(['min','max'] as const).map(side=><label key={side} className="text-xs">{side==='min'?'Mín.':'Máx.'} <input aria-label={(side==='min'?'Mínimo ':'Máximo ')+name} inputMode="decimal" className="w-20 rounded border border-zinc-400 text-center" value={rangeDraft[name+'|'+side]??String(p.ranges[name]?.[side]??'')} onChange={e=>setRangeDraft(d=>({...d,[name+'|'+side]:e.target.value.replace(',','.')}))}/></label>)}<button type="button" className={small} onClick={()=>saveRange(name)}>Guardar rango</button></div>)}</div>}
+  {panel==='ranges'&&<div role="group" aria-label="Rangos kg por ave" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Rangos kg/ave por producto</b><p className="text-xs">Del catálogo de productos de Compras T1. Fuera de rango solo se muestra una alerta; no bloquea la pesada.</p>{!products.length&&<p>No hay productos asignados.</p>}{products.map(name=><p key={name}>{name}: {p.ranges[name]?p.ranges[name].min+' – '+p.ranges[name].max+' kg':'sin rango en el catálogo'}</p>)}</div>}
   {panel==='records'&&<div role="group" aria-label="Registros grabados" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Registros grabados</b>{!p.lists.length&&<p>Aún no hay registros.</p>}<ul>{p.lists.map(l=>{const items=all.filter(c=>l.captureIds.includes(c.id)&&!p.annulled.has(c.id));return <li key={l.code}>{l.code} · {l.customer} · {items.reduce((n,c)=>n+c.crates,0)} jabas · neto {kg(items.reduce((n,c)=>n+c.net,0))} kg</li>;})}</ul></div>}
  </section>;
 }

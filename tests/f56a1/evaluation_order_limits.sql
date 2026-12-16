@@ -99,3 +99,62 @@ do $$begin
  if to_regclass('f2_eval_private.order_limits') is not null or to_regprocedure('public.f2_eval_record_order_limits(uuid,date,jsonb,jsonb)') is not null then raise exception 'EVAL_ORDER_ROLLBACK'; end if;
  raise notice 'EVAL_ORDER_ROLLBACK_PASS';
 end$$;
+
+-- Tara validada en servidor (20261216240000), aislada del resto de reglas. La pesada previa conserva su tara.
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}','[{"id":"h","crate":"JA","tarePerCrate":6.0}]');
+\ir ../../supabase/candidates/20261216240000_f2_evaluation_crate_tares.sql
+alter table f2_eval_private.session_current enable trigger f2_eval_crate_tares;
+do $$
+declare got text:=''; extra text;
+begin
+ foreach extra in array array['{"id":"n","crate":"C","tarePerCrate":7.05}','{"id":"n2","crate":"JA","tarePerCrate":6.0}','{"id":"n3","crate":"JR","tarePerCrate":7}'] loop
+  begin
+   update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}',(payload->'captures')||extra::jsonb);
+   got:=got||'OK ';
+  exception when others then got:=got||sqlerrm||' ';
+  end;
+ end loop;
+ if got<>'OK EVAL_TARE EVAL_TARE ' then raise exception 'EVAL_TARE_FAIL %',got; end if;
+ raise notice 'EVAL_TARE_PASS %',got;
+end$$;
+
+-- Jornada compartida (20261216250000): el miembro lee y guarda la sesion del titular, con revision y autor.
+\ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.sql
+drop trigger f2_eval_crate_tares on f2_eval_private.session_current;
+\ir ../../supabase/candidates/20261216250000_f2_evaluation_shared_days.sql
+alter table f2_eval_private.session_current enable trigger user;
+update f2_eval_private.session_current set payload=public.p('[]');
+insert into auth.sessions values ('71000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000002',now()+interval '1 hour');
+insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000002',true);
+insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-0000-4000-8000-000000000002','2026-12-01',now()+interval '1 hour');
+create function public.t_member(rev int,n int) returns text language plpgsql as $$
+declare seen jsonb;
+begin
+ perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000002","session_id":"71000000-0000-4000-8000-000000000002","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
+ seen:=public.f2_eval_session_load('2026-12-01');
+ if rev is null then return seen->>'revision'; end if;
+ perform public.f2_eval_session_save('2026-12-01',rev,('73000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,public.p('[]'));
+ return 'OK';
+exception when others then return sqlerrm;
+end$$;
+grant execute on function public.t_member(int,int) to authenticated;
+truncate public.results;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '1_sin_miembro',public.t_member(null,0);
+reset role; reset session authorization;
+insert into f2_eval_private.day_members(day,actor,owner,level,expires_at) values ('2026-12-01','70000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000001','operador',now()+interval '1 hour');
+create table public.owner_rev as select revision::int rev from f2_eval_private.session_current where actor='70000000-0000-4000-8000-000000000001';
+grant select on public.owner_rev to authenticated;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '2_compartida',case when public.t_member(null,0)=(select rev::text from public.owner_rev) then 'OK' else 'NO' end;
+insert into public.results select '3_guarda',public.t_member((select rev from public.owner_rev),1);
+insert into public.results select '4_revision_vieja',public.t_member((select rev from public.owner_rev),2);
+reset role; reset session authorization;
+do $$declare got text; begin
+ select string_agg(k||'='||v,' ' order by k) into got from public.results;
+ if got<>'1_sin_miembro=0 2_compartida=OK 3_guarda=OK 4_revision_vieja=EVAL_REVISION_CONFLICT'
+    or not exists(select 1 from f2_eval_private.session_history where actor='70000000-0000-4000-8000-000000000001' and saved_by='70000000-0000-4000-8000-000000000002')
+    or exists(select 1 from f2_eval_private.session_current where actor='70000000-0000-4000-8000-000000000002') then raise exception 'EVAL_SHARED_FAIL %',got; end if;
+ raise notice 'EVAL_SHARED_PASS %',got;
+end$$;

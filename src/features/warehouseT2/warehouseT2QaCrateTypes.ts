@@ -13,7 +13,7 @@ const crate = (code: string, tareKg: number): WarehouseT2QaCrateType => Object.f
 export const WAREHOUSE_T2_QA_NO_CRATE_CODE = "SE";
 
 export const warehouseT2QaCrateTypes: readonly WarehouseT2QaCrateType[] = Object.freeze([
-  crate("JA", 6.2), crate("M", 7.0), crate("CU", 5.1), crate("BM", 3.0),
+  crate("C", 7.05), crate("JS", 6.8), crate("JA", 6.2), crate("M", 7.0), crate("CU", 5.1), crate("BM", 3.0),
   crate("BMA", 2.2), crate("BA", 3.0), crate("BT", 2.5), crate("SL", 6.8),
   crate("BJ", 4.5), crate("BP", 7.1), crate("JM", 6.7), crate("JC", 6.9),
   Object.freeze({ code: WAREHOUSE_T2_QA_NO_CRATE_CODE, tareKg: 0, source: "functional_reference" as const, description: "Sin envase" }),

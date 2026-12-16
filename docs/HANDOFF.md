@@ -1,5 +1,15 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (cierre) — definiciones de Roberto recibidas hoy
+
+- **Publicado:** `19bdb53` en `avelizafase2`; función `f2-order-limits` desplegada; `20261216233000` aplicado. `20261216230000` **no** aplicado.
+- **Taras (procedencia: comunicación de Roberto del 16/12/2026, 13 códigos; SE por definición previa):** C 7.05, M 7.00, CU 5.10, BM 3.00, BMA 2.20, BA 3.00, BT 2.50, JS 6.80, BJ 4.50, BP 7.10, JM 6.70, JC 6.90, JA 6.20, SE 0. Se agregaron C y JS al catálogo existente (código; T1 no tiene tabla de envases). `SL` 6.8 se conserva y no figura en su lista: confirmar si es el mismo envase que JS. JR y CI pendientes.
+- **Rangos kg/ave:** se leen del catálogo de productos de Compras T1 (`products.weight_min_kg/max_kg`); solo alertan. Se retiró la edición manual.
+- **Ticket:** reorganizado según la descripción (categoría de precio, resúmenes, horas, mortalidad, firma, control). La imagen de la muestra **no llegó**; validar la maqueta. «P.Salida» muestra el peso bruto, y llegada, salida y control quedan en blanco para escribir.
+- **Candidatos sin aplicar:** `20261216230000` (límites), `20261216240000` (tara en servidor), `20261216250000` (jornada compartida y niveles operador/supervisor/superior; requiere el 230000). Orden: publicar web, 230000, 240000, 250000.
+- **Cuentas:** Guzmán no existe en Auth; falta autorizar invitación y concesión. Ana Javier: usar la cuenta existente confirmada; sin cambios en T1. SQL preparado fuera de Git.
+- **No hecho:** inventario por ubicación/lote y saldos entre jornadas, corte de medianoche, inventario inicial, inmutabilidad en servidor de recolocaciones y transferencias.
+
 ## Checkpoint 16/12/2026 (noche) — respuestas funcionales oficiales, sin publicar
 
 - **Publicado:** `cee2d19` en `avelizafase2` para evaluación. La balanza física sigue desactivada.

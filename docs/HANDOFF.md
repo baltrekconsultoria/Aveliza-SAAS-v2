@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 15:45 Lima — publicado e instalado
+
+- **Publicado:** `dfbc52672973ee9c538c5c066a4651a1fa31db74` en `avelizafase2`; el paquete servido coincide con el construido desde ese SHA. Balanza física desactivada.
+- **Instalado en evaluación:** `20261216233000`, `20261216230000` (límites) y `20261216240000` (taras). `20261216250000` **no** instalado.
+- **Comprobado en la base (bloque revertido, sin persistir):** sin cambios y dentro del límite, guarda; exceso, `EVAL_ORDER_LIMIT`; pedido sin referencia, `EVAL_ORDER_UNVERIFIED`; tara errada y `SL`, `EVAL_TARE`; tara correcta, guarda. Sesión intacta (1, revisión 1); rol instalador sin `SET` ni `INHERIT`; funciones solo para `service_role`.
+- **Reversión:** archivos `.rollback.sql`, probados en CI; no ejecutados en la base.
+- **Falta:** prueba del recorrido completo en la web publicada con un pedido real (la hace el funcional).
+
 ## Checkpoint 16/12/2026 (correcciones previas a instalar)
 
 - **Publicado:** `0905d5c` en `avelizafase2`, balanza física desactivada. La corrección posterior de Cantidad general y `SL` no está publicada.

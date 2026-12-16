@@ -1,0 +1,86 @@
+-- Evaluacion: limites comerciales por pedido, linea y sexo validados en el servidor contra referencias
+-- que solo escribe la funcion f2-order-limits (service_role) tras leer el pedido autorizado.
+-- No crea habilitaciones, movimientos ni escrituras sobre T1 o SharePoint. Ejecutar completo en una transaccion.
+begin;
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
+grant create on schema public to f2_eval_executor;
+set role f2_eval_executor;
+
+create table f2_eval_private.order_limits(
+ actor uuid not null, day date not null, order_id text not null, line_id text not null,
+ quantity integer not null check(quantity>=0), male integer not null check(male>=0), female integer not null check(female>=0),
+ crate_limit integer check(crate_limit>0), recorded_at timestamptz not null default now(),
+ primary key(actor,day,order_id,line_id)
+);
+alter table f2_eval_private.order_limits enable row level security;
+revoke all on f2_eval_private.order_limits from public,anon,authenticated;
+
+create function public.f2_eval_record_order_limits(p_actor uuid,p_day date,p_lines jsonb) returns integer
+language plpgsql security definer set search_path='' as $$
+declare x jsonb; q integer; m integer; f integer; u text; name text; divisor integer; total integer; n integer:=0;
+begin
+ if p_actor is null or p_day is null or jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)>800 then
+  raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
+ if not exists(select 1 from f2_eval_private.actor_scope s where s.actor=p_actor and s.day=p_day and s.revoked_at is null and s.expires_at>clock_timestamp()) then
+  raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ for x in select value from jsonb_array_elements(p_lines) loop
+  if coalesce(x->>'orderId','')='' or coalesce(x->>'lineId','')=''
+     or exists(select 1 from unnest(array['quantity','male','female']) k where coalesce(jsonb_typeof(x->k),'null') not in ('null','number')
+       or (jsonb_typeof(x->k)='number' and ((x->>k)::numeric<0 or (x->>k)::numeric>1000000 or trunc((x->>k)::numeric)<>(x->>k)::numeric))) then
+   continue; -- un valor invalido no acredita la linea
+  end if;
+  q:=coalesce((x->>'quantity')::numeric,0); m:=coalesce((x->>'male')::numeric,0); f:=coalesce((x->>'female')::numeric,0);
+  u:=upper(trim(coalesce(x->>'unit',''))); name:=lower(coalesce(x->>'product','')||' '||coalesce(x->>'birdType',''));
+  divisor:=case when name like '%gall%' and name like '%doble%' then 6 when name like '%gall%' and name like '%roja%' then 10 end;
+  total:=case when u in ('JABA','JABAS') and q+m+f>0 then q+m+f
+              when u ~ '^(UND?S?|UNIDAD(ES)?)$' and divisor is not null and m+f=0 and q>0 then ceil(q::numeric/divisor)::integer end;
+  insert into f2_eval_private.order_limits(actor,day,order_id,line_id,quantity,male,female,crate_limit)
+   values(p_actor,p_day,x->>'orderId',x->>'lineId',q,m,f,total)
+   on conflict(actor,day,order_id,line_id) do update set quantity=excluded.quantity,male=excluded.male,female=excluded.female,crate_limit=excluded.crate_limit,recorded_at=now();
+  n:=n+1;
+ end loop;
+ return n;
+end$$;
+revoke all on function public.f2_eval_record_order_limits(uuid,date,jsonb) from public,anon,authenticated;
+grant execute on function public.f2_eval_record_order_limits(uuid,date,jsonb) to service_role;
+
+-- Solo se exige sobre lo que cambia: las sesiones ya guardadas se conservan sin modificacion.
+create function f2_eval_private.order_limits_trigger() returns trigger
+language plpgsql set search_path='' as $$
+declare old_payload jsonb; k record; lim f2_eval_private.order_limits%rowtype; used record;
+begin
+ -- El guardado usa insert ... on conflict: tambien en el disparo de insercion hay que mirar la fila vigente.
+ select s.payload into old_payload from f2_eval_private.session_current s where s.actor=new.actor and s.day=new.day;
+ old_payload:=coalesce(old_payload,'{}'::jsonb);
+ for k in
+  select distinct p->>'orderId' o, p->>'lineId' l from jsonb_array_elements(new.payload->'plans') p
+   where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p)
+ loop
+  select * into lim from f2_eval_private.order_limits t where t.actor=new.actor and t.day=new.day and t.order_id=k.o and t.line_id=k.l;
+  if not found then raise exception 'EVAL_ORDER_UNVERIFIED' using errcode='23514'; end if;
+  if lim.crate_limit is null then continue; end if;
+  select sum((p->>'crates')::numeric) crates, sum(coalesce((p->>'male')::numeric,0)) male, sum(coalesce((p->>'female')::numeric,0)) female
+    into used from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l;
+  if used.crates>lim.crate_limit or (lim.male+lim.female>0 and (used.male>lim.male or used.female>lim.female)) then
+   raise exception 'EVAL_ORDER_LIMIT' using errcode='23514'; end if;
+ end loop;
+ for k in
+  select distinct c->>'orderId' o, c->>'lineId' l from jsonb_array_elements(coalesce(new.payload->'gridDistribution'->'cells','[]'::jsonb)) c
+   where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'gridDistribution'->'cells','[]'::jsonb)) prev where prev=c)
+ loop
+  select * into lim from f2_eval_private.order_limits t where t.actor=new.actor and t.day=new.day and t.order_id=k.o and t.line_id=k.l;
+  if not found then raise exception 'EVAL_ORDER_UNVERIFIED' using errcode='23514'; end if;
+  if exists(select 1 from jsonb_array_elements(new.payload->'gridDistribution'->'cells') c where c->>'orderId'=k.o and c->>'lineId'=k.l
+      group by c->>'part' having min((c->>'amount')::numeric)<0
+       or sum((c->>'amount')::numeric)>case c->>'part' when 'male' then lim.male when 'female' then lim.female when 'quantity' then lim.quantity else 0 end) then
+   raise exception 'EVAL_ORDER_LIMIT' using errcode='23514'; end if;
+ end loop;
+ return new;
+end$$;
+revoke all on function f2_eval_private.order_limits_trigger() from public,anon,authenticated;
+create trigger f2_eval_order_limits before insert or update on f2_eval_private.session_current
+ for each row execute function f2_eval_private.order_limits_trigger();
+
+reset role;
+revoke create on schema public from f2_eval_executor;
+commit;

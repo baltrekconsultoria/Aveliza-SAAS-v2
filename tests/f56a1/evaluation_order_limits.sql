@@ -1,0 +1,87 @@
+-- Base desechable y datos sinteticos. Prueba focal de 20261216230000. Ejecutar en una base vacia.
+\set ON_ERROR_STOP on
+do $begin
+ if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='authenticator') then create role authenticator nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='aveliza_net09_reader') then create role aveliza_net09_reader nologin noinherit; end if;
+end$$;
+grant authenticated to authenticator;
+create schema auth;
+create table auth.users(id uuid primary key);
+create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
+create table public.profiles(id uuid primary key,is_active boolean,role text not null default 'net09_viewer');
+create function auth.uid() returns uuid language sql stable as $$select (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid$$;
+create function auth.jwt() returns jsonb language sql stable as $$select current_setting('request.jwt.claims',true)::jsonb$$;
+create function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2='o'$$;
+create schema persist07_sales_api;
+create function persist07_sales_api.can_read_orders() returns boolean language sql stable as $$select true$$;
+-- Lectura NET09 simulada con el mismo propietario y contrato: la ruta b es Bambues, la e esta excluida.
+create schema net09_t1_private;
+grant usage on schema net09_t1_private to authenticated,aveliza_net09_reader;
+create function net09_t1_private.route_supply(p_route_id uuid,p_line_limit integer) returns jsonb language sql stable security definer set search_path='' as $$
+ select case when session_user<>'authenticator' or current_setting('role',true) is distinct from 'authenticated' then null else jsonb_build_object(
+  'routeStatus',case when p_route_id='c0000000-0000-4000-8000-000000000001' then 'cancelled' else 'scheduled' end,'routeVersion',case when p_route_id='d0000000-0000-4000-8000-000000000001' then 2 else 1 end,'destinationId',case when p_route_id::text ~ '^[bcd]' then '9f014d6e-6291-42af-881d-5c583944a275' else '65099a37-ad55-464e-a7f8-9d18ba1a1187' end,
+  'lines',jsonb_build_array(jsonb_build_object('routeLineId','line-1'))) end$$;
+alter function net09_t1_private.route_supply(uuid,integer) owner to aveliza_net09_reader;
+
+\ir ../../supabase/candidates/20261214210028_f2_evaluation_session_persistence.sql
+\ir ../../supabase/candidates/20261215170000_f2_evaluation_origin_validation.sql
+\ir ../../supabase/candidates/20261215240000_f2_evaluation_physical_capture_and_bambues.sql
+\ir ../../supabase/candidates/20261216100000_f2_evaluation_capture_annulment.sql
+\ir ../../supabase/candidates/20261216150000_f2_evaluation_operation_records.sql
+\ir ../../supabase/candidates/20261216200000_f2_evaluation_supervisor_scope.sql
+\ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.sql
+
+insert into auth.sessions values ('71000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001',now()+interval '1 hour');
+insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000001',true);
+insert into f2_eval_private.actor_scope(actor,day,expires_at) values ('70000000-0000-4000-8000-000000000001','2026-12-01',now()+interval '1 hour');
+
+create function public.t_save(rev int,n int,p jsonb) returns text language plpgsql as $$
+begin
+ perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000001","session_id":"71000000-0000-4000-8000-000000000001","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
+ perform public.f2_eval_session_save('2026-12-01',rev,('72000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,p);
+ return 'OK';
+exception when others then return sqlerrm;
+end$$;
+grant execute on function public.t_save(int,int,jsonb) to authenticated; grant usage on schema public to service_role;
+create table public.results(k text,v text); grant insert on public.results to authenticated;
+create function public.p(plans text,cells text default '[]') returns jsonb language sql as $$
+ select jsonb_build_object('plans',plans::jsonb,'history','[]'::jsonb,'trailers','[]'::jsonb,'origins','[]'::jsonb,'captures','[]'::jsonb,'gridDistribution',jsonb_build_object('cells',cells::jsonb,'sequence','[]'::jsonb))$$;
+grant execute on function public.p(text,text) to authenticated;
+
+-- Sesion guardada antes de instalar la regla: se conserva sin exigir referencia a lo que no cambia.
+alter table f2_eval_private.session_current disable trigger f2_eval_order_limits;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '00_previa',public.t_save(0,1,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9}]'));
+reset role; reset session authorization;
+alter table f2_eval_private.session_current enable trigger f2_eval_order_limits;
+
+set session authorization authenticator; set role authenticated;
+insert into public.results select '01_sin_referencia',public.t_save(1,2,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":2,"male":2,"female":0}]'));
+do $$begin
+ begin perform public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','[]'); raise exception 'EVAL_LIMITS_EXPOSED'; exception when insufficient_privilege then null; end;
+end$$;
+reset role; reset session authorization;
+set role service_role;
+select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2,"quantity":null},{"orderId":"o","lineId":"g","unit":"UND","quantity":13,"product":"Gallina Doble"}]');
+reset role;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '02_dentro',public.t_save(1,3,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"male","amount":3}]'));
+insert into public.results select '03_excede_macho',public.t_save(2,4,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":4,"male":4,"female":0}]'));
+insert into public.results select '04_excede_total',public.t_save(2,5,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0},{"id":"b","orderId":"o","lineId":"l","crates":3}]'));
+insert into public.results select '05_gallinas',public.t_save(2,6,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"g1","orderId":"o","lineId":"g","crates":2},{"id":"g2","orderId":"o","lineId":"g","crates":2}]'));
+insert into public.results select '06_grilla_excede',public.t_save(2,7,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"female","amount":2},{"orderId":"o","lineId":"l","supplier":"T","part":"female","amount":1}]'));
+reset role; reset session authorization;
+do $$declare got text; begin
+ select string_agg(k||'='||v,' ' order by k) into got from public.results;
+ if got<>'00_previa=OK 01_sin_referencia=EVAL_ORDER_UNVERIFIED 02_dentro=OK 03_excede_macho=EVAL_ORDER_LIMIT 04_excede_total=EVAL_ORDER_LIMIT 05_gallinas=EVAL_ORDER_LIMIT 06_grilla_excede=EVAL_ORDER_LIMIT' then raise exception 'EVAL_ORDER_FAIL %',got; end if;
+ raise notice 'EVAL_ORDER_PASS %',got;
+end$$;
+
+\ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.rollback.sql
+do $$begin
+ if to_regclass('f2_eval_private.order_limits') is not null or to_regprocedure('public.f2_eval_record_order_limits(uuid,date,jsonb)') is not null then raise exception 'EVAL_ORDER_ROLLBACK'; end if;
+ raise notice 'EVAL_ORDER_ROLLBACK_PASS';
+end$$;

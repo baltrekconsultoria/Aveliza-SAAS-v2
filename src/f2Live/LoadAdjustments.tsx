@@ -67,7 +67,7 @@ export function TrailerSchedule({rows,adjustments,onChange,used=()=>0}:Props){
 }
 
 function Trailer({rows,catalog,adjustments,onChange,used}:{key?:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];onChange:Props['onChange'];used:UsedCrates}){
- const first=rows[0],plate=first.trailer??first.plate??'sin placa',title=first.route+' · '+plate+' · '+first.supplier;
+ const first=rows[0],plate=first.trailer??first.plate??'sin placa',title=first.route+' · '+plate+(first.driver?' · Chofer '+first.driver:'')+' · '+first.supplier;
  const [panel,setPanel]=useState<''|'adjust'|'history'|{product:string}>(''),[lines,setLines]=useState<EditLine[]>([]),[mix,setMix]=useState<MixDraft[]>([]),[reason,setReason]=useState(''),[notice,setNotice]=useState('');
  const summary=trailerSummary(rows,adjustments),own=adjustments.filter(a=>rows.some(r=>r.id===a.rowId));
  const products=[...new Set([...catalog.map(r=>r.product),...adjustments.flatMap(a=>a.lines.map(l=>l.product))])];

@@ -38,7 +38,7 @@ export function createProvisionalMinimalRouteTransport(client:InjectedRpcClient,
   async detail(route,limit){
    if(typeof route!=='string'||!id.test(route)||limit!==50)throw Error('FILTER_INVALID');
    const data=await call(client,MINIMAL_T1_RPC.detail.name,{[MINIMAL_T1_RPC.detail.route]:route,[MINIMAL_T1_RPC.detail.limit]:limit});
-   if(!keys(data,detailKeys)||data.id!==route||!text(data.code)||!text(data.status)||!uint(data.version)||!text(data.purchaseCode)||!nullableText(data.purchaseStatus)||!text(data.supplier)||!nullableId(data.vehicleId)||!nullableText(data.vehicleCode)||!nullableText(data.plate)||!nullableText(data.trailer)||![data.commercialVersion,data.syncedCommercialVersion,data.sourceCommercialVersion].every(uint)||typeof data.linesHasMore!=='boolean'||!Array.isArray(data.lines)||data.lines.length>50||data.linesHasMore&&data.lines.length!==50||!data.lines.every(line)||new Set(data.lines.map(x=>x.id)).size!==data.lines.length)throw Error('RESPONSE_INVALID');
+   if(!(keys(data,detailKeys)||keys(data,[...detailKeys,'driver'])&&nullableText(data.driver))||data.id!==route||!text(data.code)||!text(data.status)||!uint(data.version)||!text(data.purchaseCode)||!nullableText(data.purchaseStatus)||!text(data.supplier)||!nullableId(data.vehicleId)||!nullableText(data.vehicleCode)||!nullableText(data.plate)||!nullableText(data.trailer)||![data.commercialVersion,data.syncedCommercialVersion,data.sourceCommercialVersion].every(uint)||typeof data.linesHasMore!=='boolean'||!Array.isArray(data.lines)||data.lines.length>50||data.linesHasMore&&data.lines.length!==50||!data.lines.every(line)||new Set(data.lines.map(x=>x.id)).size!==data.lines.length)throw Error('RESPONSE_INVALID');
    return data as MinimalRouteDetail;
   },
  };

@@ -1,6 +1,26 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 16:45 Lima — cierre operativo: estado vigente
+## Checkpoint 16/12/2026 17:10 Lima — estado vigente
+
+**Publicado:** `9f6609a33c53178038495f60bfab524de8f31f30` en `avelizafase2`; balanza física desactivada.
+
+**Instalado:** hasta `20261216250000` (jornada compartida), sin miembros. Comprobado con datos de prueba revertidos: guardado individual y dentro del límite guardan; exceso, pedido sin referencia y tara errada se rechazan; ruta y proveedor ajenos se deniegan; sesión intacta (1, revisión 1); rol instalador sin `SET`, `INHERIT` ni `CREATE`. La recuperación con sesión real en la web no se probó.
+
+**Preparado, sin publicar ni instalar** (`d414d87`, CI 49915817869 en verde, incluye reversiones):
+- `20261216260000`: funciones `T2_PESADOR`, `T2_SUPERVISOR`, `T2_SUPERIOR` en `t2.operational_duties` sobre perfiles `net09_viewer`; puerta `can_read_verified_orders` solo para pedidos concedidos uno a uno. No toca el listado global de ventas.
+- `20261216270000`: inventario sobre `t2.inventory_*` (kg, aves, jabas; almacén móvil; conteo; saldo acreditado). **Se instala apagado** (`t2.f2_inventory_control.enabled=false`).
+- `20261216280000`: sin ventana fija 01/11–07/12 y apertura de jornada por el nivel superior.
+- Web: un solo corte (medianoche de Lima) para todos.
+
+**Para activar operadores faltan:** cuentas `net09_viewer`, su función T2, concesiones de pedidos y rutas por persona y día, y abrir la jornada. La plantilla privada de `day_members` sigue valiendo para la jornada 01/12.
+
+**Bloqueos:**
+1. Las concesiones de pedidos por día se cargan hoy por SQL; falta decidir quién las otorga en operación.
+2. `p07-verified-order-read` tiene la misma ventana fija y su código no está en esta rama; hace falta para jornadas posteriores al 07/12.
+3. No hay pantalla conectada al inventario operativo (está apagado); el panel actual es de evaluación.
+4. Identidades de pesadores, conteo inicial, QA de Roberto, JR/CI/`SL` y balanzas. Vigencia actual: 23/12 23:59 Lima.
+
+## Checkpoint 16/12/2026 16:45 Lima — cierre operativo (superado)
 
 **Publicado:** `7d79429238a27608423bbcce280a079f94a91c1c` en `avelizafase2`; balanza física desactivada.
 

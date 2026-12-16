@@ -74,10 +74,12 @@ insert into public.results select '04_cierre_no_cuadra',public.t_save(1,4,public
 insert into public.results select '05_devolucion_sin_aves',public.t_save(1,5,public.p(public.base()||jsonb_build_object('returns',public.v('ret'))));
 reset role; reset session authorization;
 do $$begin if (select count(*) from f2_eval_private.supervisor_scope)<>0 then raise exception 'EVAL_SUPERVISOR_NOT_EMPTY'; end if; end$$;
-insert into f2_eval_private.supervisor_scope values('70000000-0000-0000-0000-000000000001','2026-12-01',clock_timestamp()+interval '1 hour',null);
+insert into f2_eval_private.supervisor_scope values('70000000-0000-4000-8000-000000000001','2026-12-01',clock_timestamp()+interval '1 hour',null);
 set session authorization authenticator; set role authenticated;
 insert into public.results select '06_con_supervisor',public.t_save(1,6,public.p(public.base()||'{"annulments":[{"captureId":"c1","reason":"error","at":"t"}]}'));
+set request.jwt.claims='{"sub":"70000000-0000-4000-8000-000000000001","session_id":"71000000-0000-4000-8000-000000000001","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}';
 insert into public.results select '07_jornadas',public.f2_eval_days()::text;
+reset request.jwt.claims;
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;

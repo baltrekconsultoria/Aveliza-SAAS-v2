@@ -57,5 +57,14 @@ try{
  await put('CLIENTE UNO Pollo · ALFA M','6');await put('CLIENTE UNO Pollo · BETA M','4');assert.deepEqual(grid.cells.map(c=>[c.supplier,c.amount]),[['ALFA',6],['BETA',4]]);assert.equal(line.male_quantity,10);
  assert.equal(document.querySelector('[aria-label="Diferencia BETA M"]').textContent,'2');
  await act(async()=>document.querySelector('[aria-label="Volver al pedido CLIENTE UNO"]').click());await draw();assert.equal(grid.cells.length,0);
+ // Gallinas: tope en jabas sobre el total de la linea; dividir no duplica. Tarjeta por proveedor con gallinas al final.
+ const {lineLimit,checkLineLimits}=await server.ssrLoadModule('/src/f2Live/lineLimits.ts');
+ const {orderBreakdown}=await server.ssrLoadModule('/src/f2Live/OrderCard.tsx');
+ const hen={id:'G',product_name:'Gallina Doble',supplier_name:'GAMA',unit:'UND',quantity:13,male_quantity:null,female_quantity:null,bird_type:'Gallina'};
+ assert.equal(lineLimit(hen).total,3);
+ const part=(id,crates)=>({id,orderId:'o',lineId:'G',crates,male:null,female:null});
+ assert.equal(checkLineLimits([part('a',1),part('b',2)],()=>hen),null);assert.match(checkLineLimits([part('a',2),part('b',2)],()=>hen),/no puede superarlas/);
+ const card=orderBreakdown({id:'o',lines:[hen,{id:'P',product_name:'Pollo',supplier_name:'ALFA',unit:'JABAS',quantity:null,male_quantity:4,female_quantity:6,bird_type:'Pollo'}]},emptyGrid());
+ assert.equal(card.crates,13);assert.deepEqual(card.rows.map(r=>[r.name,r.values.join(' ')]),[['ALFA','M 4 H 6'],['GAMA','D 13 und']]);
  console.log('F2_OPERATIONS_PASS: reception, cross-dock, transfer and warehouse shrinkage, stock, load sheet, returns and strict restore');
 }finally{if(root){const React=await import('react');await React.act(async()=>root.unmount());}await server.close();dom.window.close()}

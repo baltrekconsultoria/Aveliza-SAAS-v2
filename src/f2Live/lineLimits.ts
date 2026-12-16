@@ -1,5 +1,6 @@
 import type {SalesLine} from './SalesRead';
 import {commercialQuantities} from './commercialQuantities';
+import {henDivisor,planningCrates} from './crateEquivalence';
 
 export type LimitedPlan={id:string;orderId:string;lineId:string;crates:number;male:number|null;female:number|null};
 export type LineLimit={total:number;male:number|null;female:number|null};
@@ -19,6 +20,8 @@ export function lineLimit(line:SalesLine):LineLimit|null{
  const sexed=sexedLine(line);if(sexed)return {total:sexed.male+sexed.female,male:sexed.male,female:sexed.female};
  const c=commercialQuantities(line,'sharepoint_verified');
  if(c.unit?.trim().toUpperCase()==='JABAS'&&c.quantity.state==='reported'&&c.quantity.value!==null&&Number.isSafeInteger(c.quantity.value)&&c.quantity.value>0)return {total:c.quantity.value,male:null,female:null};
+ // Gallinas en unidades: tope en jabas calculado una sola vez sobre el total de la línea.
+ if(henDivisor(line.product_name,line.bird_type)&&c.quantity.state==='reported'&&c.quantity.value!==null&&Number.isSafeInteger(c.quantity.value)&&c.quantity.value>0){const crates=planningCrates(c.quantity.value,line.unit,line.product_name,line.bird_type);if(crates!==null&&crates>0)return {total:crates,male:null,female:null};}
  return null;
 }
 

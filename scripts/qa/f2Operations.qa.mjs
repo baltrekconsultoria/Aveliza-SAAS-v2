@@ -69,6 +69,8 @@ try{
  const {orderBreakdown}=await server.ssrLoadModule('/src/f2Live/OrderCard.tsx');
  const hen={id:'G',product_name:'Gallina Doble',supplier_name:'GAMA',unit:'UND',quantity:13,male_quantity:null,female_quantity:null,bird_type:'Gallina'};
  assert.equal(lineLimit(hen).total,3);
+ // Cantidad general no se suma a M+H.
+ assert.equal(lineLimit({id:'x',unit:'JABAS',quantity:5,male_quantity:3,female_quantity:2,product_name:'Pollo'}).total,5);
  const part=(id,crates)=>({id,orderId:'o',lineId:'G',crates,male:null,female:null});
  assert.equal(checkLineLimits([part('a',1),part('b',2)],()=>hen),null);assert.match(checkLineLimits([part('a',2),part('b',2)],()=>hen),/no puede superarlas/);
  const card=orderBreakdown({id:'o',lines:[hen,{id:'P',product_name:'Pollo',supplier_name:'ALFA',unit:'JABAS',quantity:null,male_quantity:4,female_quantity:6,bird_type:'Pollo'}]},emptyGrid());

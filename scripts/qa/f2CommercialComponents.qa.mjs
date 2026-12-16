@@ -28,7 +28,7 @@ try {
  const {lineLimit,sexedLine}=await server.ssrLoadModule('/src/f2Live/lineLimits.ts');
  const jabas=(quantity,male_quantity,female_quantity)=>({...specimen(quantity,male_quantity,female_quantity),unit:'JABAS'});
  assert.deepEqual(sexedLine(jabas(null,5,null)),{male:5,female:0});assert.deepEqual(lineLimit(jabas(null,null,4)),{total:4,male:0,female:4});
- assert.deepEqual(lineLimit(jabas(3,2,1)),{total:6,male:2,female:1});assert.deepEqual(lineLimit(jabas(7,null,null)),{total:7,male:null,female:null});assert.equal(lineLimit(jabas(null,null,null)),null);assert.equal(lineLimit(jabas(null,-1,null)),null);
+ assert.deepEqual(lineLimit(jabas(3,2,1)),{total:3,male:2,female:1});assert.deepEqual(lineLimit(jabas(7,null,null)),{total:7,male:null,female:null});assert.equal(lineLimit(jabas(null,null,null)),null);assert.equal(lineLimit(jabas(null,-1,null)),null);
  assert.equal(commercialEligibility(specimen(0,5,0),'quantity'),'ambiguous');
  assert.equal(commercialEligibility({...specimen(0,5,0),unit:'KG'},'sexed'),'pending');
  const React=await import('react'),{renderToStaticMarkup}=await import('react-dom/server');

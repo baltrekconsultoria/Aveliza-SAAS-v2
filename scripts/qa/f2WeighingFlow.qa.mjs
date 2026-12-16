@@ -21,8 +21,8 @@ try{
  const assign=async n=>{await setValue(document.querySelector('input[aria-label="Jabas de asignación parcial"]'),String(n));await click('Confirmar asignación')};
  const pad=async digits=>{for(const d of digits)await click(d);await click('Confirmar')};
  const fresh=async data=>{saved=null;revision=0;lineData=data;await mount()};
- // Campos independientes: Cantidad y M/H suman al tope; vacío significa sin pedido; se rechaza el exceso
- await fresh({quantity:5,male_quantity:3,female_quantity:2});await prepare();await assign(11);assert.match(text(),/confirma 10 jabas/);assert.doesNotMatch(text(),/Inconsistencia|preparada en esta sesión/);
+ // Campos independientes: Cantidad no se suma a M/H; vacío significa sin pedido; se rechaza el exceso
+ await fresh({quantity:5,male_quantity:3,female_quantity:2});await prepare();await assign(6);assert.match(text(),/confirma 5 jabas/);assert.doesNotMatch(text(),/Inconsistencia|preparada en esta sesión/);
  await fresh({quantity:0,male_quantity:3,female_quantity:2});await prepare();await assign(6);assert.match(text(),/confirma 5 jabas/);
  await fresh({quantity:null,male_quantity:null,female_quantity:null});await prepare();await assign(5);assert.match(text(),/no tiene una cantidad confirmada positiva/);
  // Recorrido completo: Cantidad general y pedidos M/H (Cantidad 0 o no informada)

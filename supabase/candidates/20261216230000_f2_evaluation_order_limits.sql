@@ -9,7 +9,7 @@ set role f2_eval_executor;
 create table f2_eval_private.order_limits(
  actor uuid not null, day date not null, order_id text not null, line_id text not null,
  quantity integer not null check(quantity>=0), male integer not null check(male>=0), female integer not null check(female>=0),
- crate_limit integer check(crate_limit>0), recorded_at timestamptz not null default now(), expires_at timestamptz not null,
+ crate_limit integer not null check(crate_limit>=0),recorded_at timestamptz not null default now(), expires_at timestamptz not null,
  primary key(actor,day,order_id,line_id)
 );
 alter table f2_eval_private.order_limits enable row level security;
@@ -35,8 +35,13 @@ begin
   q:=coalesce((x->>'quantity')::numeric,0); m:=coalesce((x->>'male')::numeric,0); f:=coalesce((x->>'female')::numeric,0);
   u:=upper(trim(coalesce(x->>'unit',''))); name:=lower(coalesce(x->>'product','')||' '||coalesce(x->>'birdType',''));
   divisor:=case when name like '%gall%' and name like '%doble%' then 6 when name like '%gall%' and name like '%roja%' then 10 end;
-  total:=case when u in ('JABA','JABAS') and q+m+f>0 then q+m+f
-              when u ~ '^(UND?S?|UNIDAD(ES)?)$' and divisor is not null and m+f=0 and q>0 then ceil(q::numeric/divisor)::integer end;
+  -- Cantidad general (gallinas o Brasa) no es M+H ni se suma a ellos: en una linea con M/H no es demanda adicional.
+  if m+f>0 then q:=0; end if;
+  -- Tope de jabas siempre definido. M/H solo se asigna en JABAS (UND no se convierte). Gallinas en unidades: equivalencia
+  -- sobre el total de la linea. Sin equivalencia, una jaba contiene al menos una unidad. Sin cantidad pedida: cero.
+  total:=case when m+f>0 then case when u in ('JABA','JABAS') then m+f else 0 end
+              when u ~ '^(UND?S?|UNIDAD(ES)?)$' and divisor is not null then ceil(q::numeric/divisor)::integer
+              else q end;
   insert into f2_eval_private.order_limits(actor,day,order_id,line_id,quantity,male,female,crate_limit,expires_at)
    values(p_actor,p_day,x->>'orderId',x->>'lineId',q,m,f,total,until)
    on conflict(actor,day,order_id,line_id) do update set quantity=excluded.quantity,male=excluded.male,female=excluded.female,crate_limit=excluded.crate_limit,recorded_at=now(),expires_at=excluded.expires_at;
@@ -70,7 +75,6 @@ begin
  loop
   select * into lim from f2_eval_private.order_limits t where t.actor=new.actor and t.day=new.day and t.order_id=k.o and t.line_id=k.l and t.expires_at>clock_timestamp();
   if not found then raise exception 'EVAL_ORDER_UNVERIFIED' using errcode='23514'; end if;
-  if lim.crate_limit is null then continue; end if;
   select sum((p->>'crates')::numeric) crates, sum(coalesce((p->>'male')::numeric,0)) male, sum(coalesce((p->>'female')::numeric,0)) female
     into used from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l;
   if used.crates>lim.crate_limit or (lim.male+lim.female>0 and (used.male>lim.male or used.female>lim.female)) then

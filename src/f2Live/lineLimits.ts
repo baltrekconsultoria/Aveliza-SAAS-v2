@@ -9,7 +9,9 @@ export type LineLimit={total:number;male:number|null;female:number|null};
 function components(line:SalesLine):{unit:string;quantity:number;male:number;female:number}|null{
  const c=commercialQuantities(line,'sharepoint_verified'),values=[c.quantity,c.male,c.female];
  if(values.some(v=>v.state==='invalid'||v.value!==null&&!Number.isSafeInteger(v.value)))return null;
- return {unit:c.unit?.trim().toUpperCase()??'',quantity:c.quantity.value??0,male:c.male.value??0,female:c.female.value??0};
+ const male=c.male.value??0,female=c.female.value??0;
+ // Cantidad general es de gallinas o Brasa; no es M+H ni se suma: en una línea con M/H no es demanda adicional.
+ return {unit:c.unit?.trim().toUpperCase()??'',quantity:male+female>0?0:c.quantity.value??0,male,female};
 }
 /** Línea con pedido M/H en JABAS. UND (aves) no equivale a JABAS: no se convierte. */
 export function sexedLine(line:SalesLine):{male:number;female:number}|null{

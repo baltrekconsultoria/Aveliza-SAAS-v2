@@ -65,7 +65,7 @@ do $$begin
 end$$;
 reset role; reset session authorization;
 set role service_role;
-select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','["o"]','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2,"quantity":null},{"orderId":"o","lineId":"g","unit":"UND","quantity":13,"product":"Gallina Doble"}]');
+select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','["o"]','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2,"quantity":null},{"orderId":"o","lineId":"g","unit":"UND","quantity":13,"product":"Gallina Doble"},{"orderId":"o","lineId":"x","unit":"JABAS","male":3,"female":2,"quantity":5},{"orderId":"o","lineId":"z","unit":"JABAS"},{"orderId":"o","lineId":"u","unit":"UND","male":10,"female":0}]');
 reset role;
 set session authorization authenticator; set role authenticated;
 insert into public.results select '02_dentro',public.t_save(1,3,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"male","amount":3}]'));
@@ -73,15 +73,24 @@ insert into public.results select '03_excede_macho',public.t_save(2,4,public.p('
 insert into public.results select '04_excede_total',public.t_save(2,5,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0},{"id":"b","orderId":"o","lineId":"l","crates":3}]'));
 insert into public.results select '05_gallinas',public.t_save(2,6,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"g1","orderId":"o","lineId":"g","crates":2},{"id":"g2","orderId":"o","lineId":"g","crates":2}]'));
 insert into public.results select '06_grilla_excede',public.t_save(2,7,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"female","amount":2},{"orderId":"o","lineId":"l","supplier":"T","part":"female","amount":1}]'));
+-- Cantidad no se suma a M+H; tope siempre definido; unidades de gallina acumuladas entre proveedores.
+create temp table base(plans jsonb);
+insert into base values ('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]');
+insert into public.results select '07_cantidad_no_suma',public.t_save(2,9,public.p((select (plans||'[{"id":"x","orderId":"o","lineId":"x","crates":6}]')::text from base)));
+insert into public.results select '08_cantidad_en_mh',public.t_save(2,10,public.p((select plans::text from base),'[{"orderId":"o","lineId":"x","supplier":"S","part":"quantity","amount":1}]'));
+insert into public.results select '09_sin_cantidad',public.t_save(2,11,public.p((select (plans||'[{"id":"z","orderId":"o","lineId":"z","crates":1}]')::text from base)));
+insert into public.results select '10_und_mh',public.t_save(2,12,public.p((select (plans||'[{"id":"u","orderId":"o","lineId":"u","crates":1}]')::text from base)));
+insert into public.results select '11_unidades_excede',public.t_save(2,13,public.p((select plans::text from base),'[{"orderId":"o","lineId":"g","supplier":"S","part":"quantity","amount":8},{"orderId":"o","lineId":"g","supplier":"T","part":"quantity","amount":6}]'));
+insert into public.results select '12_parciales',public.t_save(2,14,public.p((select (plans||'[{"id":"g1","orderId":"o","lineId":"g","crates":2},{"id":"g2","orderId":"o","lineId":"g","crates":1},{"id":"x","orderId":"o","lineId":"x","crates":5}]')::text from base),'[{"orderId":"o","lineId":"g","supplier":"S","part":"quantity","amount":8},{"orderId":"o","lineId":"g","supplier":"T","part":"quantity","amount":5}]'));
 reset role; reset session authorization;
 -- Referencia vencida o sustituida: no acredita.
 update f2_eval_private.order_limits set expires_at=clock_timestamp()-interval '1 second';
 set session authorization authenticator; set role authenticated;
-insert into public.results select '07_vencida',public.t_save(2,8,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":1}]'));
+insert into public.results select '13_vencida',public.t_save(3,8,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":1}]'));
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'00_previa=OK 01_sin_referencia=EVAL_ORDER_UNVERIFIED 02_dentro=OK 03_excede_macho=EVAL_ORDER_LIMIT 04_excede_total=EVAL_ORDER_LIMIT 05_gallinas=EVAL_ORDER_LIMIT 06_grilla_excede=EVAL_ORDER_LIMIT 07_vencida=EVAL_ORDER_UNVERIFIED' then raise exception 'EVAL_ORDER_FAIL %',got; end if;
+ if got<>'00_previa=OK 01_sin_referencia=EVAL_ORDER_UNVERIFIED 02_dentro=OK 03_excede_macho=EVAL_ORDER_LIMIT 04_excede_total=EVAL_ORDER_LIMIT 05_gallinas=EVAL_ORDER_LIMIT 06_grilla_excede=EVAL_ORDER_LIMIT 07_cantidad_no_suma=EVAL_ORDER_LIMIT 08_cantidad_en_mh=EVAL_ORDER_LIMIT 09_sin_cantidad=EVAL_ORDER_LIMIT 10_und_mh=EVAL_ORDER_LIMIT 11_unidades_excede=EVAL_ORDER_LIMIT 12_parciales=OK 13_vencida=EVAL_ORDER_UNVERIFIED' then raise exception 'EVAL_ORDER_FAIL %',got; end if;
  raise notice 'EVAL_ORDER_PASS %',got;
 end$$;
 

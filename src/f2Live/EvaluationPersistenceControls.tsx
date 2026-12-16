@@ -12,13 +12,13 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied}:Props){
  const enabled=import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true';
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [pending,setPending]=useState<string|null>(null),epoch=useRef(0),abort=useRef<AbortController|null>(null),pristineRef=useRef(pristine),restoreRef=useRef(onRestore),contextRef=useRef({actor,day}),snapshotRef=useRef({digest:'',version:0}),savedRef=useRef<Parameters<typeof changedOrders>[0]>(null);
+ const [pending,setPending]=useState<string|null>(null),epoch=useRef(0),abort=useRef<AbortController|null>(null),pristineRef=useRef(pristine),restoreRef=useRef(onRestore),contextRef=useRef({actor,day}),snapshotRef=useRef({digest:'',version:0}),baseRef=useRef<number|null>(null),savedRef=useRef<Parameters<typeof changedOrders>[0]>(null);
  pristineRef.current=pristine;
  restoreRef.current=onRestore;
  contextRef.current={actor,day};
  const digest=JSON.stringify([snapshot,pristine]);if(snapshotRef.current.digest!==digest)snapshotRef.current={digest,version:snapshotRef.current.version+1};
  const storageKey=`aveliza:eval-receipt:${actor}:${day}`;
- useEffect(()=>{epoch.current++;abort.current?.abort();savedRef.current=null;setRevision(null);setBusy(false);setNotice('');setPending(enabled?sessionStorage.getItem(storageKey):null);return()=>{epoch.current++;abort.current?.abort();};},[actor,day,enabled,storageKey]);
+ useEffect(()=>{epoch.current++;abort.current?.abort();savedRef.current=null;baseRef.current=null;setRevision(null);setBusy(false);setNotice('');setPending(enabled?sessionStorage.getItem(storageKey):null);return()=>{epoch.current++;abort.current?.abort();};},[actor,day,enabled,storageKey]);
  useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
   if(event==='INITIAL_SESSION')return;
   if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous){epoch.current++;abort.current?.abort();sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();}
@@ -46,15 +46,22 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    if(kind==='receipt'){
     if(data.found===false){sessionStorage.removeItem(storageKey);setPending(null);setNotice('No hay recibo confirmado; consulte la revisión antes de volver a guardar.');setRevision(null);return;}
     if(data.found!==true||!Number.isSafeInteger(data.revision)){setNotice('Recibo no verificable.');return;}
-    sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);setNotice('Guardado confirmado. Consulte la revisión para recuperar el estado.');return;
+    baseRef.current=data.revision as number;sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);setNotice('Guardado confirmado. Consulte la revisión para recuperar el estado.');return;
    }
    if(typeof data.revision!=='number'||!Number.isSafeInteger(data.revision)||data.revision<0){setNotice('Revisión no verificable.');return;}
    if(kind==='load'&&data.day!==day){setNotice('La respuesta no corresponde a la jornada seleccionada.');return;}
    if(kind==='load')savedRef.current=data.payload as Parameters<typeof changedOrders>[0];
-   if(revisionOnly){setRevision(data.revision);setNotice(data.payload!==null?'Revisión consultada. Existe una evaluación guardada: al guardar se reemplazará con la sesión actual; no se recuperó nada.':'Revisión consultada; la sesión actual no se sustituyó. Ya puede guardar.');return;}
+   if(revisionOnly){
+    if(data.payload!==null&&data.revision!==baseRef.current){
+     // Sin la funcion instalada no hay jornada compartida y la respuesta es un error: se trata como individual.
+     const shared=baseRef.current!==null?null:await supabase.rpc('f2_eval_day_shared' as never,{p_day:day} as never).abortSignal(controller.signal);
+     if(epoch.current!==generation)return;
+     if(shared===null||shared.data===true){setRevision(null);setNotice('Hay cambios guardados que esta pantalla no tiene. Para no reemplazarlos, recargue la página, recupere la última revisión y repita sus cambios.');return;}
+    }
+    setRevision(data.revision);setNotice(data.payload!==null?'Revisión consultada. Existe una evaluación guardada: al guardar se reemplazará con la sesión actual; no se recuperó nada.':'Revisión consultada; la sesión actual no se sustituyó. Ya puede guardar.');return;}
    if(kind==='load'&&(!pristineRef.current||snapshotRef.current.version!==snapshotVersion)){setNotice('La sesión cambió durante la consulta; no se sustituyeron sus datos.');return;}
    if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada.');return;}
-   setRevision(data.revision);if(kind==='save'){savedRef.current=snapshot;sessionStorage.removeItem(storageKey);setPending(null);}
+   setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){savedRef.current=snapshot;sessionStorage.removeItem(storageKey);setPending(null);}
    setNotice(kind==='save'?'Copia de evaluación guardada; los cambios posteriores permanecen en sesión.':'Revisión de evaluación consultada.');
   }catch{if(epoch.current===generation)setNotice(kind==='save'&&sent?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');}
   finally{if(epoch.current===generation)setBusy(false);}

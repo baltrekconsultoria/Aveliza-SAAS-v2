@@ -16,7 +16,17 @@ $$;
 revoke all on function public.f2_eval_route_granted(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.f2_eval_route_granted(uuid,text,text) to f2_eval_executor;
 
+-- Un saldo sin ruta propia (conteo inicial o transferencia) solo se comparte con quien tiene una ruta de ese proveedor.
+create function public.f2_eval_supplier_granted(p_actor uuid,p_supplier text) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from net09_t1_private.route_grants g join public.routes r on r.id=g.route_id and r.purchase_order_id=g.purchase_order_id
+  where g.profile_id=p_actor and g.revoked_at is null and (g.expires_at is null or g.expires_at>clock_timestamp()) and r.supplier_name_snapshot=p_supplier)
+$$;
+revoke all on function public.f2_eval_supplier_granted(uuid,text) from public,anon,authenticated;
+grant execute on function public.f2_eval_supplier_granted(uuid,text) to f2_eval_executor;
+
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
+grant create on schema public to f2_eval_executor;
 set role f2_eval_executor;
 
 create table f2_eval_private.day_members(
@@ -88,12 +98,23 @@ begin
  loop
   if public.f2_eval_route_granted(me,ref.route,ref.line) is distinct from true then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
  end loop;
- -- Saldos sin ruta propia: solo se comparten si el proveedor figura en una recepcion (ya verificada) de la sesion.
- if exists(select 1 from (select x->>'supplier' s from jsonb_array_elements(coalesce(p_payload->'stockCounts','[]'::jsonb)) x
-     union all select x->>'supplier' from jsonb_array_elements(coalesce(p_payload->'transfers','[]'::jsonb)) x) b
-   where not exists(select 1 from jsonb_array_elements(coalesce(p_payload->'receptions','[]'::jsonb)) r where r->>'supplier'=b.s)) then
-  raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ for ref in
+  select x->>'supplier' supplier from jsonb_array_elements(coalesce(p_payload->'stockCounts','[]'::jsonb)) x
+  union select x->>'supplier' from jsonb_array_elements(coalesce(p_payload->'transfers','[]'::jsonb)) x
+ loop
+  if public.f2_eval_supplier_granted(me,ref.supplier) is distinct from true then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ end loop;
 end$$;
+
+-- La pantalla la usa para no reemplazar lo que otra persona guardo.
+create function public.f2_eval_day_shared(p_day date) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ perform f2_eval_private.require_scope(p_day);
+ return f2_eval_private.day_is_shared(p_day);
+end$$;
+revoke all on function public.f2_eval_day_shared(date) from public,anon;
+grant execute on function public.f2_eval_day_shared(date) to authenticated;
 
 -- Guardar no permite reemplazar ni ocultar contenido que quien guarda no puede leer.
 create function f2_eval_private.shared_read_trigger() returns trigger
@@ -154,9 +175,11 @@ begin
 end$$;
 
 reset role;
+revoke create on schema public from f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
 do $$begin
  if exists(select 1 from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member
-   where r.rolname='f2_eval_executor' and u.rolname=current_user and (m.set_option or m.inherit_option)) then raise exception 'EVAL_INSTALLER_ROLE_OPEN'; end if;
+   where r.rolname='f2_eval_executor' and u.rolname=current_user and (m.set_option or m.inherit_option))
+  or has_schema_privilege('f2_eval_executor','public','create') then raise exception 'EVAL_INSTALLER_ROLE_OPEN'; end if;
 end$$;
 commit;

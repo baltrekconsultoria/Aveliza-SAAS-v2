@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {parseVerifiedOrder} from './VerifiedSalesCandidates';
 import type {SalesOrder} from './SalesRead';
-import {isCurrentEvaluationDay} from './authorizedDayScope';
+import {enabledDaysLabel,isCurrentEvaluationDay} from './authorizedDayScope';
 import {createSelectiveOrderSupabasePort} from './selectiveOrderSupabasePort';
 import {readSelectiveOrders} from './selectiveOrderTransport';
 
@@ -63,7 +63,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
  },[actor,active,date,mode,attempt,pageCursor,invalidation,accessEpoch]);
  const cancel=()=>{pendingAbort.current?.abort();generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
  return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos':progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
-  {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: 01/12/2026.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
+  {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: '+enabledDaysLabel()+'.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
   {progress.phase==='loading'&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
   {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}
   {selectiveEnabled&&hasMore&&progress.phase==='done'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>{if(nextCursor===pageCursor)setAttempt(n=>n+1);else setPageCursor(nextCursor);}}>{progress.coverage.startsWith('Carga interrumpida')?'Reintentar desde interrupción':'Consultar siguientes pedidos'}</button>}

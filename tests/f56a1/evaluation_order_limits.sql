@@ -122,10 +122,10 @@ end$$;
 -- Jornada compartida (20261216250000): el miembro lee y guarda la sesion del titular, con revision y autor.
 \ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.sql
 drop trigger f2_eval_crate_tares on f2_eval_private.session_current;
-create table public.routes(id uuid primary key,purchase_order_id uuid);
+create table public.routes(id uuid primary key,purchase_order_id uuid,supplier_name_snapshot text);
 create table public.route_lines(id uuid primary key,route_id uuid);
 create table net09_t1_private.route_grants(profile_id uuid,route_id uuid,purchase_order_id uuid,expires_at timestamptz,revoked_at timestamptz);
-insert into public.routes values ('a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001');
+insert into public.routes values ('a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','S');
 insert into public.route_lines values ('a3000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001');
 -- El pedido 'p' solo lo puede leer el titular.
 create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$
@@ -204,9 +204,22 @@ reset role; reset session authorization;
 insert into net09_t1_private.route_grants values ('70000000-0000-4000-8000-000000000002','a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',null,null);
 set session authorization authenticator; set role authenticated;
 insert into public.results select '4_con_ruta',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
+insert into public.results select '5_compartida',public.f2_eval_day_shared('2026-12-01')::text;
+reset role; reset session authorization;
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{stockCounts}','[{"supplier":"OTRO"}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '6_proveedor_ajeno',public.t_member(null,0);
+reset role; reset session authorization;
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{stockCounts}','[{"supplier":"S"}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '7_proveedor_propio',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'1_pedido_ajeno=EVAL_DENIED 2_no_sobrescribe=EVAL_DENIED 3_sin_ruta=EVAL_DENIED 4_con_ruta=OK' then raise exception 'EVAL_SHARED_READ_FAIL %',got; end if;
+ if got<>'1_pedido_ajeno=EVAL_DENIED 2_no_sobrescribe=EVAL_DENIED 3_sin_ruta=EVAL_DENIED 4_con_ruta=OK 5_compartida=true 6_proveedor_ajeno=EVAL_DENIED 7_proveedor_propio=OK' then raise exception 'EVAL_SHARED_READ_FAIL %',got; end if;
  raise notice 'EVAL_SHARED_READ_PASS %',got;
 end$$;

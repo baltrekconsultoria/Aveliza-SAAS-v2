@@ -3,7 +3,7 @@
  * It reuses the evaluation records and their balance rule; nothing is stored or moved.
  * Without a physical count the balance is only the net movement: the initial stock is unknown, never zero.
  */
-import {activeReceptions,emptyOperations,stockLines,type OperationRecords,type StockLine} from './operationRecords';
+import {activeReceptions,emptyOperations,mobileBalance,stockLines,type OperationRecords,type StockLine} from './operationRecords';
 
 /** Operating day of an instant in Lima (UTC-5). The cut is in minutes after midnight and is configurable. */
 export function operatingDay(at:string,cutMinutes=0):string|null{
@@ -16,6 +16,14 @@ const key=(x:{destination:string;supplier:string;product:string})=>x.destination
 
 /** Balance at the close of one operating day from the records of any number of saved sessions. */
 export function inventoryAsOf(sessions:readonly OperationRecords[],day:string,cutMinutes=0):InventoryLine[]{
+ return lines(recordsUpTo(sessions,day,cutMinutes),cutMinutes);
+}
+/** What is still on each truck (mobile warehouse) at that close. */
+export function mobileAsOf(sessions:readonly OperationRecords[],day:string,cutMinutes=0){
+ const all=recordsUpTo(sessions,day,cutMinutes);
+ return all.returns.map(r=>({id:r.id,supplier:r.supplier,product:r.product,customer:r.customer,...mobileBalance(all,r)})).filter(x=>x.crates>0);
+}
+function recordsUpTo(sessions:readonly OperationRecords[],day:string,cutMinutes:number):OperationRecords{
  const all=emptyOperations();
  const upTo=(at:string)=>{const d=operatingDay(at,cutMinutes);return d!==null&&d<=day;};
  const seen=new Set<string>(),once=<T,>(kind:string,id:string,item:T,list:T[])=>{if(!seen.has(kind+id)){seen.add(kind+id);list.push(item);}};
@@ -24,9 +32,13 @@ export function inventoryAsOf(sessions:readonly OperationRecords[],day:string,cu
   ops.receptionAnnulments.filter(x=>upTo(x.at)).forEach(x=>once('a',x.captureId,x,all.receptionAnnulments));
   ops.stockCounts.filter(x=>upTo(x.at)).forEach(x=>once('c',x.id,x,all.stockCounts));
   ops.transfers.filter(x=>upTo(x.at)).forEach(x=>once('t',x.id,x,all.transfers));
-  ops.returns.forEach(x=>once('d',x.id,x,all.returns));
+  ops.returns.filter(x=>upTo(x.at)).forEach(x=>once('d',x.id,x,all.returns));
+  ops.relocations.filter(x=>upTo(x.at)).forEach(x=>once('q',x.id,x,all.relocations));
   ops.returnArrivals.filter(x=>upTo(x.at)).forEach(x=>once('p',x.returnId,x,all.returnArrivals));
  }
+ return all;
+}
+function lines(all:OperationRecords,cutMinutes:number):InventoryLine[]{
  const counted=new Set(all.stockCounts.map(key)),receptions=activeReceptions(all);
  return stockLines(all).map(line=>({...line,anchored:counted.has(key(line)),
   lots:receptions.filter(r=>key(r)===key(line)).map(r=>({lot:r.routeId,day:operatingDay(r.at,cutMinutes)!,crates:r.crates,birds:r.birds,kg:r.net}))}));

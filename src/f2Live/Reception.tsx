@@ -62,7 +62,8 @@ export function Reception({rows,records,cross,onChange}:{rows:readonly PurchaseR
  </section>;
 }
 
-export function EvaluationStock({records,onChange}:{records:OperationRecords;onChange:(next:OperationRecords)=>void}){
+export function EvaluationStock({records,onChange,sources=[]}:{records:OperationRecords;onChange:(next:OperationRecords)=>void;sources?:readonly {supplier:string;product:string}[]}){
+ const [initial,setInitial]=useState({destination:'fijo',source:'',crates:'',birds:'',kilos:''});
  const [key,setKey]=useState(''),[crates,setCrates]=useState(''),[birds,setBirds]=useState(''),[kilos,setKilos]=useState(''),[notice,setNotice]=useState('');
  const lines=stockLines(records),id=(l:{destination:string;supplier:string;product:string})=>[l.destination,l.supplier,l.product].join(' | ');
  function register(){
@@ -70,6 +71,15 @@ export function EvaluationStock({records,onChange}:{records:OperationRecords;onC
   if(!line||n===null||units===null||weight===null){setNotice('Seleccione la existencia e indique jabas, aves y kilos contados (pueden ser 0).');return;}
   onChange({...records,stockCounts:[...records.stockCounts,{id:crypto.randomUUID(),destination:line.destination,supplier:line.supplier,product:line.product,kg:weight,birds:units,crates:n,at:new Date().toISOString()}]});
   setCrates('');setBirds('');setKilos('');setNotice('Conteo registrado. La diferencia queda como merma de almacén.');
+ }
+ // Conteo inicial de una existencia que aun no tiene registros: proveedor y producto salen de las rutas T1 visibles.
+ const options=[...new Map(sources.map(s=>[s.supplier+' | '+s.product,s])).entries()];
+ function registerInitial(){
+  const source=options.find(([label])=>label===initial.source)?.[1],n=whole(initial.crates),units=whole(initial.birds),weight=decimal(initial.kilos),destination=initial.destination==='temporal'?'temporal' as const:'fijo' as const;
+  if(!source||n===null||units===null||weight===null){setNotice('Seleccione proveedor y producto e indique jabas, aves y kilos contados (pueden ser 0).');return;}
+  if(lines.some(l=>id(l)===id({destination,supplier:source.supplier,product:source.product}))){setNotice('Esa existencia ya tiene registros: use el conteo de existencia contada.');return;}
+  onChange({...records,stockCounts:[...records.stockCounts,{id:crypto.randomUUID(),destination,supplier:source.supplier,product:source.product,kg:weight,birds:units,crates:n,at:new Date().toISOString()}]});
+  setInitial({destination:initial.destination,source:'',crates:'',birds:'',kilos:''});setNotice('Conteo inicial registrado.');
  }
  function transferAll(line:{supplier:string;product:string;crates:number;birds:number;kg:number}){
   onChange({...records,transfers:[...records.transfers,{id:crypto.randomUUID(),supplier:line.supplier,product:line.product,crates:line.crates,birds:line.birds,kg:Number(line.kg.toFixed(3)),at:new Date().toISOString()}]});
@@ -80,6 +90,7 @@ export function EvaluationStock({records,onChange}:{records:OperationRecords;onC
   <p>Se calcula sumando recepciones, devoluciones ingresadas y conteos de esta sesión. No incluye existencias anteriores ni salidas desde almacén, y no es el inventario productivo.</p>
   {lines.length===0?<p>Sin registros que generen stock en esta sesión.</p>:<table className="w-full text-left"><thead><tr><th>Almacén</th><th>Proveedor</th><th>Producto</th><th>Jabas</th><th>Aves</th><th>Kg</th><th>Merma de almacén</th></tr></thead><tbody>{lines.map(l=><tr key={id(l)}><td>{warehouseName(l.destination)}{l.destination==='temporal'&&(l.crates>0&&l.kg>0?<button type="button" className={button+' ml-1'} onClick={()=>transferAll(l)}>Transferir a Fijo</button>:l.crates===0?' · cerrado':'')}</td><td>{l.supplier}</td><td>{l.product}</td><td>{l.crates}</td><td>{l.birds}</td><td>{l.kg.toFixed(2)}</td><td>{l.shrinkKg===null?'sin conteo':(l.shrinkKg>0?'+':'')+l.shrinkKg.toFixed(2)+' kg'}{l.shrinkKg!==null&&l.shrinkKg>0&&' · anormal'}</td></tr>)}</tbody></table>}
   {lines.length>0&&<div className="flex flex-wrap items-end gap-2"><label>Existencia contada <select aria-label="Existencia contada" value={key} onChange={e=>setKey(e.target.value)}><option value="">Seleccione</option>{lines.map(l=><option key={id(l)} value={id(l)}>{warehouseName(l.destination)} · {l.supplier} · {l.product}</option>)}</select></label><label>Jabas <input aria-label="Jabas contadas" className={field} inputMode="numeric" value={crates} onChange={e=>setCrates(e.target.value)}/></label><label>Aves <input aria-label="Aves contadas" className={field} inputMode="numeric" value={birds} onChange={e=>setBirds(e.target.value)}/></label><label>Kg <input aria-label="Kilos contados" className={field} inputMode="decimal" value={kilos} onChange={e=>setKilos(e.target.value)}/></label><button type="button" className={button} onClick={register}>Registrar conteo</button></div>}
+  {options.length>0&&<details><summary className="min-h-10 cursor-pointer font-semibold">Conteo inicial de una existencia sin registros</summary><div className="flex flex-wrap items-end gap-2"><label>Almacén <select aria-label="Almacén del conteo inicial" value={initial.destination} onChange={e=>setInitial({...initial,destination:e.target.value})}><option value="fijo">Fijo</option><option value="temporal">Temporal</option></select></label><label>Proveedor y producto <select aria-label="Existencia inicial" value={initial.source} onChange={e=>setInitial({...initial,source:e.target.value})}><option value="">Seleccione</option>{options.map(([label])=><option key={label} value={label}>{label}</option>)}</select></label><label>Jabas <input aria-label="Jabas iniciales" className={field} inputMode="numeric" value={initial.crates} onChange={e=>setInitial({...initial,crates:e.target.value})}/></label><label>Aves <input aria-label="Aves iniciales" className={field} inputMode="numeric" value={initial.birds} onChange={e=>setInitial({...initial,birds:e.target.value})}/></label><label>Kg <input aria-label="Kilos iniciales" className={field} inputMode="decimal" value={initial.kilos} onChange={e=>setInitial({...initial,kilos:e.target.value})}/></label><button type="button" className={button} onClick={registerInitial}>Registrar conteo inicial</button></div></details>}
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }

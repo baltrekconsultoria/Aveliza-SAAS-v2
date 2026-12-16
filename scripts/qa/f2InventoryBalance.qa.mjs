@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import {createServer} from 'vite';
 const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
 try{
- const {inventoryAsOf,operatingDay}=await server.ssrLoadModule('/src/f2Live/inventoryBalance.ts');
+ const {inventoryAsOf,mobileAsOf,operatingDay}=await server.ssrLoadModule('/src/f2Live/inventoryBalance.ts');
  const {emptyOperations}=await server.ssrLoadModule('/src/f2Live/operationRecords.ts');
  // Corte configurable en hora de Lima.
  assert.equal(operatingDay('2026-12-02T04:59:00Z'),'2026-12-01');assert.equal(operatingDay('2026-12-02T05:00:00Z'),'2026-12-02');
@@ -17,5 +17,11 @@ try{
  const [closed]=inventoryAsOf([one,two,counted],'2026-12-02');
  assert.deepEqual([closed.kg,closed.anchored,closed.shrinkKg],[370,true,-10]);
  assert.deepEqual(inventoryAsOf([],'2026-12-02'),[]);
+ // El conteo inicial ancla sin generar merma.
+ const [opening]=inventoryAsOf([{...emptyOperations(),stockCounts:[{id:'i',destination:'fijo',supplier:'BETA',product:'Pollo',kg:50,birds:20,crates:3,at:'2026-12-01T15:00:00Z'}]}],'2026-12-01');
+ assert.deepEqual([opening.kg,opening.anchored,opening.shrinkKg],[50,true,null]);
+ // Lo devuelto que sigue en el camion es el almacen movil.
+ const back={...emptyOperations(),returns:[{id:'d',captureId:'x',customer:'C',supplier:'ALFA',product:'Pollo',crates:2,crateType:'JA',birds:14,tarePerCrate:6.2,gross:55,net:42.6,reason:'r',at:'2026-12-01T16:00:00Z'}]};
+ assert.deepEqual(mobileAsOf([back],'2026-12-01').map(m=>[m.crates,m.net]),[[2,42.6]]);assert.deepEqual(mobileAsOf([back],'2026-11-30'),[]);
  console.log('F2_INVENTORY_BALANCE_PASS: cut, carry-over, lots, unknown initial stock');
 }finally{await server.close();}

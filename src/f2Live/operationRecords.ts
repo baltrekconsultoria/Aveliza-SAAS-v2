@@ -79,8 +79,8 @@ export function stockLines(ops:OperationRecords):StockLine[]{
  const events:Event[]=[...activeReceptions(ops).map(r=>({at:r.at,destination:r.destination,supplier:r.supplier,product:r.product,crates:r.crates,birds:r.birds,kg:r.net,count:false})),...arrivals,...moved,...ops.stockCounts.map(c=>({...c,count:true}))].sort((a,b)=>a.at.localeCompare(b.at));
  const lines=new Map<string,StockLine>();
  for(const e of events){
-  const key=e.destination+'|'+e.supplier+'|'+e.product,line=lines.get(key)??{destination:e.destination,supplier:e.supplier,product:e.product,crates:0,birds:0,kg:0,shrinkKg:null};
-  if(e.count){line.shrinkKg=(line.shrinkKg??0)+(e.kg-line.kg);line.crates=e.crates;line.birds=e.birds;line.kg=e.kg;}
+  const key=e.destination+'|'+e.supplier+'|'+e.product,initial=!lines.has(key),line=lines.get(key)??{destination:e.destination,supplier:e.supplier,product:e.product,crates:0,birds:0,kg:0,shrinkKg:null};
+  if(e.count){if(!initial)line.shrinkKg=(line.shrinkKg??0)+(e.kg-line.kg);line.crates=e.crates;line.birds=e.birds;line.kg=e.kg;}
   else{line.crates+=e.crates;line.birds+=e.birds;line.kg+=e.kg;}
   lines.set(key,line);
  }

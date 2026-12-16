@@ -17,6 +17,13 @@ export function intersectDayRanges(first:unknown,second:unknown):DayRange|null {
  return from<=through?{from,through}:null;
 }
 
-/** Existing evaluation fence. A wider server-certified scope needs a separate integration. */
-const currentEvaluationScope:DayRange={from:'2026-12-01',through:'2026-12-01'};
-export function isCurrentEvaluationDay(day:unknown):boolean{return dayWithinRange(day,currentEvaluationScope);}
+/** Days the server enables for this person (f2_eval_days). The screen only mirrors them; the server still decides. */
+const evaluationDay='2026-12-01';
+let enabledDays:readonly string[]=[evaluationDay];
+/** null restores the default. Anything that is not a list of dates is ignored. */
+export function setEnabledDays(days:unknown):void{
+ if(days===null)enabledDays=[evaluationDay];
+ else if(Array.isArray(days)&&days.every(isOperationalDate))enabledDays=[...days] as string[];
+}
+export function isCurrentEvaluationDay(day:unknown):boolean{return isOperationalDate(day)&&enabledDays.includes(day);}
+export function enabledDaysLabel():string{return enabledDays.map(d=>d.split('-').reverse().join('/')).join(', ')||'ninguna';}

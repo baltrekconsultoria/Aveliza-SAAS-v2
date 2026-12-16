@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## Checkpoint 15/12/2026 (noche) — versión para QA funcional
+
+- **Publicado:** `4310d689ae1a0c06b491f49339923d54786897ee` en https://avelizafase2.vercel.app · CI `49680099687` SUCCESS · 17 pruebas locales.
+- **Cambios:** anulación de pesadas habilitada (`20261216100000` aplicado en Supabase, fuera del historial de migraciones; conserva capturas y motivos, recalcula pendientes; reversión en `supabase/candidates`); pesada sustituta enlazada; pesada en lista cerrada no anulable (RF-30); zonas desde `TBM_CLIENTE` (`Title`, `ZONADEENTREGA`) con `f2-delivery-zones-read` v3, solo lectura, coincidencias múltiples sin verificar; listas por cliente, tara precargada y aviso de capacidad.
+- **Sin cambios:** balanza física desactivada, `hardware_scope` vacío, sin movimientos productivos ni escrituras en T1/SharePoint, 99 migraciones.
+- **No verificado:** lectura de zonas y anulación en la app publicada con sesión de usuario (probadas en CI y pruebas montadas). El bloqueo por lista cerrada y las listas se validan solo en el cliente.
+- **Pendiente:** [consultas funcionales](F56B_INTERVENCION_AGRUPADA_20261215.md#consultas-para-roberto); merma, recepción y stock sin implementar; la operación definitiva requiere autorización productiva. Concesiones vencen 23/12 23:59 (Lima).
+- **Versión anterior:** `1d9fc66` (sin anulación). No aplica las anulaciones ya guardadas al recuperar: no modificar con ella una sesión que las tenga.
+
 ## F56A.4 — scopes cerrados de planificación
 
 Migración aditiva de scopes por actor/jornada/operación/referencia y comprobación de referencias anteriores/nuevas, sin RPC ni grants. Estado, pruebas y bloqueantes en [F56A.4](F2_LIVE_56A4_AUTHORIZATION.md). No activar escrituras alojadas ni asumir que estos scopes sustituyen P07/NET09.

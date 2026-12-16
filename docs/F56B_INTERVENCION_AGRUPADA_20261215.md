@@ -105,7 +105,7 @@ Cubierto en evaluación: compras y rutas con ajuste de carga frente a guía y ti
 
 Añadido con respaldo documental: zonas de entrega (`f2-delivery-zones-read`, solo lectura; TBM_CLIENTE autorizada el 15/12), tara precargada por tipo de jaba, listas por cliente (RF-24; sin máximo de siete), capacidad en jabas con aviso no bloqueante (B5) y enlace de pesada sustituta (RF-28).
 
-Preparado sin activar: anulación de pesadas (`VITE_F2_CAPTURE_ANNULMENT`), requiere aplicar `20261216100000`.
+Habilitado el 15/12 para evaluación: anulación de pesadas (`20261216100000` aplicado). Una pesada en lista cerrada no se anula (RF-30: requiere Supervisor Logístico, rol que la app no tiene).
 
 ### Consultas para Roberto
 1. Recepción (A03): qué evento y qué persona certifican lo recibido.
@@ -116,5 +116,6 @@ Preparado sin activar: anulación de pesadas (`VITE_F2_CAPTURE_ANNULMENT`), requ
 6. Tickets: campos obligatorios, numeración (se usa TKT-fecha-correlativo provisional) e impresión.
 7. Pesaje: redondeo, tolerancia y criterio de lectura estable.
 8. Cantidad vacía con M/H informados: confirmar la aceptación provisional.
+9. Anulación: ¿quién actúa como Supervisor Logístico para anular pesadas de una lista ya cerrada?
 
 Restricciones para operar en definitivo (autorización productiva, no de Roberto): jornada fija 01/12, ventana de lectura 01/11–07/12, concesiones hasta el 23/12, guardado solo de evaluación.

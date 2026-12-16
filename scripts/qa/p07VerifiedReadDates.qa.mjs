@@ -28,4 +28,15 @@ rpc=()=>Response.json(false);
 [status]=await call({delivery_date:'2027-01-05',header_id:'5'});assert.equal(status,403);
 rpc=()=>new Response('{}',{status:500});
 [status]=await call({delivery_date:'2027-01-05'});assert.notEqual(status,200);assert.notEqual(status,403);
+// Un fallo de infraestructura nunca autoriza ni filtra detalle del servidor.
+const secret='detalle-interno-del-servidor';
+const failures=[()=>new Response(secret,{status:500}),()=>new Response(secret,{status:503}),()=>new Response(secret,{status:200}),()=>{throw new TypeError(secret)},()=>{throw new DOMException(secret,'TimeoutError')}];
+for(const failure of failures){
+  rpc=failure;
+  for(const body of [{delivery_date:'2026-12-01'},{delivery_date:'2026-12-01',header_id:'5'}]){
+    [status,value]=await call(body);
+    assert.ok(status>=400,'sin autorizacion ante fallo');assert.equal(value.order,undefined);assert.equal(value.candidates,undefined);
+    assert.ok(!JSON.stringify(value).includes(secret),'sin detalle interno');
+  }
+}
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

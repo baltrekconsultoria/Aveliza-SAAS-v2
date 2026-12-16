@@ -252,7 +252,8 @@ insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000
 -- Lectura de pedidos con la misma forma que la instalada: nombres, valor por defecto y puerta.
 create or replace function public.p07_verified_order_scope_v1(p_delivery_date date,p_header_id text) returns boolean
 language sql stable security definer set search_path='' as $$
- select coalesce(persist07_sales_api.can_read_orders(),false) and p_delivery_date between date '2026-11-01' and date '2026-12-07'
+ SELECT coalesce(persist07_sales_api.can_read_orders(),false)
+  AND p_delivery_date BETWEEN DATE '2026-11-01' AND DATE '2026-12-07'
   and exists(select 1 from p07_verified_scope.order_grants g where g.profile_id=auth.uid() and g.header_id=p_header_id and g.delivery_date=p_delivery_date
     and g.revoked_at is null and g.expires_at>statement_timestamp())
 $$;
@@ -260,7 +261,7 @@ create function public.p07_verified_order_granted_ids_v1(p_delivery_date date,p_
 language plpgsql stable security definer set search_path='' as $$
 begin
  if not coalesce(persist07_sales_api.can_read_orders(),false) then raise exception 'P07_SCOPE_FORBIDDEN' using errcode='42501'; end if;
- if p_delivery_date is null or p_delivery_date not between date '2026-11-01' and date '2026-12-07' then raise exception 'P07_SCOPE_INVALID' using errcode='22023'; end if;
+ IF p_delivery_date IS NULL OR p_delivery_date NOT BETWEEN DATE '2026-11-01' AND DATE '2026-12-07' THEN raise exception 'P07_SCOPE_INVALID' using errcode='22023'; end if;
  return (select jsonb_build_object('ids',coalesce(jsonb_agg(g.header_id),'[]'::jsonb)) from p07_verified_scope.order_grants g where g.profile_id=auth.uid() and g.delivery_date=p_delivery_date);
 end$$;
 \ir ../../supabase/candidates/20261216260000_t2_operational_access.sql

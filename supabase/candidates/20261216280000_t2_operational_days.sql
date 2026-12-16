@@ -7,8 +7,9 @@ declare f regprocedure; body text;
 begin
  foreach f in array array['public.p07_verified_order_scope_v1(date,text)'::regprocedure,'public.p07_verified_order_granted_ids_v1(date,text)'::regprocedure] loop
   body:=pg_get_functiondef(f);
-  if position('between date ''2026-11-01'' and date ''2026-12-07''' in body)=0 then raise exception 'T2_WINDOW_UNEXPECTED %',f; end if;
-  execute replace(body,'between date ''2026-11-01'' and date ''2026-12-07''','between date ''2026-11-01'' and (statement_timestamp() at time zone ''America/Lima'')::date+7');
+  -- La definicion instalada usa mayusculas y saltos de linea: se busca sin distinguirlos.
+  if body !~* 'between\s+date\s+''2026-11-01''\s+and\s+date\s+''2026-12-07''' then raise exception 'T2_WINDOW_UNEXPECTED %',f; end if;
+  execute regexp_replace(body,'between\s+date\s+''2026-11-01''\s+and\s+date\s+''2026-12-07''','between date ''2026-11-01'' and (statement_timestamp() at time zone ''America/Lima'')::date+7','gi');
  end loop;
 end$$;
 

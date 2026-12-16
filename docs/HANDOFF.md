@@ -1,6 +1,22 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 17:35 Lima — estado vigente
+## Checkpoint 16/12/2026 17:50 Lima — estado vigente
+
+**Publicado:** web `d414d87`; función `p07-verified-order-read` v16 desde `0da689d` (los 6 archivos desplegados coinciden con el commit; las otras 17 funciones sin cambios). Versión anterior v15: `0f08410`.
+
+**Instalado:** hasta `20261216270000`; inventario apagado, 0 funciones T2, 0 concesiones posteriores al 07/12, ventana 01/11–07/12 vigente en la base. Balanza física desactivada.
+
+**Comprobado tras desplegar:** sin usuario válido se responde 401 sin detalle; origen ajeno 403; RPC anónimas denegadas. Prueba local: fallos del servidor, red o tiempo no autorizan ni filtran texto interno. En la lectura de un pedido, un fallo de la comprobación de alcance se informa como 403 (deniega, pero no distingue la causa).
+
+**Pendiente de comprobar:** una consulta autorizada real sobre v16 (requiere sesión de usuario; la última correcta registrada fue sobre v15) y el rechazo de una fecha posterior al 07/12 con usuario autenticado.
+
+**Preparado, sin publicar ni instalar:**
+- `20261216280000` corregido: buscaba la ventana en minúsculas y la base la tiene en mayúsculas, por lo que habría fallado. La nueva búsqueda coincide una vez en cada definición real (comprobación de solo lectura).
+- Panel «Inventario operativo» en Almacén y stock (saldo, conteo, recepción, traslado; clave estable al reintentar).
+
+**Para una jornada real faltan:** decidir quién concede pedidos y rutas por día, cuentas y funciones T2, instalar `…280000`, activar el inventario y el conteo inicial.
+
+## Checkpoint 16/12/2026 17:35 Lima (superado)
 
 **Publicado:** `d414d87d2521bae8803eda8bd696356f8d0656a2` en `avelizafase2`; balanza física desactivada.
 

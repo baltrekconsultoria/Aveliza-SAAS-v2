@@ -14,4 +14,8 @@ begin
  execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);
 end$$;
 drop function public.f2_t2_duty_holders();
+-- Restituye la restriccion para filas nuevas; las posteriores a la ventana se conservan sin efecto de lectura.
+alter table p07_verified_scope.order_grants drop constraint order_grants_delivery_date_floor;
+alter table p07_verified_scope.order_grants add constraint order_grants_delivery_date_check
+ check (delivery_date>=date '2026-11-01' and delivery_date<=date '2026-12-07') not valid;
 commit;

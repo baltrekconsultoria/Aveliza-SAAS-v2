@@ -242,12 +242,12 @@ create table t2.inventory_operation_receipts(request_key uuid primary key,operat
 create table t2.inventory_audit_events(id uuid primary key default gen_random_uuid(),request_key uuid not null unique references t2.inventory_operation_receipts,event_type text not null check(event_type in ('RECEIVE','MOVE','RETURN_ACCEPT')),
  actor_profile_id uuid not null,business_ref text not null,reason text,occurred_at timestamptz not null default now());
 create schema p07_verified_scope;
-create table p07_verified_scope.order_grants(profile_id uuid,header_id text,delivery_date date,expires_at timestamptz,revoked_at timestamptz);
+create table p07_verified_scope.order_grants(profile_id uuid,header_id text,delivery_date date check(delivery_date>=date '2026-11-01' and delivery_date<=date '2026-12-07'),expires_at timestamptz,revoked_at timestamptz,primary key(profile_id,header_id,delivery_date));
 create or replace function persist07_sales_api.can_read_orders() returns boolean language sql stable as 'select false';
 grant usage on schema persist07_sales_api to f2_eval_executor;
 insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000009',true);
 insert into auth.sessions values ('71000000-0000-4000-8000-000000000009','70000000-0000-4000-8000-000000000009',now()+interval '1 hour');
-insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000000000009','5','2026-12-01',now()+interval '1 hour',null),('70000000-0000-4000-8000-000000000009','6','2026-12-20',now()+interval '1 hour',null);
+insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000000000009','5','2026-12-01',now()+interval '1 hour',null);
 
 -- Lectura de pedidos con la misma forma que la instalada: nombres, valor por defecto y puerta.
 create or replace function public.p07_verified_order_scope_v1(p_delivery_date date,p_header_id text) returns boolean
@@ -319,9 +319,12 @@ insert into public.t2_results select '12h_traza',(select count(*) from t2.invent
  (select string_agg((h->>'unit')||':'||(h->>'before')||'>'||(h->>'after'),',' order by h->>'unit') from t2.inventory_operation_receipts r, jsonb_array_elements(r.result_json->'counted') h where r.request_key='74000000-0000-4000-8000-000000000005');
 insert into public.t2_results select '12i_saldo_final',string_agg(location_id||':'||unit||':'||physical_qty,',' order by location_id,unit) from t2.inventory_buckets where lot_ref='r1';
 set session authorization authenticator; set role authenticated;
-insert into public.t2_results select '13_antes_de_transicion',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-20','6')::text$q$);
 reset role; reset session authorization;
+do $$begin insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000000000009','6','2026-12-20',now()+interval '1 hour',null);
+ insert into public.t2_results values ('13_antes_de_transicion','admite');
+exception when check_violation then insert into public.t2_results values ('13_antes_de_transicion','false'); end$$;
 \ir ../../supabase/candidates/20261216280000_t2_operational_days.sql
+insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000000000009','6','2026-12-20',now()+interval '1 hour',null);
 set session authorization authenticator; set role authenticated;
 insert into public.t2_results select '14_despues',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-20','6')::text$q$);
 insert into public.t2_results select '15_abre_jornada',public.t_op($q$select public.f2_eval_open_day((statement_timestamp() at time zone 'America/Lima')::date)::text$q$);
@@ -336,6 +339,7 @@ do $$declare got text; begin
   raise exception 'T2_OPERATIONAL_FAIL %',got; end if;
  raise notice 'T2_OPERATIONAL_PASS %',got;
 end$$;
+\ir t2_day_assignments.sql
 \ir ../../supabase/candidates/20261216280000_t2_operational_days.rollback.sql
 \ir ../../supabase/candidates/20261216270000_t2_operational_inventory.rollback.sql
 \ir ../../supabase/candidates/20261216260000_t2_operational_access.rollback.sql

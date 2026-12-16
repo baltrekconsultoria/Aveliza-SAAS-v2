@@ -13,6 +13,16 @@ begin
  end loop;
 end$$;
 
+-- La tabla de concesiones repite la ventana como restriccion: se conserva solo el limite inferior.
+do $$
+declare c text;
+begin
+ select conname into c from pg_constraint where conrelid='p07_verified_scope.order_grants'::regclass and contype='c' and pg_get_constraintdef(oid) like '%2026-12-07%';
+ if c is null then raise exception 'T2_GRANT_WINDOW_NOT_FOUND'; end if;
+ execute format('alter table p07_verified_scope.order_grants drop constraint %I',c);
+end$$;
+alter table p07_verified_scope.order_grants add constraint order_grants_delivery_date_floor check (delivery_date>=date '2026-11-01');
+
 -- Personas con funcion T2 vigente (la tabla es del esquema t2; el rol de evaluacion no la lee directamente).
 create function public.f2_t2_duty_holders() returns table(actor uuid,level text)
 language sql stable security definer set search_path='' as $$

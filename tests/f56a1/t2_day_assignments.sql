@@ -1,7 +1,7 @@
 -- Distribucion de pedidos y rutas (20261216290000). Se incluye desde evaluation_order_limits.sql con datos sinteticos.
 alter table public.profiles add column display_name text;
-create table public.routes(id uuid primary key,code text,purchase_order_id uuid,fleet_unit_plate_snapshot text,departure_order int,route_date date,status text);
-create table net09_t1_private.route_grants(profile_id uuid,route_id uuid,purchase_order_id uuid not null,expires_at timestamptz,revoked_at timestamptz,primary key(profile_id,route_id));
+alter table public.routes add column code text,add column fleet_unit_plate_snapshot text,add column departure_order int,add column route_date date,add column status text;
+alter table net09_t1_private.route_grants add primary key(profile_id,route_id);
 -- ...9 superior (administrador), ...8 supervisor, ...7 pesador.
 update public.profiles set role='administrator',display_name='Superior' where id='70000000-0000-4000-8000-000000000009';
 insert into public.profiles(id,is_active,display_name) values ('70000000-0000-4000-8000-000000000008',true,'Supervisor'),('70000000-0000-4000-8000-000000000007',true,'Pesador');
@@ -12,7 +12,7 @@ insert into t2.operational_duties(profile_id,duty_code) values ('70000000-0000-4
 create or replace function persist07_sales_api.can_read_orders() returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.profiles p where p.id=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid and p.role='administrator')
 $$;
-insert into public.routes select ('75000000-0000-4000-8000-00000000000'||n)::uuid,'R'||n,'76000000-0000-4000-8000-000000000001','PLACA',n,
+insert into public.routes(id,code,purchase_order_id,fleet_unit_plate_snapshot,departure_order,route_date,status) select ('75000000-0000-4000-8000-00000000000'||n)::uuid,'R'||n,'76000000-0000-4000-8000-000000000001','PLACA',n,
  (statement_timestamp() at time zone 'America/Lima')::date+case when n=3 then 1 else 0 end,'scheduled' from generate_series(1,3) n;
 
 \ir ../../supabase/candidates/20261216290000_t2_day_assignments.sql

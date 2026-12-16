@@ -37,7 +37,7 @@ try{
   if(sexed){await setValue(document.querySelector('input[aria-label="Machos del origen"]'),'3');await setValue(document.querySelector('input[aria-label="Hembras del origen"]'),'2')}
   await click('Verificar destino y agregar');assert.match(text(),/Origen agregado/,name);
   await click('Activar lecturas simuladas');await act(async()=>{await wait(1500)});
-  await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');
+  await click('Editar Jabas');await pad('2');
   const capturar=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-01'));assert.ok(capturar&&!capturar.disabled,'capture enabled '+name);
   await act(async()=>{capturar.click();await wait(20)});
   assert.match(text(),/Pesada simulada · 2 jabas/,name);assert.match(text(),/PROV-QA/);assert.match(text(),/Pendiente de pesar: 3 jabas/);
@@ -67,7 +67,7 @@ try{
  physical=true;await act(async()=>setView('dispatch'));await act(async()=>setView('weighing'));assert.match(text(),/BALANZA FÍSICA/);
  for(let i=0;i<14;i++)await act(async()=>{await wait(500)});assert.match(text(),/Lectura consistente/);assert.ok(find('Registrar pesada física').disabled);
  const check=document.querySelector('section[aria-label="Balanza física"] input[type="checkbox"]');await act(async()=>{check.click();await wait(20)});
- await setValue(document.querySelector('input[aria-label="Jabas de la pesada física"]'),'2');await setValue(document.querySelector('input[aria-label="Tara de la pesada física"]'),'6');await click('Registrar pesada física');
+ await setValue(document.querySelector('input[aria-label="Jabas de la pesada física"]'),'2');assert.equal(document.querySelector('input[aria-label="Tara de la pesada física"]'),null);await click('Registrar pesada física');
  assert.match(text(),/PESADA FÍSICA · 2 jabas/);assert.match(text(),/kg físicos/);assert.match(text(),/Pendiente de pesar: 3 jabas/);
  for(let i=0;i<5;i++)await act(async()=>{await wait(500)});assert.match(text(),/descargue la balanza/);assert.ok(find('Registrar pesada física').disabled,'no duplicate before unload');
  await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'hardware');assert.equal(saved.captures[0].physical.stability,'not_verified');assert.equal(saved.captures[0].physical.operatorConfirmed,true);assert.ok(saved.captures[0].physical.samples>=6);
@@ -98,12 +98,12 @@ await click('Asignar saldo de la zona');assert.match(text(),/0 asignación\(es\)
  await act(async()=>setView('weighing'));assert.match(text(),/ZONA-QA · Salida 1/);
  // Anulacion: la captura se conserva, deja de contar y queda registrada con motivo
  annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign(2);await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await click('Seleccionar CLIENTE-QA');
- await act(async()=>{await wait(1500)});await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');
+ await act(async()=>{await wait(1500)});await click('Editar Jabas');await pad('2');
  const takes=()=>[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-')&&!b.disabled);
  await act(async()=>takes().click());assert.match(text(),/1 registrada\(s\) · 0 anulada\(s\)/);
  await click('Anular pesada');await click('Confirmar anulación');assert.match(text(),/Indique el motivo/);
  await setValue(document.querySelector('input[aria-label="Motivo de anulación"]'),'lectura errada');await click('Confirmar anulación');assert.match(text(),/1 registrada\(s\) · 1 anulada\(s\)/);assert.match(text(),/ANULADA · lectura errada/);
- await click('Editar Jabas');await pad('2');await click('Editar Tara kg');await pad('6');await act(async()=>takes().click());assert.match(text(),/Sustituye a una anulada/);
+ await click('Editar Jabas');await pad('2');await act(async()=>takes().click());assert.match(text(),/Sustituye a una anulada/);
  await click('Cerrar lista de CLIENTE-QA');assert.match(text(),/TKT-20261201-01 · CLIENTE-QA · cerrada/);assert.match(text(),/En TKT-20261201-01, ya cerrada: anularla requiere Supervisor Logístico/);assert.equal([...document.querySelectorAll('button')].filter(b=>b.textContent==='Anular pesada').length,0);
  await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Capacidad en jabas de CAMION-QA"]'),'1');assert.match(text(),/superan la capacidad de 1\. No bloquea/);
  await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,2);assert.equal(saved.annulments.length,1);assert.equal(saved.annulments[0].captureId,saved.captures[0].id);assert.equal(saved.captures[1].replacesCaptureId,saved.captures[0].id);assert.deepEqual(saved.lists[0].captureIds,[saved.captures[1].id]);assert.equal(saved.trailerCapacity['CAMION-QA'],1);

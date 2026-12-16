@@ -270,7 +270,7 @@ export function WarehouseT2WeighingHmi(props: Props) {
             {props.connectedSimulation&&<p className="text-xs text-zinc-700">{evaluationAssignment?`Asignación: ${evaluationAssignment.label} · ${evaluationAssignment.trailer} · ${evaluationAssignment.crates} jabas`:'Seleccione una asignación en la secuencia.'} La tara es introducida para evaluación.</p>}
             {props.connectedSimulation&&<p className="text-xs text-zinc-700">Origen físico no acreditado. La selección de T1 o almacén no registra recepción ni salida.</p>}
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Editar datos numéricos QA">
-              {warehouseT2NumericQaFields.filter(field=>!props.connectedSimulation||field.id==='cantidadJabas'||field.id==='taraUnitaria').map((field) => <div key={field.id} className="min-w-0">
+              {warehouseT2NumericQaFields.filter(field=>!props.connectedSimulation||field.id==='cantidadJabas').map((field) => <div key={field.id} className="min-w-0">
                 <NumberField label={field.label} value={props.connectedSimulation ? (field.id==='cantidadJabas'?evaluationCrates??"—":evaluationTare??"—") : props.evaluationReadOnly ? "—" : unitsMode && field.id === "avesPorJaba" ? "No aplica" : numericValues[field.id]} />
                 <button type="button" className={`mt-1 w-full ${choiceClass} px-1 text-xs`}
                   disabled={(!!props.connectedSimulation&&(!evaluationAssignment||evaluationDraftId!==evaluationAssignment.id))||(Boolean(activeNumericField) && activeNumericField !== field.id) || (unitsMode && field.id !== "avesReales")}

@@ -34,28 +34,15 @@ begin
 end$$;
 revoke all on function persist07_sales_api.can_read_verified_orders() from public,anon,authenticated,service_role;
 
-create or replace function public.p07_verified_order_scope_v1(p_delivery_date date,p_header_id text) returns boolean
-language sql stable security definer set search_path='' as $$
- select coalesce((coalesce(persist07_sales_api.can_read_verified_orders(),false)
-  and p_delivery_date between date '2026-11-01' and date '2026-12-07'
-  and p_header_id ~ '^[1-9][0-9]{0,9}$'
-  and exists(select 1 from p07_verified_scope.order_grants g
-    where g.profile_id=auth.uid() and g.header_id=p_header_id and g.delivery_date=p_delivery_date
-      and g.revoked_at is null and g.expires_at>statement_timestamp())),false)
-$$;
-
-create or replace function public.p07_verified_order_granted_ids_v1(p_delivery_date date,p_after_header_id text) returns jsonb
-language plpgsql stable security definer set search_path='' as $$
-declare result jsonb;
+-- Solo cambia la puerta: se conservan firma, valores por defecto, permisos y el resto del cuerpo instalado.
+do $$
+declare f regprocedure; body text;
 begin
- if not coalesce(persist07_sales_api.can_read_verified_orders(),false) then raise exception 'P07_SCOPE_FORBIDDEN' using errcode='42501'; end if;
- if p_delivery_date is null or p_delivery_date not between date '2026-11-01' and date '2026-12-07' then raise exception 'P07_SCOPE_INVALID' using errcode='22023'; end if;
- if p_after_header_id is not null and p_after_header_id !~ '^[1-9][0-9]{0,9}$' then raise exception 'P07_SCOPE_INVALID' using errcode='22023'; end if;
- select jsonb_build_object('ids',coalesce(jsonb_agg(header_id order by header_id collate "C") filter (where rn<=100),'[]'::jsonb),'has_more',coalesce(bool_or(rn>100),false),'next_cursor',case when coalesce(bool_or(rn>100),false) then max(header_id collate "C") filter(where rn<=100) else null end) into result
- from (select g.header_id,row_number() over (order by g.header_id collate "C") rn from p07_verified_scope.order_grants g
-       where g.profile_id=auth.uid() and g.delivery_date=p_delivery_date and g.revoked_at is null and g.expires_at>statement_timestamp() and (p_after_header_id is null or g.header_id collate "C">p_after_header_id collate "C")
-       order by g.header_id collate "C" limit 101) x;
- return result;
+ foreach f in array array['public.p07_verified_order_scope_v1(date,text)'::regprocedure,'public.p07_verified_order_granted_ids_v1(date,text)'::regprocedure] loop
+  body:=pg_get_functiondef(f);
+  if position('persist07_sales_api.can_read_orders()' in body)=0 then raise exception 'T2_GATE_UNEXPECTED %',f; end if;
+  execute replace(body,'persist07_sales_api.can_read_orders()','persist07_sales_api.can_read_verified_orders()');
+ end loop;
 end$$;
 
 grant execute on function persist07_sales_api.can_read_verified_orders() to f2_eval_executor;

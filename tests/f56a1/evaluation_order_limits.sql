@@ -238,6 +238,120 @@ create table t2.operational_duties(id uuid primary key default gen_random_uuid()
 create table t2.inventory_buckets(id uuid primary key default gen_random_uuid(),scope_id text not null,location_id text not null,zone text not null check(zone in ('TEMPORAL','STOCK')),
  lot_ref text not null,product_ref text not null,variant_ref text,size_ref text,sex text,condition_ref text,unit text not null check(unit in ('UND','JABAS','KG_MILLI')),
  physical_qty bigint not null default 0 check(physical_qty>=0),reserved_qty bigint not null default 0,version bigint not null default 0);
+create table t2.inventory_operation_receipts(request_key uuid primary key,operation_type text not null check(operation_type in ('ARRIVAL','RECEIVE','MOVE','RESERVE','UNDO','AUTHORIZE','DEPART','RETURN_REQUEST','RETURN_ACCEPT')),payload_sha256 text not null,actor_profile_id uuid not null,result_json jsonb not null,committed_at timestamptz not null default now());
+create table t2.inventory_audit_events(id uuid primary key default gen_random_uuid(),request_key uuid not null unique references t2.inventory_operation_receipts,event_type text not null check(event_type in ('RECEIVE','MOVE','RETURN_ACCEPT')),
+ actor_profile_id uuid not null,business_ref text not null,reason text,occurred_at timestamptz not null default now());
+create schema p07_verified_scope;
+create table p07_verified_scope.order_grants(profile_id uuid,header_id text,delivery_date date,expires_at timestamptz,revoked_at timestamptz);
+create or replace function persist07_sales_api.can_read_orders() returns boolean language sql stable as 'select false';
+grant usage on schema persist07_sales_api to f2_eval_executor;
+insert into public.profiles(id,is_active) values ('70000000-0000-4000-8000-000000000009',true);
+insert into auth.sessions values ('71000000-0000-4000-8000-000000000009','70000000-0000-4000-8000-000000000009',now()+interval '1 hour');
+insert into p07_verified_scope.order_grants values ('70000000-0000-4000-8000-000000000009','5','2026-12-01',now()+interval '1 hour',null),('70000000-0000-4000-8000-000000000009','6','2026-12-20',now()+interval '1 hour',null);
+
+-- Lectura de pedidos con la misma forma que la instalada: nombres, valor por defecto y puerta.
+create or replace function public.p07_verified_order_scope_v1(p_delivery_date date,p_header_id text) returns boolean
+language sql stable security definer set search_path='' as $$
+ select coalesce(persist07_sales_api.can_read_orders(),false) and p_delivery_date between date '2026-11-01' and date '2026-12-07'
+  and exists(select 1 from p07_verified_scope.order_grants g where g.profile_id=auth.uid() and g.header_id=p_header_id and g.delivery_date=p_delivery_date
+    and g.revoked_at is null and g.expires_at>statement_timestamp())
+$$;
+create function public.p07_verified_order_granted_ids_v1(p_delivery_date date,p_after_header_id text default null) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ if not coalesce(persist07_sales_api.can_read_orders(),false) then raise exception 'P07_SCOPE_FORBIDDEN' using errcode='42501'; end if;
+ if p_delivery_date is null or p_delivery_date not between date '2026-11-01' and date '2026-12-07' then raise exception 'P07_SCOPE_INVALID' using errcode='22023'; end if;
+ return (select jsonb_build_object('ids',coalesce(jsonb_agg(g.header_id),'[]'::jsonb)) from p07_verified_scope.order_grants g where g.profile_id=auth.uid() and g.delivery_date=p_delivery_date);
+end$$;
+\ir ../../supabase/candidates/20261216260000_t2_operational_access.sql
+\ir ../../supabase/candidates/20261216270000_t2_operational_inventory.sql
+
+create table public.t2_results(k text primary key,v text); grant all on public.t2_results to authenticated;
+create function public.t_op(q text) returns text language plpgsql as $$
+declare r text;
+begin
+ perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000009","session_id":"71000000-0000-4000-8000-000000000009","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
+ execute q into r; return r;
+exception when others then return sqlerrm;
+end$$;
+grant execute on function public.t_op(text) to authenticated;
+create function public.t_post(n int,op text,line text) returns text language sql as $$
+ select public.t_op(format('select public.f2_inventory_post(%L,%L,%L::jsonb)->>''lines''','74000000-0000-4000-8000-'||lpad(n::text,12,'0'),op,'['||line||']'))$$;
+grant execute on function public.t_post(int,text,text) to authenticated;
+\set line '{"location":"fijo","zone":"STOCK","lot":"r1","supplier":"S","product":"P","kg":100.5,"birds":70,"crates":10}'
+\set big '{"location":"fijo","zone":"STOCK","lot":"r1","supplier":"S","product":"P","kg":900,"birds":1,"crates":1,"toLocation":"camion","toZone":"MOVIL"}'
+
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '01_sin_funcion',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-01','5')::text$q$);
+reset role; reset session authorization;
+insert into t2.operational_duties(profile_id,duty_code) values ('70000000-0000-4000-8000-000000000009','T2_PESADOR');
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '02_concedido',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-01','5')::text$q$);
+insert into public.t2_results select '03_no_concedido',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-01','7')::text$q$);
+insert into public.t2_results select '04_apagado',public.t_post(1,'RECEIVE',:'line');
+reset role; reset session authorization;
+update t2.f2_inventory_control set enabled=true;
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '05_recibe',public.t_post(1,'RECEIVE',:'line');
+insert into public.t2_results select '06_repetido',public.t_post(1,'RECEIVE',:'line');
+insert into public.t2_results select '07_sin_saldo',public.t_post(2,'MOVE',:'big');
+insert into public.t2_results select '08_pesador_no_cuenta',public.t_post(3,'COUNT',:'line');
+insert into public.t2_results select '09_pesador_no_consulta',public.t_op($q$select public.f2_inventory_balance()::text$q$);
+reset role; reset session authorization;
+insert into public.t2_results select '10_saldo',string_agg(unit||':'||physical_qty||':'||(counted_at is null),',' order by unit) from t2.inventory_buckets;
+update t2.operational_duties set duty_code='T2_SUPERIOR';
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '11_cuenta',public.t_post(4,'COUNT',:'line');
+insert into public.t2_results select '12_acreditado',public.t_op($q$select public.f2_inventory_balance()->'lines'->0->>'anchored'$q$);
+\set recount '{"location":"fijo","zone":"STOCK","lot":"r1","supplier":"S","product":"P","kg":80,"birds":60,"crates":8}'
+\set ghost '{"location":"fijo","zone":"STOCK","lot":"sin-origen","supplier":"S","product":"P","kg":1,"birds":0,"crates":0,"toLocation":"camion","toZone":"MOVIL"}'
+\set move '{"location":"fijo","zone":"STOCK","lot":"r1","supplier":"S","product":"P","kg":80,"birds":60,"crates":8,"toLocation":"camion","toZone":"MOVIL"}'
+insert into public.t2_results select '12a_reconteo',public.t_post(5,'COUNT',:'recount');
+insert into public.t2_results select '12b_reintento',public.t_post(5,'COUNT',:'recount');
+insert into public.t2_results select '12c_clave_reusada',public.t_post(5,'COUNT',:'line');
+insert into public.t2_results select '12d_sin_origen',public.t_post(6,'MOVE',:'ghost');
+insert into public.t2_results select '12e_mueve',public.t_post(7,'MOVE',:'move');
+insert into public.t2_results select '12f_mueve_reintento',public.t_post(7,'MOVE',:'move');
+insert into public.t2_results select '12g_agotado',public.t_post(8,'MOVE',:'move');
+reset role; reset session authorization;
+insert into public.t2_results select '12h_traza',(select count(*) from t2.inventory_operation_receipts)||'/'||(select count(*) from t2.inventory_audit_events)||' antes='||
+ (select string_agg((h->>'unit')||':'||(h->>'before')||'>'||(h->>'after'),',' order by h->>'unit') from t2.inventory_operation_receipts r, jsonb_array_elements(r.result_json->'counted') h where r.request_key='74000000-0000-4000-8000-000000000005');
+insert into public.t2_results select '12i_saldo_final',string_agg(location_id||':'||unit||':'||physical_qty,',' order by location_id,unit) from t2.inventory_buckets where lot_ref='r1';
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '13_antes_de_transicion',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-20','6')::text$q$);
+reset role; reset session authorization;
+\ir ../../supabase/candidates/20261216280000_t2_operational_days.sql
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '14_despues',public.t_op($q$select public.p07_verified_order_scope_v1('2026-12-20','6')::text$q$);
+insert into public.t2_results select '15_abre_jornada',public.t_op($q$select public.f2_eval_open_day((statement_timestamp() at time zone 'America/Lima')::date)::text$q$);
+reset role; reset session authorization;
+update t2.operational_duties set duty_code='T2_PESADOR';
+set session authorization authenticator; set role authenticated;
+insert into public.t2_results select '16_pesador_no_abre',public.t_op($q$select public.f2_eval_open_day((statement_timestamp() at time zone 'America/Lima')::date+1)::text$q$);
+reset role; reset session authorization;
+do $$declare got text; begin
+ select string_agg(k||'='||v,' ' order by k) into got from public.t2_results;
+ if got<>'01_sin_funcion=false 02_concedido=true 03_no_concedido=false 04_apagado=INVENTORY_DISABLED 05_recibe=1 06_repetido=1 07_sin_saldo=INVENTORY_INSUFFICIENT 08_pesador_no_cuenta=INVENTORY_DENIED 09_pesador_no_consulta=INVENTORY_DENIED 10_saldo=JABAS:10:true,KG_MILLI:100500:true,UND:70:true 11_cuenta=1 12_acreditado=true 12a_reconteo=1 12b_reintento=1 12c_clave_reusada=INVENTORY_REQUEST_REUSED 12d_sin_origen=INVENTORY_INSUFFICIENT 12e_mueve=1 12f_mueve_reintento=1 12g_agotado=INVENTORY_INSUFFICIENT 12h_traza=4/4 antes=JABAS:10>8,KG_MILLI:100500>80000,UND:70>60 12i_saldo_final=camion:JABAS:8,camion:KG_MILLI:80000,camion:UND:60,fijo:JABAS:0,fijo:KG_MILLI:0,fijo:UND:0 13_antes_de_transicion=false 14_despues=true 15_abre_jornada=1 16_pesador_no_abre=EVAL_DENIED' then
+  raise exception 'T2_OPERATIONAL_FAIL %',got; end if;
+ raise notice 'T2_OPERATIONAL_PASS %',got;
+end$$;
+\ir ../../supabase/candidates/20261216280000_t2_operational_days.rollback.sql
+\ir ../../supabase/candidates/20261216270000_t2_operational_inventory.rollback.sql
+\ir ../../supabase/candidates/20261216260000_t2_operational_access.rollback.sql
+do $$begin
+ if to_regprocedure('public.f2_inventory_post(uuid,text,jsonb)') is not null or to_regprocedure('public.f2_eval_open_day(date)') is not null
+    or to_regprocedure('persist07_sales_api.can_read_verified_orders()') is not null then raise exception 'T2_ROLLBACK_FAIL'; end if;
+ raise notice 'T2_ROLLBACK_PASS';
+end$$;
+
+-- Funciones T2, inventario apagado/encendido y jornadas reales (20261216260000-280000) sobre estructuras t2 simuladas.
+reset role; reset session authorization;
+create schema t2;
+create table t2.operational_duties(id uuid primary key default gen_random_uuid(),profile_id uuid not null,duty_code text not null check(duty_code in ('AUXILIAR','CHOFER')),
+ assigned_by uuid,assigned_at timestamptz not null default now(),valid_until timestamptz,revoked_at timestamptz,revoked_by uuid);
+create table t2.inventory_buckets(id uuid primary key default gen_random_uuid(),scope_id text not null,location_id text not null,zone text not null check(zone in ('TEMPORAL','STOCK')),
+ lot_ref text not null,product_ref text not null,variant_ref text,size_ref text,sex text,condition_ref text,unit text not null check(unit in ('UND','JABAS','KG_MILLI')),
+ physical_qty bigint not null default 0 check(physical_qty>=0),reserved_qty bigint not null default 0,version bigint not null default 0);
 create table t2.inventory_operation_receipts(request_key uuid primary key,operation_type text not null,payload_sha256 text not null,actor_profile_id uuid not null,result_json jsonb not null,committed_at timestamptz not null default now());
 create table t2.inventory_audit_events(id uuid primary key default gen_random_uuid(),request_key uuid not null unique references t2.inventory_operation_receipts,event_type text not null check(event_type in ('RECEIVE','MOVE','RETURN_ACCEPT')),
  actor_profile_id uuid not null,business_ref text not null,reason text,occurred_at timestamptz not null default now());

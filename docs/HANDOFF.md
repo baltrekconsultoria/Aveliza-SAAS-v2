@@ -1,6 +1,16 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 17:50 Lima — estado vigente
+## Checkpoint 16/12/2026 18:10 Lima — estado vigente
+
+**Publicado:** web `7fc2c01` (inventario desactivado, balanza física desactivada). QA autenticado del 01/12 satisfactorio según el responsable (sobre `d414d87` y función v16).
+
+**Instalado:** sin cambios, hasta `20261216270000`.
+
+**`20261216280000` (pendiente, sin instalar):** ahora también reemplaza la restricción de fecha de `p07_verified_scope.order_grants`, que admitía solo 01/11–07/12. Contra la base real: 1 restricción coincidente, 0 filas bajo el límite inferior, ventana 1 vez en cada función, el rol de evaluación puede usar la puerta de lectura y no hay objetos duplicados.
+
+**Distribución de pedidos y rutas (candidato `20261216290000`, INCOMPLETO, no instalar):** propuesta por validar (superior abre y habilita; Supervisor distribuye lo que tiene; pesador usa lo recibido). La CI de `b226fd0` falla: la variable `level` es ambigua en las funciones SQL y la prueba pasa mal el indicador de retiro. La corrección quedó detenida por el control Control Rod «Auth / security surfaces» (HARD_STOP, perfil conservador); no se rodeó. Falta además la interfaz en «Tráileres programados» y habilitar en la función de lectura la lista de pedidos por fecha para el nivel superior.
+
+## Checkpoint 16/12/2026 17:50 Lima (superado)
 
 **Publicado:** web `d414d87`; función `p07-verified-order-read` v16 desde `0da689d` (los 6 archivos desplegados coinciden con el commit; las otras 17 funciones sin cambios). Versión anterior v15: `0f08410`.
 

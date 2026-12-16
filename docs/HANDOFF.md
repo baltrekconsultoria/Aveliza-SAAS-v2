@@ -1,6 +1,6 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 17:00 Lima — cierre operativo: estado vigente
+## Checkpoint 16/12/2026 16:45 Lima — cierre operativo: estado vigente
 
 **Publicado:** `7d79429238a27608423bbcce280a079f94a91c1c` en `avelizafase2`; balanza física desactivada.
 

@@ -1,5 +1,35 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 17:00 Lima — cierre operativo: estado vigente
+
+**Publicado:** `7d79429238a27608423bbcce280a079f94a91c1c` en `avelizafase2`; balanza física desactivada.
+
+**Instalado (evaluación):** hasta `20261216240000`, más `20261216233000` y la función `f2-order-limits`.
+
+**Preparado, sin publicar ni instalar** (`9f6609a`, CI 49912034998 en verde):
+- Web: jornadas habilitadas según el servidor; no reemplaza lo que otra persona guardó; conteo inicial (sin generar merma); saldos con lotes, corte recordado en el equipo y almacén móvil.
+- `20261216250000`: jornada compartida con permiso por pedido, ruta y proveedor, y `f2_eval_day_shared`. Instalar antes o junto con la web.
+- Permisos Supervisor, superior y plantilla de pesadores: en la carpeta privada, sin ejecutar.
+
+**Correspondencia T1:** `rowId` = `route_lines.id` y `routeId` = ruta (verificado en el código). La sesión guardada no tiene orígenes, así que no hay filas reales que contrastar.
+
+**Bloqueos reales de la entrega:**
+1. Rol operativo: leer pedidos exige `administrator` o `buyer`. Pesadores y Guzmán necesitan un rol propio (cambio de seguridad por decidir) o recibirían de más.
+2. Identidades: correos de pesadores; cuenta de Guzmán inexistente.
+3. Las habilitaciones vencen el **23/12/2026 23:59 Lima** y solo cubren la jornada 01/12/2026.
+4. QA de Roberto sobre la versión publicada (sin correo nuevo al 16/12).
+5. Conteo inicial físico, y JR, CI y `SL`.
+6. Balanzas: equipos y conexión en almacén (TI y cliente).
+
+**Propuesta de transición operacional** (cada paso con su autorización y reversible):
+1. Instalar `…250000` y publicar `9f6609a` o posterior.
+2. Decidir rol operativo y conceder jornadas, miembros y lectura de pedidos y rutas a personas concretas.
+3. Sustituir la habilitación por fecha única por jornadas diarias asignadas por Supervisor (hoy se cargan por SQL).
+4. Retirar el rótulo de evaluación solo con QA funcional aprobado; movimientos productivos e inventario real requieren un candidato aparte, hoy no preparado.
+5. Balanzas: probar en almacén con `VITE_F2_PHYSICAL_SCALE` y `hardware_scope`, hoy apagados.
+
+**Postergable, por decidir** (no impide el flujo): corte configurado en el servidor (hoy por equipo); botón «+» de envases; pantalla para administrar permisos; alertas adicionales.
+
 ## Checkpoint 16/12/2026 (tarde) — saldos entre jornadas en pantalla
 
 - **Sin publicar** (rama, `7d79429`, CI 49905667278): panel «Saldos entre jornadas» en Tráileres. Solo lee las jornadas autorizadas (`f2_eval_days`, `f2_eval_session_load`); no guarda ni mueve. Hora de corte configurable en la consulta; sin conteo se marca como movimiento neto. Hoy hay una sola jornada autorizada.

@@ -61,11 +61,11 @@ alter table f2_eval_private.session_current enable trigger f2_eval_order_limits;
 set session authorization authenticator; set role authenticated;
 insert into public.results select '01_sin_referencia',public.t_save(1,2,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":2,"male":2,"female":0}]'));
 do $$begin
- begin perform public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','[]'); raise exception 'EVAL_LIMITS_EXPOSED'; exception when insufficient_privilege then null; end;
+ begin perform public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','[]','[]'); raise exception 'EVAL_LIMITS_EXPOSED'; exception when insufficient_privilege then null; end;
 end$$;
 reset role; reset session authorization;
 set role service_role;
-select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2,"quantity":null},{"orderId":"o","lineId":"g","unit":"UND","quantity":13,"product":"Gallina Doble"}]');
+select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','["o"]','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2,"quantity":null},{"orderId":"o","lineId":"g","unit":"UND","quantity":13,"product":"Gallina Doble"}]');
 reset role;
 set session authorization authenticator; set role authenticated;
 insert into public.results select '02_dentro',public.t_save(1,3,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"male","amount":3}]'));
@@ -74,14 +74,19 @@ insert into public.results select '04_excede_total',public.t_save(2,5,public.p('
 insert into public.results select '05_gallinas',public.t_save(2,6,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"g1","orderId":"o","lineId":"g","crates":2},{"id":"g2","orderId":"o","lineId":"g","crates":2}]'));
 insert into public.results select '06_grilla_excede',public.t_save(2,7,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":3,"male":3,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"female","amount":2},{"orderId":"o","lineId":"l","supplier":"T","part":"female","amount":1}]'));
 reset role; reset session authorization;
+-- Referencia vencida o sustituida: no acredita.
+update f2_eval_private.order_limits set expires_at=clock_timestamp()-interval '1 second';
+set session authorization authenticator; set role authenticated;
+insert into public.results select '07_vencida',public.t_save(2,8,public.p('[{"id":"v","orderId":"o","lineId":"viejo","crates":9},{"id":"a","orderId":"o","lineId":"l","crates":1}]'));
+reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'00_previa=OK 01_sin_referencia=EVAL_ORDER_UNVERIFIED 02_dentro=OK 03_excede_macho=EVAL_ORDER_LIMIT 04_excede_total=EVAL_ORDER_LIMIT 05_gallinas=EVAL_ORDER_LIMIT 06_grilla_excede=EVAL_ORDER_LIMIT' then raise exception 'EVAL_ORDER_FAIL %',got; end if;
+ if got<>'00_previa=OK 01_sin_referencia=EVAL_ORDER_UNVERIFIED 02_dentro=OK 03_excede_macho=EVAL_ORDER_LIMIT 04_excede_total=EVAL_ORDER_LIMIT 05_gallinas=EVAL_ORDER_LIMIT 06_grilla_excede=EVAL_ORDER_LIMIT 07_vencida=EVAL_ORDER_UNVERIFIED' then raise exception 'EVAL_ORDER_FAIL %',got; end if;
  raise notice 'EVAL_ORDER_PASS %',got;
 end$$;
 
 \ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.rollback.sql
 do $$begin
- if to_regclass('f2_eval_private.order_limits') is not null or to_regprocedure('public.f2_eval_record_order_limits(uuid,date,jsonb)') is not null then raise exception 'EVAL_ORDER_ROLLBACK'; end if;
+ if to_regclass('f2_eval_private.order_limits') is not null or to_regprocedure('public.f2_eval_record_order_limits(uuid,date,jsonb,jsonb)') is not null then raise exception 'EVAL_ORDER_ROLLBACK'; end if;
  raise notice 'EVAL_ORDER_ROLLBACK_PASS';
 end$$;

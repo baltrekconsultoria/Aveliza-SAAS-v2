@@ -33,12 +33,16 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
       const who = await call('/auth/v1/user', { headers: { Authorization: authorization, apikey: anon } });
       const actor = who.ok ? record(await who.json())?.id : null;
       if (typeof actor !== 'string') return reply(401, { code: 'unauthorized' });
+      const rpc = (name: string, body: Json) => call('/rest/v1/rpc/' + name, { method: 'POST', headers: { Authorization: 'Bearer ' + service, apikey: service, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // Orders with a still valid reference are not read again from SharePoint.
+      const fresh = await rpc('f2_eval_fresh_order_limits', { p_actor: actor, p_day: day });
+      const known = new Set(fresh.ok ? await fresh.json() as string[] : []);
       const lines: Json[] = [], recorded: string[] = [], failed: string[] = [];
-      const unique = [...new Set(ids as string[])];
+      const requested = [...new Set(ids as string[])], cached = requested.filter(id => known.has(id)), unique = requested.filter(id => !known.has(id));
       for (let i = 0; i < unique.length; i += 4) {
         await Promise.all(unique.slice(i, i + 4).map(async id => {
-          const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id }) });
-          const data = response.ok ? record(await response.json().catch((): null => null)) : null;
+          const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id, delivery_date: day }) }).catch((): null => null);
+          const data = response?.ok ? record(await response.json().catch((): null => null)) : null;
           const order = record(data?.order);
           if (data?.source !== 'sharepoint_live' || data.complete !== true || !order || order.id !== id || order.delivery_date !== day || !Array.isArray(order.lines)) { failed.push(id); return; }
           for (const raw of order.lines) {
@@ -48,11 +52,11 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
           recorded.push(id);
         }));
       }
-      if (lines.length) {
-        const saved = await call('/rest/v1/rpc/f2_eval_record_order_limits', { method: 'POST', headers: { Authorization: 'Bearer ' + service, apikey: service, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_actor: actor, p_day: day, p_lines: lines }) });
+      if (recorded.length) {
+        const saved = await rpc('f2_eval_record_order_limits', { p_actor: actor, p_day: day, p_orders: recorded, p_lines: lines });
         if (!saved.ok) return reply(saved.status === 403 ? 403 : 502, { code: 'record_failed' });
       }
-      return reply(200, { recorded, failed });
+      return reply(200, { recorded: [...cached, ...recorded], failed });
     } catch {
       return reply(502, { code: 'upstream_error' });
     }

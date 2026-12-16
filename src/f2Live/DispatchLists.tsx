@@ -1,4 +1,6 @@
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
+import './dispatchWorkspace.css';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {ReturnRecord} from './operationRecords';
 
@@ -50,7 +52,7 @@ export function DispatchLists({day,captures,annulled,lists,onClose,returns=[]}:{
  return <details aria-label="Listas de despacho" className="rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-950">
   <summary className="cursor-pointer font-semibold">Listas por cliente · {open.size} abierta(s) · {lists.length} cerrada(s)</summary>
   {[...open].map(([customer,items])=><article key={customer} className="mt-2 rounded border border-cyan-700 p-2"><b>{customer} · abierta</b><ul>{items.map(line)}</ul><p>{totals(items)}</p><button type="button" className={button} onClick={()=>close(customer,items)}>Cerrar lista de {customer}</button></article>)}
-  {lists.map(list=>{const items=captures.filter(c=>list.captureIds.includes(c.id));return <article key={list.code} className="mt-2 rounded border border-zinc-400 bg-zinc-50 p-2"><b>{list.code} · {list.customer} · cerrada {list.closedAt}</b><ul>{items.map(line)}</ul><p>{totals(items.filter(c=>!annulled.has(c.id)))}</p><button type="button" className={button} onClick={()=>setPrinting(printing===list.code?'':list.code)}>{printing===list.code?'Ocultar ticket':'Ver ticket '+list.code}</button>{printing===list.code&&<><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns}/><button type="button" className={button} onClick={()=>window.print()}>Imprimir ticket</button></>}</article>;})}
+  {lists.map(list=>{const items=captures.filter(c=>list.captureIds.includes(c.id));return <article key={list.code} className="mt-2 rounded border border-zinc-400 bg-zinc-50 p-2"><b>{list.code} · {list.customer} · cerrada {list.closedAt}</b><ul>{items.map(line)}</ul><p>{totals(items.filter(c=>!annulled.has(c.id)))}</p><button type="button" className={button} onClick={()=>setPrinting(printing===list.code?'':list.code)}>{printing===list.code?'Ocultar ticket':'Ver ticket '+list.code}</button>{printing===list.code&&<><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns}/>{createPortal(<div data-f2-print><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns}/></div>,document.body)}<button type="button" className={button} onClick={()=>window.print()}>Imprimir ticket</button></>}</article>;})}
   <p className="text-xs">Listas de evaluación: no acreditan despacho ni modifican el pedido.</p>
   {notice&&<p role="status">{notice}</p>}
  </details>;

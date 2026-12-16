@@ -162,5 +162,6 @@
 .warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900), .warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900) * { color: #fff; }
 .warehouse-t2-qa .f2-sales-demand-grid button:disabled { color: #475569; }
 
-/* Solo el ticket visible sale impreso. */
-@media print { body:has([data-f2-ticket]) * { visibility: hidden; } [data-f2-ticket], body [data-f2-ticket] * { visibility: visible; } [data-f2-ticket] { position: absolute; left: 0; top: 0; width: 80mm; } }
+/* Al imprimir sale unicamente la copia del ticket abierto. */
+[data-f2-print] { display: none; }
+@media print { body:has(> [data-f2-print]) > :not([data-f2-print]) { display: none !important; } [data-f2-print] { display: block; width: 76mm; color: #000; background: #fff; } }

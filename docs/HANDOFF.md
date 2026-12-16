@@ -1,6 +1,21 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026 17:10 Lima — estado vigente
+## Checkpoint 16/12/2026 17:35 Lima — estado vigente
+
+**Publicado:** `d414d87d2521bae8803eda8bd696356f8d0656a2` en `avelizafase2`; balanza física desactivada.
+
+**Instalado:** hasta `20261216270000`, con las correcciones de `5782fd3` (CI de `bac5c7f`: 49918056774, en verde).
+- `…260000`: el candidato de `d414d87` fallaba completo por omitir un valor por defecto; la versión instalada solo cambia la puerta de lectura y conserva cuerpo, firma y permisos.
+- `…270000`: admite `COUNT` en recibos; el reconteo guarda el saldo anterior; el reintento devuelve la misma respuesta; apagado se rechaza antes de mirar identidad.
+- Comprobado en la base: ninguna función T2 asignada (2 filas previas intactas), 540 concesiones de pedidos sin cambios, listado global de ventas igual, sesión de evaluación 1 (revisión 1), 0 miembros, estructuras de `public` sin cambios, inventario apagado y vacío, `RECEIVE`/`MOVE`/`COUNT` rechazados.
+
+**Preparado, sin desplegar ni instalar:**
+- Fuente de `p07-verified-order-read` recuperada (v15 desplegada, `0f08410`) y cambio posterior que quita su ventana fija: la base pasa a ser la única que decide fechas. Puede desplegarse antes de `…280000` sin cambiar el comportamiento actual.
+- `20261216280000` (jornadas reales). Orden: desplegar la función, instalar, abrir jornada.
+
+**Pendiente:** decidir quién concede pedidos y rutas por día; pantalla del inventario operativo; identidades de pesadores, conteo inicial, QA de Roberto, JR/CI/`SL` y balanzas.
+
+## Checkpoint 16/12/2026 17:10 Lima (superado)
 
 **Publicado:** `9f6609a33c53178038495f60bfab524de8f31f30` en `avelizafase2`; balanza física desactivada.
 

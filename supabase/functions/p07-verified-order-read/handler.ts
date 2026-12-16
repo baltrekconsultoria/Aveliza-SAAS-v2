@@ -200,11 +200,14 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if ((input.cursor!==undefined&&cursor===null)||(headerId&&cursor!==null)) throw new QaReadError(400,'invalid_input');
       const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId,signal:requestDeadlineSignal };
       const requireScope = async () => {
-        if (day < '2026-11-01' || day > '2026-12-07' || !scopeCheck || await scopeCheck(scope) !== true) throw new QaReadError(403, 'forbidden');
+        // The database is the only authority on which delivery dates and orders are readable.
+        if (!scopeCheck || await scopeCheck(scope) !== true) throw new QaReadError(403, 'forbidden');
       };
       if (!headerId) {
-        if (day<'2026-11-01'||day>'2026-12-07'||!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
-        const list=await grantedIds({authorization,day,cursor,signal:requestDeadlineSignal});
+        if (!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
+        const list=await grantedIds({authorization,day,cursor,signal:requestDeadlineSignal}).catch((error:unknown)=>{
+          throw (error as Error)?.name==='ScopeForbidden'?new QaReadError(403,'forbidden'):error;
+        });
         // Revalidate every ID, but avoid serial network latency exhausting the
         // request budget. Never return a partial list after a denial.
         const checkScope=scopeCheck;

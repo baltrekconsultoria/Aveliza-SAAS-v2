@@ -19,6 +19,7 @@ export function createGrantedIdsProvider(supabaseUrl:string,publishableKey:strin
   if(endpoint.protocol!=='https:'||!publishableKey)throw new Error('invalid_scope_configuration');
   return async (input:{authorization:string;day:string;cursor:string|null;signal?:AbortSignal}):Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>=>{
     const response=await requestFetch(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:input.authorization,apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_delivery_date:input.day,p_after_header_id:input.cursor}),signal:input.signal?AbortSignal.any([input.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)});
+    if(response.status===400||response.status===403)throw Object.assign(new Error('scope_forbidden'),{name:'ScopeForbidden'});
     if(!response.ok)throw new Error('scope_unavailable');
     const value=await response.json();
     if(!value||!Array.isArray(value.ids)||value.ids.length>100||typeof value.has_more!=='boolean'||value.ids.some((x:unknown)=>typeof x!=='string'||! /^[1-9]\d{0,9}$/.test(x))||new Set(value.ids).size!==value.ids.length||!(value.next_cursor===null||(value.has_more===true&&value.ids.length===100&&value.next_cursor===value.ids.at(-1))))throw new Error('scope_unavailable');

@@ -113,6 +113,7 @@ jobs:
       - run: npx tsx scripts/qa/f2SalesDemandGrid.qa.mjs
       - run: npx tsx scripts/qa/f2DeliveryZones.qa.mjs
       - run: npx tsx scripts/qa/f2OrderLimits.qa.mjs
+      - run: npx tsx scripts/qa/f2InventoryBalance.qa.mjs
       - run: npx tsx scripts/qa/f2Operations.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit

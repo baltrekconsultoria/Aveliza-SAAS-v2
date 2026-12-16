@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (correcciones previas a instalar)
+
+- **Publicado:** `0905d5c` en `avelizafase2`, balanza física desactivada. La corrección posterior de Cantidad general y `SL` no está publicada.
+- **Límites (`20261216230000`, sin aplicar):** Cantidad general se conserva; con M/H solo es demanda en gallinas o Brasa y si no repite M+H. Topes por componente. El rol instalador queda con `SET` e `INHERIT` en falso y el script aborta si no. Igual comprobación en `20261216240000`.
+- **`SL`:** código histórico, no se ofrece para pesadas nuevas ni se homologa con `JS`.
+- **Jornada compartida (`20261216250000`, no instalar):** exige por persona permiso de cada pedido (incluida la grilla) y de cada ruta T1; lo no verificable niega la sesión. Antes de instalar: confirmar que el instalador puede leer `net09_t1_private.route_grants` y que las filas de la sesión corresponden a `route_lines.id`.
+- **Inventario:** `src/f2Live/inventoryBalance.ts` calcula saldos entre jornadas, corte configurable y lotes, sin asumir cero. Aún sin interfaz ni lectura de jornadas anteriores.
+
 ## Checkpoint 16/12/2026 (cierre) — definiciones de Roberto recibidas hoy
 
 - **Publicado:** `19bdb53` en `avelizafase2`; función `f2-order-limits` desplegada; `20261216233000` aplicado. `20261216230000` **no** aplicado.

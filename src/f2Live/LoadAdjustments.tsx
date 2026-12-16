@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
-import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import {selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 
 /**
  * Programmed trailers and their declared load. Append-only: the latest entry per T1 route line is effective and
@@ -120,7 +120,7 @@ function Trailer({rows,catalog,adjustments,onChange,used,actor}:{actor?:string;k
   </div>}
   {typeof panel==='object'&&<div aria-label="Configurar jabas" role="group" className="space-y-2 border-t-2 border-blue-700 p-2">
    <h4 className="text-base font-bold">Configurar jabas · {plate} · {shortProduct(panel.product)} · {summary.find(l=>l.product===panel.product)?.declared??0} jabas declaradas</h4>
-   {mix.map((c,i)=><div key={i} className="flex flex-wrap items-end gap-2"><label>Tipo <select aria-label={'Tipo de jaba '+(i+1)} className={input} value={c.type} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,type:e.target.value}:m))}><option value="">Seleccione</option>{warehouseT2QaCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label><label>Cantidad opcional <input aria-label={'Cantidad del tipo '+(i+1)} className={input+' w-32 text-center'} inputMode="numeric" placeholder="Por determinar" value={c.crates} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,crates:e.target.value}:m))}/></label><button type="button" className={button} onClick={()=>setMix(x=>x.filter((_,j)=>j!==i))}>Quitar tipo {i+1}</button></div>)}
+   {mix.map((c,i)=><div key={i} className="flex flex-wrap items-end gap-2"><label>Tipo <select aria-label={'Tipo de jaba '+(i+1)} className={input} value={c.type} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,type:e.target.value}:m))}><option value="">Seleccione</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label><label>Cantidad opcional <input aria-label={'Cantidad del tipo '+(i+1)} className={input+' w-32 text-center'} inputMode="numeric" placeholder="Por determinar" value={c.crates} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,crates:e.target.value}:m))}/></label><button type="button" className={button} onClick={()=>setMix(x=>x.filter((_,j)=>j!==i))}>Quitar tipo {i+1}</button></div>)}
    <div className="flex flex-wrap items-center gap-2"><button type="button" className={button} onClick={()=>setMix(x=>[...x,{type:'',crates:''}])}>+ Agregar tipo</button><strong>Configuradas: {configured} de {summary.find(l=>l.product===panel.product)?.declared??0}</strong></div>
    <p>Sin cantidad, el tipo queda por determinar y se obtendrá de las pesadas.</p>
    <div className="flex gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button><button type="button" className={primary+' flex-1'} onClick={()=>saveMix(panel.product)}>Guardar jabas</button></div>

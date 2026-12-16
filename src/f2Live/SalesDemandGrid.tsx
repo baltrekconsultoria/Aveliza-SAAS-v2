@@ -1,7 +1,7 @@
 import {Fragment,useState} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import type {SalesLine,SalesOrder} from './SalesRead';
-import {planningCrates} from './crateEquivalence';
+import {planningCrates,verifiedGeneral} from './crateEquivalence';
 import {zoneLabel,type Zones} from './zoneModel';
 
 export type LineDistribution={crates:number;male:number|null;female:number|null;trailers:string[]};
@@ -31,8 +31,7 @@ const supplyPart=(product:string):GridPart=>/hembra/i.test(product)?'female':/ma
 export function lineParts(line:SalesLine):Partial<Record<GridPart,number>>{
  const male=line.male_quantity??0,female=line.female_quantity??0,quantity=line.quantity??0,out:Partial<Record<GridPart,number>>={};
  if(male>0)out.male=male;if(female>0)out.female=female;
- // Cantidad general (gallinas o Brasa) no es M+H: con M/H no se ofrece como demanda adicional.
- if(quantity>0&&male+female===0)out.quantity=quantity;
+ if(quantity>0&&verifiedGeneral(quantity,male,female,line.product_name,line.bird_type)>0)out.quantity=quantity;
  return out;
 }
 const orderSupplier=(line:SalesLine)=>line.supplier_name?.trim()||'Proveedor no informado';

@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { calculateTotalTare } from "./weighingCalculations";
-import { findWarehouseT2QaCrateType, validateWarehouseT2QaCrateTypes, warehouseT2QaCrateTypes } from "./warehouseT2QaCrateTypes";
+import { findWarehouseT2QaCrateType, selectableCrateTypes, validateWarehouseT2QaCrateTypes, warehouseT2QaCrateTypes } from "./warehouseT2QaCrateTypes";
 
 // C y JS confirmados por el funcional el 16/12/2026. SL se conserva por los registros previos.
 const documented = new Map([["C", 7.05], ["JS", 6.8], ["JA", 6.2], ["M", 7.0], ["CU", 5.1], ["BM", 3.0], ["BMA", 2.2], ["BA", 3.0], ["BT", 2.5], ["SL", 6.8], ["BJ", 4.5], ["BP", 7.1], ["JM", 6.7], ["JC", 6.9]]);
@@ -18,5 +18,5 @@ assert.equal(Number(calculateTotalTare({ crateCount: 3, tarePerCrateKg: findWare
 assert.deepEqual(validateWarehouseT2QaCrateTypes([{ code: "JA", tareKg: 1, source: "functional_reference" }, { code: "ja", tareKg: -1, source: "functional_reference" }]), ["Código de envase inválido o duplicado: ja", "Tara inválida para ja"], "validator rejects duplicate codes and negative tare");
 // El servidor valida con el mismo catálogo: ambos deben coincidir.
 const seed = readFileSync("supabase/candidates/20261216240000_f2_evaluation_crate_tares.sql", "utf8");
-assert.deepEqual(new Map([...seed.matchAll(/\('([A-Z]+)',([0-9.]+)\)/g)].map((m) => [m[1], Number(m[2])])), new Map(warehouseT2QaCrateTypes.map((c) => [c.code, c.tareKg])), "server seed mirrors the catalog");
+assert.deepEqual(new Map([...seed.matchAll(/\('([A-Z]+)',([0-9.]+)\)/g)].map((m) => [m[1], Number(m[2])])), new Map(selectableCrateTypes.map((c) => [c.code, c.tareKg])), "server seed mirrors the codes offered for new records");
 console.log("Warehouse T2 QA crate types passed: documented catalog and tare calculations.");

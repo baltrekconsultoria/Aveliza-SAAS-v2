@@ -122,6 +122,14 @@ end$$;
 -- Jornada compartida (20261216250000): el miembro lee y guarda la sesion del titular, con revision y autor.
 \ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.sql
 drop trigger f2_eval_crate_tares on f2_eval_private.session_current;
+create table public.routes(id uuid primary key,purchase_order_id uuid);
+create table public.route_lines(id uuid primary key,route_id uuid);
+create table net09_t1_private.route_grants(profile_id uuid,route_id uuid,purchase_order_id uuid,expires_at timestamptz,revoked_at timestamptz);
+insert into public.routes values ('a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001');
+insert into public.route_lines values ('a3000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001');
+-- El pedido 'p' solo lo puede leer el titular.
+create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$
+ select $2='o' or ($2='p' and current_setting('request.jwt.claims',true)::jsonb->>'sub'='70000000-0000-4000-8000-000000000001')$$;
 \ir ../../supabase/candidates/20261216250000_f2_evaluation_shared_days.sql
 alter table f2_eval_private.session_current enable trigger user;
 update f2_eval_private.session_current set payload=public.p('[]');
@@ -140,6 +148,16 @@ exception when others then return sqlerrm;
 end$$;
 grant execute on function public.t_member(int,int) to authenticated;
 truncate public.results;
+create function public.f2_eval_session_load_rev() returns bigint language sql security definer as $$
+ select revision from f2_eval_private.session_current where actor='70000000-0000-4000-8000-000000000001' and day='2026-12-01'$$;
+grant execute on function public.f2_eval_session_load_rev() to authenticated;
+-- Guardado individual despues de instalar: sin miembros no cambia nada.
+set role service_role;
+select public.f2_eval_record_order_limits('70000000-0000-4000-8000-000000000001','2026-12-01','["o"]','[{"orderId":"o","lineId":"l","unit":"JABAS","male":3,"female":2}]');
+reset role;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '0_individual',public.t_save((select revision::int from (select (public.f2_eval_session_load_rev())::int revision) z),20,public.p('[{"id":"a","orderId":"o","lineId":"l","crates":2,"male":2,"female":0}]','[{"orderId":"o","lineId":"l","supplier":"S","part":"male","amount":2}]'));
+reset role; reset session authorization;
 set session authorization authenticator; set role authenticated;
 insert into public.results select '1_sin_miembro',public.t_member(null,0);
 reset role; reset session authorization;
@@ -153,8 +171,42 @@ insert into public.results select '4_revision_vieja',public.t_member((select rev
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'1_sin_miembro=0 2_compartida=OK 3_guarda=OK 4_revision_vieja=EVAL_REVISION_CONFLICT'
+ if got<>'0_individual=OK 1_sin_miembro=0 2_compartida=OK 3_guarda=OK 4_revision_vieja=EVAL_REVISION_CONFLICT'
     or not exists(select 1 from f2_eval_private.session_history where actor='70000000-0000-4000-8000-000000000001' and saved_by='70000000-0000-4000-8000-000000000002')
     or exists(select 1 from f2_eval_private.session_current where actor='70000000-0000-4000-8000-000000000002') then raise exception 'EVAL_SHARED_FAIL %',got; end if;
  raise notice 'EVAL_SHARED_PASS %',got;
+end$$;
+
+-- Lectura por concesion: un pedido o una ruta sin autorizacion niega la sesion compartida a ese operador.
+truncate public.results;
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=public.p('[]','[{"orderId":"p","lineId":"l","supplier":"S","part":"male","amount":1}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+-- Guardado directo sin cargar antes: tampoco puede reemplazar contenido que no puede leer.
+create function public.t_member_save(rev int,n int) returns text language plpgsql as $$
+begin
+ perform set_config('request.jwt.claims','{"sub":"70000000-0000-4000-8000-000000000002","session_id":"71000000-0000-4000-8000-000000000002","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',true);
+ perform public.f2_eval_session_save('2026-12-01',rev,('73000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,public.p('[]'));
+ return 'OK';
+exception when others then return sqlerrm;
+end$$;
+grant execute on function public.t_member_save(int,int) to authenticated;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '1_pedido_ajeno',public.t_member(null,0);
+insert into public.results select '2_no_sobrescribe',public.t_member_save(public.f2_eval_session_load_rev()::int,3);
+reset role; reset session authorization;
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{loadAdjustments}','[{"rowId":"a3000000-0000-4000-8000-000000000001"}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '3_sin_ruta',public.t_member(null,0);
+reset role; reset session authorization;
+insert into net09_t1_private.route_grants values ('70000000-0000-4000-8000-000000000002','a1000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',null,null);
+set session authorization authenticator; set role authenticated;
+insert into public.results select '4_con_ruta',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
+reset role; reset session authorization;
+do $$declare got text; begin
+ select string_agg(k||'='||v,' ' order by k) into got from public.results;
+ if got<>'1_pedido_ajeno=EVAL_DENIED 2_no_sobrescribe=EVAL_DENIED 3_sin_ruta=EVAL_DENIED 4_con_ruta=OK' then raise exception 'EVAL_SHARED_READ_FAIL %',got; end if;
+ raise notice 'EVAL_SHARED_READ_PASS %',got;
 end$$;

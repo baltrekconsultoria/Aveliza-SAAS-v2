@@ -3,6 +3,8 @@ export interface WarehouseT2QaCrateType {
   code: string;
   tareKg: number;
   source: "functional_reference";
+  /** Kept to read earlier records; not offered for new weighings and not equivalent to any other code. */
+  historic?: true;
   /** Only informative; SE is the master code for weighing without crates. */
   description?: string;
 }
@@ -14,10 +16,13 @@ export const WAREHOUSE_T2_QA_NO_CRATE_CODE = "SE";
 
 export const warehouseT2QaCrateTypes: readonly WarehouseT2QaCrateType[] = Object.freeze([
   crate("C", 7.05), crate("JS", 6.8), crate("JA", 6.2), crate("M", 7.0), crate("CU", 5.1), crate("BM", 3.0),
-  crate("BMA", 2.2), crate("BA", 3.0), crate("BT", 2.5), crate("SL", 6.8),
+  crate("BMA", 2.2), crate("BA", 3.0), crate("BT", 2.5), Object.freeze({ code: "SL", tareKg: 6.8, source: "functional_reference" as const, historic: true as const }),
   crate("BJ", 4.5), crate("BP", 7.1), crate("JM", 6.7), crate("JC", 6.9),
   Object.freeze({ code: WAREHOUSE_T2_QA_NO_CRATE_CODE, tareKg: 0, source: "functional_reference" as const, description: "Sin envase" }),
 ]);
+
+/** Codes offered for new records. */
+export const selectableCrateTypes = warehouseT2QaCrateTypes.filter((crateType) => !crateType.historic);
 
 export function findWarehouseT2QaCrateType(code: string | null | undefined): WarehouseT2QaCrateType | undefined {
   const normalized = code?.trim().toLocaleUpperCase();

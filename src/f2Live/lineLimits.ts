@@ -1,6 +1,6 @@
 import type {SalesLine} from './SalesRead';
 import {commercialQuantities} from './commercialQuantities';
-import {henDivisor,planningCrates} from './crateEquivalence';
+import {henDivisor,planningCrates,verifiedGeneral} from './crateEquivalence';
 
 export type LimitedPlan={id:string;orderId:string;lineId:string;crates:number;male:number|null;female:number|null};
 export type LineLimit={total:number;male:number|null;female:number|null};
@@ -10,8 +10,7 @@ function components(line:SalesLine):{unit:string;quantity:number;male:number;fem
  const c=commercialQuantities(line,'sharepoint_verified'),values=[c.quantity,c.male,c.female];
  if(values.some(v=>v.state==='invalid'||v.value!==null&&!Number.isSafeInteger(v.value)))return null;
  const male=c.male.value??0,female=c.female.value??0;
- // Cantidad general es de gallinas o Brasa; no es M+H ni se suma: en una línea con M/H no es demanda adicional.
- return {unit:c.unit?.trim().toUpperCase()??'',quantity:male+female>0?0:c.quantity.value??0,male,female};
+ return {unit:c.unit?.trim().toUpperCase()??'',quantity:verifiedGeneral(c.quantity.value??0,male,female,line.product_name,line.bird_type),male,female};
 }
 /** Línea con pedido M/H en JABAS. UND (aves) no equivale a JABAS: no se convierte. */
 export function sexedLine(line:SalesLine):{male:number;female:number}|null{
@@ -38,6 +37,7 @@ export function checkLineLimits(plans:readonly LimitedPlan[],lineOf:(orderId:str
   if(total>limit.total)return `La línea confirma ${limit.total} jabas y ya hay ${total-items[items.length-1].crates} asignadas en la sesión; la suma (${total}) no puede superarlas.`;
   if(limit.male!==null&&items.reduce((n,p)=>n+(p.male??0),0)>limit.male)return `Las jabas macho asignadas superan las ${limit.male} confirmadas por el pedido.`;
   if(limit.female!==null&&items.reduce((n,p)=>n+(p.female??0),0)>limit.female)return `Las jabas hembra asignadas superan las ${limit.female} confirmadas por el pedido.`;
+  if(limit.male!==null&&limit.female!==null&&limit.total>limit.male+limit.female&&items.reduce((n,p)=>n+p.crates-(p.male??0)-(p.female??0),0)>limit.total-limit.male-limit.female)return `Las jabas sin sexo declarado superan las ${limit.total-limit.male-limit.female} de Cantidad general.`;
  }
  return null;
 }

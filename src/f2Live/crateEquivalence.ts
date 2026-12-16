@@ -11,3 +11,9 @@ export function planningCrates(amount:number,unit:string|null|undefined,product:
  const divisor=/^UND?S?$|^UNIDAD(ES)?$/.test(u)?henDivisor(product,birdType):null;
  return divisor?Math.ceil(amount/divisor):null;
 }
+/** Cantidad general is independent of M/H. With M/H it is demand only for hens or Brasa and when it does not repeat M+H;
+ * otherwise its source is ambiguous and only that component is not assignable. */
+export function verifiedGeneral(quantity:number,male:number,female:number,product:string|null|undefined,birdType?:string|null):number{
+ if(male+female===0)return quantity;
+ return /gallina|brasa|pechuga|pata/i.test((product??'')+' '+(birdType??''))&&quantity!==male+female?quantity:0;
+}

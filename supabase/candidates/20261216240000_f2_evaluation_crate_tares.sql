@@ -9,7 +9,7 @@ create table f2_eval_private.crate_tares(code text primary key, tare_kg numeric(
 alter table f2_eval_private.crate_tares enable row level security;
 revoke all on f2_eval_private.crate_tares from public,anon,authenticated;
 insert into f2_eval_private.crate_tares(code,tare_kg) values
- ('C',7.05),('M',7.00),('CU',5.10),('BM',3.00),('BMA',2.20),('BA',3.00),('BT',2.50),('JS',6.80),('BJ',4.50),('BP',7.10),('JM',6.70),('JC',6.90),('JA',6.20),('SL',6.80),('SE',0);
+ ('C',7.05),('M',7.00),('CU',5.10),('BM',3.00),('BMA',2.20),('BA',3.00),('BT',2.50),('JS',6.80),('BJ',4.50),('BP',7.10),('JM',6.70),('JC',6.90),('JA',6.20),('SE',0);
 
 create function f2_eval_private.crate_tares_trigger() returns trigger
 language plpgsql set search_path='' as $$
@@ -31,4 +31,8 @@ create trigger f2_eval_crate_tares before insert or update on f2_eval_private.se
 
 reset role;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
+do $$begin
+ if exists(select 1 from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member
+   where r.rolname='f2_eval_executor' and u.rolname=current_user and (m.set_option or m.inherit_option)) then raise exception 'EVAL_INSTALLER_ROLE_OPEN'; end if;
+end$$;
 commit;

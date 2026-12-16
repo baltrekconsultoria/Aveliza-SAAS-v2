@@ -23,7 +23,7 @@ type Props = { qaCaptureArchive?: boolean; connectedSimulation?: ConnectedSimula
 
 const prototypeLists = Array.from({ length: 7 }, (_, index) => index + 1);
 const quickCrateTypeCodes = ["M", "JA", "JC", "JM"];
-const compactCrateTypeCodes = ["CU", "BM", "BMA", "BA", "BT", "SL", "BJ", "BP"];
+const compactCrateTypeCodes = ["CU", "BM", "BMA", "BA", "BT", "JS", "BJ", "BP"];
 const numericKeyClass = "min-h-11 rounded border border-zinc-300 bg-white px-0.5 font-bold text-zinc-900 outline-none hover:border-cyan-700 hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700";
 const choiceClass = "min-h-11 rounded-md border border-zinc-400 bg-white font-semibold text-zinc-900 outline-none hover:border-cyan-700 hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-700 aria-pressed:border-cyan-800 aria-pressed:bg-cyan-100 aria-pressed:text-cyan-950 disabled:cursor-not-allowed disabled:opacity-60";
 const formatKg = (value: number) => `${value.toFixed(2)} kg`;

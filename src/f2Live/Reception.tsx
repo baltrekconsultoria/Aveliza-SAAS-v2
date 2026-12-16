@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
-import {findWarehouseT2QaCrateType,warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import {findWarehouseT2QaCrateType,selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import {activeReceptions,receivedByLine,receivedKgByRoute,shrinkage,stockLines,type CrossDock,type Destination,type OperationRecords} from './operationRecords';
 
 const button='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm font-semibold text-cyan-950';
@@ -47,7 +47,7 @@ export function Reception({rows,records,cross,onChange}:{rows:readonly PurchaseR
    <div className="flex flex-wrap items-end gap-2">
     <label>Línea recibida <select aria-label="Línea recibida" value={rowId} onChange={e=>setRowId(e.target.value)}><option value="">Seleccione</option>{lines.map(r=><option key={r.id+'|'+r.product} value={r.id+'|'+r.product}>{r.supplier} · {r.product} · {r.route}</option>)}</select></label>
     <label>Destino <select aria-label="Almacén de destino" value={destination} onChange={e=>setDestination(e.target.value as Destination)}><option value="temporal">Temporal</option><option value="fijo">Fijo</option></select></label>
-    <label>Jaba <select aria-label="Jaba de recepción" value={type} onChange={e=>setType(e.target.value)}><option value="">Seleccione</option>{warehouseT2QaCrateTypes.map(x=><option key={x.code} value={x.code}>{x.code} · {x.tareKg} kg</option>)}</select></label>
+    <label>Jaba <select aria-label="Jaba de recepción" value={type} onChange={e=>setType(e.target.value)}><option value="">Seleccione</option>{selectableCrateTypes.map(x=><option key={x.code} value={x.code}>{x.code} · {x.tareKg} kg</option>)}</select></label>
     <label>Jabas <input aria-label="Jabas recibidas" className={field} inputMode="numeric" value={crates} onChange={e=>setCrates(e.target.value)}/></label>
     <label>Aves <input aria-label="Aves recibidas" className={field} inputMode="numeric" value={birds} onChange={e=>setBirds(e.target.value)}/></label>
     <label>Bruto kg <input aria-label="Peso bruto recibido" className={field} inputMode="decimal" value={gross} onChange={e=>setGross(e.target.value)}/></label>

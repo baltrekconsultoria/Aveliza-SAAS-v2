@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ButtonHTMLAttributes} from 'react';
 import {supabase} from '../lib/supabase';
-import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import {selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import type {SalesOrder} from './SalesRead';
 
 import {parseZones,zoneLabel,type ZoneInfo,type Zones} from './zoneModel';
@@ -48,7 +48,7 @@ export function ZonePanel({orders,zones,problem,onRetry,selected,onSelect,traile
   {selected&&<div className="space-y-1 rounded border border-cyan-700 bg-cyan-50 p-2">
    <b>Asignar zona {selected}</b>
    <label className="block">Tráiler <select aria-label="Tráiler para la zona" className="block w-full rounded border p-1" value={trailer} onChange={e=>setTrailer(e.target.value)}><option value="">Seleccione</option>{trailers.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
-   <label className="block">Tipo de jaba <select aria-label="Tipo de jaba para la zona" className="block w-full rounded border p-1" value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Seleccione</option>{warehouseT2QaCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
+   <label className="block">Tipo de jaba <select aria-label="Tipo de jaba para la zona" className="block w-full rounded border p-1" value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Seleccione</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
    <button type="button" className={button} disabled={!trailer||!crate} onClick={()=>setNotice(onAssign(selected,trailer,crate))}>Asignar saldo de la zona</button>
   </div>}
   {notice&&<p role="status">{notice}</p>}

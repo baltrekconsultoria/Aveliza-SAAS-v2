@@ -5,7 +5,9 @@
  */
 import {activeReceptions,emptyOperations,mobileBalance,stockLines,type OperationRecords,type StockLine} from './operationRecords';
 
-/** Operating day of an instant in Lima (UTC-5). The cut is in minutes after midnight and is configurable. */
+/** Single cut for every operator, in minutes after midnight in Lima. The server keeps the same value (t2.f2_inventory_control). */
+export const OPERATIONAL_CUT_MINUTES=0;
+/** Operating day of an instant in Lima (UTC-5). */
 export function operatingDay(at:string,cutMinutes=0):string|null{
  const time=Date.parse(at);
  return Number.isNaN(time)?null:new Date(time-5*3600_000-cutMinutes*60_000).toISOString().slice(0,10);

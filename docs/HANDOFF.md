@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (mañana) — recepción, stock y cierre preparados
+
+- **Publicado (sin cambios):** `4310d68`.
+- **Preparado, sin publicar:** `9a265005013142c9f284d393475f5ee20b61044f` · CI `49819564035` SUCCESS · paquete compilado con anulación habilitada y balanza desactivada.
+- **Contenido:** recepción con merma de traslado, stock de evaluación con merma de almacén, cierre de carga con hoja provisional y devoluciones. [Alcance, consultas y operación definitiva](F56B_INTERVENCION_AGRUPADA_20261215.md#consultas-para-roberto).
+- **Candidato sin aplicar:** `20261216150000_f2_evaluation_operation_records` (validación en servidor de listas y cargas cerradas y registros solo de adición; reversión probada en CI).
+- **Límites:** registros de evaluación; sin salidas desde almacén ni existencias anteriores; `4310d68` no conserva los registros nuevos si guarda una sesión que ya los tenga.
+- **Siguiente:** autorización para publicar y aplicar; luego QA funcional de Roberto.
+
 ## Checkpoint 15/12/2026 (noche) — versión para QA funcional
 
 - **Publicado:** `4310d689ae1a0c06b491f49339923d54786897ee` en https://avelizafase2.vercel.app · CI `49680099687` SUCCESS · 17 pruebas locales.

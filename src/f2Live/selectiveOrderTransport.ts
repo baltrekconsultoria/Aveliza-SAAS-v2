@@ -5,10 +5,11 @@ import type {SalesOrder} from './SalesRead';
 type Session={actor:string;token:string};
 type Reply={status:number;data:unknown};
 export type SelectiveOrderPort={enabled:boolean;actor:string;session:()=>Promise<Session|null>;invoke:(body:Record<string,string>,signal:AbortSignal)=>Promise<Reply>};
+const DETAIL_CONCURRENCY=4;
 type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean;nextCursor:string|null;hasMore:boolean;listTruncated:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
-export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;batchTotal:number;checked:number;verified:number;rejected:number})=>void,afterId:string|null=null,requiredIds:readonly string[]=[]):Promise<Result>{
+export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;batchTotal:number;checked:number;verified:number;rejected:number})=>void,afterId:string|null=null,requiredIds:readonly string[]=[],onOrder?:(order:SalesOrder)=>void):Promise<Result>{
  if(!port.enabled)return {ok:false,reason:'disabled'};
  if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20||afterId!==null&&!/^[1-9][0-9]{0,9}$/.test(afterId))return {ok:false,reason:'error'};
  const fail=(reason:'denied'|'cancelled'|'error'):Result=>({ok:false,reason});
@@ -35,20 +36,32 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   if(missing.length)return fail('error');
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
   const detailLimit=40,remaining=ids.filter(id=>afterId===null||id>afterId),batch=remaining.slice(0,detailLimit);if(afterId!==null||ids.length>detailLimit)coverage='partial';
-  const orders:SalesOrder[]=[];let rejected=0,interrupted=false,lastProcessed=afterId;
-  const progress=()=>onProgress?.({candidates:ids.length,batchTotal:batch.length,checked:orders.length+rejected,verified:orders.length,rejected});
+  // Each detail keeps its own authorization; only the waiting overlaps. Results are consumed in list order.
+  type Outcome={order:SalesOrder}|'rejected'|'interrupted';
+  const outcomes:(Outcome|undefined)[]=[];let next=0,done=0,verified=0,dropped=0,stop=false,fatal:'denied'|'cancelled'|'error'|null=null;
+  const progress=()=>onProgress?.({candidates:ids.length,batchTotal:batch.length,checked:done,verified,rejected:dropped});
+  const abortRead=(reason:'denied'|'cancelled'|'error')=>{fatal??=reason;stop=true;};
+  const revoked=()=>abortRead(signal.aborted?'cancelled':'denied');
   progress();
-  for(const id of batch){
-   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
-   const body=selectiveDetailRequest(id,day);if(!body)return fail('error');
+  async function worker(){while(!stop&&next<batch.length){
+   const index=next++,id=batch[index];
+   if(!await valid())return revoked();
+   const body=selectiveDetailRequest(id,day);if(!body)return abortRead('error');
    let reply:Reply;
-   try{reply=await port.invoke(body,signal)}catch{if(!await valid())return fail(signal.aborted?'cancelled':'denied');interrupted=true;coverage='partial';break;}
-   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
-   if(reply.status===401||reply.status===403)return fail('denied');if(reply.status===409){rejected++;lastProcessed=id;progress();continue;}if(reply.status>=500){interrupted=true;coverage='partial';break;}if(reply.status!==200)return fail('error');
-   const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){interrupted=true;coverage='partial';break;}
-   orders.push({...parsed.order,verified_at:parsed.consultedAt});lastProcessed=id;
-   progress();
-  }
+   try{reply=await port.invoke(body,signal)}catch{if(!await valid())return revoked();outcomes[index]='interrupted';stop=true;return;}
+   if(!await valid())return revoked();
+   if(fatal)return;
+   if(reply.status===401||reply.status===403)return abortRead('denied');
+   if(reply.status===409){outcomes[index]='rejected';done++;dropped++;progress();continue;}
+   if(reply.status===429||reply.status>=500){outcomes[index]='interrupted';stop=true;return;}
+   if(reply.status!==200)return abortRead('error');
+   const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){outcomes[index]='interrupted';stop=true;return;}
+   const order={...parsed.order,verified_at:parsed.consultedAt};outcomes[index]={order};done++;verified++;progress();onOrder?.(order);
+  }}
+  await Promise.all(Array.from({length:DETAIL_CONCURRENCY},worker));
+  if(fatal)return fail(fatal);
+  const orders:SalesOrder[]=[];let rejected=0,interrupted=false,lastProcessed=afterId;
+  for(let i=0;i<batch.length;i++){const outcome=outcomes[i];if(!outcome||outcome==='interrupted'){interrupted=true;coverage='partial';break;}if(outcome==='rejected')rejected++;else orders.push(outcome.order);lastProcessed=batch[i];}
   if(!await valid())return fail(signal.aborted?'cancelled':'denied');
   const hasMore=interrupted||remaining.length>batch.length;
   return {ok:true,orders,rejected,authorizedCandidates:ids.length,coverage,interrupted,nextCursor:lastProcessed,hasMore,listTruncated};

@@ -35,10 +35,10 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   void (async()=>{setProgress({...initial,phase:'loading'});try{
    if(!await sessionOk())return;let ids:string[],coverage:string;
    if(selectiveEnabled){
-    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});},pageCursor,[...loadedIds.current]);
+    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});},pageCursor,[...loadedIds.current],order=>{if(valid())callbacks.current.onOrder(order);});
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
-    for(const order of result.orders){callbacks.current.onOrder(order);loadedIds.current.add(order.id);}setNextCursor(result.nextCursor);setHasMore(result.hasMore);
+    for(const order of result.orders)loadedIds.current.add(order.id);setNextCursor(result.nextCursor);setHasMore(result.hasMore);
     settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} identificadores autorizados consultados; se verifican hasta 40 pedidos por carga. ${result.listTruncated?'Límite de listado alcanzado; no se pueden consultar los pedidos posteriores. ':''}Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; altas anteriores al último pedido requieren reiniciar la consulta.`});return;
    }
    {

@@ -47,5 +47,15 @@ try{
  await tap('Configurar jabas RT-1 Macho');await tap('+ Agregar tipo');await set('Tipo de jaba 1','JC');await tap('Guardar jabas');assert.match(text(),/JC: por determinar/);
  assert.equal(history.length,3);assert.equal(history[0].guideCrates,100);await tap('Historial RT-1');assert.match(text(),/80 Hembra/);
  await set('Buscar placa, ruta o proveedor','zzz');assert.doesNotMatch(document.querySelector('[aria-label="Tráilers programados"]').textContent,/ABC-123/);
+ // Matriz: mover entre proveedores sin superar lo pedido ni cambiar el pedido.
+ const {SalesDemandGrid,emptyGrid}=await server.ssrLoadModule('/src/f2Live/SalesDemandGrid.tsx');
+ const line={id:'L1',product_name:'Pollo',supplier_name:'ALFA',unit:'JABAS',quantity:null,male_quantity:10,female_quantity:null,bird_type:'Pollo'};
+ const orders=[{id:'o1',display_label:'P-1',customer_name:'CLIENTE UNO',sales_status:'Confirmado',lines:[line]}];
+ let grid=emptyGrid();const draw=async()=>act(async()=>root.render(React.createElement(SalesDemandGrid,{orders,date:'2026-12-01',grid,onChange:n=>{grid=n;},supply:[{id:'r',route:'R',supplier:'BETA',product:'Pollo Macho',crates:6}]})));
+ const put=async(label,value)=>{await set(label,value);await draw();};
+ await draw();await put('CLIENTE UNO Pollo · BETA M','4');assert.match(text(),/Supera lo pedido/);assert.equal(grid.cells.length,0);
+ await put('CLIENTE UNO Pollo · ALFA M','6');await put('CLIENTE UNO Pollo · BETA M','4');assert.deepEqual(grid.cells.map(c=>[c.supplier,c.amount]),[['ALFA',6],['BETA',4]]);assert.equal(line.male_quantity,10);
+ assert.equal(document.querySelector('[aria-label="Diferencia BETA M"]').textContent,'2');
+ await act(async()=>document.querySelector('[aria-label="Volver al pedido CLIENTE UNO"]').click());await draw();assert.equal(grid.cells.length,0);
  console.log('F2_OPERATIONS_PASS: reception, cross-dock, transfer and warehouse shrinkage, stock, load sheet, returns and strict restore');
 }finally{if(root){const React=await import('react');await React.act(async()=>root.unmount());}await server.close();dom.window.close()}

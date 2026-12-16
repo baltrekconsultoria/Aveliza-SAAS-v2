@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import type {SalesOrder} from './SalesRead';
@@ -7,13 +7,17 @@ import {parseZones,zoneLabel,type ZoneInfo,type Zones} from './zoneModel';
 /** Delivery zones of the individually verified orders already loaded. Nothing is stored. */
 export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
  const [zones,setZones]=useState<Map<string,ZoneInfo>>(new Map()),[problem,setProblem]=useState(''),[attempt,setAttempt]=useState(0);
+ const cache=useRef<{day:string;found:Map<string,ZoneInfo>}>({day:'',found:new Map()});
  const key=orders.filter(o=>o.verified_at&&/^[1-9]\d{0,9}$/.test(o.id)).map(o=>o.id).sort().join(',');
  useEffect(()=>{
-  let active=true;setProblem('');setZones(new Map());
+  let active=true;setProblem('');
+  if(cache.current.day!==day||!key)cache.current={day,found:new Map()};
+  const known=cache.current.found;setZones(new Map(known));
   if(!key||!day)return;
+  const ids=key.split(',').filter(id=>!known.has(id));if(!ids.length)return;
   // Wait until the progressive order load settles before asking once for all of them.
   const timer=window.setTimeout(async()=>{
-   const ids=key.split(','),found=new Map<string,ZoneInfo>();
+   const found=new Map<string,ZoneInfo>();
    for(let i=0;i<ids.length&&active;i+=100){
     const {data,error}=await supabase.functions.invoke('f2-delivery-zones-read',{body:{delivery_date:day,header_ids:ids.slice(i,i+100)}}).catch(()=>({data:null,error:true}));
     const page=error?null:parseZones(data,day);
@@ -26,7 +30,7 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
     }
     page.forEach((v,k)=>found.set(k,v));
    }
-   if(active)setZones(found);
+   if(active){found.forEach((v,k)=>known.set(k,v));setZones(new Map(known));}
   },600);
   return()=>{active=false;window.clearTimeout(timer);};
  },[key,day,attempt]);

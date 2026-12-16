@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (10:00 Lima) — recepción y stock publicados
+
+- **Publicado:** `9a265005013142c9f284d393475f5ee20b61044f`. `20261216150000` aplicado (fuera del historial de migraciones; 99 migraciones, `hardware_scope` vacío). Antes de confirmar la transacción, la sesión guardada pasó los validadores; quedó idéntica (revisión 1).
+- **Preparado, sin aplicar ni publicar:** `b6c84bbb263e58b2cd5ce9427f280b87cd85a76f` · CI `49825820366` SUCCESS. `20261216200000`: Supervisor Logístico sin asignar, controles contra duplicados y `f2_eval_days()`; aviso de pesadas posteriores al cierre de recepción.
+- **Pendiente técnico:** la aplicación sigue con jornada fija; no usa todavía `f2_eval_days()` ni habilita la anulación por Supervisor en pantalla. Persistencia compartida: [revisión](F56B_INTERVENCION_AGRUPADA_20261215.md#persistencia-operacional-qué-se-reutiliza-revisión-1612).
+
 ## Checkpoint 16/12/2026 (mañana) — recepción, stock y cierre preparados
 
 - **Publicado (sin cambios):** `4310d68`.

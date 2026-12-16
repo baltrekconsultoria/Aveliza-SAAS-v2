@@ -23,7 +23,7 @@ export function Reception({rows,records,cross,onChange}:{rows:readonly PurchaseR
   if(tare===null||!n||!units||weight===null){setNotice('Indique tipo de jaba, jabas, aves y peso bruto.');return;}
   if(weight<=n*tare){setNotice('El peso bruto debe ser mayor que la tara ('+(n*tare).toFixed(2)+' kg).');return;}
   if(deadUnits===null||deadWeight===null||(deadUnits>0)!==(deadWeight>0)){setNotice('Las aves muertas se registran con su cantidad y su peso.');return;}
-  onChange({...records,receptions:[...records.receptions,{id:crypto.randomUUID(),rowId:row.id,routeId:row.routeId,route:row.route,supplier:row.supplier,product:row.product,destination,crates:n,crateType:type,birds:units,tarePerCrate:tare,gross:weight,net:Number((weight-n*tare).toFixed(3)),deadBirds:deadUnits,deadKg:deadWeight,at:new Date().toISOString()}]});
+  onChange({...records,receptions:[...records.receptions,{id:crypto.randomUUID(),rowId:row.id,routeId:row.routeId,route:row.route,supplier:row.supplier,product:row.product,destination,crates:n,crateType:type,birds:units,tarePerCrate:tare,gross:weight,net:Number((weight-n*tare).toFixed(3)),deadBirds:deadUnits,deadKg:deadWeight,at:new Date().toISOString(),...(row.order?{purchase:row.order}:{})}]});
   setCrates('');setBirds('');setGross('');setDead('');setDeadKg('');setNotice('Recepción registrada en la evaluación. Guárdela para conservarla.');
  }
  function annul(id:string){
@@ -71,10 +71,14 @@ export function EvaluationStock({records,onChange}:{records:OperationRecords;onC
   onChange({...records,stockCounts:[...records.stockCounts,{id:crypto.randomUUID(),destination:line.destination,supplier:line.supplier,product:line.product,kg:weight,birds:units,crates:n,at:new Date().toISOString()}]});
   setCrates('');setBirds('');setKilos('');setNotice('Conteo registrado. La diferencia queda como merma de almacén.');
  }
+ function transferAll(line:{supplier:string;product:string;crates:number;birds:number;kg:number}){
+  onChange({...records,transfers:[...records.transfers,{id:crypto.randomUUID(),supplier:line.supplier,product:line.product,crates:line.crates,birds:line.birds,kg:Number(line.kg.toFixed(3)),at:new Date().toISOString()}]});
+  setNotice('Existencia temporal transferida al almacén Fijo.');
+ }
  return <section aria-label="Stock de evaluación" className="space-y-2 rounded border border-cyan-700 bg-white p-2 text-sm text-zinc-950">
   <h3 className="font-bold">Stock de la sesión de evaluación</h3>
   <p>Se calcula sumando recepciones, devoluciones ingresadas y conteos de esta sesión. No incluye existencias anteriores ni salidas desde almacén, y no es el inventario productivo.</p>
-  {lines.length===0?<p>Sin registros que generen stock en esta sesión.</p>:<table className="w-full text-left"><thead><tr><th>Almacén</th><th>Proveedor</th><th>Producto</th><th>Jabas</th><th>Aves</th><th>Kg</th><th>Merma de almacén</th></tr></thead><tbody>{lines.map(l=><tr key={id(l)}><td>{warehouseName(l.destination)}</td><td>{l.supplier}</td><td>{l.product}</td><td>{l.crates}</td><td>{l.birds}</td><td>{l.kg.toFixed(2)}</td><td>{l.shrinkKg===null?'sin conteo':(l.shrinkKg>0?'+':'')+l.shrinkKg.toFixed(2)+' kg'}{l.shrinkKg!==null&&l.shrinkKg>0&&' · anormal'}</td></tr>)}</tbody></table>}
+  {lines.length===0?<p>Sin registros que generen stock en esta sesión.</p>:<table className="w-full text-left"><thead><tr><th>Almacén</th><th>Proveedor</th><th>Producto</th><th>Jabas</th><th>Aves</th><th>Kg</th><th>Merma de almacén</th></tr></thead><tbody>{lines.map(l=><tr key={id(l)}><td>{warehouseName(l.destination)}{l.destination==='temporal'&&(l.crates>0&&l.kg>0?<button type="button" className={button+' ml-1'} onClick={()=>transferAll(l)}>Transferir a Fijo</button>:l.crates===0?' · cerrado':'')}</td><td>{l.supplier}</td><td>{l.product}</td><td>{l.crates}</td><td>{l.birds}</td><td>{l.kg.toFixed(2)}</td><td>{l.shrinkKg===null?'sin conteo':(l.shrinkKg>0?'+':'')+l.shrinkKg.toFixed(2)+' kg'}{l.shrinkKg!==null&&l.shrinkKg>0&&' · anormal'}</td></tr>)}</tbody></table>}
   {lines.length>0&&<div className="flex flex-wrap items-end gap-2"><label>Existencia contada <select aria-label="Existencia contada" value={key} onChange={e=>setKey(e.target.value)}><option value="">Seleccione</option>{lines.map(l=><option key={id(l)} value={id(l)}>{warehouseName(l.destination)} · {l.supplier} · {l.product}</option>)}</select></label><label>Jabas <input aria-label="Jabas contadas" className={field} inputMode="numeric" value={crates} onChange={e=>setCrates(e.target.value)}/></label><label>Aves <input aria-label="Aves contadas" className={field} inputMode="numeric" value={birds} onChange={e=>setBirds(e.target.value)}/></label><label>Kg <input aria-label="Kilos contados" className={field} inputMode="decimal" value={kilos} onChange={e=>setKilos(e.target.value)}/></label><button type="button" className={button} onClick={register}>Registrar conteo</button></div>}
   {notice&&<p role="status">{notice}</p>}
  </section>;

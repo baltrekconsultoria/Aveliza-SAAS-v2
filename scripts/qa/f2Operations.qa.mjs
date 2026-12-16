@@ -30,7 +30,14 @@ try{
  await click('Cerrar carga de CAMION');assert.equal(records.loadClosures.length,0);await click('Confirmar cierre de CAMION');assert.equal(records.loadClosures[0].code,'CARGA-20261201-01');assert.match(text(),/Hoja de carga provisional/);
  await set('Pesada entregada','c1');await set('Jabas devueltas','4');await set('Aves devueltas','8');await set('Peso bruto devuelto','40');await set('Motivo de la devolución','cliente rechazó');await click('Registrar devolución');assert.match(text(),/Solo quedan 3 jabas/);
  await set('Jabas devueltas','1');await click('Registrar devolución');assert.equal(records.returns[0].net,33.8);assert.equal(model.stockLines(records).length,1);
- await click('Ingresar a Fijo');assert.deepEqual(model.stockLines(records).map(l=>l.destination).sort(),['fijo','temporal']);
+ // Devolucion: saldo en el camion; la recolocacion lo descuenta; el retorno a planta se pesa e ingresa sin duplicar.
+ assert.equal(model.mobileBalance(records,records.returns[0]).crates,1);
+ await click('Retornar a planta');await set('Peso bruto del movimiento','40');await click('Ingresar a almacén');assert.equal(records.returnArrivals[0].net,33.8);assert.equal(model.mobileBalance(records,records.returns[0]).crates,0);
+ assert.deepEqual(model.stockLines(records).map(l=>l.destination).sort(),['fijo','temporal']);
+ {const base=model.emptyOperations(),back={id:'d',captureId:'c',customer:'C',supplier:'S',product:'P',crates:3,crateType:'JA',birds:24,tarePerCrate:6.2,gross:60,net:41.4,reason:'r',at:'t'};
+  assert.deepEqual(model.mobileBalance({...base,returns:[back],relocations:[{id:'x',returnId:'d',customer:'Otro',crates:1,birds:8,gross:20,net:13.8,at:'t'}]},back),{crates:2,birds:16,net:27.6});
+  const moved=model.stockLines({...base,returnArrivals:[],transfers:[{id:'t',supplier:'S',product:'P',crates:2,birds:10,kg:20,at:'2'}],stockCounts:[{id:'n',destination:'temporal',supplier:'S',product:'P',crates:2,birds:10,kg:20,at:'1'}]});
+  assert.deepEqual(moved.map(l=>[l.destination,l.crates,l.kg]),[['temporal',0,0],['fijo',2,20]]);}
  // Persistencia: estricta, sin claves vacias.
  assert.deepEqual(model.parseOperations(JSON.parse(JSON.stringify(model.operationPayload(records)))),records);assert.deepEqual(model.operationPayload(model.emptyOperations()),{});
  assert.equal(model.parseOperations({returns:[{id:'x'}]}),null);assert.deepEqual(model.parseOperations({}),model.emptyOperations());

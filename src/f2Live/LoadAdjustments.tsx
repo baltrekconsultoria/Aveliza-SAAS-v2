@@ -8,7 +8,7 @@ import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrat
  */
 export type CrateMix={type:string;crates:number|null};
 export type LoadLine={product:string;crates:number;mix:CrateMix[]};
-export type LoadAdjustment={rowId:string;route:string;supplier:string;product:string;guideCrates:number|null;lines:LoadLine[];reason:string;at:string};
+export type LoadAdjustment={rowId:string;route:string;supplier:string;product:string;guideCrates:number|null;lines:LoadLine[];reason:string;at:string;by?:string};
 /** Crates of a route line and product already tied to origins or receptions; a declared load cannot go below them. */
 export type UsedCrates=(rowId:string,product:string)=>number;
 const text=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0;
@@ -24,7 +24,7 @@ export function parseAdjustments(raw:unknown):LoadAdjustment[]|null{
   // Sessions saved earlier carry one product, one quantity and one optional crate type.
   const lines:unknown=x.lines??[{product:x.loadProduct,crates:x.crates,mix:typeof x.crateType==='string'&&x.crateType?[{type:x.crateType,crates:null}]:[]}];
   if(!Array.isArray(lines)||!lines.length||lines.length>20||!lines.every(l=>object(l)&&text(l.product)&&uint(l.crates)&&isMix(l.mix)))return null;
-  out.push({rowId:x.rowId,route:x.route,supplier:x.supplier,product:x.product,guideCrates:x.guideCrates as number|null,lines:(lines as LoadLine[]).map(l=>({product:l.product,crates:l.crates,mix:l.mix.map(c=>({type:c.type,crates:c.crates}))})),reason:x.reason,at:x.at});
+  out.push({rowId:x.rowId,route:x.route,supplier:x.supplier,product:x.product,guideCrates:x.guideCrates as number|null,lines:(lines as LoadLine[]).map(l=>({product:l.product,crates:l.crates,mix:l.mix.map(c=>({type:c.type,crates:c.crates}))})),reason:x.reason,at:x.at,...(typeof x.by==='string'&&x.by.length<=64?{by:x.by}:{})});
  }
  return out;
 }
@@ -53,21 +53,21 @@ const cell='border border-zinc-300 px-2 py-1';
 const head=(labels:readonly string[])=><tr>{labels.map(h=><th key={h} className={cell+' bg-zinc-200'}>{h}</th>)}</tr>;
 type EditLine={rowId:string;index:number;product:string;crates:string;mix:CrateMix[]};
 type MixDraft={type:string;crates:string};
-type Props={rows:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];onChange:(next:LoadAdjustment[])=>void;used?:UsedCrates};
+type Props={rows:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];onChange:(next:LoadAdjustment[])=>void;used?:UsedCrates;actor?:string};
 
-export function TrailerSchedule({rows,adjustments,onChange,used=()=>0}:Props){
+export function TrailerSchedule({rows,adjustments,onChange,used=()=>0,actor}:Props){
  const [search,setSearch]=useState('');
  const groups=[...new Map(rows.map(r=>[r.routeId??r.route,rows.filter(x=>(x.routeId??x.route)===(r.routeId??r.route))])).entries()];
  const needle=search.trim().toLocaleLowerCase('es');
  const shown=groups.filter(([,own])=>!needle||own.some(r=>[r.route,r.supplier,r.trailer,r.plate].some(v=>v?.toLocaleLowerCase('es').includes(needle))));
  return <section aria-label="Tráilers programados" className="f2-light space-y-3 text-sm text-zinc-950">
   <label className="block">Buscar <input aria-label="Buscar placa, ruta o proveedor" className={input+' w-full max-w-md'} placeholder="Buscar placa, ruta o proveedor" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-  {rows.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ninguna ruta coincide con la búsqueda.</p>:shown.map(([key,own])=><Trailer key={key} rows={own} catalog={rows} adjustments={adjustments} onChange={onChange} used={used}/>)}
+  {rows.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ninguna ruta coincide con la búsqueda.</p>:shown.map(([key,own])=><Trailer key={key} rows={own} catalog={rows} adjustments={adjustments} onChange={onChange} used={used} actor={actor}/>)}
  </section>;
 }
 
-function Trailer({rows,catalog,adjustments,onChange,used}:{key?:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];onChange:Props['onChange'];used:UsedCrates}){
- const first=rows[0],plate=first.trailer??first.plate??'sin placa',title=first.route+' · '+plate+(first.driver?' · Chofer '+first.driver:'')+' · '+first.supplier;
+function Trailer({rows,catalog,adjustments,onChange,used,actor}:{actor?:string;key?:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];onChange:Props['onChange'];used:UsedCrates}){
+ const first=rows[0],plate=first.trailer??first.plate??'sin placa',title=first.route+' · '+plate+' · '+first.supplier;
  const [panel,setPanel]=useState<''|'adjust'|'history'|{product:string}>(''),[lines,setLines]=useState<EditLine[]>([]),[mix,setMix]=useState<MixDraft[]>([]),[reason,setReason]=useState(''),[notice,setNotice]=useState('');
  const summary=trailerSummary(rows,adjustments),own=adjustments.filter(a=>rows.some(r=>r.id===a.rowId));
  const products=[...new Set([...catalog.map(r=>r.product),...adjustments.flatMap(a=>a.lines.map(l=>l.product))])];
@@ -84,7 +84,7 @@ function Trailer({rows,catalog,adjustments,onChange,used}:{key?:string;rows:read
    const quantities=(ls:LoadLine[])=>JSON.stringify(ls.map(l=>[l.product,l.crates]));
    const differs=quantities(declared)!==quantities([{product:row.product,crates:row.crates??0,mix:[]}]);
    if(quantities(declared)!==quantities(before)&&differs&&!why){setNotice('Indique el motivo del ajuste.');return false;}
-   entries.push({rowId:row.id,route:row.route,supplier:row.supplier,product:row.product,guideCrates:row.crates,lines:declared,reason:why||(differs?(effectiveAdjustments(adjustments).find(a=>a.rowId===row.id)?.reason??''):''),at:new Date().toISOString()});
+   entries.push({rowId:row.id,route:row.route,supplier:row.supplier,product:row.product,guideCrates:row.crates,lines:declared,reason:why||(differs?(effectiveAdjustments(adjustments).find(a=>a.rowId===row.id)?.reason??''):''),at:new Date().toISOString(),...(actor?{by:actor}:{})});
   }
   if(entries.length)onChange([...adjustments,...entries]);
   return true;
@@ -107,7 +107,7 @@ function Trailer({rows,catalog,adjustments,onChange,used}:{key?:string;rows:read
  const setLine=(i:number,part:Partial<EditLine>)=>setLines(x=>x.map((l,j)=>j===i?{...l,...part}:l));
  const configured=total(mix.map(c=>/^\d+$/.test(c.crates.trim())?Number(c.crates):null));
  return <article aria-label={'Tráiler '+title} className="rounded border border-zinc-400 bg-white">
-  <header className="flex flex-wrap items-center gap-2 border-b border-zinc-300 bg-zinc-100 p-2"><h3 className="mr-auto text-base font-bold">{title} · Chofer: sin dato</h3><button type="button" className={primary} aria-label={'Ajustar carga '+first.route} onClick={openAdjust}>Ajustar carga</button><button type="button" className={button} aria-label={'Historial '+first.route} onClick={()=>setPanel(panel==='history'?'':'history')}>Historial</button></header>
+  <header className="flex flex-wrap items-center gap-2 border-b border-zinc-300 bg-zinc-100 p-2"><h3 className="mr-auto text-base font-bold">{title} · Chofer: {first.driver??'sin dato'}</h3><button type="button" className={primary} aria-label={'Ajustar carga '+first.route} onClick={openAdjust}>Ajustar carga</button><button type="button" className={button} aria-label={'Historial '+first.route} onClick={()=>setPanel(panel==='history'?'':'history')}>Historial</button></header>
   <div className="overflow-x-auto"><table className="w-full min-w-[56rem] border-collapse text-center"><thead>{head(['Tipo de pedido','Categoría de precio','Producto','Densidad','Programado','Declarado en granja','Diferencia','Jabas previstas','Acción'])}</thead><tbody>{summary.map(l=>{const diff=l.declared-(l.programmed??0);return <tr key={l.product}><td className={cell}>Vivo</td><td className={cell}>{l.priceCategory??'—'}</td><td className={cell}>{shortProduct(l.product)}</td><td className={cell}>{l.density??'—'}</td><td className={cell}>{l.programmed??'—'}</td><td className={cell}>{l.declared}</td><td className={cell+(diff?' bg-amber-100 font-bold':'')}>{diff?(diff>0?'+':'−')+Math.abs(diff):'0'}</td><td className={cell}>{describeMix(l.mix)}</td><td className={cell}><button type="button" className={button} aria-label={'Configurar jabas '+first.route+' '+shortProduct(l.product)} disabled={l.declared<1} onClick={()=>openMix(l.product)}>Configurar jabas</button></td></tr>;})}</tbody></table></div>
   <p className="p-2 text-center font-bold">Total del tráiler: {total(rows.map(r=>r.crates))} programadas · {total(summary.map(l=>l.declared))} declaradas</p>
   {panel==='adjust'&&<div aria-label="Ajustar carga" role="group" className="space-y-2 border-t-2 border-blue-700 p-2">
@@ -125,7 +125,7 @@ function Trailer({rows,catalog,adjustments,onChange,used}:{key?:string;rows:read
    <p>Sin cantidad, el tipo queda por determinar y se obtendrá de las pesadas.</p>
    <div className="flex gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button><button type="button" className={primary+' flex-1'} onClick={()=>saveMix(panel.product)}>Guardar jabas</button></div>
   </div>}
-  {panel==='history'&&<div className="border-t border-zinc-300 p-2">{own.length===0?<p>Sin ajustes: la carga declarada es la programada.</p>:<ul>{own.map((a,i)=><li key={i}>{new Date(a.at).toLocaleString('es-PE')} · {a.lines.map(l=>l.crates+' '+shortProduct(l.product)+(l.mix.length?' ('+describeMix(l.mix)+')':'')).join(' + ')} · {a.reason||'sin diferencia'}</li>)}</ul>}</div>}
+  {panel==='history'&&<div className="border-t border-zinc-300 p-2">{own.length===0?<p>Sin ajustes: la carga declarada es la programada.</p>:<ul>{own.map((a,i)=><li key={i}>{new Date(a.at).toLocaleString('es-PE')} · {a.lines.map(l=>l.crates+' '+shortProduct(l.product)+(l.mix.length?' ('+describeMix(l.mix)+')':'')).join(' + ')} · {a.reason||'sin diferencia'} · usuario {a.by?(a.by===actor?'actual':a.by.slice(0,8)):'sin registrar'} · aviso al nivel superior pendiente (sin canal definido)</li>)}</ul>}</div>}
   {notice&&<p role="status" className="p-2 font-semibold">{notice}</p>}
  </article>;
 }

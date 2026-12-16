@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (noche) — respuestas funcionales oficiales, sin publicar
+
+- **Publicado:** `cee2d19` en `avelizafase2` para evaluación. La balanza física sigue desactivada.
+- **Hecho en la rama, sin publicar:** M/H/Cantidad independientes; tara unitaria solo de catálogo (también en la pesada física); rangos kg/ave vacíos con alerta; autor y aviso pendiente en ajustes de carga; devoluciones con saldo en el camión, recolocación y retorno pesado a almacén; transferencia Temporal→Fijo; ticket imprimible sin importes.
+- **Candidatos preparados, no aplicados:** `20261216230000` (límites comerciales en servidor) con la función `f2-order-limits` y la variable `VITE_F2_ORDER_LIMITS=true`; `20261216233000` (chofer y categoría de precio desde T1; publicar antes la web).
+- **No hecho:** persistencia compartida entre jornadas (saldo de Fijos, corte de medianoche), inventario inicial, rol Supervisor sin asignar. `relocations` y `transfers` aún no tienen inmutabilidad en el servidor.
+- **Requiere intervención:** iniciar sesión en SharePoint para leer los nombres internos de hora y tipo de pedido; tara de JR, C y CI; rangos kg/ave; cuenta de Guzmán (no existe en este proyecto); confirmar la cuenta de Ana Javier antes de conceder permisos.
+
 ## Checkpoint 16/12/2026 (tarde) — primer QA funcional (observaciones A–D), sin publicar
 
 - **Base:** publicado sigue `9a26500`. `20261216200000` **aplicado** en Supabase (fuera del historial de migraciones), Supervisor Logístico vacío, sesión existente intacta. `b6c84bb` se publica junto con estas correcciones.

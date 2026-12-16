@@ -5,30 +5,38 @@
  * These records do not move productive inventory and do not write to T1.
  */
 export type Destination='temporal'|'fijo';
-export type Reception={id:string;rowId:string;routeId:string;route:string;supplier:string;product:string;destination:Destination;crates:number;crateType:string;birds:number;tarePerCrate:number;gross:number;net:number;deadBirds:number;deadKg:number;at:string};
+export type Reception={id:string;rowId:string;routeId:string;route:string;supplier:string;product:string;destination:Destination;crates:number;crateType:string;birds:number;tarePerCrate:number;gross:number;net:number;deadBirds:number;deadKg:number;at:string;purchase?:string};
 export type ReceptionClosure={routeId:string;route:string;guideKg:number;receivedKg:number;at:string};
 export type StockCount={id:string;destination:Destination;supplier:string;product:string;kg:number;birds:number;crates:number;at:string};
 export type LoadClosure={code:string;trailer:string;captureIds:string[];at:string};
 export type ReturnRecord={id:string;captureId:string;customer:string;supplier:string;product:string;crates:number;crateType:string;birds:number;tarePerCrate:number;gross:number;net:number;reason:string;at:string};
-export type ReturnArrival={returnId:string;at:string};
+/** Plant arrival. Destination and gross weight are present from the 16/12/2026 definitions on. */
+export type ReturnArrival={returnId:string;at:string;destination?:Destination;gross?:number;net?:number;crates?:number;birds?:number};
+/** Quick re-placement order delivered from the truck balance; it never replaces the original customer. */
+export type Relocation={id:string;returnId:string;customer:string;crates:number;birds:number;gross:number;net:number;at:string};
+/** Temporary to fixed warehouse transfer. A temporary balance closes when it reaches zero. */
+export type Transfer={id:string;supplier:string;product:string;crates:number;birds:number;kg:number;at:string};
 export type Voided={captureId:string;reason:string;at:string};
-export type OperationRecords={receptions:Reception[];receptionAnnulments:Voided[];receptionClosures:ReceptionClosure[];stockCounts:StockCount[];loadClosures:LoadClosure[];returns:ReturnRecord[];returnArrivals:ReturnArrival[]};
-export const emptyOperations=():OperationRecords=>({receptions:[],receptionAnnulments:[],receptionClosures:[],stockCounts:[],loadClosures:[],returns:[],returnArrivals:[]});
+export type OperationRecords={receptions:Reception[];receptionAnnulments:Voided[];receptionClosures:ReceptionClosure[];stockCounts:StockCount[];loadClosures:LoadClosure[];returns:ReturnRecord[];returnArrivals:ReturnArrival[];relocations:Relocation[];transfers:Transfer[]};
+export const emptyOperations=():OperationRecords=>({receptions:[],receptionAnnulments:[],receptionClosures:[],stockCounts:[],loadClosures:[],returns:[],returnArrivals:[],relocations:[],transfers:[]});
 
 const text=(v:unknown,max=200):v is string=>typeof v==='string'&&v.length>0&&v.length<=max;
 const uint=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const count=(v:unknown):v is number=>uint(v)&&v>0;
 const kg=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const destination=(v:unknown)=>v==='temporal'||v==='fijo';
+const optional=(check:(v:unknown)=>boolean)=>(v:unknown)=>v===undefined||check(v);
 type Check=Record<string,(v:unknown)=>boolean>;
 const shapes:Record<keyof OperationRecords,Check>={
- receptions:{id:text,rowId:text,routeId:text,route:text,supplier:text,product:text,destination,crates:count,crateType:text,birds:count,tarePerCrate:kg,gross:kg,net:kg,deadBirds:uint,deadKg:kg,at:text},
+ receptions:{id:text,rowId:text,routeId:text,route:text,supplier:text,product:text,destination,crates:count,crateType:text,birds:count,tarePerCrate:kg,gross:kg,net:kg,deadBirds:uint,deadKg:kg,at:text,purchase:optional(text)},
  receptionAnnulments:{captureId:text,reason:text,at:text},
  receptionClosures:{routeId:text,route:text,guideKg:kg,receivedKg:kg,at:text},
  stockCounts:{id:text,destination,supplier:text,product:text,kg,birds:uint,crates:uint,at:text},
  loadClosures:{code:text,trailer:text,captureIds:v=>Array.isArray(v)&&v.length>0&&v.every(x=>text(x)),at:text},
  returns:{id:text,captureId:text,customer:text,supplier:text,product:text,crates:count,crateType:text,birds:count,tarePerCrate:kg,gross:kg,net:kg,reason:text,at:text},
- returnArrivals:{returnId:text,at:text},
+ returnArrivals:{returnId:text,at:text,destination:optional(destination),gross:optional(kg),net:optional(kg),crates:optional(count),birds:optional(uint)},
+ relocations:{id:text,returnId:text,customer:text,crates:count,birds:uint,gross:kg,net:kg,at:text},
+ transfers:{id:text,supplier:text,product:text,crates:uint,birds:uint,kg,at:text},
 };
 /** Strict parse of the persisted keys. Unknown shape fails closed. Absent keys are empty. */
 export function parseOperations(payload:Record<string,unknown>):OperationRecords|null{
@@ -39,7 +47,7 @@ export function parseOperations(payload:Record<string,unknown>):OperationRecords
   for(const item of raw){
    if(!item||typeof item!=='object'||Array.isArray(item))return null;const x=item as Record<string,unknown>;
    if(Object.entries(shape).some(([field,valid])=>!valid(x[field])))return null;
-   out[key].push(Object.fromEntries(Object.keys(shape).map(field=>[field,x[field]])));
+   out[key].push(Object.fromEntries(Object.keys(shape).filter(field=>x[field]!==undefined).map(field=>[field,x[field]])));
   }
  }
  return out as unknown as OperationRecords;
@@ -66,8 +74,9 @@ export type StockLine={destination:Destination;supplier:string;product:string;cr
 /** Balance per warehouse, supplier and product. A closing count fixes the balance and reveals the warehouse shrinkage. */
 export function stockLines(ops:OperationRecords):StockLine[]{
  type Event={at:string;destination:Destination;supplier:string;product:string;crates:number;birds:number;kg:number;count:boolean};
- const arrivals:Event[]=ops.returnArrivals.flatMap(a=>{const r=ops.returns.find(x=>x.id===a.returnId);return r?[{at:a.at,destination:'fijo' as const,supplier:r.supplier,product:r.product,crates:r.crates,birds:r.birds,kg:r.net,count:false}]:[];});
- const events:Event[]=[...activeReceptions(ops).map(r=>({at:r.at,destination:r.destination,supplier:r.supplier,product:r.product,crates:r.crates,birds:r.birds,kg:r.net,count:false})),...arrivals,...ops.stockCounts.map(c=>({...c,count:true}))].sort((a,b)=>a.at.localeCompare(b.at));
+ const arrivals:Event[]=ops.returnArrivals.flatMap(a=>{const r=ops.returns.find(x=>x.id===a.returnId);return r?[{at:a.at,destination:a.destination??'fijo' as const,supplier:r.supplier,product:r.product,crates:a.crates??r.crates,birds:a.birds??r.birds,kg:a.net??r.net,count:false}]:[];});
+ const moved:Event[]=ops.transfers.flatMap(t=>[{at:t.at,destination:'temporal' as const,supplier:t.supplier,product:t.product,crates:-t.crates,birds:-t.birds,kg:-t.kg,count:false},{at:t.at,destination:'fijo' as const,supplier:t.supplier,product:t.product,crates:t.crates,birds:t.birds,kg:t.kg,count:false}]);
+ const events:Event[]=[...activeReceptions(ops).map(r=>({at:r.at,destination:r.destination,supplier:r.supplier,product:r.product,crates:r.crates,birds:r.birds,kg:r.net,count:false})),...arrivals,...moved,...ops.stockCounts.map(c=>({...c,count:true}))].sort((a,b)=>a.at.localeCompare(b.at));
  const lines=new Map<string,StockLine>();
  for(const e of events){
   const key=e.destination+'|'+e.supplier+'|'+e.product,line=lines.get(key)??{destination:e.destination,supplier:e.supplier,product:e.product,crates:0,birds:0,kg:0,shrinkKg:null};
@@ -76,6 +85,12 @@ export function stockLines(ops:OperationRecords):StockLine[]{
   lines.set(key,line);
  }
  return [...lines.values()];
+}
+/** What is still on the truck from one return: nothing once it reached the plant. */
+export function mobileBalance(ops:OperationRecords,r:ReturnRecord){
+ if(ops.returnArrivals.some(a=>a.returnId===r.id))return {crates:0,birds:0,net:0};
+ const out=ops.relocations.filter(x=>x.returnId===r.id);
+ return {crates:r.crates-out.reduce((n,x)=>n+x.crates,0),birds:r.birds-out.reduce((n,x)=>n+x.birds,0),net:Number((r.net-out.reduce((n,x)=>n+x.net,0)).toFixed(3))};
 }
 /** Crates of a delivered weighing that have not been returned yet. */
 export const returnableCrates=(ops:OperationRecords,captureId:string,crates:number)=>crates-ops.returns.filter(r=>r.captureId===captureId).reduce((n,r)=>n+r.crates,0);

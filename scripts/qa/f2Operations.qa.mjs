@@ -21,7 +21,8 @@ try{
  await set('Línea recibida','row-1');await set('Jaba de recepción','JA');await set('Jabas recibidas','4');await set('Peso bruto recibido','100');await click('Registrar recepción');assert.equal(records.receptions.length,0);
  await set('Aves recibidas','30');await set('Aves muertas','2');await click('Registrar recepción');assert.match(text(),/con su cantidad y su peso/);
  await set('Peso de aves muertas','4');await click('Registrar recepción');assert.equal(records.receptions[0].net,75.2);assert.match(text(),/recibido 5 jabas · 95\.20 kg/);assert.match(text(),/mortandad 2 aves \(6\.25 %\)/);
- await set('Kg de guía de R-QA','100');await click('Cerrar recepción de R-QA');assert.match(text(),/merma -4\.80 kg \(-4\.80 %\)/);assert.match(text(),/anularla requiere Supervisor Logístico/);
+ await set('Kg de guía de R-QA','100');await click('Cerrar recepción de R-QA');assert.match(text(),/merma -4\.80 kg \(-4\.80 %\)/);assert.match(text(),/anularla requiere Supervisor Logístico/);assert.doesNotMatch(text(),/Pesadas posteriores al cierre/);
+ cross.push({routeId:'route-1',rowId:'row-1',crates:1,net:5});await render();assert.match(text(),/Pesadas posteriores al cierre: ahora suman 100\.20 kg/);cross.pop();await render();
  // Stock como suma de registros y merma de almacen al contar.
  await set('Existencia contada','temporal | PROV | POLLO');await set('Jabas contadas','4');await set('Aves contadas','30');await set('Kilos contados','74');await click('Registrar conteo');
  assert.deepEqual(model.stockLines(records).map(l=>[l.destination,l.kg,Number(l.shrinkKg.toFixed(2))]),[['temporal',74,-1.2]]);

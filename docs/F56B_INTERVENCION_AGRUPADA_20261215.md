@@ -111,11 +111,22 @@ Habilitado el 15/12 para evaluación: anulación de pesadas (`20261216100000` ap
 
 Implementado como registro de evaluación según la guía de Almacenes y Despacho T2 del 27/10: recepción por pesada contra la línea de ruta (cross-docking sin doble pesada), mortandad, merma de traslado T1 contra kilos de guía ingresados, stock como suma de registros con conteo y merma de almacén, cierre de carga con hoja provisional y devoluciones con pesada propia. La validación en servidor (`20261216150000`) está preparada y probada en CI, **sin aplicar**. No incluye salidas desde almacén, existencias anteriores ni confirmación de carga.
 
+### Persistencia operacional: qué se reutiliza (revisión 16/12)
+
+| Componente existente | Estado | Uso previsto |
+| --- | --- | --- |
+| `t2.operational_duties`, `action_grants`, auditoría (P06) | Tablas y comandos privados; solo funciones `AUXILIAR` y `CHOFER` | Base de funciones y permisos definitivos; requiere añadir Pesador y Supervisor Logístico. |
+| `t2.inventory_*` (P07) | Tablas vacías sin funciones de escritura sobre ellas | Saldos, recepciones, reservas y devoluciones compartidas. Cada saldo admite una sola unidad; la guía exige kg, aves y jabas juntos, por lo que hay que ampliarlo antes de usarlo. |
+| Revisiones, recibos idempotentes e historial de `f2_eval_private` | En uso | Mismo patrón para guardar sin duplicados. |
+| Sesión por usuario y jornada | Límite actual | No sirve como operación compartida: un Supervisor no puede corregir la sesión de otro usuario. |
+
+`20261216200000` (sin aplicar) instala el permiso de Supervisor Logístico sin asignarlo, controles contra duplicados y `f2_eval_days()` para elegir jornada entre las ya autorizadas. La aplicación todavía usa la jornada fija 01/12.
+
 ### Consultas para Roberto
 1. Recepción: la guía del 27/10 la define como la pesada al descargar y el Supervisor cierra el viaje; el contexto del 04/12 la da por pendiente. ¿Se confirma?
 2. Stock: ¿con qué existencia inicial se arranca y en qué momento de corte?
 3. Salida de camión: ¿quién es Supervisor Logístico y Nivel superior (confirmar carga, anular tras el cierre, cerrar el día)?
-4. ¿El pesador puede editar la tara? La guía indica que no; el HMI de despacho aún lo permite.
+4. Tara: la guía del 27/10 (P18) dice que el pesador no la edita; la corrección FIX03 del HMI admite editarla con **Editar**. ¿Cuál rige? Se mantiene el comportamiento actual.
 5. Sustituciones entre productos o sexos: ¿se permiten y quién autoriza?
 6. Devoluciones: efecto sobre el pedido comercial y recolocación a otro cliente.
 7. Tickets: campos obligatorios, numeración (TKT-fecha-correlativo es provisional) e impresión.

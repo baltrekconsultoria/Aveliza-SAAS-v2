@@ -82,6 +82,10 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
           createdb -h 127.0.0.1 -U postgres records
           psql -h 127.0.0.1 -U postgres -d records -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_records.sql
+          dropdb -h 127.0.0.1 -U postgres records
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres supervisor
+          psql -h 127.0.0.1 -U postgres -d supervisor -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_supervisor.sql
   transport:
     runs-on: ubuntu-latest
     steps:

@@ -157,5 +157,7 @@
 }
 
 /* Keep demand text legible against the light grid inside the inherited NET-08 theme. */
-.warehouse-t2-qa .f2-sales-demand-grid :is(h2,p,th,td,span) { color: #172333; }
+.warehouse-t2-qa .f2-sales-demand-grid, .warehouse-t2-qa .f2-sales-demand-grid :is(h2,p,th,td,span,strong,div,label,input,button) { color: #172333; }
+.warehouse-t2-qa :is(.f2-light, .f2-light :is(h3,h4,p,th,td,span,strong,div,label,input,select,button,output,dt,dd,li,legend,summary)) { color: #18181b; }
+.warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900), .warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900) * { color: #fff; }
 .warehouse-t2-qa .f2-sales-demand-grid button:disabled { color: #475569; }

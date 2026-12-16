@@ -89,7 +89,12 @@ try{
  await fresh({quantity:5,male_quantity:0,female_quantity:0});await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(900)});
  await setValue(document.querySelector('input[aria-label="Nueva referencia de tráiler"]'),'CAMION-ZONA');await click('Agregar tráiler');await click('ZONA-QA · 1 pedido(s)');
  await setValue(document.querySelector('select[aria-label="Tráiler para la zona"]'),'CAMION-ZONA');await setValue(document.querySelector('select[aria-label="Tipo de jaba para la zona"]'),'JA');await click('Asignar saldo de la zona');
- assert.match(text(),/1 asignación\(es\) creada\(s\) en CAMION-ZONA/);await click('Asignar saldo de la zona');assert.match(text(),/0 asignación\(es\)/);
+ assert.match(text(),/1 asignación\(es\) creada\(s\) en CAMION-ZONA/);
+ // Arrastre tactil de la zona completa hasta un camion: preselecciona y pide confirmar.
+ {const handle=document.querySelector('[aria-label="Arrastrar zona ZONA-QA"]'),card=document.querySelector('[data-assignment-truck="CAMION-ZONA"]');assert.ok(handle&&card);handle.setPointerCapture=()=>{};handle.hasPointerCapture=()=>false;const before=document.elementFromPoint;document.elementFromPoint=()=>card;
+ const fire=async type=>act(async()=>{const e=new window.MouseEvent(type,{bubbles:true,clientX:5,clientY:5,button:0});Object.defineProperty(e,'pointerId',{value:7});Object.defineProperty(e,'pointerType',{value:'touch'});handle.dispatchEvent(e);await wait(15)});
+ await fire('pointerdown');await fire('pointermove');await fire('pointerup');document.elementFromPoint=before;assert.match(text(),/Zona sobre CAMION-ZONA/);}
+await click('Asignar saldo de la zona');assert.match(text(),/0 asignación\(es\)/);
  await act(async()=>setView('weighing'));assert.match(text(),/ZONA-QA · Salida 1/);
  // Anulacion: la captura se conserva, deja de contar y queda registrada con motivo
  annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign(2);await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await click('Seleccionar CLIENTE-QA');

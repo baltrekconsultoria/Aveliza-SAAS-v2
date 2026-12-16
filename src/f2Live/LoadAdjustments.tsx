@@ -60,7 +60,7 @@ export function TrailerSchedule({rows,adjustments,onChange,used=()=>0}:Props){
  const groups=[...new Map(rows.map(r=>[r.routeId??r.route,rows.filter(x=>(x.routeId??x.route)===(r.routeId??r.route))])).entries()];
  const needle=search.trim().toLocaleLowerCase('es');
  const shown=groups.filter(([,own])=>!needle||own.some(r=>[r.route,r.supplier,r.trailer,r.plate].some(v=>v?.toLocaleLowerCase('es').includes(needle))));
- return <section aria-label="Tráilers programados" className="space-y-3 text-sm text-zinc-950">
+ return <section aria-label="Tráilers programados" className="f2-light space-y-3 text-sm text-zinc-950">
   <label className="block">Buscar <input aria-label="Buscar placa, ruta o proveedor" className={input+' w-full max-w-md'} placeholder="Buscar placa, ruta o proveedor" value={search} onChange={e=>setSearch(e.target.value)}/></label>
   {rows.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ninguna ruta coincide con la búsqueda.</p>:shown.map(([key,own])=><Trailer key={key} rows={own} catalog={rows} adjustments={adjustments} onChange={onChange} used={used}/>)}
  </section>;

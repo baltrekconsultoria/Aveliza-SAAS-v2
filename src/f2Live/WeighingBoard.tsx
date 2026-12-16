@@ -61,7 +61,7 @@ export function WeighingBoard(p:Props){
  }
  const supplyCode=(rowId?:string)=>{const i=p.supply.findIndex(r=>r.id===rowId);return i<0?'—':String(i+1);};
  const current=effectiveAdjustments(p.adjustments);
- return <section aria-label="Estación de pesaje" className="space-y-1 bg-zinc-200 p-1 text-zinc-950">
+ return <section aria-label="Estación de pesaje" className="f2-light space-y-1 bg-zinc-200 p-1 text-zinc-950">
   <div className="flex flex-wrap items-center gap-2 text-xs"><strong className="text-sm">Pesadas · {p.day}</strong><label className="flex min-h-9 items-center gap-1"><input type="checkbox" checked={p.simulatorOn} onChange={p.onToggleSimulator}/>Balanzas simuladas</label><span>Balanzas físicas desactivadas · evaluación</span><span role="status" className="font-bold text-blue-900">{notice}</span></div>
   <div className="grid gap-1 lg:grid-cols-[8.5rem_minmax(20rem,1.3fr)_13rem_minmax(18rem,1fr)]">
    <div aria-label="Teclado de cantidades" className="grid grid-cols-2 content-start gap-1 bg-white p-1">{keys.map(n=><button key={n} type="button" className={key+(quantity===n?' bg-sky-100':'')} onClick={()=>press(n)}>{n}</button>)}<button type="button" aria-label="Sumar a la cantidad" aria-pressed={adding} className={key+(adding?' bg-sky-200':'')} onClick={()=>setAdding(x=>!x)}>+</button></div>

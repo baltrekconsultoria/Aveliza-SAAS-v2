@@ -85,7 +85,7 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
   {notice&&<p role="alert" className="rounded border border-red-400 bg-red-50 p-2 text-sm font-semibold text-red-900">{notice}</p>}
   {shown.length===0&&<p>{orders.length?'Ningún pedido cargado coincide con el filtro.':'No hay pedidos verificados de esta jornada. La ausencia no acredita que no existan pedidos.'}</p>}
   {(shown.length>0||supply.length>0)&&<div className="max-h-[75vh] max-w-full overflow-auto"><table className="w-full border-collapse text-sm">
-   <thead className="sticky top-0 bg-slate-200"><tr>{fixed.map(x=><th key={x} rowSpan={2} className={cell}>{x}</th>)}{[...suppliers].map(([key,name])=><th key={key} colSpan={columns.filter(c=>c.key===key).length} className={cell}>{name}</th>)}<th rowSpan={2} className={cell}>Total</th><th rowSpan={2} className={cell}>Sin distribuir</th><th rowSpan={2} className={cell}>Camión</th></tr>
+   <thead className="sticky top-0 bg-zinc-200"><tr>{fixed.map(x=><th key={x} rowSpan={2} className={cell}>{x}</th>)}{[...suppliers].map(([key,name])=><th key={key} colSpan={columns.filter(c=>c.key===key).length} className={cell}>{name}</th>)}<th rowSpan={2} className={cell}>Total</th><th rowSpan={2} className={cell}>Sin distribuir</th><th rowSpan={2} className={cell}>Camión</th></tr>
     <tr>{columns.map(c=><th key={c.key+c.part} className={cell}>{partLabel[c.part]}</th>)}</tr></thead>
    <tbody>
     {balanceRow('Programado (jabas)',programmed)}

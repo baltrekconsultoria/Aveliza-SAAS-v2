@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## Checkpoint 16/12/2026 (tarde) — primer QA funcional (observaciones A–D), sin publicar
+
+- **Base:** publicado sigue `9a26500`. `20261216200000` **aplicado** en Supabase (fuera del historial de migraciones), Supervisor Logístico vacío, sesión existente intacta. `b6c84bb` se publica junto con estas correcciones.
+- **A. Tráilers programados:** vista renombrada, sin tarjetas de compras (el lector queda en la Grilla), tabla por tráiler, ajuste de carga con varios productos, motivo e historial (caso 100 Hembra → 80 + 20 probado), jabas previstas por tipo con cantidad opcional. Pendiente por fuente: categoría de precio (la lectura T1 aún no la entrega) y chofer.
+- **B. Grilla:** matriz editable por proveedor M/H con balance programado/pedidos/diferencia, bandas por zona y orden manual; el pedido comercial no cambia. Carga de detalles de 4 en 4, pedidos visibles al llegar y zonas en caché (el tiempo real se mide al publicar). Pendiente por fuente: hora y tipo de pedido no están entre los campos leídos de SharePoint.
+- **C. Asignación:** cabecera plegada, tarjetas por proveedor, gallinas Doble /6 y Roja /10 hacia arriba sobre el total de la línea, arrastre táctil de zona (pide confirmar tipo de jaba). El límite por pedido, línea y sexo se exige en la interfaz; el servidor no tiene las cantidades comerciales y no puede exigirlo.
+- **D. Pesadas:** estación en una pantalla (3 balanzas, teclado, jabas, ave y densidad, 7 listas, grabar/consultar/quitar) sobre la lógica existente; herramientas anteriores plegadas debajo. Sin función por falta de regla o fuente: Variación de Precio, Estándar Ave, Módulos, jabas JR/C/CI sin tara, origen Almacén/Stock anterior.
+- **Límites:** balanzas físicas desactivadas; sin escrituras en T1 ni SharePoint. Verificado con pruebas sintéticas y revisión visual local; el arrastre no se probó en una pantalla táctil real.
+
 ## Checkpoint 16/12/2026 (10:00 Lima) — recepción y stock publicados
 
 - **Publicado:** `9a265005013142c9f284d393475f5ee20b61044f`. `20261216150000` aplicado (fuera del historial de migraciones; 99 migraciones, `hardware_scope` vacío). Antes de confirmar la transacción, la sesión guardada pasó los validadores; quedó idéntica (revisión 1).

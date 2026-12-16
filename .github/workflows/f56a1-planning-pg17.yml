@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: fixture-only
           POSTGRES_DB: f56a1
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: fixture-only
           POSTGRES_DB: net09
@@ -139,7 +139,7 @@ jobs:
       - name: Local PostgreSQL and mounted synthetic demo
         run: |
           set -euo pipefail
-          docker run --rm -d --name f56a7qa --network host -e POSTGRES_USER=f56_local -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=f56a7qa postgres:17 -c listen_addresses=127.0.0.1 -c port=58492
+          docker run --rm -d --name f56a7qa --network host -e POSTGRES_USER=f56_local -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=f56a7qa public.ecr.aws/docker/library/postgres:17 -c listen_addresses=127.0.0.1 -c port=58492
           trap 'if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi; docker stop f56a7qa >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa && break; sleep 1; done
           pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa

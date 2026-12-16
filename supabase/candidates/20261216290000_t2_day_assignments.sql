@@ -37,16 +37,16 @@ $$;
 
 create function public.f2_day_assignments(p_day date) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
-declare me uuid:=auth.uid(); level text:=public.f2_day_level(p_day); all_routes boolean;
+declare me uuid:=auth.uid(); my_level text:=public.f2_day_level(p_day); all_routes boolean;
 begin
- if level is null or level='operador' then raise exception 'ASSIGN_DENIED' using errcode='42501'; end if;
- all_routes:=level='superior' and exists(select 1 from public.profiles p where p.id=me and p.role::text='administrator');
- return jsonb_build_object('level',level,'canListDay',public.f2_can_list_day(p_day),
+ if my_level is null or my_level='operador' then raise exception 'ASSIGN_DENIED' using errcode='42501'; end if;
+ all_routes:=my_level='superior' and exists(select 1 from public.profiles p where p.id=me and p.role::text='administrator');
+ return jsonb_build_object('level',my_level,'canListDay',public.f2_can_list_day(p_day),
   'team',(select coalesce(jsonb_agg(jsonb_build_object('actor',t.actor,'name',p.display_name,'level',t.level,
       'orders',(select count(*) from p07_verified_scope.order_grants g where g.profile_id=t.actor and g.delivery_date=p_day and g.revoked_at is null and g.expires_at>statement_timestamp()),
       'routes',(select count(*) from net09_t1_private.route_grants g join public.routes r on r.id=g.route_id where g.profile_id=t.actor and r.route_date=p_day and g.revoked_at is null and (g.expires_at is null or g.expires_at>statement_timestamp()))
     ) order by p.display_name),'[]'::jsonb)
-   from public.f2_day_team(p_day) t join public.profiles p on p.id=t.actor where level='superior' or t.level='operador'),
+   from public.f2_day_team(p_day) t join public.profiles p on p.id=t.actor where my_level='superior' or t.level='operador'),
   'orders',(select coalesce(jsonb_agg(g.header_id order by g.header_id),'[]'::jsonb) from p07_verified_scope.order_grants g
     where g.profile_id=me and g.delivery_date=p_day and g.revoked_at is null and g.expires_at>statement_timestamp()),
   'routes',(select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'code',r.code,'plate',r.fleet_unit_plate_snapshot) order by r.departure_order,r.code),'[]'::jsonb)
@@ -57,16 +57,16 @@ end$$;
 
 create function public.f2_assign_day(p_day date,p_target uuid,p_orders text[],p_routes uuid[],p_revoke boolean default false) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare me uuid:=auth.uid(); level text:=public.f2_day_level(p_day); target_level text; all_orders boolean; all_routes boolean;
+declare me uuid:=auth.uid(); my_level text:=public.f2_day_level(p_day); target_level text; all_orders boolean; all_routes boolean;
  orders text[]:=coalesce(p_orders,'{}'); routes uuid[]:=coalesce(p_routes,'{}'); until timestamptz:=((p_day+2)::timestamp at time zone 'America/Lima');
 begin
  select t.level into target_level from public.f2_day_team(p_day) t where t.actor=p_target;
- if level is null or level='operador' or target_level is null or (level='supervisor' and target_level<>'operador') then
+ if my_level is null or my_level='operador' or target_level is null or (my_level='supervisor' and target_level<>'operador') then
   raise exception 'ASSIGN_DENIED' using errcode='42501'; end if;
  if p_revoke is null or cardinality(orders)>600 or cardinality(routes)>200 or cardinality(orders)+cardinality(routes)=0
     or exists(select 1 from unnest(orders) o where o is null or o !~ '^[1-9][0-9]{0,9}$') then raise exception 'ASSIGN_INVALID' using errcode='22023'; end if;
- all_orders:=level='superior' and persist07_sales_api.can_read_orders() is true;
- all_routes:=level='superior' and exists(select 1 from public.profiles p where p.id=me and p.role::text='administrator');
+ all_orders:=my_level='superior' and persist07_sales_api.can_read_orders() is true;
+ all_routes:=my_level='superior' and exists(select 1 from public.profiles p where p.id=me and p.role::text='administrator');
  -- Nadie entrega lo que no tiene.
  if not all_orders and exists(select 1 from unnest(orders) o where not exists(select 1 from p07_verified_scope.order_grants g
     where g.profile_id=me and g.header_id=o and g.delivery_date=p_day and g.revoked_at is null and g.expires_at>statement_timestamp())) then

@@ -27,9 +27,10 @@ end$$;
 grant execute on function public.t_as(int,text) to authenticated;
 \set assign 'select public.f2_assign_day(''TODAY'',''70000000-0000-4000-8000-00000000000%s'',%L,%L,%s)::text'
 create function public.t_assign(who int,target int,orders text,routes text,revoke boolean default false) returns text language sql as $$
- select public.t_as(who,format('select public.f2_assign_day(''TODAY'',''70000000-0000-4000-8000-00000000000%s'',%L,%L,%s)::text',target,orders,routes,revoke))$$;
+ select public.t_as(who,format('select public.f2_assign_day(''TODAY'',''70000000-0000-4000-8000-00000000000%s'',%L,%L,%L)::text',target,orders,routes,revoke))$$;
 grant execute on function public.t_assign(int,int,text,text,boolean) to authenticated;
 truncate public.t2_results;
+delete from f2_eval_private.day_members;
 set session authorization authenticator; set role authenticated;
 insert into public.t2_results select 'a01_sin_jornada',public.t_assign(9,8,'{11,12}','{}');
 insert into public.t2_results select 'a02_abre',public.t_as(9,$q$select public.f2_eval_open_day('TODAY')::text$q$);

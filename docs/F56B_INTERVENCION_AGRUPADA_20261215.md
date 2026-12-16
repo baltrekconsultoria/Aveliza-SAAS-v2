@@ -107,15 +107,25 @@ Añadido con respaldo documental: zonas de entrega (`f2-delivery-zones-read`, so
 
 Habilitado el 15/12 para evaluación: anulación de pesadas (`20261216100000` aplicado). Una pesada en lista cerrada no se anula (RF-30: requiere Supervisor Logístico, rol que la app no tiene).
 
-### Consultas para Roberto
-1. Recepción (A03): qué evento y qué persona certifican lo recibido.
-2. Disponibilidad y stock (A04): fórmula, unidad y momento de corte; fuente del stock inicial.
-3. Redistribución: ¿se puede cambiar proveedor o cantidad del pedido? ¿Quién autoriza? Sustituciones entre productos o sexos.
-4. Devoluciones: efecto sobre el pedido y el stock.
-5. Cierre: qué condición da un despacho por completado y quién cierra la jornada.
-6. Tickets: campos obligatorios, numeración (se usa TKT-fecha-correlativo provisional) e impresión.
-7. Pesaje: redondeo, tolerancia y criterio de lectura estable.
-8. Cantidad vacía con M/H informados: confirmar la aceptación provisional.
-9. Anulación: ¿quién actúa como Supervisor Logístico para anular pesadas de una lista ya cerrada?
+### Recepción, stock, cierre y devoluciones (16/12)
 
-Restricciones para operar en definitivo (autorización productiva, no de Roberto): jornada fija 01/12, ventana de lectura 01/11–07/12, concesiones hasta el 23/12, guardado solo de evaluación.
+Implementado como registro de evaluación según la guía de Almacenes y Despacho T2 del 27/10: recepción por pesada contra la línea de ruta (cross-docking sin doble pesada), mortandad, merma de traslado T1 contra kilos de guía ingresados, stock como suma de registros con conteo y merma de almacén, cierre de carga con hoja provisional y devoluciones con pesada propia. La validación en servidor (`20261216150000`) está preparada y probada en CI, **sin aplicar**. No incluye salidas desde almacén, existencias anteriores ni confirmación de carga.
+
+### Consultas para Roberto
+1. Recepción: la guía del 27/10 la define como la pesada al descargar y el Supervisor cierra el viaje; el contexto del 04/12 la da por pendiente. ¿Se confirma?
+2. Stock: ¿con qué existencia inicial se arranca y en qué momento de corte?
+3. Salida de camión: ¿quién es Supervisor Logístico y Nivel superior (confirmar carga, anular tras el cierre, cerrar el día)?
+4. ¿El pesador puede editar la tara? La guía indica que no; el HMI de despacho aún lo permite.
+5. Sustituciones entre productos o sexos: ¿se permiten y quién autoriza?
+6. Devoluciones: efecto sobre el pedido comercial y recolocación a otro cliente.
+7. Tickets: campos obligatorios, numeración (TKT-fecha-correlativo es provisional) e impresión.
+8. Pesaje: redondeo, tolerancia sobre pedido y criterio de lectura estable.
+9. Cantidad vacía con M/H informados: confirmar la aceptación provisional.
+
+### Para la operación definitiva (requiere autorización productiva)
+1. Quitar la jornada fija 01/12 y la ventana de lectura 01/11–07/12 de las funciones de lectura.
+2. Definir roles Pesador, Supervisor Logístico y Nivel superior; hoy `profiles` no los distingue.
+3. Sustituir las concesiones que vencen el 23/12 por una asignación por rol con revocación.
+4. Persistencia propia de pesadas, movimientos y cierres; la actual guarda una sesión de evaluación por usuario y jornada, no compartida.
+5. Incorporar al historial de migraciones los cambios aplicados como candidatos.
+6. Balanza: registrar el alcance de hardware y repetir la prueba física antes de activarla.

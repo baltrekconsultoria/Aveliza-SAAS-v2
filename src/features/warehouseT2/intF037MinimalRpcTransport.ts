@@ -20,7 +20,7 @@ const summaryKeys=['id','code','date','purchaseCode','vehicleId','vehicleCode','
 const detailKeys=['id','code','status','version','purchaseCode','purchaseStatus','supplier','vehicleId','vehicleCode','plate','trailer','commercialVersion','syncedCommercialVersion','sourceCommercialVersion','lines','linesHasMore'] as const;
 const lineKeys=['id','productCode','product','assigned','actual','density'] as const;
 const summary=(v:unknown,date:string)=>keys(v,summaryKeys)&&typeof v.id==='string'&&id.test(v.id)&&text(v.code)&&v.date===date&&text(v.purchaseCode)&&nullableId(v.vehicleId)&&nullableText(v.vehicleCode)&&nullableText(v.plate)&&text(v.status)&&uint(v.version);
-const line=(v:unknown)=>keys(v,lineKeys)&&typeof v.id==='string'&&id.test(v.id)&&text(v.productCode)&&text(v.product)&&uint(v.assigned)&&uint(v.actual)&&density(v.density);
+const line=(v:unknown)=>(keys(v,lineKeys)||keys(v,[...lineKeys,'priceCategory'])&&uint(v.priceCategory))&&typeof v.id==='string'&&id.test(v.id)&&text(v.productCode)&&text(v.product)&&uint(v.assigned)&&uint(v.actual)&&density(v.density);
 const validDate=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 async function call(client:InjectedRpcClient,name:string,params:Record<string,unknown>):Promise<unknown>{
  let result:{data:unknown;error:unknown|null};try{result=await client.rpc(name,params);}catch{throw Error('RPC_UNAVAILABLE');}

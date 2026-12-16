@@ -1,7 +1,7 @@
 /** Evaluation-only manual links between an assignment and route supply lines. Not receipt, stock or allocation. */
 export type PlanOrigin={id:string;assignmentId:string;rowId:string;routeId:string;route:string;supplier:string;product:string;crates:number;male:number|null;female:number|null;routeVersion:number|null};
 type PlanLike={id:string;crates:number;male:number|null;female:number|null};
-type RowLike={id:string;crates:number|null};
+type RowLike={id:string;crates:number|null;product?:string};
 export const MAX_ORIGINS_PER_ASSIGNMENT=8;
 const uint=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const nullableUint=(v:unknown)=>v===null||uint(v);
@@ -30,9 +30,12 @@ export function validateOrigins(plans:readonly PlanLike[],origins:readonly PlanO
  }
  if(origins.some(o=>!plans.some(p=>p.id===o.assignmentId)))return 'Hay orígenes de una asignación inexistente.';
  if(rows){
-  const used=new Map<string,number>();
-  for(const o of origins)used.set(o.rowId,(used.get(o.rowId)??0)+o.crates);
-  for(const [rowId,total] of used){const row=rows.find(r=>r.id===rowId);if(row&&row.crates!==null&&total>row.crates)return 'Un origen de ruta se asignó por encima de sus jabas previstas.';}
+  // Una linea de ruta puede declarar varios productos: el tope rige para la linea y para cada producto.
+  for(const o of origins){
+   const line=rows.filter(r=>r.id===o.rowId);if(!line.length||line.some(r=>r.crates===null))continue;
+   const own=line.find(r=>r.product===o.product),same=origins.filter(x=>x.rowId===o.rowId);
+   if(sum(same.map(x=>x.crates))>sum(line.map(r=>r.crates))||own&&sum(same.filter(x=>x.product===o.product).map(x=>x.crates))>(own.crates as number))return 'Un origen de ruta se asignó por encima de sus jabas previstas.';
+  }
  }
  return null;
 }

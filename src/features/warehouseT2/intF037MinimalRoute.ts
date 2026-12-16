@@ -2,7 +2,7 @@ import type {PurchaseRow} from './intF035PurchaseTypes';
 
 // Contrato propuesto, aún sin transporte ni RPC desplegadas.
 export type MinimalRouteSummary={id:string;code:string;date:string;purchaseCode:string;vehicleId:string|null;vehicleCode:string|null;plate:string|null;status:string;version:number|null};
-export type MinimalLine={id:string;productCode:string;product:string;assigned:number|null;actual:number|null;density:number|null};
+export type MinimalLine={id:string;productCode:string;product:string;assigned:number|null;actual:number|null;density:number|null;priceCategory?:number|null};
 export type MinimalRouteDetail={id:string;code:string;status:string;version:number|null;purchaseCode:string;purchaseStatus:string|null;supplier:string;vehicleId:string|null;vehicleCode:string|null;plate:string|null;trailer:string|null;commercialVersion:number|null;syncedCommercialVersion:number|null;sourceCommercialVersion:number|null;lines:MinimalLine[];linesHasMore:boolean};
 export type MinimalPage={items:MinimalRouteSummary[];limit:number;offset:number;hasMore:boolean;navigationLimitReached:boolean};
 export type MinimalRoutePort={session:()=>Promise<{actor:string;role:string;sessionKey:string}|null>;list:(date:string,limit:number,offset:number)=>Promise<MinimalPage>;detail:(id:string,limit:number)=>Promise<MinimalRouteDetail>};
@@ -33,7 +33,7 @@ export function createMinimalRouteCandidate(actor:string,port:MinimalRoutePort){
   if(summary.version!==null&&d.version!==null&&summary.version!==d.version||summary.status!==d.status||summary.code!==d.code||summary.purchaseCode!==d.purchaseCode||summary.plate!==d.plate||summary.vehicleId!==d.vehicleId||summary.vehicleCode!==d.vehicleCode)diagnostics.push('Resumen y detalle de ruta divergentes');
   if(d.commercialVersion===null||d.syncedCommercialVersion===null)diagnostics.push('Versión de compra ausente');else if(d.commercialVersion!==d.syncedCommercialVersion)diagnostics.push('Versión comercial no sincronizada');
   if(d.sourceCommercialVersion!==null&&d.commercialVersion!==null&&d.sourceCommercialVersion!==d.commercialVersion)diagnostics.push('Versión comercial de origen de ruta divergente');
-  return d.lines.map(l=>({id:l.id,routeId:id,unitId:d.vehicleId,vehicleCode:d.vehicleCode,tripId:null,plate:d.plate,trailer:d.trailer,order:d.purchaseCode,route:d.code,supplier:d.supplier,product:`${l.productCode} · ${l.product}`,purchaseStatus:d.purchaseStatus,crates:l.assigned,actualCrates:null,storedActualCrates:l.actual,density:l.density,observedDensity:null,coverage:'partial' as const,routeStatus:d.status,commercialVersion:d.commercialVersion,syncedCommercialVersion:d.syncedCommercialVersion,routeVersion:d.version,sourceCommercialVersion:d.sourceCommercialVersion,diagnostics}));
+  return d.lines.map(l=>({id:l.id,routeId:id,unitId:d.vehicleId,vehicleCode:d.vehicleCode,tripId:null,plate:d.plate,trailer:d.trailer,order:d.purchaseCode,route:d.code,supplier:d.supplier,product:`${l.productCode} · ${l.product}`,purchaseStatus:d.purchaseStatus,crates:l.assigned,actualCrates:null,storedActualCrates:l.actual,density:l.density,priceCategory:l.priceCategory??null,observedDensity:null,coverage:'partial' as const,routeStatus:d.status,commercialVersion:d.commercialVersion,syncedCommercialVersion:d.syncedCommercialVersion,routeVersion:d.version,sourceCommercialVersion:d.sourceCommercialVersion,diagnostics}));
  });}
  };
 }

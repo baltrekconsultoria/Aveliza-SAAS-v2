@@ -16,7 +16,7 @@ export function Reception({rows,records,cross,onChange}:{rows:readonly PurchaseR
  const closed=new Set(records.receptionClosures.map(c=>c.routeId)),tare=findWarehouseT2QaCrateType(type)?.tareKg??null;
  const routes=[...new Map<string,string>([...rows.flatMap(r=>r.routeId?[[r.routeId,r.route] as [string,string]]:[]),...records.receptions.map(r=>[r.routeId,r.route] as [string,string])]).entries()];
  function register(){
-  const row=rows.find(r=>r.id===rowId),n=whole(crates),units=whole(birds),weight=decimal(gross),deadUnits=dead.trim()?whole(dead):0,deadWeight=deadKg.trim()?decimal(deadKg):0;
+  const row=rows.find(r=>r.id+'|'+r.product===rowId),n=whole(crates),units=whole(birds),weight=decimal(gross),deadUnits=dead.trim()?whole(dead):0,deadWeight=deadKg.trim()?decimal(deadKg):0;
   if(!row?.routeId){setNotice('Seleccione una línea de ruta.');return;}
   if(closed.has(row.routeId)){setNotice('La recepción de esta ruta está cerrada.');return;}
   // No weight without quantity (guide, rule 2): crates, birds and weight travel together.
@@ -43,9 +43,9 @@ export function Reception({rows,records,cross,onChange}:{rows:readonly PurchaseR
   <h3 className="font-bold">Recepción al descargar</h3>
   <p>Registro de evaluación con peso ingresado a mano. No modifica T1 ni el inventario productivo. El despacho directo desde una ruta (cross-docking) cuenta como recibido sin pesarse dos veces.</p>
   {lines.length===0?<p>Consulte las rutas T1 de la jornada para registrar la recepción.</p>:<>
-   <ul>{lines.map(r=>{const got=receivedByLine(records,cross,r.id),expected=r.crates!==null&&r.density!==null?r.crates*r.density:null;return <li key={r.id}>{r.supplier} · {r.product} · {r.route} · previsto {r.crates??'sin informar'} jabas → recibido {got.crates} jabas · {got.kg.toFixed(2)} kg{got.birds>0&&' · '+got.birds+' aves pesadas en almacén'}{expected!==null&&' (previstas '+Math.round(expected)+' en la línea)'}{got.deadBirds>0&&' · mortandad '+got.deadBirds+' aves ('+(got.deadBirds/(got.birds+got.deadBirds)*100).toFixed(2)+' %)'}{r.crates!==null&&got.crates>r.crates&&<strong className="ml-1 rounded bg-amber-200 px-1">SUPERA LO PREVISTO</strong>}</li>;})}</ul>
+   <ul>{lines.map(r=>{const got=receivedByLine(records,cross,r.id,r.product),expected=r.crates!==null&&r.density!==null?r.crates*r.density:null;return <li key={r.id+'|'+r.product}>{r.supplier} · {r.product} · {r.route} · previsto {r.crates??'sin informar'} jabas → recibido {got.crates} jabas · {got.kg.toFixed(2)} kg{got.birds>0&&' · '+got.birds+' aves pesadas en almacén'}{expected!==null&&' (previstas '+Math.round(expected)+' en la línea)'}{got.deadBirds>0&&' · mortandad '+got.deadBirds+' aves ('+(got.deadBirds/(got.birds+got.deadBirds)*100).toFixed(2)+' %)'}{r.crates!==null&&got.crates>r.crates&&<strong className="ml-1 rounded bg-amber-200 px-1">SUPERA LO PREVISTO</strong>}</li>;})}</ul>
    <div className="flex flex-wrap items-end gap-2">
-    <label>Línea recibida <select aria-label="Línea recibida" value={rowId} onChange={e=>setRowId(e.target.value)}><option value="">Seleccione</option>{lines.map(r=><option key={r.id} value={r.id}>{r.supplier} · {r.product} · {r.route}</option>)}</select></label>
+    <label>Línea recibida <select aria-label="Línea recibida" value={rowId} onChange={e=>setRowId(e.target.value)}><option value="">Seleccione</option>{lines.map(r=><option key={r.id+'|'+r.product} value={r.id+'|'+r.product}>{r.supplier} · {r.product} · {r.route}</option>)}</select></label>
     <label>Destino <select aria-label="Almacén de destino" value={destination} onChange={e=>setDestination(e.target.value as Destination)}><option value="temporal">Temporal</option><option value="fijo">Fijo</option></select></label>
     <label>Jaba <select aria-label="Jaba de recepción" value={type} onChange={e=>setType(e.target.value)}><option value="">Seleccione</option>{warehouseT2QaCrateTypes.map(x=><option key={x.code} value={x.code}>{x.code} · {x.tareKg} kg</option>)}</select></label>
     <label>Jabas <input aria-label="Jabas recibidas" className={field} inputMode="numeric" value={crates} onChange={e=>setCrates(e.target.value)}/></label>

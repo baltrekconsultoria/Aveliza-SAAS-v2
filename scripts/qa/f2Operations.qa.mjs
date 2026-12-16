@@ -18,7 +18,7 @@ try{
  const click=async label=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent===label);assert.ok(b,label);await act(async()=>b.click());await render();};
  await render();
  // Recepcion: el peso no se acepta sin cantidad; la tara sale del catalogo.
- await set('Línea recibida','row-1');await set('Jaba de recepción','JA');await set('Jabas recibidas','4');await set('Peso bruto recibido','100');await click('Registrar recepción');assert.equal(records.receptions.length,0);
+ await set('Línea recibida','row-1|POLLO');await set('Jaba de recepción','JA');await set('Jabas recibidas','4');await set('Peso bruto recibido','100');await click('Registrar recepción');assert.equal(records.receptions.length,0);
  await set('Aves recibidas','30');await set('Aves muertas','2');await click('Registrar recepción');assert.match(text(),/con su cantidad y su peso/);
  await set('Peso de aves muertas','4');await click('Registrar recepción');assert.equal(records.receptions[0].net,75.2);assert.match(text(),/recibido 5 jabas · 95\.20 kg/);assert.match(text(),/mortandad 2 aves \(6\.25 %\)/);
  await set('Kg de guía de R-QA','100');await click('Cerrar recepción de R-QA');assert.match(text(),/merma -4\.80 kg \(-4\.80 %\)/);assert.match(text(),/anularla requiere Supervisor Logístico/);assert.doesNotMatch(text(),/Pesadas posteriores al cierre/);
@@ -34,5 +34,18 @@ try{
  // Persistencia: estricta, sin claves vacias.
  assert.deepEqual(model.parseOperations(JSON.parse(JSON.stringify(model.operationPayload(records)))),records);assert.deepEqual(model.operationPayload(model.emptyOperations()),{});
  assert.equal(model.parseOperations({returns:[{id:'x'}]}),null);assert.deepEqual(model.parseOperations({}),model.emptyOperations());
+ // Aceptacion QA funcional: 100 jabas programadas de Hembra pasan a 80 Hembra + 20 Macho.
+ const {TrailerSchedule,applyAdjustments}=await server.ssrLoadModule('/src/f2Live/LoadAdjustments.tsx');
+ const supply=[{id:'l-h',routeId:'rt',route:'RT-1',supplier:'PROV',product:'PROD-006 · Pollo Hembra',crates:100,density:8,plate:'ABC-123',trailer:null},{id:'x',routeId:'rt2',route:'RT-2',supplier:'OTRO',product:'PROD-005 · Pollo Macho',crates:5,density:7,plate:'ZZZ-999',trailer:null}];
+ let history=[];const paint=async()=>act(async()=>root.render(React.createElement(TrailerSchedule,{rows:supply,adjustments:history,onChange:n=>{history=n;},used:(id,p)=>id==='l-h'&&p.includes('Hembra')?60:0})));
+ const tap=async label=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===label);assert.ok(b,label);await act(async()=>b.click());await paint();};
+ await paint();await tap('Ajustar carga RT-1');await set('Jabas declaradas 1','50');await set('Motivo del ajuste','en granja');await tap('Guardar ajuste');assert.match(text(),/ya hay 60 jabas vinculadas/);assert.equal(history.length,0);
+ await set('Jabas declaradas 1','80');await tap('+ Agregar producto');await set('Producto declarado 2','PROD-005 · Pollo Macho');await set('Jabas declaradas 2','20');assert.match(text(),/Antes: Hembra 100 \| Ahora: Hembra 80 \+ Macho 20/);await tap('Guardar ajuste');
+ assert.match(text(),/Total del tráiler: 100 programadas · 100 declaradas/);assert.match(text(),/−20/);assert.match(text(),/\+20/);
+ assert.deepEqual(applyAdjustments(supply,history).filter(r=>r.id==='l-h').map(r=>[r.product.includes('Hembra'),r.crates]),[[true,80],[false,20]]);
+ await tap('Configurar jabas RT-1 Hembra');await tap('+ Agregar tipo');await set('Tipo de jaba 1','JC');await set('Cantidad del tipo 1','50');await tap('+ Agregar tipo');await set('Tipo de jaba 2','M');await set('Cantidad del tipo 2','40');await tap('Guardar jabas');assert.match(text(),/superan las 80 jabas/);await set('Cantidad del tipo 2','30');await tap('Guardar jabas');assert.match(text(),/JC: 50 · M: 30/);
+ await tap('Configurar jabas RT-1 Macho');await tap('+ Agregar tipo');await set('Tipo de jaba 1','JC');await tap('Guardar jabas');assert.match(text(),/JC: por determinar/);
+ assert.equal(history.length,3);assert.equal(history[0].guideCrates,100);await tap('Historial RT-1');assert.match(text(),/80 Hembra/);
+ await set('Buscar placa, ruta o proveedor','zzz');assert.doesNotMatch(document.querySelector('[aria-label="Tráilers programados"]').textContent,/ABC-123/);
  console.log('F2_OPERATIONS_PASS: reception, cross-dock, transfer and warehouse shrinkage, stock, load sheet, returns and strict restore');
 }finally{if(root){const React=await import('react');await React.act(async()=>root.unmount());}await server.close();dom.window.close()}

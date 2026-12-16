@@ -50,9 +50,10 @@ export const hasOperations=(ops:OperationRecords)=>Object.values(ops).some(v=>v.
 export const activeReceptions=(ops:OperationRecords)=>ops.receptions.filter(r=>!ops.receptionAnnulments.some(a=>a.captureId===r.id));
 
 /** A dispatch weighing taken straight from a T1 route is cross-dock: the same weighing is also its reception. */
-export type CrossDock={routeId:string;rowId:string;crates:number;net:number};
-export function receivedByLine(ops:OperationRecords,cross:readonly CrossDock[],rowId:string){
- const own=activeReceptions(ops).filter(r=>r.rowId===rowId),direct=cross.filter(c=>c.rowId===rowId);
+export type CrossDock={routeId:string;rowId:string;product?:string;crates:number;net:number};
+export function receivedByLine(ops:OperationRecords,cross:readonly CrossDock[],rowId:string,product?:string){
+ const match=(x:{rowId:string;product?:string})=>x.rowId===rowId&&(product===undefined||x.product===undefined||x.product===product);
+ const own=activeReceptions(ops).filter(match),direct=cross.filter(match);
  const sum=<T,>(items:readonly T[],f:(x:T)=>number)=>items.reduce((n,x)=>n+f(x),0);
  return {crates:sum(own,r=>r.crates)+sum(direct,c=>c.crates),birds:sum(own,r=>r.birds),deadBirds:sum(own,r=>r.deadBirds),kg:sum(own,r=>r.net)+sum(direct,c=>c.net)};
 }

@@ -10,6 +10,10 @@
 
 **Distribución de pedidos y rutas (candidato `20261216290000`, INCOMPLETO, no instalar):** propuesta por validar (superior abre y habilita; Supervisor distribuye lo que tiene; pesador usa lo recibido). La CI de `b226fd0` falla: la variable `level` es ambigua en las funciones SQL y la prueba pasa mal el indicador de retiro. La corrección quedó detenida por el control Control Rod «Auth / security surfaces» (HARD_STOP, perfil conservador); no se rodeó. Falta además la interfaz en «Tráileres programados» y habilitar en la función de lectura la lista de pedidos por fecha para el nivel superior.
 
+**Avance posterior (16/12, noche):** controles «Distribución de la jornada» preparados en «Tráileres programados» (sin publicar; muestran «todavía no está habilitada» sin las funciones). Probados con servidor simulado, QA `f2DayAssignments`, tipos, compilación y batería local.
+
+**Pendiente, por este orden:** (1) corregir `…290000` y su prueba; (2) lectura de pedidos por fecha para el nivel superior; (3) CI en verde. Los dos primeros requieren el procedimiento de Control Rod (`/loto-clearance` y `/issue-permit`, dominio `auth_security_surfaces`, sesión en curso), que autoriza el dominio completo de la sesión, no archivos concretos. No se emitió ningún permiso. Observación: el control decide por palabras del comando o nombre de archivo; los archivos de permisos ya escritos no fueron detenidos.
+
 ## Checkpoint 16/12/2026 17:50 Lima (superado)
 
 **Publicado:** web `d414d87`; función `p07-verified-order-read` v16 desde `0da689d` (los 6 archivos desplegados coinciden con el commit; las otras 17 funciones sin cambios). Versión anterior v15: `0f08410`.

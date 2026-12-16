@@ -26,8 +26,16 @@ export function assignmentError(message:string|undefined):string{
  return 'No se pudo completar la operación. Vuelva a consultar antes de repetirla.';
 }
 
-/** Pedidos entregables: los que la persona tiene y, para quien lee el listado, los cargados en pantalla de ese día. */
-export function assignableOrders(view:DayAssignmentsView,loaded:{id:string;delivery_date?:string|null}[],day:string):string[]{
+/** Números de pedido de una fecha según SharePoint; null si la respuesta no es la esperada. */
+export function parseDayOrders(x:unknown,day:string):{ids:string[];partial:boolean}|null{
+ if(!obj(x)||x.source!=='sharepoint_date_candidates'||x.delivery_date!==day||!Array.isArray(x.candidates))return null;
+ const ids=x.candidates.map(c=>obj(c)?c.header_id:null);
+ if(!ids.every((id):id is string=>typeof id==='string'&&/^[1-9][0-9]{0,9}$/.test(id)))return null;
+ return {ids,partial:x.coverage==='partial'};
+}
+
+/** Pedidos entregables: los que la persona tiene y, para quien lee el listado, los de ese día consultados o cargados. */
+export function assignableOrders(view:DayAssignmentsView,loaded:{id:string;delivery_date?:string|null}[],day:string,listed:string[]=[]):string[]{
  const extra=view.canListDay?loaded.filter(o=>o.delivery_date===day&&/^[1-9][0-9]{0,9}$/.test(o.id)).map(o=>o.id):[];
- return [...new Set([...view.orders,...extra])];
+ return [...new Set([...view.orders,...extra,...(view.canListDay?listed:[])])];
 }

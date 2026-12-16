@@ -131,7 +131,8 @@ export function conservativeDeliveryDate(value: unknown): Delivery {
 // applicable object restrictions; null object means permission for the full list.
 type ScopeCheck = (context: { actor: string; authorization: string; module: 'sales'; day: string; headerId: string | null; signal?:AbortSignal }) => Promise<boolean>;
 type GrantedIds = (context:{authorization:string;day:string;cursor:string|null;signal?:AbortSignal})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
-export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds) {
+type DayListCheck = (context:{authorization:string;day:string;signal?:AbortSignal})=>Promise<boolean>;
+export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds, canListDay?:DayListCheck) {
   return async (request: Request): Promise<Response> => {
     const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app"]);
     const origin = request.headers.get("Origin");
@@ -190,20 +191,27 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if (inputText.length > 256) throw new QaReadError(400, "invalid_input");
       let input: JsonRecord | null = null;
       try { input = asRecord(JSON.parse(inputText)); } catch { throw new QaReadError(400, "invalid_input"); }
-      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date' && key !== 'cursor')) throw new QaReadError(400, "invalid_input");
+      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date' && key !== 'cursor' && key !== 'list')) throw new QaReadError(400, "invalid_input");
       const headerId = typeof input.header_id === "string" && ITEM_ID.test(input.header_id) ? input.header_id : null;
       const dateInput = typeof input.delivery_date === "string" ? input.delivery_date : null;
       const dateCheck = dateInput === null ? null : conservativeDeliveryDate(dateInput);
       const day = dateInput && /^(?:19\d{2}|20\d{2})-\d{2}-\d{2}$/.test(dateInput) && dateCheck?.delivery_date_status === "available" ? dateInput : null;
       if (!day || (Object.hasOwn(input, 'header_id') && !headerId)) throw new QaReadError(400, 'invalid_input');
+      // list:'day' pide los numeros de pedido de una fecha; solo lo concede la base al nivel superior con lectura del listado.
+      const listDay = input.list === 'day';
+      if (input.list !== undefined && (!listDay || headerId || input.cursor !== undefined)) throw new QaReadError(400, 'invalid_input');
       const cursor=input.cursor===undefined?null:typeof input.cursor==='string'&&ITEM_ID.test(input.cursor)?input.cursor:null;
       if ((input.cursor!==undefined&&cursor===null)||(headerId&&cursor!==null)) throw new QaReadError(400,'invalid_input');
       const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId,signal:requestDeadlineSignal };
       const requireScope = async () => {
         // The database is the only authority on which delivery dates and orders are readable.
+        if (listDay) {
+          if (!canListDay || await canListDay({authorization,day,signal:requestDeadlineSignal}) !== true) throw new QaReadError(403, 'forbidden');
+          return;
+        }
         if (!scopeCheck || await scopeCheck(scope) !== true) throw new QaReadError(403, 'forbidden');
       };
-      if (!headerId) {
+      if (!headerId && !listDay) {
         if (!scopeCheck||!grantedIds) throw new QaReadError(403,'forbidden');
         const list=await grantedIds({authorization,day,cursor,signal:requestDeadlineSignal}).catch((error:unknown)=>{
           throw (error as Error)?.name==='ScopeForbidden'?new QaReadError(403,'forbidden'):error;
@@ -228,7 +236,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         return reply(200,{source:'authorized_order_ids',delivery_date:day,complete_orders:false,coverage:list.has_more?'partial':'unverified',pages:1,excluded_dates:0,next_cursor:list.next_cursor,candidates:list.ids.map(id=>({header_id:id,sales_status:'unknown'}))});
       }
       await requireScope();
-      const searchDate = headerId ? null : day;
+      const searchDate = listDay ? day : null;
       const header = { id: "aad2d504-bf05-4cef-a14b-17dc69068aa5", titleColumnId: "" };
       const detail = { id: "35088a16-5626-4254-b71e-39babfbf7281", titleColumnId: "" };
       if (header.id === detail.id) throw new QaReadError(503, "configuration_error");

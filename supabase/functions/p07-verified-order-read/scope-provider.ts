@@ -14,6 +14,16 @@ export function createScopeProvider(supabaseUrl: string, publishableKey: string,
   };
 }
 
+export function createDayListProvider(supabaseUrl:string,publishableKey:string,requestFetch:typeof fetch=fetch,timeoutMs=5000) {
+  const endpoint=new URL('/rest/v1/rpc/f2_can_list_day',supabaseUrl);
+  if(endpoint.protocol!=='https:'||!publishableKey)throw new Error('invalid_scope_configuration');
+  return async (input:{authorization:string;day:string;signal?:AbortSignal}):Promise<boolean>=>{
+    const response=await requestFetch(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:input.authorization,apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_day:input.day}),signal:input.signal?AbortSignal.any([input.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)});
+    if(!response.ok)return false;
+    try{return await response.json()===true;}catch{return false;}
+  };
+}
+
 export function createGrantedIdsProvider(supabaseUrl:string,publishableKey:string,requestFetch:typeof fetch=fetch,timeoutMs=5000) {
   const endpoint=new URL('/rest/v1/rpc/p07_verified_order_granted_ids_v1',supabaseUrl);
   if(endpoint.protocol!=='https:'||!publishableKey)throw new Error('invalid_scope_configuration');

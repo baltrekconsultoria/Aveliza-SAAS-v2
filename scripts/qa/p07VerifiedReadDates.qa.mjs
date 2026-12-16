@@ -1,7 +1,7 @@
 // La funcion no decide fechas: el servidor de datos concede o rechaza. Datos sinteticos, sin red.
 import assert from 'node:assert/strict';
 import {createQaReadHandler} from '../../supabase/functions/p07-verified-order-read/handler.ts';
-import {createScopeProvider,createGrantedIdsProvider} from '../../supabase/functions/p07-verified-order-read/scope-provider.ts';
+import {createScopeProvider,createGrantedIdsProvider,createDayListProvider} from '../../supabase/functions/p07-verified-order-read/scope-provider.ts';
 
 const url='https://synthetic.example';
 const env=name=>({SUPABASE_URL:url,SUPABASE_ANON_KEY:'synthetic'}[name]);
@@ -38,5 +38,34 @@ for(const failure of failures){
     assert.ok(status>=400,'sin autorizacion ante fallo');assert.equal(value.order,undefined);assert.equal(value.candidates,undefined);
     assert.ok(!JSON.stringify(value).includes(secret),'sin detalle interno');
   }
+}
+// Lista por fecha: sin concesion de la base no se llama a Microsoft; con ella solo salen numeros y estado.
+const id='00000000-0000-4000-8000-000000000000';
+const msEnv=name=>({SUPABASE_URL:url,SUPABASE_ANON_KEY:'synthetic',WAREHOUSE_T2_MS_SITE_ID:'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f',
+  WAREHOUSE_T2_MS_TENANT_ID:'e23d103f-a1b0-4e29-bde4-49d1d7547022',WAREHOUSE_T2_MS_CLIENT_ID:'a96b3a8e-be15-402e-841b-716d7ac18f56',WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'}[name]);
+let allowed,microsoft=0;
+const msFetch=async target=>{
+  const t=String(target);
+  if(t.endsWith('/auth/v1/user'))return Response.json({id,role:'authenticated',is_anonymous:false});
+  if(t.endsWith('/rpc/f2_can_list_day'))return allowed();
+  microsoft++;
+  if(t.includes('/oauth2/'))return Response.json({access_token:'t'});
+  if(t.includes('/columns'))return Response.json({value:[{name:'FechaEntrega',indexed:true}]});
+  return Response.json({value:[{id:'7',eTag:'a',fields:{FechaEntrega:'2027-01-05T12:00:00Z',Estado_venta:'Confirmado'}}]});
+};
+const listHandler=createQaReadHandler(msEnv,msFetch,async()=>false,undefined,createDayListProvider(url,'synthetic',msFetch));
+const list=async body=>{
+  const response=await listHandler(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify(body)}));
+  return [response.status,await response.json()];
+};
+for(const denied of [()=>Response.json(false),()=>new Response('{}',{status:404}),()=>new Response('{}',{status:500})]){
+  allowed=denied;[status,value]=await list({delivery_date:'2027-01-05',list:'day'});
+  assert.equal(status,403);assert.equal(value.candidates,undefined);assert.equal(microsoft,0);
+}
+allowed=()=>Response.json(true);
+[status,value]=await list({delivery_date:'2027-01-05',list:'day'});
+assert.equal(status,200,JSON.stringify(value));assert.deepEqual(value.candidates,[{header_id:'7',sales_status:'confirmed'}]);
+for(const body of [{delivery_date:'2027-01-05',list:'all'},{delivery_date:'2027-01-05',list:'day',header_id:'7'},{delivery_date:'2027-01-05',list:'day',cursor:'7'}]){
+  [status]=await list(body);assert.equal(status,400);
 }
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

@@ -23,8 +23,10 @@ do $$begin if public.t_sex(4,1)<>'EVAL_ORDER_LIMIT' then raise exception 'SEX_BE
 do $$declare got text; begin
  -- Superar el total sin confirmacion se rechaza; con confirmacion exacta se acepta; con una diferencia que no corresponde, no.
  got:=concat_ws(' ',public.t_sex(4,1),public.t_sex(0,5),public.t_sex(4,2),public.t_sex(6,0),public.t_sex(3,2,1),public.t_sex(-1,2),
-  public.t_sex(4,2,0,6),public.t_sex(6,0,0,6),public.t_sex(4,2,0,6,2),public.t_sex(4,2,0,7),public.t_sex(3,2,0,5));
- if got<>'ACEPTA ACEPTA EVAL_ORDER_UNCONFIRMED EVAL_ORDER_UNCONFIRMED EVAL_ORDER_LIMIT EVAL_ORDER_LIMIT ACEPTA ACEPTA EVAL_ORDER_UNCONFIRMED EVAL_ORDER_UNCONFIRMED ACEPTA' then raise exception 'SEX_REDISTRIBUTION_FAIL %',got; end if;
+  public.t_sex(4,2,0,6),public.t_sex(6,0,0,6),public.t_sex(4,2,0,6,2),public.t_sex(4,2,0,7),public.t_sex(3,2,0,5),
+  -- A la baja: sin confirmar se rechaza; confirmado (diferencia negativa) se acepta; con diferencia que no corresponde, no.
+  public.t_sex(2,2),public.t_sex(2,2,0,4),public.t_sex(0,0),public.t_sex(0,0,0,0),public.t_sex(2,2,0,4,-2));
+ if got<>'ACEPTA ACEPTA EVAL_ORDER_UNCONFIRMED EVAL_ORDER_UNCONFIRMED EVAL_ORDER_LIMIT EVAL_ORDER_LIMIT ACEPTA ACEPTA EVAL_ORDER_UNCONFIRMED EVAL_ORDER_UNCONFIRMED ACEPTA EVAL_ORDER_UNCONFIRMED ACEPTA EVAL_ORDER_UNCONFIRMED ACEPTA EVAL_ORDER_UNCONFIRMED' then raise exception 'SEX_REDISTRIBUTION_FAIL %',got; end if;
  raise notice 'SEX_REDISTRIBUTION_PASS %',got;
 end$$;
 \ir ../../supabase/candidates/20261217200000_f2_evaluation_sex_redistribution.rollback.sql

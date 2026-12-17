@@ -1,6 +1,6 @@
 -- Evaluacion: en la grilla, la composicion macho/hembra de una linea puede redistribuirse y, previa confirmacion
--- registrada (original, modificado, diferencia, autor y fecha), superar el total M+H pedido (decision funcional
--- del 17/12: alertar, no impedir). La cantidad sin sexo, las unidades y la asignacion a camiones conservan sus topes.
+-- registrada (original, modificado, diferencia, autor y fecha), alterar el total M+H pedido, al alza o a la baja
+-- (decision funcional del 17/12: alertar, no impedir). La cantidad sin sexo, las unidades y la asignacion a camiones conservan sus topes.
 -- Requiere 20261216250000. Sustituye solo la funcion de limites; no cambia permisos ni datos. NO INSTALADO.
 -- La pantalla la usa con VITE_F2_SEX_REDISTRIBUTION=true. Ejecutar completo en una transaccion.
 begin;
@@ -40,11 +40,12 @@ begin
            and sum((c->>'amount')::numeric)>case c->>'part' when 'quantity' then lim.general else 0 end))
      then
    raise exception 'EVAL_ORDER_LIMIT' using errcode='23514'; end if;
-  -- M+H por encima del total pedido (decision funcional 17/12: alertar, no impedir): solo con una confirmacion registrada
-  -- que conserve el original, el valor modificado y la diferencia, con autor y fecha. El pedido comercial no se modifica.
+  -- M+H distinto del total pedido, por aumento o por disminucion (decision funcional 17/12: alertar, no impedir): solo con
+  -- una confirmacion registrada que conserve el original, el valor modificado y la diferencia, con autor y fecha.
+  -- El pedido comercial no se modifica.
   select coalesce(sum((c->>'amount')::numeric),0) into mh from jsonb_array_elements(new.payload->'gridDistribution'->'cells') c
    where c->>'orderId'=k.o and c->>'lineId'=k.l and c->>'part' in ('male','female');
-  if mh>lim.male+lim.female and not exists(
+  if mh<>lim.male+lim.female and not exists(
     select 1 from jsonb_array_elements(case when jsonb_typeof(new.payload->'gridDistribution'->'confirmed')='array' then new.payload->'gridDistribution'->'confirmed' else '[]'::jsonb end) a
      where a->>'orderId'=k.o and a->>'lineId'=k.l and jsonb_typeof(a->'original')='number' and jsonb_typeof(a->'modified')='number' and jsonb_typeof(a->'difference')='number'
        and (a->>'original')::numeric=lim.male+lim.female and (a->>'modified')::numeric=mh and (a->>'difference')::numeric=mh-lim.male-lim.female

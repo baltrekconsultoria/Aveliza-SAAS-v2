@@ -3,6 +3,7 @@ import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import {describeMix,effectiveAdjustments,shortProduct,type LoadAdjustment,type UsedCrates} from './LoadAdjustments';
 import {difference,signedCount,trailerLines,trailerState,type Guide,type TrailerEvent} from './trailerRecords';
+import type {TrailerSync} from './EvaluationPersistenceControls';
 
 const button='min-h-11 rounded border border-zinc-400 bg-white px-3 text-sm font-semibold text-zinc-950';
 const primary='min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white';
@@ -15,9 +16,12 @@ const guideText=(g:Guide|null)=>g&&(g.number||g.grossKg!==null||g.netKg!==null)?
 const cancelled=(row:PurchaseRow)=>row.routeStatus==='cancelled'||row.routeStatus==='annulled';
 
 type Filter='all'|'open'|'closed';
-type Props={rows:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:(next:TrailerEvent[])=>void;used?:UsedCrates;actor?:string;earlier?:readonly LoadAdjustment[]};
+/** Con `sync`, un registro solo cuenta como guardado cuando el servidor lo confirmó. */
+type Saving={sync?:TrailerSync;discarded?:readonly TrailerEvent[];onRecover?:()=>void;onDiscard?:(routeId:string)=>void};
+type Props={rows:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:(next:TrailerEvent[])=>void;used?:UsedCrates;actor?:string;earlier?:readonly LoadAdjustment[]}&Saving;
+const confirmedClose=(events:readonly TrailerEvent[],closed:TrailerEvent|null,sync?:TrailerSync)=>!!closed&&(!sync||events.indexOf(closed)<sync.stored);
 
-export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[]}:Props){
+export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[],sync,discarded,onRecover,onDiscard}:Props){
  const [search,setSearch]=useState(''),[filter,setFilter]=useState<Filter>('all');
  const byRoute=new Map<string,PurchaseRow[]>();
  for(const row of rows)if(!cancelled(row)){const key=row.routeId??row.route;byRoute.set(key,[...(byRoute.get(key)??[]),row]);}
@@ -25,14 +29,15 @@ export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[
  for(const event of events)if(event.type==='close'&&!byRoute.has(event.routeId))byRoute.set(event.routeId,[]);
  const needle=search.trim().toLocaleLowerCase('es');
  const trailers=[...byRoute.entries()].map(([key,own])=>({key,own,state:trailerState(events,key)}));
- const shown=trailers.filter(t=>(filter==='all'||(filter==='closed')===!!t.state.closed)&&(!needle||[t.state.closed?.route,t.state.closed?.supplier,t.state.closed?.plate,...t.own.flatMap(r=>[r.route,r.supplier,r.trailer,r.plate])].some(v=>v?.toLocaleLowerCase('es').includes(needle))));
- const closedCount=trailers.filter(t=>t.state.closed).length;
+ const isClosed=(t:{state:{closed:TrailerEvent|null}})=>confirmedClose(events,t.state.closed,sync);
+ const shown=trailers.filter(t=>(filter==='all'||(filter==='closed')===isClosed(t))&&(!needle||[t.state.closed?.route,t.state.closed?.supplier,t.state.closed?.plate,...t.own.flatMap(r=>[r.route,r.supplier,r.trailer,r.plate])].some(v=>v?.toLocaleLowerCase('es').includes(needle))));
+ const closedCount=trailers.filter(isClosed).length;
  return <section aria-label="Tráilers programados" className="f2-light space-y-3 text-sm text-zinc-950">
   <div className="flex flex-wrap items-end gap-2">
    <label className="block grow">Buscar <input aria-label="Buscar placa, ruta o proveedor" className={input+' w-full max-w-md'} placeholder="Buscar placa, ruta o proveedor" value={search} onChange={e=>setSearch(e.target.value)}/></label>
    <label>Estado <select aria-label="Estado del tráiler" className={input} value={filter} onChange={e=>setFilter(e.target.value as Filter)}><option value="all">Todos ({trailers.length})</option><option value="open">Abiertos ({trailers.length-closedCount})</option><option value="closed">Cerrados ({closedCount})</option></select></label>
   </div>
-  {trailers.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ningún tráiler coincide con el filtro.</p>:shown.map(t=><Trailer key={t.key} routeId={t.key} rows={t.own} catalog={rows} events={events} onChange={onChange} used={used} actor={actor} earlier={earlier}/>)}
+  {trailers.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ningún tráiler coincide con el filtro.</p>:shown.map(t=><Trailer key={t.key} routeId={t.key} rows={t.own} catalog={rows} events={events} onChange={onChange} used={used} actor={actor} earlier={earlier} sync={sync} discarded={discarded} onRecover={onRecover} onDiscard={onDiscard}/>)}
  </section>;
 }
 
@@ -40,8 +45,9 @@ type ReceiveDraft={product:string;crates:string;added:boolean};
 type MixDraft={type:string;crates:string};
 type Panel=''|'receive'|'guide'|'close'|'history'|{product:string};
 
-function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier}:{key?:string;routeId:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:Props['onChange'];used:UsedCrates;actor?:string;earlier:readonly LoadAdjustment[]}){
- const state=trailerState(events,routeId),closed=state.closed,first=rows[0];
+function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,discarded=[],onRecover,onDiscard}:{key?:string;routeId:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:Props['onChange'];used:UsedCrates;actor?:string;earlier:readonly LoadAdjustment[]}&Saving){
+ const state=trailerState(events,routeId),closed=state.closed,first=rows[0],closeSaved=confirmedClose(events,closed,sync);
+ const unsaved=sync?state.history.filter(e=>events.indexOf(e)>=sync.stored):[],failed=sync?.failed??'',lost=discarded.filter(e=>e.routeId===routeId);
  const route=closed?.route??first.route,supplier=closed?.supplier??first.supplier,plate=closed?.plate??first.trailer??first.plate??'sin placa',driver=closed?.driver??first.driver??'sin dato';
  const title=route+' · '+plate+' · '+supplier;
  const earlierMix=new Map(effectiveAdjustments(earlier).filter(a=>rows.some(r=>r.id===a.rowId)).flatMap(a=>a.lines.filter(l=>l.mix.length).map(l=>[l.product,l.mix] as const)));
@@ -50,7 +56,7 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier}:{key?
  const products=[...new Set(catalog.map(r=>r.product))];
  const stamp=()=>({routeId,route,at:new Date().toISOString(),...(actor?{by:actor}:{})});
  /** Solo agrega: nada de lo registrado se reescribe y un tráiler cerrado no admite más cambios. */
- const append=(event:TrailerEvent,done:string)=>{if(closed)return;onChange([...events,event]);setPanel('');setNotice(done);};
+ const append=(event:TrailerEvent,done:string)=>{if(closed)return;if(failed){setNotice('Recupere la versión vigente antes de registrar; lo escrito sigue en el formulario.');return;}onChange([...events,event]);setPanel('');setNotice(sync?'':done);};
  const open=(next:Panel)=>{setNotice('');setPanel(panel===next?'':next);};
  const openReceive=()=>{setReceive(lines.map(l=>({product:l.product,crates:l.received===null?'':String(l.received),added:false})));setReason('');open('receive');};
  const openGuide=()=>{setGuide({number:state.guide?.number??'',gross:state.guide?.grossKg?.toString()??'',net:state.guide?.netKg?.toString()??''});open('guide');};
@@ -85,22 +91,33 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier}:{key?
  const setLine=(i:number,part:Partial<ReceiveDraft>)=>setReceive(x=>x.map((l,j)=>j===i?{...l,...part}:l));
  const who=(by?:string)=>by?(by===actor?'usted':by.slice(0,8)):'sin registrar';
  const describe=(e:TrailerEvent)=>e.type==='received'?'Recepción: '+e.lines.map(l=>l.crates+' '+shortProduct(l.product)).join(' + ')+(e.reason?' · '+e.reason:'')
-  :e.type==='mix'?'Jabas '+shortProduct(e.product)+': '+describeMix(e.mix):e.type==='guide'?guideText(e):'Tráiler cerrado';
+  :e.type==='mix'?'Jabas '+shortProduct(e.product)+': '+describeMix(e.mix):e.type==='guide'?guideText(e):'Cierre del tráiler: '+e.lines.map(l=>l.received+' '+shortProduct(l.product)).join(' + ')+' · '+guideText(e.guide);
  return <article aria-label={'Tráiler '+title} className="rounded border border-zinc-400 bg-white">
   <header className="flex flex-wrap items-center gap-2 border-b border-zinc-300 bg-zinc-100 p-2">
    <h3 className="mr-auto text-base font-bold">{title} · Chofer: {driver}</h3>
-   <span className={'rounded px-2 py-1 text-xs font-bold '+(closed?'bg-zinc-700 text-white':'bg-emerald-100 text-emerald-900')}>{closed?'Cerrado':'Abierto'}</span>
+   <span data-estado className={'rounded px-2 py-1 text-xs font-bold '+(closeSaved?'bg-zinc-700 text-white':closed?'bg-amber-200 text-amber-950':'bg-emerald-100 text-emerald-900')}>{closeSaved?'Cerrado':closed?(failed?'Cierre no guardado':'Cierre sin confirmar'):'Abierto'}</span>
    {!closed&&<><button type="button" className={primary} aria-label={'Registrar recepción '+route} onClick={openReceive}>Registrar recepción</button>
     <button type="button" className={button} aria-label={'Guía '+route} onClick={openGuide}>Guía</button>
     <button type="button" className={button} aria-label={'Cerrar tráiler '+route} onClick={()=>open('close')}>Cerrar tráiler</button></>}
    <button type="button" className={button} aria-label={'Historial '+route} onClick={()=>open('history')}>Historial</button>
   </header>
+  {unsaved.length>0&&<div role={failed?'alert':'status'} className={'space-y-1 border-b p-2 '+(failed?'border-red-700 bg-red-50 text-red-950':'border-amber-500 bg-amber-50')}>
+   <p className="font-bold">{failed==='rejected'?'NO GUARDADO: el servidor rechazó el guardado.':failed?'SIN CONFIRMAR: no se sabe si el servidor guardó.':'Cambios pendientes de guardar.'}</p>
+   <ul>{unsaved.map((e,i)=><li key={i}>{describe(e)}</li>)}</ul>
+   {failed&&<button type="button" className={button} onClick={onRecover}>Recuperar versión vigente</button>}
+  </div>}
+  {lost.length>0&&<div role="alert" className="space-y-1 border-b border-red-700 bg-red-50 p-2 text-red-950">
+   <p className="font-bold">No se guardó. Se muestra la versión vigente; vuelva a registrar lo que corresponda:</p>
+   <ul>{lost.map((e,i)=><li key={i}>{describe(e)}</li>)}</ul>
+   <button type="button" className={button} onClick={()=>onDiscard?.(routeId)}>Descartar aviso</button>
+  </div>}
+  {sync&&!unsaved.length&&state.history.length>0&&<p className="px-2 pt-1 text-xs text-emerald-900">Guardado en el servidor.</p>}
   <div className="overflow-x-auto"><table className="w-full min-w-[60rem] border-collapse text-center">
    <thead><tr>{['Tipo de pedido','Categoría de precio','Producto','Densidad','Programado','Declarado en granja','Recibido en local','Diferencia','Jabas previstas',...(closed?[]:['Acción'])].map(h=><th key={h} className={cell+' bg-zinc-200'}>{h}</th>)}</tr></thead>
    <tbody>{lines.map(l=>{const diff=difference(l);return <tr key={l.product}><td className={cell}>Vivo</td><td className={cell}>{l.priceCategory??'—'}</td><td className={cell}>{shortProduct(l.product)}</td><td className={cell}>{l.density??'—'}</td><td className={cell}>{l.programmed??'—'}</td><td className={cell}>{l.declared}</td><td className={cell}>{l.received??'—'}</td><td className={cell+(diff?' bg-amber-100 font-bold':'')}>{signedCount(diff)}</td><td className={cell}>{describeMix(l.mix)}</td>{!closed&&<td className={cell}><button type="button" className={button} aria-label={'Configurar jabas '+route+' '+shortProduct(l.product)} onClick={()=>openMix(l.product)}>Configurar jabas</button></td>}</tr>;})}</tbody>
   </table></div>
   <p className="p-2 text-center font-bold">Total del tráiler: {sum(lines.map(l=>l.programmed))} programadas · {sum(lines.map(l=>l.declared))} declaradas · {pending?'recepción pendiente':sum(lines.map(l=>l.received))+' recibidas'}</p>
-  <p className="px-2 pb-2 text-center">{guideText(closed?closed.guide:state.guide)}{closed&&' · cerrado el '+new Date(closed.at).toLocaleString('es-PE')+' por '+who(closed.by)}</p>
+  <p className="px-2 pb-2 text-center">{guideText(closed?closed.guide:state.guide)}{closed&&(closeSaved?' · cerrado el ':' · cierre solicitado el ')+new Date(closed.at).toLocaleString('es-PE')+' por '+who(closed.by)}</p>
   {panel==='receive'&&!closed&&<div aria-label="Registrar recepción" role="group" className="space-y-2 border-t-2 border-blue-700 p-2">
    <h4 className="text-base font-bold">Recibido en local · {title}</h4><p>No cambia lo programado ni lo declarado en granja.</p>
    {receive.map((l,i)=><div key={i} className="flex flex-wrap items-end gap-2">

@@ -10,7 +10,7 @@
 
 **Revisión visual (navegador, datos sintéticos, 768×1024):** arrastre de pedidos, teclado, aplicar, guardar simulado y teclado de jabas funcionan. El arrastre se probó con puntero simulado, no con el dedo en una pantalla táctil.
 
-**Sede (implementada, sin publicar):** `src/f2Live/sites.ts` lista las sedes y sus destinos; Tráileres y grilla muestran solo las rutas cuyo destino, leído con `t1_ro_route_supply_v1`, es Bambúes; las de otra sede se cuentan y las no verificadas se ocultan con aviso. Caso de 7 rutas → 5 probado con datos sintéticos en `f2DaySupply`; no verificado en la web. «Compras consolidadas» se rotula «todas las sedes» (su fuente no tiene destino). Sin selector ni sede por usuario (requiere tabla y permisos nuevos). Desarrollado con habilitación de Control Rod creada por el responsable, a revocar.
+**Sede (implementada en `e9e08fa`, CI 50157215675 aprobada, sin publicar; incluye `aa90357`):** `src/f2Live/sites.ts` lista las sedes y sus destinos; Tráileres y grilla muestran solo las rutas cuyo destino, leído con `t1_ro_route_supply_v1`, es Bambúes; las de otra sede se cuentan y las no verificadas se ocultan con aviso. Caso de 7 rutas → 5 probado con datos sintéticos en `f2DaySupply`; no verificado en la web. «Compras consolidadas» se rotula «todas las sedes» (su fuente no tiene destino). Sin selector ni sede por usuario (requiere tabla y permisos nuevos). Desarrollado con habilitación temporal de Control Rod creada y ya revocada por el responsable.
 
 **Hallazgo previo, no modificado:** la consulta de rutas T1 exige perfil `net09_viewer` (`intF037MinimalRoute`); con una cuenta `administrator` muestra «consulta no disponible» aunque `T1SupplyContext` admite ese perfil.
 

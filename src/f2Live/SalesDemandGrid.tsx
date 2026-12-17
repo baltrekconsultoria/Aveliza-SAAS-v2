@@ -112,7 +112,7 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
  return <section aria-label="Grilla de ventas" className="f2-sales-demand-grid space-y-1 rounded-xl border border-slate-300 bg-white p-2 text-slate-950">
   <header className="flex flex-wrap items-center gap-2"><h2 className="text-base font-bold">Grilla de Ventas</h2>{toolbar}<span className="text-sm">{toolbar?'':'Jornada '+date+' · '}{shown.length} pedidos</span>
    <label className="ml-auto text-sm">Filtrar pedidos cargados <input type="search" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 rounded border border-slate-400 px-2" /></label>
-   {save&&<button type="button" className="min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white disabled:opacity-40" disabled={!save.dirty||save.busy||save.restoring} onClick={save.onSave}>Guardar cambios</button>}</header>
+   {save&&<button type="button" className="f2-grid-save min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white disabled:border-slate-300 disabled:bg-slate-200" disabled={!save.dirty||save.busy||save.restoring} onClick={save.onSave}>Guardar cambios</button>}</header>
   {save&&<p role="status" aria-label="Estado del guardado" className={'text-sm font-semibold '+(save.failed&&save.dirty?'text-red-800':save.dirty?'text-amber-800':'text-emerald-800')}>{state}</p>}
   {notice&&<p role="alert" className="rounded border border-red-400 bg-red-50 p-2 text-sm font-semibold text-red-900">{notice}</p>}
   {shown.length===0&&<p>{orders.length?'Ningún pedido cargado coincide con el filtro.':'No hay pedidos verificados de esta jornada. La ausencia no acredita que no existan pedidos.'}</p>}
@@ -131,7 +131,7 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
        return <tr key={order.id+'|'+line.id} data-zone={zone} data-order={order.id}>
         <td className={cell+' '+color+' whitespace-nowrap'}>{li===0&&<>{handle({kind:'order',id:order.id,zone},'Arrastrar '+name)}<button type="button" className={move} aria-label={'Subir '+name} disabled={i===0||!onChange} onClick={()=>shift(zone,order.id,-1)}>▲</button><button type="button" className={move} aria-label={'Bajar '+name} disabled={i===own.length-1||!onChange} onClick={()=>shift(zone,order.id,1)}>▼</button></>}</td>
         <td className={cell}>—</td>
-        <td className={cell}><strong>{li===0?name:''}</strong><div className="text-xs">{order.display_label} · {line.product_name}</div></td>
+        <td className={cell+' min-w-44'}><strong>{li===0?name:''}</strong><div className="text-xs">{order.display_label} · {line.product_name}</div></td>
         <td className={cell}>—</td>
         <td className={cell}>{line.unit||'—'}</td>
         {columns.map(c=>{const applies=(parts[c.part]??0)>0||flexible(line,c.part),value=current.filter(x=>supplierKey(x.supplier)===c.key&&x.part===c.part).reduce((n,x)=>n+x.amount,0),label=`${name} ${line.product_name} · ${c.name} ${partLabel[c.part]}`;
@@ -147,7 +147,7 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
   {editing&&onChange&&<div role="dialog" aria-label="Cantidad" className="fixed bottom-2 right-2 z-20 w-64 rounded-lg border-2 border-blue-700 bg-white p-2 shadow-xl">
    <p className="text-xs font-semibold">{editing.label}</p><output aria-label="Cantidad a aplicar" className="block text-center text-2xl font-bold">{editing.draft||'0'}</output>
    <WarehouseT2QaNumericTouchPad resetKey={editing.label} label="Teclado numérico de la grilla" draft={editing.draft} onDraft={draft=>setEditing({...editing,draft})}>
-    <div className="grid grid-cols-2 gap-1.5"><button type="button" className="min-h-11 rounded border border-zinc-500 text-sm font-bold" onClick={()=>setEditing(null)}>Cerrar</button><button type="button" className={qaNumericTouchConfirmClass} onClick={()=>{if(setCell(editing.orderId,editing.line,editing.key,editing.part,editing.draft))setEditing(null);}}>Aplicar</button></div>
+    <div className="grid grid-cols-2 gap-1.5"><button type="button" className="min-h-11 rounded border border-zinc-500 text-sm font-bold" onClick={()=>setEditing(null)}>Cerrar</button><button type="button" className={qaNumericTouchConfirmClass+' f2-grid-save'} onClick={()=>{if(setCell(editing.orderId,editing.line,editing.key,editing.part,editing.draft))setEditing(null);}}>Aplicar</button></div>
    </WarehouseT2QaNumericTouchPad>
   </div>}
   <details className="text-xs"><summary className="cursor-pointer font-semibold">Notas de la grilla{unconverted?` · ${unconverted} cantidad(es) fuera del balance`:''}</summary><p>Programado es la carga declarada de los tráilers, no stock físico. Editar distribuye el pedido entre proveedores; el pedido comercial no cambia. Hora, tipo de pedido y teléfono del cliente no vienen en las fuentes actuales.{unconverted?` ${unconverted} cantidad(es) en unidades sin equivalencia confirmada quedan fuera del balance en jabas.`:''}</p></details>

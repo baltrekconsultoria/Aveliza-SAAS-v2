@@ -133,6 +133,10 @@ type ScopeCheck = (context: { actor: string; authorization: string; module: 'sal
 type GrantedIds = (context:{authorization:string;day:string;cursor:string|null;signal?:AbortSignal})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
 type DayListCheck = (context:{authorization:string;day:string;signal?:AbortSignal})=>Promise<boolean>;
 export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds, canListDay?:DayListCheck) {
+  // Por instancia: credencial de aplicacion y columnas ya verificadas. El acceso del usuario y cada pedido
+  // se siguen comprobando en cada solicitud; aqui no se guarda ningun dato comercial.
+  let appToken: { value: string; until: number } | null = null;
+  const verifiedColumns = new Map<string, number>();
   return async (request: Request): Promise<Response> => {
     const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app"]);
     const origin = request.headers.get("Origin");
@@ -246,19 +250,25 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       const client = requireValue(env, "WAREHOUSE_T2_MS_CLIENT_ID", UUID);
       if (tenant !== "e23d103f-a1b0-4e29-bde4-49d1d7547022" || client !== "a96b3a8e-be15-402e-841b-716d7ac18f56") throw new QaReadError(503, "configuration_error");
       const secret = requireValue(env, "WAREHOUSE_T2_MS_CLIENT_SECRET");
-      const tokenResponse = await budgetedFetch("https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/token", {
-        method: "POST", // OAuth only. Every Microsoft Graph operation below is GET.
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "client_credentials", scope: WAREHOUSE_T2_GRAPH_ORIGIN + "/.default",
-          client_id: client, client_secret: secret,
-        }),
-      });
-      if (!tokenResponse.ok) {
-        throw new QaReadError(503, tokenResponse.status === 400 ? "microsoft_unauthorized" : classifyMicrosoftHttpStatus(tokenResponse.status));
+      let token = appToken && appToken.until > Date.now() ? appToken.value : "";
+      if (!token) {
+        const tokenResponse = await budgetedFetch("https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/token", {
+          method: "POST", // OAuth only. Every Microsoft Graph operation below is GET.
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "client_credentials", scope: WAREHOUSE_T2_GRAPH_ORIGIN + "/.default",
+            client_id: client, client_secret: secret,
+          }),
+        });
+        if (!tokenResponse.ok) {
+          throw new QaReadError(503, tokenResponse.status === 400 ? "microsoft_unauthorized" : classifyMicrosoftHttpStatus(tokenResponse.status));
+        }
+        const granted = await readJson(tokenResponse, "microsoft_unauthorized");
+        if (typeof granted.access_token !== "string" || !granted.access_token || /\s/.test(granted.access_token)) throw new QaReadError(502, "microsoft_unauthorized");
+        token = granted.access_token;
+        const seconds = Number(granted.expires_in);
+        if (Number.isFinite(seconds) && seconds > 120) appToken = { value: token, until: Date.now() + (Math.min(seconds, 3600) - 60) * 1000 };
       }
-      const token = (await readJson(tokenResponse, "microsoft_unauthorized")).access_token;
-      if (typeof token !== "string" || !token || /\s/.test(token)) throw new QaReadError(502, "microsoft_unauthorized");
 
       let graphGets = 0;
       const graph = async (list: List, resource: string, parameters: Record<string, string>) => {
@@ -272,6 +282,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         url.search = new URLSearchParams(parameters).toString();
         const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
         upstreamStatus = response.status;
+        if (response.status === 401) appToken = null;
         if (!response.ok) {
           const errorBody: unknown = await response.json().catch((): null => null);
           const errorRecord = asRecord(asRecord(errorBody)?.error);
@@ -286,7 +297,9 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         return readJson(response, "incomplete_data");
       };
 
-      for (const list of searchDate ? [header] : [header, detail]) {
+      await Promise.all((searchDate ? [header] : [header, detail]).map(async (list) => {
+        const key = list.id + (searchDate ? ":date" : ":title");
+        if ((verifiedColumns.get(key) ?? 0) > Date.now()) return;
         const columns = await graph(list, "/columns", { $select: "id,name,indexed", $top: "100" });
         if (!Array.isArray(columns.value) || columns["@odata.nextLink"]) throw new QaReadError(503, "columns_unverified");
         if (!searchDate && !columns.value.some((column: unknown) => {
@@ -295,16 +308,19 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         if (searchDate && list.id === header.id && !columns.value.some((column: unknown) => {
           const c = asRecord(column); return c?.name === "FechaEntrega" && c?.indexed === true;
         })) throw new QaReadError(503, "date_index_unverified");
-      }
+        verifiedColumns.set(key, Date.now() + 600_000);
+      }));
 
       let projectionMode = 0;
       const projectedGraph = async (list: List, resource: string, fields: string, extra: Record<string, string> = {}) => {
         for (;;) {
-          const projection = projectionMode === 2 ? { $expand: "fields($select=" + fields + ")" } : itemProjection(fields, projectionMode === 0);
+          const mode = projectionMode;
+          const projection = mode === 2 ? { $expand: "fields($select=" + fields + ")" } : itemProjection(fields, mode === 0);
           try { return await graph(list, resource, { ...projection, ...extra }); }
           catch (error) {
-            if (!(error instanceof QaReadError) || error.code !== "graph_bad_request" || projectionMode >= 2) throw error;
-            projectionMode++;
+            if (!(error instanceof QaReadError) || error.code !== "graph_bad_request" || mode >= 2) throw error;
+            // Varias lecturas simultaneas pueden fallar a la vez: se avanza un solo modo.
+            if (projectionMode === mode) projectionMode++;
           }
         }
       };
@@ -419,10 +435,9 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           }
           return null;
         };
-        const initialIssue = await checkHeader();
+        const [initialIssue, candidates] = await Promise.all([checkHeader(), queryTitle(detail, title, MAX_DETAIL_CANDIDATES)]);
         if (initialIssue) return { order, partial: true, diagnostics: [...diagnostics, initialIssue] };
 
-        const candidates = await queryTitle(detail, title, MAX_DETAIL_CANDIDATES);
         const selected = candidates.exact.slice(0, MAX_PILOT_LINES);
         const verifiedLines: GraphItem[] = [];
         let changed = 0;
@@ -460,16 +475,15 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           diagnostics.push({ code: "detail_disappeared", headerId: id,
             message: `Se omitieron ${missing} líneas que Graph ya no encontraba en la lectura por ID.` });
         }
-        const finalIssue = await checkHeader();
+        const [finalIssue, finalCandidates, finalHeader] = await Promise.all([checkHeader(), queryTitle(detail, title, MAX_DETAIL_CANDIDATES), getItem(header, id, HEADER_FIELDS)]);
         if (finalIssue) return { order, partial: true, diagnostics: [...diagnostics, finalIssue] };
-        const finalCandidates = await queryTitle(detail, title, MAX_DETAIL_CANDIDATES);
         const sameVersion = (a: GraphItem, b: GraphItem | undefined) => !!b && !!itemVersion(a) && itemVersion(a) === itemVersion(b);
         const finalById = new Map(finalCandidates.exact.map(line => [line.id, line]));
         const stable = !finalCandidates.partial && finalCandidates.unmatched === 0 &&
           candidates.exact.length === finalCandidates.exact.length &&
           candidates.exact.every(line => sameVersion(line, finalById.get(line.id))) &&
           verifiedLines.every(line => sameVersion(line, finalById.get(line.id))) &&
-          itemVersion(await getItem(header, id, HEADER_FIELDS)) === initialHeaderVersion;
+          itemVersion(finalHeader) === initialHeaderVersion;
         if (!stable) return { order, partial: true, diagnostics: [...diagnostics, { code: "source_changed", headerId: id, message: "Fuente cambiada durante lectura." }] };
 
         const detailDiagnostics: QaDiagnostic[] = [];

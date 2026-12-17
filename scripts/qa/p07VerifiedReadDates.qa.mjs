@@ -68,4 +68,25 @@ assert.equal(status,200,JSON.stringify(value));assert.deepEqual(value.candidates
 for(const body of [{delivery_date:'2027-01-05',list:'all'},{delivery_date:'2027-01-05',list:'day',header_id:'7'},{delivery_date:'2027-01-05',list:'day',cursor:'7'}]){
   [status]=await list(body);assert.equal(status,400);
 }
+// Lectura de pedidos: la credencial y las columnas se reutilizan entre solicitudes; el permiso se comprueba en cada una.
+let scoped=true,checks=0,tokens=0,columns=0;
+const line={id:'9',eTag:'d',fields:{Title:'P-5',cliente:'CLIENTE SINTÉTICO',Producto0:'Pollo',Ave:'Pollo',Proveedor:'PROV',unidades:'JABAS',cantidadmacho:3}};
+const orderFetch=async target=>{
+  const t=decodeURIComponent(String(target).replaceAll('+',' '));
+  if(t.endsWith('/auth/v1/user'))return Response.json({id,role:'authenticated',is_anonymous:false});
+  if(t.includes('/oauth2/')){tokens++;return Response.json({access_token:'t',expires_in:3600});}
+  if(t.includes('/columns')){columns++;return Response.json({value:[{name:'Title',indexed:true}]});}
+  const head={id:'5',eTag:'h',fields:{Title:'P-5',cliente:'CLIENTE SINTÉTICO',Estado_venta:'Confirmado',FechaEntrega:'2027-01-05T12:00:00Z'}};
+  const inHeader=t.includes('aad2d504');
+  if(/\/items\/\d+\?/.test(t))return Response.json(inHeader?head:line);
+  return Response.json({value:[inHeader?{id:'5',eTag:'h',fields:{Title:'P-5'}}:{id:'9',eTag:'d',fields:{Title:'P-5'}}]});
+};
+const orderHandler=createQaReadHandler(msEnv,orderFetch,async()=>{checks++;return scoped;});
+const read=async()=>{
+  const response=await orderHandler(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2027-01-05',header_id:'5'})}));
+  return [response.status,await response.json()];
+};
+for(let i=0;i<2;i++){[status,value]=await read();assert.equal(status,200,JSON.stringify(value));assert.equal(value.order.lines[0].male_quantity,3);}
+assert.deepEqual([tokens,columns],[1,2]);assert.equal(checks,6);
+scoped=false;[status,value]=await read();assert.equal(status,403);assert.equal(value.order,undefined);
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

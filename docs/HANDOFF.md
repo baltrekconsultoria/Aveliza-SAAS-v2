@@ -4,7 +4,9 @@
 
 **Prioridad (reunión funcional del 17/12):** avanzar pantalla por pantalla, con persistencia, antes de la siguiente. La grilla de ventas no se modifica sin revisar antes esta pantalla. Jornadas reales, distribución T2 e inventario se conservan sin ampliarse.
 
-**Publicado el 17/12:** web `b2c3f03ecd4f04388d2924256ac7e30d34712c45` (CI 50086263462), verificada archivo por archivo contra su manifiesto; balanza física desactivada; sin cambios de base ni permisos.
+**Publicado el 17/12:** web `9ae8e4663cb8744d8c830499995511beb3fecc2e` (CI 50090928323), verificada archivo por archivo contra su manifiesto; balanza física desactivada; sin cambios de base ni permisos.
+
+**QA autenticado aprobado 10/10** por el responsable (01/12, RT-000546): jabas, recepción, guía, recarga y cambio de jornada. El tráiler quedó abierto.
 
 **Contenido:**
 - Rutas T1 programadas, sin las anuladas. «Declarado en granja» sale solo del registro del chofer en T1; sin registro es cero.
@@ -15,21 +17,38 @@
 - Retirado de la pantalla «Saldos entre jornadas»; «Distribución de la jornada» queda oculta (`VITE_F2_DAY_ASSIGNMENTS`). La lógica se conserva.
 
 **Límites vigentes:**
-- La protección de un tráiler cerrado está en la pantalla. La del servidor es el candidato `20261217100000`, probado en CI y **no instalado**.
-- «Otro usuario autorizado» no ve la misma información todavía: requiere compartir la jornada (`day_members`), que es un permiso real no concedido.
-- Al 17/12 no había cargas registradas por choferes en rutas de diciembre: «Declarado en granja» se verá en cero.
-- El panel «Recepción al descargar y merma de traslado» se conserva: además de la guía tiene pesaje, cruce directo y merma. Pendiente que Roberto confirme si se retira.
+- La protección de un tráiler cerrado sigue en la pantalla hasta instalar `20261217100000`.
+- Otro usuario autorizado no ve la información hasta compartir la jornada (permiso real no concedido).
+- Sin cargas de chofer en rutas de diciembre: «Declarado en granja» se ve en cero.
+- El panel «Recepción al descargar y merma de traslado» se conserva hasta consultarlo con Roberto.
+- La grilla mantiene el comportamiento publicado (usa lo recibido en local si está registrado; si no, lo programado). Falta validar con Roberto cuándo usar cada cantidad.
 
-**Corrección preparada, no publicada (`9ae8e46`, CI 50090928323):** en `b2c3f03` la fecha queda bloqueada tras el primer registro (se libera al recargar). La corrección permite cambiar de jornada solo cuando lo visible coincide con lo guardado.
+### Instalación controlada (no ejecutada; cada paso requiere autorización)
 
-**Efecto fuera de la pantalla:** no cambió el código de la grilla, pero sus cantidades de abastecimiento usan lo recibido en local cuando ya está registrado (antes, la carga ajustada).
+Candidatos probados en CI 50105727925:
+- `20261217100000`: los registros por tráiler solo se agregan, bien formados, y un tráiler cerrado no admite más.
+- `20261217110000`: en jornada compartida, esos registros exigen la ruta T1 (solo restringe). Función viva igual a la del repositorio (comprobado el 17/12).
+- `supabase/operations/f2_share_evaluation_day_20261201.sql`: comparte el 01/12 entre las dos personas ya habilitadas, nivel `operador`, hasta el 23/12 23:59 (Lima). No concede pedidos ni rutas. Comparte **toda** la jornada de evaluación, no solo Tráileres. No activa distribución T2.
 
-**Prueba real pendiente (responsable):** jornada 01/12; en un tráiler, jabas (un tipo con cantidad y otro sin ella), recepción y guía con un peso vacío; esperar «Copia de evaluación guardada», recargar y comparar. Cerrar solo un tráiler que pueda quedar cerrado: no hay reapertura.
+Orden:
+1. Antes (solo lectura): sesión del 01/12 en revisión 4, 3 registros, huella `md5((payload->'trailerEvents')::text)` = `eb013b292257fa2cc5786c94a0d5b792`, una sola sesión, sin miembros. Si cambió, anotar la nueva.
+2. Instalar `100000` completo; ejecutar su `.verify.sql` como una sola sentencia (termina en error a propósito: correcto `VERIFY_OK`).
+3. Instalar `110000`.
+4. Ejecutar la operación de compartir.
+5. Después: misma revisión, registros y huella; instalador sin `set`/herencia; una fila en `day_members`.
 
-**Candidato `20261217100000`, listo para instalación controlada (no instalado):**
-- Comprobado en solo lectura el 17/12: no existe en la base; la tabla es de `f2_eval_executor`; el instalador es miembro sin `set` ni herencia abiertos; una sesión, sin `trailerEvents` (no afecta datos existentes).
-- Instalar el archivo completo en una transacción. Después: existe el disparador `f2_eval_trailer_records`, el instalador queda sin `set`/herencia y la revisión de la sesión no cambió.
-- Retiro: `20261217100000_f2_evaluation_trailer_records.rollback.sql`; no modifica sesiones.
+Retiro, en orden inverso: `.revoke.sql`, `110000.rollback.sql`, `100000.rollback.sql`. Ninguno modifica sesiones.
+
+### Prueba de cierre (tras instalar y compartir)
+
+1. El responsable deja abierta su pantalla de Tráileres.
+2. La segunda persona entra al 01/12: debe ver jabas, recepción y guía de RT-000546.
+3. La segunda persona cierra RT-000546 (**definitivo, no hay reapertura**).
+4. El responsable, sin recargar, intenta registrar otra guía: no debe guardarse ni reemplazar el cierre.
+5. Ambos recargan: Cerrado, con los mismos datos y sin botones de edición.
+6. Solo lectura: 4 registros, los 3 primeros sin cambios y el último `close`.
+
+El rechazo del servidor ante cambios sobre un cerrado se comprueba con `.verify.sql`; la pantalla no permite intentarlo.
 
 ## Checkpoint 16/12/2026, noche (Lima) — T2 pendiente de instalación
 

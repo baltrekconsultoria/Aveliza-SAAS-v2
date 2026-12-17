@@ -72,3 +72,23 @@ do $$begin
   raise exception 'EVAL_TRAILER_ROLLBACK_FAIL'; end if;
  raise notice 'EVAL_TRAILER_ROLLBACK_PASS';
 end$$;
+-- Operacion para compartir la jornada 01/12 (dos personas habilitadas, una con sesion guardada).
+reset role; reset session authorization;
+do $$begin
+ update f2_eval_private.day_members set revoked_at=clock_timestamp() where day='2026-12-01';
+ delete from f2_eval_private.day_members where day='2026-12-01';
+ update f2_eval_private.actor_scope set revoked_at=clock_timestamp() where day='2026-12-01'
+   and actor not in ('70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002');
+ update f2_eval_private.actor_scope set revoked_at=null,expires_at=clock_timestamp()+interval '1 hour' where day='2026-12-01'
+   and actor in ('70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002');
+end$$;
+\ir ../../supabase/operations/f2_share_evaluation_day_20261201.sql
+do $$begin
+ if (select count(*) from f2_eval_private.day_members where day='2026-12-01' and revoked_at is null and level='operador'
+   and actor='70000000-0000-4000-8000-000000000002' and owner='70000000-0000-4000-8000-000000000001')<>1 then raise exception 'EVAL_SHARE_OPERATION_FAIL'; end if;
+end$$;
+\ir ../../supabase/operations/f2_share_evaluation_day_20261201.revoke.sql
+do $$begin
+ if exists(select 1 from f2_eval_private.day_members where day='2026-12-01' and revoked_at is null) then raise exception 'EVAL_SHARE_REVOKE_FAIL'; end if;
+ raise notice 'EVAL_SHARE_OPERATION_PASS';
+end$$;

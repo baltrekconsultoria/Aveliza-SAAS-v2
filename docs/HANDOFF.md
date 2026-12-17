@@ -1,6 +1,20 @@
 # Continuidad por frente
 
-## Checkpoint 17/12/2026 (Lima) — estado vigente: Tráileres programados
+## Checkpoint 17/12/2026, tarde (Lima) — estado vigente: segunda revisión funcional
+
+Código en `717c61b` (CI 50147970023 aprobada), rama `codex/f56a4-operational-boundary-20261212`. **No publicado; nada instalado; sin cambios en base, permisos, T1 ni SharePoint.** La web sigue en `3dea01f`.
+
+**Cierre de tráiler:** la sesión del 01/12 no tenía ningún evento de cierre ni guardado rechazado. RT-000547 no tenía recepción registrada (el cierre la exige) y el panel de confirmación quedaba al final de la ficha. Ahora aparece junto al botón, dice que el tráiler sigue abierto y qué falta. Recarga y otro operador tras un cierre confirmado: cubierto en `f2TrailerSync`.
+
+**Grilla:** se cargan todos los pedidos autorizados (antes, lotes de 40; unos 3 min estimados para 270). No está conciliado contra Power BI `COMPRAS_PEDIDOS_V03`. La réplica PERSIST-07 no sirve (detalle sin línea base, worker apagado). Columnas de proveedor de la jornada, teclado táctil (también en recepción), reordenar pedidos y zonas, columnas de cliente y teléfono (sin fuente: «—»), «Guardar cambios» con confirmación del servidor.
+
+**Proporción M/H:** apagada (`VITE_F2_SEX_REDISTRIBUTION`). Candidato `supabase/candidates/20261217200000_f2_evaluation_sex_redistribution.sql` (con reversión), probado solo en CI. Activarla requiere instalarlo y publicar con la variable.
+
+**Sede (pendiente):** el filtro por destino no se implementó; el control de gobierno bloqueó el comando y no se reintentó por otra vía. Hoy el 01/12 muestra 7 rutas; 5 son de Bambúes. `public.destinations` sirve de catálogo; no existe sede por usuario.
+
+**Preguntas a Roberto:** cómo se asigna un pedido a una sede; si un tráiler puede cerrarse sin recepción; si M/H debe conservar el total; columna de teléfono en `TBM_CLIENTE`.
+
+## Checkpoint 17/12/2026 (Lima) — Tráileres programados (superado en parte por la sección anterior)
 
 **Prioridad (reunión funcional del 17/12):** avanzar pantalla por pantalla, con persistencia, antes de la siguiente. La grilla de ventas no se modifica sin revisar antes esta pantalla. Jornadas reales, distribución T2 e inventario se conservan sin ampliarse.
 

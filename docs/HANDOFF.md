@@ -1,6 +1,17 @@
 # Continuidad por frente
 
-## Checkpoint 17/12/2026, noche (Lima) — estado vigente
+## Checkpoint 17/12/2026, cierre del incremento (Lima) — estado vigente
+
+- **Publicado:** `16767583cf8c5242408fb29c17442fd871538b7c` (CI verde, 4/4 trabajos) en https://avelizafase2.vercel.app con `VITE_F2_SEX_REDISTRIBUTION=true` y `VITE_F2_CLOSE_WITHOUT_RECEPTION=true`. Verificación pública: HTML, 4 activos, CSP y rutas restringidas.
+- **Instalado en la base (17/12):** sedes (`public.sites`, `site_destinations`, `site_users`, `site_weighing_points`, `site_commercial_zones`; RLS: lectura propia o administrador, escritura solo administrador; anon/public sin permisos; configuración inicial Bambúes = ATE+BAMBUES+BRASA+SJL y destino T1 BAMBUES); cierre de tráiler sin recepción (`trailer_event_valid`: `received` nulo = no registrada, 0 = registrada en cero); M/H (`order_limits_trigger`: toda alteración del total M+H, al alza o a la baja, exige confirmación registrada con original, modificado, diferencia, autor y fecha; error `EVAL_ORDER_UNCONFIRMED`). La sesión existente (revisión 11) conservó su huella antes y después. Reversiones: `supabase/candidates/*.rollback.sql`.
+- **Grilla:** la alteración del total se aplica, muestra ALERTA por línea y no permite guardar hasta confirmar; volver al total pedido retira la confirmación. Pedidos de la sede por zona comercial (vacía = sin asignar, se informa el conteo); el teléfono se muestra cuando la función lo devuelve. La zona de la sede está en `src/f2Live/sites.ts` (referencia en `site_commercial_zones`; la pantalla aún no la lee de la base).
+- **Conteos 01/12:** cabeceras 542; Bambúes 420 (ATE 99 + SJL 272 + BAMBUES 8 + BRASA 41); pedidos autorizados 270 para Juan y 270 para Roberto (el mismo conjunto, vigentes hasta 24/12 04:59 UTC); de los autorizados, 208 son de Bambúes, 14 Trapiche, 48 sin zona (no se asignan). Recuperados en la grilla: pendiente de medir con sesión real tras desplegar la función (esperado ≤ 208).
+- **Función `p07-verified-order-read` NO desplegada** (sigue v16 desde 0da689d). La versión mínima está en el commit publicado: sin listado por día, con optimizaciones, `zona` de la cabecera y `customer_phone` desde TBM_CLIENTE.CELULAR solo con coincidencia exacta y única por nombre (si no, `null`; nunca se devuelve el maestro; fallo del maestro no invalida el pedido). El despliegue por la herramienta de Supabase fue denegado por el clasificador del modo automático; pendiente de que Juan lo apruebe o lo ejecute. Sin despliegue la grilla funciona como antes (sin zona no se filtra; sin teléfono).
+- **Prueba integrada:** `node scripts/qa/f2IncrementIntegrated.qa.mjs` (7 ejes, sintética, sin cerrar tráileres reales): PASS. La medición de tiempo de carga real y la comprobación con sesión autenticada quedan para después del despliegue de la función.
+- **Control Rod:** habilitación `habilitar-edicion.cjs` (dominio protected_destructive_ops, esta sesión, 1 h) creada por Juan; revocar con `revoke` al terminar. Las condiciones del permiso solo se registran; el hook no las hace cumplir. Ante un bloqueo no se repite la operación por otra herramienta.
+- **Sin cambios:** T1, SharePoint (solo lecturas), inventario productivo, balanzas físicas, distribución general T2, asignación de pedidos y pesadas.
+
+## Checkpoint 17/12/2026, noche (Lima) — superado en parte por la sección anterior
 
 **Publicado y verificado (autorizado):** `8927b5f` (= `e9e08fa` + lectura de rutas T1 también para `administrator`; la autorización sigue siendo por concesión de ruta, no por perfil; Roberto tiene concesiones vigentes sobre las 7 rutas del 01/12, la pantalla debe mostrarle las 5 de Bambúes; no comprobado con su sesión). Incluye botones legibles, teclado de jabas y filtro por sede.
 

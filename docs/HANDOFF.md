@@ -4,7 +4,9 @@
 
 **Prioridad (reunión funcional del 17/12):** avanzar pantalla por pantalla, con persistencia, antes de la siguiente. La grilla de ventas no se modifica sin revisar antes esta pantalla. Jornadas reales, distribución T2 e inventario se conservan sin ampliarse.
 
-**Publicado el 17/12:** web `9ae8e4663cb8744d8c830499995511beb3fecc2e` (CI 50090928323), verificada archivo por archivo contra su manifiesto; balanza física desactivada; sin cambios de base ni permisos.
+**Publicado el 17/12:** web `3dea01fbe3703837b0f3bb33a587444d0a603074` (CI 50119904697), verificada archivo por archivo contra su manifiesto; balanza física desactivada; la publicación no cambió base ni permisos. Anterior, para volver atrás: `9ae8e4663cb8744d8c830499995511beb3fecc2e`.
+
+**Guardados rechazados (en `3dea01f`):** la ficha del tráiler distingue pendiente, guardado, rechazado y sin confirmar; el cierre solo se muestra «Cerrado» tras confirmarlo el servidor. «Recuperar versión vigente» trae lo del servidor sin escribir y lista lo que no se guardó; si hay otros cambios sin guardar, no reemplaza nada. Probado con servidor sintético (`scripts/qa/f2TrailerSync.qa.mjs`); no verificado visualmente en la web publicada. Desarrollo de esta pantalla **detenido hasta la revisión funcional con Roberto**.
 
 **QA autenticado aprobado 10/10** por el responsable (01/12, RT-000546): jabas, recepción, guía, recarga y cambio de jornada. El tráiler quedó abierto.
 
@@ -17,7 +19,7 @@
 - Retirado de la pantalla «Saldos entre jornadas»; «Distribución de la jornada» queda oculta (`VITE_F2_DAY_ASSIGNMENTS`). La lógica se conserva.
 
 **Límites vigentes:**
-- Si el guardado se rechaza (pantalla desactualizada), la ficha muestra el cambio local, también un cierre, aunque no quedó guardado; solo lo indica el aviso superior. Recargar. Corrección sin preparar.
+- Lo no guardado vive solo en la pantalla: se lista en la ficha y el navegador avisa antes de cerrar o recargar, pero no sobrevive a la recarga.
 - Sin cargas de chofer en rutas de diciembre: «Declarado en granja» se ve en cero.
 - El panel «Recepción al descargar y merma de traslado» se conserva hasta consultarlo con Roberto.
 - La grilla mantiene el comportamiento publicado (usa lo recibido en local si está registrado; si no, lo programado). Falta validar con Roberto cuándo usar cada cantidad.
@@ -34,12 +36,12 @@ Retiro, en orden inverso: `supabase/operations/f2_share_evaluation_day_20261201.
 
 ### Prueba de concurrencia (pendiente; sin cerrar tráileres)
 
-A = responsable, B = Roberto; ambos en Tráileres, 01/12. Mensajes según el código.
+A = responsable, B = Roberto; ambos en Tráileres, 01/12. Recargar antes para tomar la versión publicada.
 1. Ambos cargan: ven jabas, recepción y guía de RT-000546.
-2. B cambia el número de guía de RT-000546 y espera «Copia de evaluación guardada».
-3. A, sin recargar, configura jabas en RT-000546: «La revisión cambió…» y «Hay registros de tráileres sin guardar». La ficha muestra su cambio, pero no está guardado.
-4. A pulsa «Consultar revisión»: «Hay registros de tráileres guardados que esta pantalla no tiene…».
-5. A recarga: ve la guía de B y no su cambio. Lo repite y se guarda.
+2. B cambia el número de guía de RT-000546 y espera «Guardado en el servidor» en la ficha.
+3. A, sin recargar, configura jabas en RT-000546: la ficha muestra «NO GUARDADO» y su cambio listado.
+4. A pulsa «Recuperar versión vigente»: ve la guía de B y el aviso con lo que no se guardó.
+5. A repite su cambio: «Guardado en el servidor».
 6. B recarga: ve ambos.
 7. Solo lectura: registros originales intactos, más los dos nuevos en orden.
 

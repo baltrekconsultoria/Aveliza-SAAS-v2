@@ -30,6 +30,18 @@ begin
  raise notice 'EVAL_TRAILER_PASS %',got;
 end$$;
 drop function public.t_trailer(jsonb);
+-- El procedimiento de comprobacion posterior a la instalacion termina en error a proposito y no deja nada.
+\set ON_ERROR_STOP off
+\ir ../../supabase/candidates/20261217100000_f2_evaluation_trailer_records.verify.sql
+\set verify_message :LAST_ERROR_MESSAGE
+\set ON_ERROR_STOP on
+select set_config('test.verify',:'verify_message',false);
+do $$begin
+ if current_setting('test.verify') not like 'VERIFY_OK %' then raise exception 'EVAL_TRAILER_VERIFY_FAIL %',current_setting('test.verify'); end if;
+ if exists(select 1 from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member
+   where r.rolname='f2_eval_executor' and u.rolname=current_user and (m.set_option or m.inherit_option)) then raise exception 'EVAL_TRAILER_VERIFY_ROLE_OPEN'; end if;
+ raise notice 'EVAL_TRAILER_VERIFY_PASS';
+end$$;
 \ir ../../supabase/candidates/20261217100000_f2_evaluation_trailer_records.rollback.sql
 alter table f2_eval_private.session_current enable trigger user;
 do $$begin

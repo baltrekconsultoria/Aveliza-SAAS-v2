@@ -1,6 +1,18 @@
 # Continuidad por frente
 
-## Checkpoint 17/12/2026, segunda tanda (Lima) — estado vigente
+## Checkpoint 17/12/2026, noche (Lima) — estado vigente
+
+**Publicado y verificado (autorizado):** `8927b5f` (= `e9e08fa` + lectura de rutas T1 también para `administrator`; la autorización sigue siendo por concesión de ruta, no por perfil; Roberto tiene concesiones vigentes sobre las 7 rutas del 01/12, la pantalla debe mostrarle las 5 de Bambúes; no comprobado con su sesión). Incluye botones legibles, teclado de jabas y filtro por sede.
+
+**Decisiones de Roberto (17/12), con candidatos y pantalla, nada instalado:**
+- *Sede comercial:* Bambúes = zona ATE + BAMBUES + BRASA + SJL, en `TBR_CLIENTES` (cabecera del pedido), campo `zona` (texto). Vacío no se asigna (01/12: ATE 99, SJL 272, BRASA 41, BAMBUES 8, TRAPICHE 29, vacío 93 de 542 cabeceras). Distinto de `Modulo` y de la zona de entrega. Candidato `20261217300000_f2_sites` (sedes, destinos T1, usuarios, puntos de pesaje y `site_commercial_zones`; solo administradores escriben). Falta que la función de pedidos devuelva `zona` (cambio de función + despliegue).
+- *Teléfono:* `TBM_CLIENTE.CELULAR`, unido por nombre (`cliente` = `Title`; 541 de 542 únicas ese día, sin nombres repetidos en el maestro). No hay identificador de cliente en el pedido; 1333 de 2138 clientes tienen celular. Leer esa lista es una fuente nueva: requiere autorización de lectura comercial y cambio de función.
+- *Macho/hembra:* «que alerte si lo alteran». Candidato `20261217200000` ajustado: M+H puede superar lo pedido solo con confirmación registrada (original, modificado, diferencia, autor, hora); pantalla con alerta y botón de confirmación, tras `VITE_F2_SEX_REDISTRIBUTION`. El pedido comercial no se modifica.
+- *Cierre sin recepción:* candidato `20261217310000` (línea cerrada con `received` nulo, nunca se copia lo programado; el servidor sigue bloqueando registros posteriores al cierre); pantalla con advertencia y «Cerrar sin recepción», tras `VITE_F2_CLOSE_WITHOUT_RECEPTION`. Con el servidor actual esos cierres se rechazan, por eso van con el SQL.
+
+**Función `p07-verified-order-read`:** sin desplegar. El repositorio ya trae el listado por día (`f2_can_list_day`), que no existe en la base; hay que desplegar una versión mínima (línea base `0da689d` + optimizaciones de `aa90357`). Armarla desde Bash lo bloqueó Control Rod; falta permiso oficial. Rendimiento: sin medición nueva.
+
+## Checkpoint 17/12/2026, segunda tanda (Lima) — superado en parte por la sección anterior
 
 **Publicado y verificado (autorizado, versión intermedia de evaluación; no es conformidad de la grilla):** `717c61b`. En esa versión los botones «Guardar cambios» y «Aplicar» se leen mal (texto oscuro sobre fondo de color).
 

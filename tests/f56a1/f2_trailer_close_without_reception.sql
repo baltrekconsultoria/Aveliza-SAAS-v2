@@ -9,8 +9,8 @@ begin
  update f2_eval_private.session_current set payload=jsonb_set(payload,'{trailerEvents}',events)
   where actor='70000000-0000-4000-8000-000000000001' and day='2026-12-01';
  if not found then return 'SIN_SESION'; end if;
- return 'OK';
-exception when check_violation then return sqlerrm;
+ raise exception 'ACEPTA';
+exception when others then return case when sqlerrm='ACEPTA' then 'OK' else sqlerrm end;
 end$$;
 create function public.t_close(received jsonb) returns jsonb language sql as $$
  select jsonb_build_object('type','close','routeId','r1','route','R-1','at','t','supplier','S','plate','X','driver','D',

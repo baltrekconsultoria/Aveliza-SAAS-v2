@@ -2,14 +2,17 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 
-type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void};
+type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>}&Partial<import('./operationRecords').OperationRecords>;
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number};
 const button='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm font-semibold text-cyan-950 disabled:opacity-50';
 const originRejection:Record<string,string>={EVAL_RECORD_IMMUTABLE:'No se guardó: una lista, carga o registro ya guardado no se puede retirar ni modificar. Consulte y recupere la última revisión.',EVAL_LIST_LOCKED:'No se guardó: una pesada de una lista o carga cerrada no se puede anular sin Supervisor Logístico.',EVAL_TARE:'No se guardó: la tara de una pesada no corresponde al catálogo de envases.',EVAL_LOAD_CLOSED:'No se guardó: la carga de ese camión está cerrada y no admite pesadas.',EVAL_RECEPTION_CLOSED:'No se guardó: la recepción de esa ruta está cerrada.',EVAL_RETURN_LIMIT:'No se guardó: la devolución supera las jabas entregadas.',EVAL_INVALID_RECORD:'No se guardó: un registro de recepción, cierre o devolución está incompleto.',EVAL_RETURN_DEPENDENT:'No se guardó: la pesada tiene devoluciones registradas y no se puede anular.',EVAL_DUPLICATE_RECORD:'No se guardó: hay un registro repetido.',EVAL_CLOSURE_MISMATCH:'No se guardó: el peso recibido del cierre no coincide con las pesadas vigentes de la ruta.',EVAL_ANNULMENT_IMMUTABLE:'No se guardó: una anulación ya guardada no se puede retirar ni modificar. Consulte y recupere la última revisión.',EVAL_INVALID_ANNULMENT:'No se guardó: una anulación no tiene motivo válido o no corresponde a una pesada registrada.',EVAL_ORDER_UNVERIFIED:'No se guardó: el servidor no pudo verificar un pedido asignado. Reintente; si persiste, actualice los pedidos.',EVAL_ORDER_LIMIT:'No se guardó: una asignación o distribución supera lo pedido en el pedido comercial.',EVAL_ORIGIN_DESTINATION:'No se guardó: un origen no corresponde a una ruta con destino Bambúes. Quítelo y vuelva a agregarlo.',EVAL_ORIGIN_ROUTE_CANCELLED:'No se guardó: la ruta de un origen está cancelada o anulada.',EVAL_ORIGIN_ROUTE_VERSION:'No se guardó: la ruta de un origen cambió de versión. Actualice las rutas T1 y vuelva a agregar el origen.'};
 import {changedOrders} from './changedOrders';
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+// El servidor devuelve las claves en otro orden: se comparan ordenadas.
+const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
+const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied}:Props){
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0}:Props){
  const enabled=import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true';
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [pending,setPending]=useState<string|null>(null),epoch=useRef(0),abort=useRef<AbortController|null>(null),pristineRef=useRef(pristine),restoreRef=useRef(onRestore),contextRef=useRef({actor,day}),snapshotRef=useRef({digest:'',version:0}),baseRef=useRef<number|null>(null),savedRef=useRef<Parameters<typeof changedOrders>[0]>(null);
@@ -18,7 +21,9 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
  contextRef.current={actor,day};
  const digest=JSON.stringify([snapshot,pristine]);if(snapshotRef.current.digest!==digest)snapshotRef.current={digest,version:snapshotRef.current.version+1};
  const storageKey=`aveliza:eval-receipt:${actor}:${day}`;
- useEffect(()=>{epoch.current++;abort.current?.abort();savedRef.current=null;baseRef.current=null;setRevision(null);setBusy(false);setNotice('');setPending(enabled?sessionStorage.getItem(storageKey):null);return()=>{epoch.current++;abort.current?.abort();};},[actor,day,enabled,storageKey]);
+ // Registros por tráiler ya conservados en el servidor y jornada cuya copia ya se pidió al entrar.
+ const storedTrailers=useRef(0),autoLoaded=useRef(''),waiting=useRef<{payload:unknown;revision:number}|null>(null),trailers=snapshot.trailerEvents?.length??0;
+ useEffect(()=>{epoch.current++;abort.current?.abort();storedTrailers.current=0;autoLoaded.current='';waiting.current=null;savedRef.current=null;baseRef.current=null;setRevision(null);setBusy(false);setNotice('');setPending(enabled?sessionStorage.getItem(storageKey):null);return()=>{epoch.current++;abort.current?.abort();};},[actor,day,enabled,storageKey]);
  useEffect(()=>{if(!enabled)return;const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
   if(event==='INITIAL_SESSION')return;
   if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous){epoch.current++;abort.current?.abort();sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();}
@@ -50,8 +55,11 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    }
    if(typeof data.revision!=='number'||!Number.isSafeInteger(data.revision)||data.revision<0){setNotice('Revisión no verificable.');return;}
    if(kind==='load'&&data.day!==day){setNotice('La respuesta no corresponde a la jornada seleccionada.');return;}
-   if(kind==='load')savedRef.current=data.payload as Parameters<typeof changedOrders>[0];
+   if(kind==='load'){savedRef.current=data.payload as Parameters<typeof changedOrders>[0];storedTrailers.current=trailersOf(data.payload).length;waiting.current=null;}
    if(revisionOnly){
+    // Nunca reemplazar registros de tráiler conservados que esta pantalla no tiene.
+    const kept=trailersOf(data.payload);
+    if(kept.length&&stable((snapshot.trailerEvents??[]).slice(0,kept.length))!==stable(kept)){setRevision(null);setNotice('Hay registros de tráileres guardados que esta pantalla no tiene. Para no reemplazarlos, recargue la página, recupere la última revisión y repita sus cambios.');return;}
     if(data.payload!==null&&data.revision!==baseRef.current){
      // Sin la funcion instalada no hay jornada compartida y la respuesta es un error: se trata como individual.
      const shared=baseRef.current!==null?null:await supabase.rpc('f2_eval_day_shared' as never,{p_day:day} as never).abortSignal(controller.signal);
@@ -60,12 +68,21 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
     }
     setRevision(data.revision);setNotice(data.payload!==null?'Revisión consultada. Existe una evaluación guardada: al guardar se reemplazará con la sesión actual; no se recuperó nada.':'Revisión consultada; la sesión actual no se sustituyó. Ya puede guardar.');return;}
    if(kind==='load'&&(!pristineRef.current||snapshotRef.current.version!==snapshotVersion)){setNotice('La sesión cambió durante la consulta; no se sustituyeron sus datos.');return;}
-   if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada.');return;}
-   setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){savedRef.current=snapshot;sessionStorage.removeItem(storageKey);setPending(null);}
+   if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){waiting.current={payload:data.payload,revision:data.revision};setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada. Se reintentará al terminar de cargarlos.');return;}
+   setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){storedTrailers.current=trailers;savedRef.current=snapshot;sessionStorage.removeItem(storageKey);setPending(null);}
    setNotice(kind==='save'?'Copia de evaluación guardada; los cambios posteriores permanecen en sesión.':'Revisión de evaluación consultada.');
   }catch{if(epoch.current===generation)setNotice(kind==='save'&&sent?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');}
   finally{if(epoch.current===generation)setBusy(false);}
  };
+ // La recuperación necesita los pedidos asignados; se reintenta sin volver al servidor cuando llegan.
+ useEffect(()=>{const held=waiting.current;if(!held||!pristine||!restoreRef.current(held.payload))return;
+  waiting.current=null;setRevision(held.revision);baseRef.current=held.revision;setNotice('Revisión de evaluación consultada.');
+ },[ordersKey,pristine]);
+ const ready=auto&&enabled&&isCurrentEvaluationDay(day)&&!busy&&!pending;
+ useEffect(()=>{if(!ready)return;
+  if(revision===null){if(pristine&&autoLoaded.current!==actor+day){autoLoaded.current=actor+day;void call('load');}return;}
+  if(trailers>storedTrailers.current)void call('save');
+ },[ready,revision,trailers,pristine,actor,day]);
  if(!enabled)return null;
- return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending} onClick={()=>void call('load')}>{pristine?'Consultar y recuperar':'Consultar revisión'}</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{notice&&<p role="status">{notice}</p>}</section>;
+ return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending} onClick={()=>void call('load')}>{pristine?'Consultar y recuperar':'Consultar revisión'}</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{auto&&trailers>storedTrailers.current&&revision===null&&!busy&&<p role="alert">Hay registros de tráileres sin guardar. Consulte la revisión y guarde.</p>}{notice&&<p role="status">{notice}</p>}</section>;
 }

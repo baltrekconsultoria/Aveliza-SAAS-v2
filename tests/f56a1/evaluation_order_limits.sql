@@ -348,3 +348,4 @@ do $$begin
     or to_regprocedure('persist07_sales_api.can_read_verified_orders()') is not null then raise exception 'T2_ROLLBACK_FAIL'; end if;
  raise notice 'T2_ROLLBACK_PASS';
 end$$;
+\ir f2_trailer_records.sql

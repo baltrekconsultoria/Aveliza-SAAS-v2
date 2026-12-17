@@ -77,13 +77,17 @@ try{
  physical=false;globalThis.fetch=async()=>{throw Error('unexpected network')};await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign(2);
  await act(async()=>setView('purchases'));await act(async()=>{await wait(60)});
  const press=async label=>{const b=document.querySelector('button[aria-label^="'+label+'"]');assert.ok(b,label);await act(async()=>{b.click();await wait(30)});};
- await press('Ajustar carga');await setValue(document.querySelector('input[aria-label="Jabas declaradas 1"]'),'4');await click('Guardar ajuste');assert.match(text(),/Indique el motivo del ajuste/);
- await setValue(document.querySelector('input[aria-label="Motivo del ajuste"]'),'diferencia en carga');await click('Guardar ajuste');assert.match(text(),/5 programadas · 4 declaradas/);
- await press('Configurar jabas');await click('+ Agregar tipo');await setValue(document.querySelector('select[aria-label="Tipo de jaba 1"]'),'JA');await click('Guardar jabas');assert.match(text(),/JA: por determinar/);
+ await press('Registrar recepción');await setValue(document.querySelector('input[aria-label="Jabas recibidas 1"]'),'4');await click('Guardar recepción');assert.match(text(),/5 programadas · 0 declaradas · 4 recibidas/);
+ await press('Configurar jabas');await setValue(document.querySelector('select[aria-label="Tipo de jaba 1"]'),'JA');await click('Guardar jabas');assert.match(text(),/JA: por determinar/);
  await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Nueva referencia de tráiler"]'),'CAMION-2');await click('Agregar tráiler');
  await act(async()=>{document.querySelector('button[aria-label="Retrasar salida de CAMION-QA"]').click();await wait(20)});
- await click('Consultar revisión');await click('Guardar evaluación');assert.deepEqual(saved.trailers,['CAMION-2','CAMION-QA']);assert.equal(saved.loadAdjustments[0].guideCrates,5);assert.equal(saved.loadAdjustments.at(-1).lines[0].crates,4);assert.equal(saved.loadAdjustments.at(-1).lines[0].mix[0].type,'JA');assert.equal(saved.loadAdjustments.length,2);assert.equal(saved.plans[0].position,1);
- await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');await act(async()=>setView('purchases'));await act(async()=>{await wait(60)});assert.match(text(),/5 programadas · 4 declaradas/);
+ await click('Consultar revisión');await click('Guardar evaluación');assert.deepEqual(saved.trailers,['CAMION-2','CAMION-QA']);assert.deepEqual(saved.trailerEvents.map(e=>e.type),['received','mix']);assert.equal(saved.trailerEvents[0].lines[0].crates,4);assert.equal(saved.trailerEvents[1].mix[0].type,'JA');assert.equal(saved.plans[0].position,1);
+ await mount();await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)});await click('Consultar y recuperar');await act(async()=>setView('purchases'));await act(async()=>{await wait(60)});assert.match(text(),/5 programadas · 0 declaradas · 4 recibidas/);assert.match(text(),/JA: por determinar/);
+ // En la pantalla de traileres cada registro se conserva sin pulsar Guardar.
+ await press('Guía');await setValue(document.querySelector('input[aria-label="Número de guía"]'),'G-9');await click('Guardar guía');await act(async()=>{await wait(60)});assert.equal(saved.trailerEvents.at(-1).number,'G-9');
+ await press('Cerrar tráiler');await click('Confirmar cierre');await act(async()=>{await wait(60)});assert.equal(saved.trailerEvents.at(-1).type,'close');
+ // Al recargar y entrar a la pantalla se recupera solo, ya cerrado.
+ await mount();await act(async()=>setView('purchases'));await setValue(document.querySelector('input[aria-label="Jornada operacional de tráilers"]'),day);await act(async()=>{await wait(120)});assert.match(text(),/Cerrado/);assert.match(text(),/Guía G-9/);
  await act(async()=>setView('weighing'));assert.match(text(),/Salida 2 · tráiler CAMION-QA/);
  // Zonas de entrega: agrupacion y asignacion del saldo de una zona completa
  await fresh({quantity:5,male_quantity:0,female_quantity:0});await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(900)});

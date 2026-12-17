@@ -41,19 +41,48 @@ try{
  // Persistencia: estricta, sin claves vacias.
  assert.deepEqual(model.parseOperations(JSON.parse(JSON.stringify(model.operationPayload(records)))),records);assert.deepEqual(model.operationPayload(model.emptyOperations()),{});
  assert.equal(model.parseOperations({returns:[{id:'x'}]}),null);assert.deepEqual(model.parseOperations({}),model.emptyOperations());
- // Aceptacion QA funcional: 100 jabas programadas de Hembra pasan a 80 Hembra + 20 Macho.
- const {TrailerSchedule,applyAdjustments}=await server.ssrLoadModule('/src/f2Live/LoadAdjustments.tsx');
- const supply=[{id:'l-h',routeId:'rt',route:'RT-1',supplier:'PROV',product:'PROD-006 · Pollo Hembra',crates:100,density:8,plate:'ABC-123',trailer:null},{id:'x',routeId:'rt2',route:'RT-2',supplier:'OTRO',product:'PROD-005 · Pollo Macho',crates:5,density:7,plate:'ZZZ-999',trailer:null}];
- let history=[];const paint=async()=>act(async()=>root.render(React.createElement(TrailerSchedule,{rows:supply,adjustments:history,onChange:n=>{history=n;},used:(id,p)=>id==='l-h'&&p.includes('Hembra')?60:0})));
- const tap=async label=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===label);assert.ok(b,label);await act(async()=>b.click());await paint();};
- await paint();await tap('Ajustar carga RT-1');await set('Jabas declaradas 1','50');await set('Motivo del ajuste','en granja');await tap('Guardar ajuste');assert.match(text(),/ya hay 60 jabas vinculadas/);assert.equal(history.length,0);
- await set('Jabas declaradas 1','80');await tap('+ Agregar producto');await set('Producto declarado 2','PROD-005 · Pollo Macho');await set('Jabas declaradas 2','20');assert.match(text(),/Antes: Hembra 100 \| Ahora: Hembra 80 \+ Macho 20/);await tap('Guardar ajuste');
- assert.match(text(),/Total del tráiler: 100 programadas · 100 declaradas/);assert.match(text(),/−20/);assert.match(text(),/\+20/);
- assert.deepEqual(applyAdjustments(supply,history).filter(r=>r.id==='l-h').map(r=>[r.product.includes('Hembra'),r.crates]),[[true,80],[false,20]]);
- await tap('Configurar jabas RT-1 Hembra');await tap('+ Agregar tipo');await set('Tipo de jaba 1','JC');await set('Cantidad del tipo 1','50');await tap('+ Agregar tipo');await set('Tipo de jaba 2','M');await set('Cantidad del tipo 2','40');await tap('Guardar jabas');assert.match(text(),/superan las 80 jabas/);await set('Cantidad del tipo 2','30');await tap('Guardar jabas');assert.match(text(),/JC: 50 · M: 30/);
- await tap('Configurar jabas RT-1 Macho');await tap('+ Agregar tipo');await set('Tipo de jaba 1','JC');await tap('Guardar jabas');assert.match(text(),/JC: por determinar/);
- assert.equal(history.length,3);assert.equal(history[0].guideCrates,100);await tap('Historial RT-1');assert.match(text(),/80 Hembra/);
- await set('Buscar placa, ruta o proveedor','zzz');assert.doesNotMatch(document.querySelector('[aria-label="Tráilers programados"]').textContent,/ABC-123/);
+ // Traileres programados: programado y declarado vienen de T1; recepcion, jabas, guia y cierre se agregan aqui.
+ const {TrailerSchedule}=await server.ssrLoadModule('/src/f2Live/TrailerSchedule.tsx');
+ const T=await server.ssrLoadModule('/src/f2Live/trailerRecords.ts');
+ const henP='PROD-006 · Pollo Hembra',cockP='PROD-005 · Pollo Macho';
+ let supply=[{id:'l-h',routeId:'rt',route:'RT-1',supplier:'PROV',product:henP,crates:100,storedActualCrates:96,density:8,plate:'ABC-123',trailer:null},
+  {id:'l-m',routeId:'rt',route:'RT-1',supplier:'PROV',product:cockP,crates:40,storedActualCrates:0,density:7,plate:'ABC-123',trailer:null},
+  {id:'x',routeId:'rt2',route:'RT-2',supplier:'OTRO',product:cockP,crates:5,density:7,plate:'ZZZ-999',trailer:null},
+  {id:'c',routeId:'rt3',route:'RT-3',supplier:'ANULADO',product:cockP,crates:5,density:7,plate:'NNN-000',routeStatus:'cancelled',trailer:null}];
+ let events=[];const paint=async()=>act(async()=>root.render(React.createElement(TrailerSchedule,{rows:supply,events,actor:'u-1',onChange:n=>{events=n;},used:(id,p)=>id==='l-h'&&p===henP?60:0})));
+ const tap=async label=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===label);assert.ok(b,label);assert.ok(!b.disabled,label);await act(async()=>b.click());await paint();};
+ const trailer=route=>document.querySelector('article[aria-label^="Tráiler '+route+' "]');
+ const row=(route,product)=>[...trailer(route).querySelectorAll('tbody tr')].find(tr=>tr.children[2].textContent===product);
+ const cols=(route,product)=>[...row(route,product).children].slice(4,8).map(td=>td.textContent);
+ await paint();
+ assert.equal(trailer('RT-3'),null);assert.deepEqual(cols('RT-1','Hembra'),['100','96','—','—']);assert.deepEqual(cols('RT-1','Macho'),['40','0','—','—']);
+ // Sin registro del chofer el declarado es cero, no lo programado.
+ assert.deepEqual(cols('RT-2','Macho'),['5','0','—','—']);
+ await tap('Registrar recepción RT-1');await set('Jabas recibidas 1','50');await set('Jabas recibidas 2','38');await tap('Guardar recepción');assert.match(text(),/ya hay 60 jabas vinculadas/);assert.equal(events.length,0);
+ await set('Jabas recibidas 1','96');await set('Jabas recibidas 2','');await tap('Guardar recepción');assert.match(text(),/escriba 0 si no llegó/);
+ await set('Jabas recibidas 2','38');await tap('Guardar recepción');
+ assert.deepEqual(cols('RT-1','Hembra'),['100','96','96','0']);assert.deepEqual(cols('RT-1','Macho'),['40','0','38','+38']);
+ await tap('Registrar recepción RT-1');await set('Jabas recibidas 1','90');await tap('Guardar recepción');assert.match(text(),/motivo de la corrección/);
+ await set('Motivo de la corrección','recuento');await tap('Guardar recepción');assert.deepEqual(cols('RT-1','Hembra'),['100','96','90','−6']);assert.equal(events.length,2);
+ assert.deepEqual(T.applyReceived(supply,events).filter(r=>r.routeId==='rt').map(r=>r.crates),[90,38]);
+ await tap('Configurar jabas RT-1 Hembra');await set('Tipo de jaba 1','JC');await set('Cantidad del tipo 1','150');await tap('Guardar jabas');assert.match(text(),/superan las 100 jabas/);
+ await set('Cantidad del tipo 1','50');await tap('+ Agregar tipo');await set('Tipo de jaba 2','M');await tap('Guardar jabas');assert.match(row('RT-1','Hembra').textContent,/JC: 50 · M: por determinar/);
+ await tap('Guía RT-1');await set('Peso bruto de guía','abc');await tap('Guardar guía');assert.match(text(),/hasta tres decimales/);
+ await set('Peso bruto de guía','');await set('Número de guía','G-001');await tap('Guardar guía');assert.match(trailer('RT-1').textContent,/Guía G-001 · bruto — kg · neto — kg/);
+ await tap('Guía RT-1');await set('Peso bruto de guía','5200,5');await set('Peso neto de guía','4100');await tap('Guardar guía');assert.match(trailer('RT-1').textContent,/bruto 5200\.5 kg · neto 4100 kg/);
+ await tap('Cerrar tráiler RT-2');assert.ok([...document.querySelectorAll('button')].find(x=>x.textContent==='Confirmar cierre').disabled);await tap('Cerrar tráiler RT-2');
+ await tap('Cerrar tráiler RT-1');await tap('Confirmar cierre');
+ assert.match(trailer('RT-1').textContent,/Cerrado/);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Registrar recepción"]'),null);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Configurar jabas"]'),null);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Guía"]'),null);
+ // Cerrado: una consulta posterior de T1 no cambia lo conservado, ni aunque la ruta deje de venir.
+ const stored=JSON.parse(JSON.stringify(events));
+ supply=supply.map(r=>({...r,crates:1,storedActualCrates:1,supplier:'CAMBIADO'}));await paint();assert.deepEqual(cols('RT-1','Hembra'),['100','96','90','−6']);assert.match(trailer('RT-1').textContent,/PROV/);
+ supply=[];await paint();assert.deepEqual(cols('RT-1','Macho'),['40','0','38','+38']);
+ const late=[...stored,{type:'received',routeId:'rt',route:'RT-1',at:'z',reason:'tarde',lines:[{product:henP,crates:1}]}];
+ assert.equal(T.trailerState(late,'rt').closed.lines[0].received,90);assert.equal(T.trailerState(late,'rt').received[0].crates,90);
+ assert.deepEqual(T.parseTrailerEvents(stored),stored);assert.deepEqual(T.parseTrailerEvents(undefined),[]);
+ for(const bad of [[{type:'received'}],[{...stored[0],lines:[{product:henP,crates:-1}]}],[{...stored[0],type:'reopen'}],{}])assert.equal(T.parseTrailerEvents(bad),null);
+ await set('Estado del tráiler','open');await paint();assert.equal(trailer('RT-1'),null);await set('Estado del tráiler','closed');await paint();assert.ok(trailer('RT-1'));
+ await set('Buscar placa, ruta o proveedor','zzz');assert.equal(trailer('RT-1'),null);
  // Matriz: mover entre proveedores sin superar lo pedido ni cambiar el pedido.
  const {SalesDemandGrid,emptyGrid}=await server.ssrLoadModule('/src/f2Live/SalesDemandGrid.tsx');
  const line={id:'L1',product_name:'Pollo',supplier_name:'ALFA',unit:'JABAS',quantity:null,male_quantity:10,female_quantity:null,bird_type:'Pollo'};

@@ -3,7 +3,8 @@
 begin;
 drop table public.site_commercial_zones;
 drop table public.site_weighing_points;
-drop table public.site_users;
+-- cascade solo retira las politicas de las otras tablas de sedes que consultan esta.
+drop table public.site_users cascade;
 drop table public.site_destinations;
 drop table public.sites;
 drop function public.site_destination_exists();

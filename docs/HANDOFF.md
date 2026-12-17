@@ -1,6 +1,24 @@
 # Continuidad por frente
 
-## Checkpoint 17/12/2026, tarde (Lima) — estado vigente: segunda revisión funcional
+## Checkpoint 17/12/2026, segunda tanda (Lima) — estado vigente
+
+**Publicado y verificado (autorizado, versión intermedia de evaluación; no es conformidad de la grilla):** `717c61b`. En esa versión los botones «Guardar cambios» y «Aplicar» se leen mal (texto oscuro sobre fondo de color).
+
+**Preparado en `aa90357` (CI 50152592686 aprobada), sin publicar ni desplegar:** botones legibles, columna de cliente más ancha (filas compactas), teclado táctil en configuración de jabas y lectura de pedidos más rápida (función `p07-verified-order-read`: reutiliza credencial de aplicación y verificación de columnas, y solapa lecturas independientes; el permiso por pedido no cambia).
+
+**Rendimiento medido (registros del 17/12, versión anterior de la función):** p50 3,5–4,0 s y p95 hasta 5,1 s por pedido; unos 40 pedidos cada 37 s. 270 pedidos serían unos 3–4 min. No se ha observado una carga completa de 270 ni medido la mejora (requiere desplegar).
+
+**Revisión visual (navegador, datos sintéticos, 768×1024):** arrastre de pedidos, teclado, aplicar, guardar simulado y teclado de jabas funcionan. El arrastre se probó con puntero simulado, no con el dedo en una pantalla táctil.
+
+**Sede:** autorizado el desarrollo; falta que el responsable habilite en su terminal el dominio `protected_destructive_ops` de Control Rod (no habilitado). Resultado esperado el 01/12: las 5 rutas de Bambúes.
+
+**Teléfono y sede del pedido:** sin fuente conocida; hay que ver las columnas de `TBM_CLIENTE` y de la cabecera de pedidos en SharePoint con una sesión iniciada por el responsable.
+
+**Cierre de tráiler:** se mantiene la exigencia de recepción.
+
+**M/H:** candidato `20261217200000` (y reversión) probado en CI, sin instalar. Trazabilidad: el pedido comercial no se modifica y cada guardado queda en el historial de la sesión con su autor.
+
+## Checkpoint 17/12/2026, tarde (Lima) — superado en parte por la sección anterior
 
 Código en `717c61b` (CI 50147970023 aprobada), rama `codex/f56a4-operational-boundary-20261212`. **No publicado; nada instalado; sin cambios en base, permisos, T1 ni SharePoint.** La web sigue en `3dea01f`.
 

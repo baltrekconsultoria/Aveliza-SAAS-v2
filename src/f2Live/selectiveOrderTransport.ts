@@ -9,7 +9,7 @@ const DETAIL_CONCURRENCY=4;
 type Result={ok:true;orders:SalesOrder[];rejected:number;authorizedCandidates:number;coverage:'partial'|'unverified';interrupted:boolean;nextCursor:string|null;hasMore:boolean;listTruncated:boolean}|{ok:false;reason:'disabled'|'denied'|'cancelled'|'error'};
 
 /** Caller must discard previous UI state on failure and bind cancellation to identity/day. */
-export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;batchTotal:number;checked:number;verified:number;rejected:number})=>void,afterId:string|null=null,requiredIds:readonly string[]=[],onOrder?:(order:SalesOrder)=>void):Promise<Result>{
+export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,signal:AbortSignal,maxPages:number,onProgress?:(value:{candidates:number;batchTotal:number;checked:number;verified:number;rejected:number})=>void,afterId:string|null=null,requiredIds:readonly string[]=[],onOrder?:(order:SalesOrder)=>void,detailLimit=40,concurrency=DETAIL_CONCURRENCY):Promise<Result>{
  if(!port.enabled)return {ok:false,reason:'disabled'};
  if(!selectiveCandidatesRequest(day)||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>20||afterId!==null&&!/^[1-9][0-9]{0,9}$/.test(afterId))return {ok:false,reason:'error'};
  const fail=(reason:'denied'|'cancelled'|'error'):Result=>({ok:false,reason});
@@ -35,7 +35,7 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   if(missing.some(id=>!listTruncated||last!==null&&id<=last))return fail('denied');
   if(missing.length)return fail('error');
   // Bound automatic detail reads; remaining authorized IDs are not evidence of absence.
-  const detailLimit=40,remaining=ids.filter(id=>afterId===null||id>afterId),batch=remaining.slice(0,detailLimit);if(afterId!==null||ids.length>detailLimit)coverage='partial';
+  const remaining=ids.filter(id=>afterId===null||id>afterId),batch=remaining.slice(0,detailLimit);if(afterId!==null||ids.length>detailLimit)coverage='partial';
   // Each detail keeps its own authorization; only the waiting overlaps. Results are consumed in list order.
   type Outcome={order:SalesOrder}|'rejected'|'interrupted';
   const outcomes:(Outcome|undefined)[]=[];let next=0,done=0,verified=0,dropped=0,stop=false,fatal:'denied'|'cancelled'|'error'|null=null;
@@ -58,7 +58,7 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){outcomes[index]='interrupted';stop=true;return;}
    const order={...parsed.order,verified_at:parsed.consultedAt};outcomes[index]={order};done++;verified++;progress();onOrder?.(order);
   }}
-  await Promise.all(Array.from({length:DETAIL_CONCURRENCY},worker));
+  await Promise.all(Array.from({length:concurrency},worker));
   if(fatal)return fail(fatal);
   const orders:SalesOrder[]=[];let rejected=0,interrupted=false,lastProcessed=afterId;
   for(let i=0;i<batch.length;i++){const outcome=outcomes[i];if(!outcome||outcome==='interrupted'){interrupted=true;coverage='partial';break;}if(outcome==='rejected')rejected++;else orders.push(outcome.order);lastProcessed=batch[i];}

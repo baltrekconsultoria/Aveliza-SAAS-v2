@@ -68,5 +68,9 @@ try{
  assert.match(card().querySelector('[role="alert"]').textContent,/Guía G-2/);await tap('Descartar aviso');
  await tap('Cerrar tráiler RT-1');await tap('Confirmar cierre');await tick();
  assert.equal(state(),'Cerrado');assert.match(card().textContent,/Guardado en el servidor/);assert.equal(stored.payload.trailerEvents.at(-1).type,'close');
+ // Recargar u otro operador: el cierre confirmado sigue sin controles de edición.
+ await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await paint();await tick();
+ assert.equal(state(),'Cerrado');assert.match(card().textContent,/recepción, jabas y guía bloqueadas/);
+ for(const prefix of ['Registrar recepción','Guía ','Configurar jabas','Cerrar tráiler'])assert.equal(card().querySelector('button[aria-label^="'+prefix+'"]'),null,prefix);
  console.log('F2_TRAILER_SYNC_PASS: pending, saved, rejected, recovery and confirmed close');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

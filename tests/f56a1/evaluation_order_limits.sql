@@ -374,3 +374,4 @@ do $$begin
  raise notice 'T2_ROLLBACK_PASS';
 end$$;
 \ir f2_trailer_records.sql
+\ir f2_sex_redistribution.sql

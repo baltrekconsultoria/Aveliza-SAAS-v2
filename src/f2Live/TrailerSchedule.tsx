@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import {WarehouseT2QaNumericTouchPad} from '../features/warehouseT2/WarehouseT2QaNumericTouchPad';
 import {describeMix,effectiveAdjustments,shortProduct,type LoadAdjustment,type UsedCrates} from './LoadAdjustments';
 import {difference,signedCount,trailerLines,trailerState,type Guide,type TrailerEvent} from './trailerRecords';
 import type {TrailerSync} from './EvaluationPersistenceControls';
@@ -46,6 +47,7 @@ type MixDraft={type:string;crates:string};
 type Panel=''|'receive'|'guide'|'close'|'history'|{product:string};
 
 function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,discarded=[],onRecover,onDiscard}:{key?:string;routeId:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:Props['onChange'];used:UsedCrates;actor?:string;earlier:readonly LoadAdjustment[]}&Saving){
+ const [padLine,setPadLine]=useState<number|null>(null);
  const state=trailerState(events,routeId),closed=state.closed,first=rows[0],closeSaved=confirmedClose(events,closed,sync);
  const unsaved=sync?state.history.filter(e=>events.indexOf(e)>=sync.stored):[],failed=sync?.failed??'',lost=discarded.filter(e=>e.routeId===routeId);
  const route=closed?.route??first.route,supplier=closed?.supplier??first.supplier,plate=closed?.plate??first.trailer??first.plate??'sin placa',driver=closed?.driver??first.driver??'sin dato';
@@ -58,7 +60,7 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
  /** Solo agrega: nada de lo registrado se reescribe y un tráiler cerrado no admite más cambios. */
  const append=(event:TrailerEvent,done:string)=>{if(closed)return;if(failed){setNotice('Recupere la versión vigente antes de registrar; lo escrito sigue en el formulario.');return;}onChange([...events,event]);setPanel('');setNotice(sync?'':done);};
  const open=(next:Panel)=>{setNotice('');setPanel(panel===next?'':next);};
- const openReceive=()=>{setReceive(lines.map(l=>({product:l.product,crates:l.received===null?'':String(l.received),added:false})));setReason('');open('receive');};
+ const openReceive=()=>{setReceive(lines.map(l=>({product:l.product,crates:l.received===null?'':String(l.received),added:false})));setReason('');setPadLine(null);open('receive');};
  const openGuide=()=>{setGuide({number:state.guide?.number??'',gross:state.guide?.grossKg?.toString()??'',net:state.guide?.netKg?.toString()??''});open('guide');};
  const openMix=(product:string)=>{const saved=(lines.find(l=>l.product===product)?.mix??[]).map(c=>({type:c.type,crates:c.crates===null?'':String(c.crates)}));setMix(saved.length?saved:[{type:'',crates:''}]);setNotice('');setPanel({product});};
  function saveReceive(){
@@ -101,6 +103,13 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
     <button type="button" className={button} aria-label={'Cerrar tráiler '+route} onClick={()=>open('close')}>Cerrar tráiler</button></>}
    <button type="button" className={button} aria-label={'Historial '+route} onClick={()=>open('history')}>Historial</button>
   </header>
+  {/* La confirmación va junto al botón: abrirla no bloquea nada todavía. */}
+  {panel==='close'&&!closed&&<div aria-label="Cerrar tráiler" role="group" className="space-y-2 border-b-2 border-blue-700 bg-blue-50 p-2">
+   <h4 className="text-base font-bold">Confirmar recepción y cerrar · {title}</h4>
+   <p className="font-semibold">{pending?'NO SE PUEDE CERRAR TODAVÍA: falta registrar la recepción en local ('+lines.filter(l=>l.received===null).map(l=>shortProduct(l.product)).join(', ')+'). El tráiler sigue abierto.':'El tráiler sigue abierto hasta pulsar «Confirmar cierre». Después, recepción, jabas y guía quedan bloqueadas y no hay reapertura.'}</p>
+   <div className="flex flex-wrap gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button>{pending&&<button type="button" className={primary+' flex-1'} onClick={openReceive}>Registrar la recepción faltante</button>}<button type="button" className={primary+' flex-1 disabled:opacity-40'} disabled={pending} onClick={close}>Confirmar cierre</button></div>
+  </div>}
+  {closeSaved&&<p className="border-b border-zinc-700 bg-zinc-200 p-2 text-center font-bold">Tráiler cerrado: recepción, jabas y guía bloqueadas.</p>}
   {unsaved.length>0&&<div role={failed?'alert':'status'} className={'space-y-1 border-b p-2 '+(failed?'border-red-700 bg-red-50 text-red-950':'border-amber-500 bg-amber-50')}>
    <p className="font-bold">{failed==='rejected'?'NO GUARDADO: el servidor rechazó el guardado.':failed?'SIN CONFIRMAR: no se sabe si el servidor guardó.':'Cambios pendientes de guardar.'}</p>
    <ul>{unsaved.map((e,i)=><li key={i}>{describe(e)}</li>)}</ul>
@@ -122,8 +131,9 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
    <h4 className="text-base font-bold">Recibido en local · {title}</h4><p>No cambia lo programado ni lo declarado en granja.</p>
    {receive.map((l,i)=><div key={i} className="flex flex-wrap items-end gap-2">
     {l.added?<label>Producto <select aria-label={'Producto recibido '+(i+1)} className={input} value={l.product} onChange={e=>setLine(i,{product:e.target.value})}><option value="">Seleccione</option>{products.map(p=><option key={p} value={p}>{shortProduct(p)}</option>)}</select></label>:<strong className="min-w-40 self-center">{shortProduct(l.product)}</strong>}
-    <label>Jabas recibidas <input aria-label={'Jabas recibidas '+(i+1)} className={input+' w-28 text-center'} inputMode="numeric" value={l.crates} onChange={e=>setLine(i,{crates:e.target.value})}/></label>
+    <label>Jabas recibidas <input aria-label={'Jabas recibidas '+(i+1)} className={input+' w-28 text-center'} inputMode="none" value={l.crates} onFocus={()=>setPadLine(i)} onChange={e=>setLine(i,{crates:e.target.value})}/></label>
     {l.added&&<button type="button" className={button} onClick={()=>setReceive(x=>x.filter((_,j)=>j!==i))}>Quitar</button>}</div>)}
+   {padLine!==null&&receive[padLine]&&<WarehouseT2QaNumericTouchPad resetKey={String(padLine)} label="Teclado numérico de recepción" draft={receive[padLine].crates} onDraft={draft=>setLine(padLine,{crates:draft.slice(0,6)})}><button type="button" className={button+' w-full'} onClick={()=>setPadLine(null)}>Ocultar teclado</button></WarehouseT2QaNumericTouchPad>}
    <button type="button" className={button} onClick={()=>setReceive(x=>[...x,{product:'',crates:'',added:true}])}>+ Agregar producto</button>
    {state.received&&<label className="block">Motivo de la corrección <input aria-label="Motivo de la corrección" className={input+' w-full'} maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
    <div className="flex gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button><button type="button" className={primary+' flex-1'} onClick={saveReceive}>Guardar recepción</button></div>
@@ -142,11 +152,6 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
    {mix.map((c,i)=><div key={i} className="flex flex-wrap items-end gap-2"><label>Tipo <select aria-label={'Tipo de jaba '+(i+1)} className={input} value={c.type} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,type:e.target.value}:m))}><option value="">Seleccione</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label><label>Cantidad opcional <input aria-label={'Cantidad del tipo '+(i+1)} className={input+' w-32 text-center'} inputMode="numeric" placeholder="Por determinar" value={c.crates} onChange={e=>setMix(x=>x.map((m,j)=>j===i?{...m,crates:e.target.value}:m))}/></label><button type="button" className={button} onClick={()=>setMix(x=>x.filter((_,j)=>j!==i))}>Quitar tipo {i+1}</button></div>)}
    <div className="flex flex-wrap items-center gap-2"><button type="button" className={button} onClick={()=>setMix(x=>[...x,{type:'',crates:''}])}>+ Agregar tipo</button><strong>Con cantidad: {sum(mix.map(c=>whole(c.crates)))}</strong></div>
    <div className="flex gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button><button type="button" className={primary+' flex-1'} onClick={()=>saveMix(panel.product)}>Guardar jabas</button></div>
-  </div>}
-  {panel==='close'&&!closed&&<div aria-label="Cerrar tráiler" role="group" className="space-y-2 border-t-2 border-blue-700 p-2">
-   <h4 className="text-base font-bold">Confirmar recepción y cerrar · {title}</h4>
-   <p>{pending?'Falta registrar la recepción en local.':'Al cerrar, esta información queda fija: no se actualizará con T1 ni admitirá cambios.'}</p>
-   <div className="flex gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button><button type="button" className={primary+' flex-1'} disabled={pending} onClick={close}>Confirmar cierre</button></div>
   </div>}
   {panel==='history'&&<div className="border-t border-zinc-300 p-2">{state.history.length===0?<p>Sin registros en este tráiler.</p>:<ul>{state.history.map((e,i)=><li key={i}>{new Date(e.at).toLocaleString('es-PE')} · {describe(e)} · {who(e.by)}</li>)}</ul>}</div>}
   {notice&&<p role="status" className="p-2 font-semibold">{notice}</p>}

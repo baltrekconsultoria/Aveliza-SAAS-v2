@@ -1,5 +1,6 @@
-import {Fragment,useState} from 'react';
+import {Fragment,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
+import {WarehouseT2QaNumericTouchPad,qaNumericTouchConfirmClass} from '../features/warehouseT2/WarehouseT2QaNumericTouchPad';
 import type {SalesLine,SalesOrder} from './SalesRead';
 import {planningCrates,verifiedGeneral} from './crateEquivalence';
 import {zoneLabel,type Zones} from './zoneModel';
@@ -8,15 +9,16 @@ export type LineDistribution={crates:number;male:number|null;female:number|null;
 export type GridPart='male'|'female'|'quantity';
 /** Operational distribution of one order line across suppliers. The commercial order is never modified. */
 export type GridCell={orderId:string;lineId:string;supplier:string;part:GridPart;amount:number};
-export type GridState={cells:GridCell[];sequence:string[]};
+export type GridState={cells:GridCell[];sequence:string[];zones?:string[]};
 export const emptyGrid=():GridState=>({cells:[],sequence:[]});
 const text=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=200;
 export function parseGrid(raw:unknown):GridState|null{
  if(raw===undefined)return emptyGrid();
  const x=raw as GridState;
  if(!x||typeof x!=='object'||!Array.isArray(x.cells)||!Array.isArray(x.sequence)||x.cells.length>2000||x.sequence.length>500||!x.sequence.every(text))return null;
+ if(x.zones!==undefined&&(!Array.isArray(x.zones)||x.zones.length>200||!x.zones.every(text)))return null;
  if(!x.cells.every(c=>c&&text(c.orderId)&&text(c.lineId)&&text(c.supplier)&&['male','female','quantity'].includes(c.part)&&Number.isSafeInteger(c.amount)&&c.amount>=0))return null;
- return {cells:x.cells.map(c=>({orderId:c.orderId,lineId:c.lineId,supplier:c.supplier,part:c.part,amount:c.amount})),sequence:[...x.sequence]};
+ return {cells:x.cells.map(c=>({orderId:c.orderId,lineId:c.lineId,supplier:c.supplier,part:c.part,amount:c.amount})),sequence:[...x.sequence],...(x.zones?{zones:[...x.zones]}:{})};
 }
 /** Filter only the already loaded orders, without changing their identity or values. */
 export function filterLoadedOrders(orders:readonly SalesOrder[],query:string){
@@ -34,6 +36,8 @@ export function lineParts(line:SalesLine):Partial<Record<GridPart,number>>{
  if(quantity>0&&verifiedGeneral(quantity,male,female,line.product_name,line.bird_type)>0)out.quantity=quantity;
  return out;
 }
+/** La proporción M/H solo se redistribuye en líneas con composición por sexo cuyo producto no lo fija. */
+export const sexAdjustable=(line:SalesLine)=>(line.male_quantity??0)+(line.female_quantity??0)>0&&!/macho|hembra/i.test(line.product_name??'');
 const orderSupplier=(line:SalesLine)=>line.supplier_name?.trim()||'Proveedor no informado';
 /** Cells in force for a line: the saved distribution, or the order as placed with its own supplier. */
 export function lineCells(grid:GridState,orderId:string,line:SalesLine):GridCell[]{
@@ -41,19 +45,26 @@ export function lineCells(grid:GridState,orderId:string,line:SalesLine):GridCell
  return saved.length?saved:(Object.entries(lineParts(line)) as [GridPart,number][]).map(([part,amount])=>({orderId,lineId:line.id,supplier:orderSupplier(line),part,amount}));
 }
 
-type Props={orders:readonly SalesOrder[];date:string;distributed?:ReadonlyMap<string,LineDistribution>;zones?:Zones;supply?:readonly PurchaseRow[];grid?:GridState;onChange?:(next:GridState)=>void};
+export type GridSave={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string;onSave:()=>void};
+type Props={orders:readonly SalesOrder[];date:string;distributed?:ReadonlyMap<string,LineDistribution>;zones?:Zones;supply?:readonly PurchaseRow[];grid?:GridState;onChange?:(next:GridState)=>void;save?:GridSave;toolbar?:ReactNode;sexRedistribution?:boolean};
+type Editing={orderId:string;line:SalesLine;key:string;part:GridPart;label:string;draft:string};
+type Drag={kind:'order'|'zone';id:string;zone:string};
 const cell='border border-zinc-300 px-1 py-1';
 const move='min-h-11 min-w-11 rounded border border-zinc-400 bg-white text-base font-bold disabled:opacity-30';
 const zoneColors=['bg-sky-100','bg-amber-100','bg-emerald-100','bg-violet-100','bg-rose-100','bg-lime-100','bg-orange-100','bg-cyan-100'];
-export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=emptyGrid(),onChange}:Props){
- const [query,setQuery]=useState(''),[notice,setNotice]=useState('');
+export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=emptyGrid(),onChange:change,save,toolbar,sexRedistribution=false}:Props){
+ const [query,setQuery]=useState(''),[notice,setNotice]=useState(''),[editing,setEditing]=useState<Editing|null>(null),drag=useRef<Drag|null>(null);
+ // Mientras se recupera lo guardado no se edita: hacerlo impediría recuperarlo.
+ const onChange=save?.restoring?undefined:change;
  const position=(id:string)=>{const i=grid.sequence.indexOf(id);return i<0?grid.sequence.length:i;};
- const shown=[...filterLoadedOrders(orders,query)].sort((a,b)=>zoneLabel(zones,a.id).localeCompare(zoneLabel(zones,b.id),'es')||position(a.id)-position(b.id));
+ const zonePosition=(zone:string)=>{const i=grid.zones?.indexOf(zone)??-1;return i<0?grid.zones?.length??0:i;};
+ const shown=[...filterLoadedOrders(orders,query)].sort((a,b)=>zonePosition(zoneLabel(zones,a.id))-zonePosition(zoneLabel(zones,b.id))||zoneLabel(zones,a.id).localeCompare(zoneLabel(zones,b.id),'es')||position(a.id)-position(b.id));
  const zoneNames=[...new Set(shown.map(o=>zoneLabel(zones,o.id)))];
  const allCells=orders.flatMap(o=>o.lines.flatMap(line=>lineCells(grid,o.id,line).map(c=>({...c,line}))));
- const suppliers=new Map<string,string>();
- supply.forEach(r=>{const k=supplierKey(r.supplier);if(!suppliers.has(k))suppliers.set(k,r.supplier);});
- orders.forEach(o=>o.lines.forEach(line=>{const k=supplierKey(orderSupplier(line));if(!suppliers.has(k))suppliers.set(k,orderSupplier(line));}));
+ // Columnas de la jornada: proveedores con programación y, además, los que aún tienen cantidades distribuidas.
+ const suppliers=new Map<string,string>(),programmedKeys=new Set<string>();
+ supply.forEach(r=>{const k=supplierKey(r.supplier);programmedKeys.add(k);if(!suppliers.has(k))suppliers.set(k,r.supplier);});
+ allCells.forEach(c=>{const k=supplierKey(c.supplier);if(c.amount>0&&!suppliers.has(k))suppliers.set(k,c.supplier);});
  const used=new Set<string>([...supply.map(r=>supplierKey(r.supplier)+'|'+supplyPart(r.product)),...allCells.map(c=>supplierKey(c.supplier)+'|'+c.part)]);
  // Every supplier offers M and H so a quantity can be moved to it; Cant. only where the day has such amounts.
  const anyQuantity=[...used].some(k=>k.endsWith('|quantity'));
@@ -62,30 +73,51 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
  let unconverted=0;
  const demand=new Map<string,number>();
  for(const c of allCells){const crates=planningCrates(c.amount,c.line.unit,c.line.product_name,c.line.bird_type);if(crates===null){if(c.amount>0)unconverted++;continue;}const k=supplierKey(c.supplier)+'|'+c.part;demand.set(k,(demand.get(k)??0)+crates);}
+ const flexible=(line:SalesLine,part:GridPart)=>sexRedistribution&&part!=='quantity'&&sexAdjustable(line);
  function setCell(orderId:string,line:SalesLine,key:string,part:GridPart,raw:string){
-  if(!onChange)return;
-  if(!/^\d{0,6}$/.test(raw.trim())){setNotice('Indique un número entero.');return;}
-  const amount=Number(raw.trim()||0),current=lineCells(grid,orderId,line),ordered=lineParts(line)[part]??0;
-  const others=current.filter(c=>!(supplierKey(c.supplier)===key&&c.part===part)),taken=others.filter(c=>c.part===part).reduce((n,c)=>n+c.amount,0);
-  if(taken+amount>ordered){setNotice(`Supera lo pedido (${ordered} ${partLabel[part]}). Reduzca primero la cantidad en otro proveedor.`);return;}
+  if(!onChange)return false;
+  if(!/^\d{0,6}$/.test(raw.trim())){setNotice('Indique un número entero.');return false;}
+  const amount=Number(raw.trim()||0),current=lineCells(grid,orderId,line),parts=lineParts(line),both=flexible(line,part),ordered=both?(parts.male??0)+(parts.female??0):parts[part]??0;
+  const others=current.filter(c=>!(supplierKey(c.supplier)===key&&c.part===part)),taken=others.filter(c=>both?c.part!=='quantity':c.part===part).reduce((n,c)=>n+c.amount,0);
+  if(taken+amount>ordered){setNotice(both?`Supera lo pedido (${ordered} entre M y H). Reduzca primero el otro sexo o proveedor.`:`Supera lo pedido (${ordered} ${partLabel[part]}). Reduzca primero la cantidad en otro proveedor.`);return false;}
   setNotice('');
   onChange({...grid,cells:[...grid.cells.filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),...others,{orderId,lineId:line.id,supplier:suppliers.get(key)!,part,amount}]});
+  return true;
  }
+ const zoneIds=(zone:string)=>shown.filter(o=>zoneLabel(zones,o.id)===zone).map(o=>o.id);
+ const saveOrder=(ids:string[])=>onChange?.({...grid,sequence:[...grid.sequence.filter(x=>!ids.includes(x)),...ids]});
  function shift(zone:string,id:string,by:-1|1){
-  const ids=shown.filter(o=>zoneLabel(zones,o.id)===zone).map(o=>o.id),i=ids.indexOf(id),j=i+by;if(j<0||j>=ids.length||!onChange)return;
-  [ids[i],ids[j]]=[ids[j],ids[i]];
-  onChange({...grid,sequence:[...grid.sequence.filter(x=>!ids.includes(x)),...ids]});
+  const ids=zoneIds(zone),i=ids.indexOf(id),j=i+by;if(j<0||j>=ids.length||!onChange)return;
+  [ids[i],ids[j]]=[ids[j],ids[i]];saveOrder(ids);
  }
+ function shiftZone(zone:string,by:-1|1){
+  const names=[...zoneNames],i=names.indexOf(zone),j=i+by;if(j<0||j>=names.length||!onChange)return;
+  [names[i],names[j]]=[names[j],names[i]];onChange({...grid,zones:names});
+ }
+ /** Soltar sobre otro pedido de la misma zona, o sobre otra zona, coloca lo arrastrado en su lugar. */
+ function drop(event:PointerEvent){
+  const current=drag.current;drag.current=null;if(!current||!onChange)return;
+  const target=document.elementFromPoint?.(event.clientX,event.clientY)?.closest<HTMLElement>('[data-zone]');if(!target)return;
+  const list=current.kind==='zone'?[...zoneNames]:zoneIds(current.zone),to=current.kind==='zone'?target.dataset.zone!:target.dataset.order;
+  if(!to||(current.kind==='order'&&target.dataset.zone!==current.zone))return;
+  const from=list.indexOf(current.id),at=list.indexOf(to);if(from<0||at<0||from===at)return;
+  list.splice(at,0,...list.splice(from,1));
+  if(current.kind==='zone')onChange({...grid,zones:list});else saveOrder(list);
+ }
+ const handle=(item:Drag,label:string)=><button type="button" className={move+' touch-none cursor-grab'} aria-label={label} disabled={!onChange} onPointerDown={e=>{drag.current=item;e.currentTarget.setPointerCapture?.(e.pointerId);}} onPointerUp={drop} onPointerCancel={()=>{drag.current=null;}}>↕</button>;
  const restore=(orderId:string,lineId:string)=>onChange?.({...grid,cells:grid.cells.filter(c=>!(c.orderId===orderId&&c.lineId===lineId))});
- const fixed=['Orden','Hora','Cliente / pedido','Tipo de pedido','Medida'];
- const balanceRow=(label:string,value:(key:string,part:GridPart)=>number,difference=false)=><tr className="bg-zinc-100 font-semibold"><th className={cell+' text-right'} colSpan={fixed.length}>{label}</th>{columns.map(c=>{const n=value(c.key,c.part),relevant=used.has(c.key+'|'+c.part);return <td key={c.key+c.part} aria-label={label+' '+c.name+' '+partLabel[c.part]} className={cell+' text-center'+(difference&&n<0?' bg-red-200 text-red-900':'')}>{relevant?n:''}</td>;})}<td className={cell} colSpan={3}/></tr>;
- return <section aria-label="Grilla de ventas" className="f2-sales-demand-grid space-y-2 rounded-xl border border-slate-300 bg-white p-2 text-slate-950">
-  <header className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-bold">Grilla de Ventas</h2><span className="text-sm">Jornada {date} · {shown.length} pedidos</span>
-   <label className="ml-auto text-sm">Filtrar pedidos cargados <input type="search" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 rounded border border-slate-400 px-2" /></label></header>
+ const fixed=['Orden','Hora','Cliente / pedido','Tipo de pedido','Medida'],trailing=5;
+ const balanceRow=(label:string,value:(key:string,part:GridPart)=>number,difference=false)=><tr className="bg-zinc-100 font-semibold"><th className={cell+' text-right'} colSpan={fixed.length}>{label}</th>{columns.map(c=>{const n=value(c.key,c.part),relevant=used.has(c.key+'|'+c.part);return <td key={c.key+c.part} aria-label={label+' '+c.name+' '+partLabel[c.part]} className={cell+' text-center'+(difference&&n<0?' bg-red-200 text-red-900':'')}>{relevant?n:''}</td>;})}<td className={cell} colSpan={trailing}/></tr>;
+ const state=!save?'':save.restoring?'Recuperando lo guardado: espere a que terminen de cargar los pedidos.':save.busy?'Guardando o consultando…':save.failed&&save.dirty?'NO GUARDADO. '+save.notice:save.dirty?'Cambios sin guardar.':'Sin cambios pendientes.';
+ return <section aria-label="Grilla de ventas" className="f2-sales-demand-grid space-y-1 rounded-xl border border-slate-300 bg-white p-2 text-slate-950">
+  <header className="flex flex-wrap items-center gap-2"><h2 className="text-base font-bold">Grilla de Ventas</h2>{toolbar}<span className="text-sm">{toolbar?'':'Jornada '+date+' · '}{shown.length} pedidos</span>
+   <label className="ml-auto text-sm">Filtrar pedidos cargados <input type="search" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 rounded border border-slate-400 px-2" /></label>
+   {save&&<button type="button" className="min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white disabled:opacity-40" disabled={!save.dirty||save.busy||save.restoring} onClick={save.onSave}>Guardar cambios</button>}</header>
+  {save&&<p role="status" aria-label="Estado del guardado" className={'text-sm font-semibold '+(save.failed&&save.dirty?'text-red-800':save.dirty?'text-amber-800':'text-emerald-800')}>{state}</p>}
   {notice&&<p role="alert" className="rounded border border-red-400 bg-red-50 p-2 text-sm font-semibold text-red-900">{notice}</p>}
   {shown.length===0&&<p>{orders.length?'Ningún pedido cargado coincide con el filtro.':'No hay pedidos verificados de esta jornada. La ausencia no acredita que no existan pedidos.'}</p>}
-  {(shown.length>0||supply.length>0)&&<div className="max-h-[75vh] max-w-full overflow-auto"><table className="w-full border-collapse text-sm">
-   <thead className="sticky top-0 bg-zinc-200"><tr>{fixed.map(x=><th key={x} rowSpan={2} className={cell}>{x}</th>)}{[...suppliers].map(([key,name])=><th key={key} colSpan={columns.filter(c=>c.key===key).length} className={cell}>{name}</th>)}<th rowSpan={2} className={cell}>Total</th><th rowSpan={2} className={cell}>Sin distribuir</th><th rowSpan={2} className={cell}>Camión</th></tr>
+  {(shown.length>0||supply.length>0)&&<div className="max-h-[80vh] max-w-full overflow-auto"><table className="w-full border-collapse text-sm">
+   <thead className="sticky top-0 z-10 bg-zinc-200"><tr>{fixed.map(x=><th key={x} rowSpan={2} className={cell}>{x}</th>)}{[...suppliers].map(([key,name])=><th key={key} colSpan={columns.filter(c=>c.key===key).length} className={cell}>{name}{supply.length>0&&!programmedKeys.has(key)&&<div className="text-xs font-normal text-red-800">sin programación</div>}</th>)}<th rowSpan={2} className={cell}>Total</th><th rowSpan={2} className={cell}>Sin distribuir</th><th rowSpan={2} className={cell}>Camión</th><th rowSpan={2} className={cell}>Nombre del cliente</th><th rowSpan={2} className={cell}>Teléfono</th></tr>
     <tr>{columns.map(c=><th key={c.key+c.part} className={cell}>{partLabel[c.part]}</th>)}</tr></thead>
    <tbody>
     {balanceRow('Programado (jabas)',programmed)}
@@ -94,22 +126,30 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
     {zoneNames.map((zone,z)=>{const own=shown.filter(o=>zoneLabel(zones,o.id)===zone),color=zoneColors[z%zoneColors.length];
      const zoneCrates=own.flatMap(o=>o.lines.flatMap(line=>lineCells(grid,o.id,line).map(c=>planningCrates(c.amount,line.unit,line.product_name,line.bird_type)??0))).reduce((a,b)=>a+b,0);
      return <Fragment key={zone}>
-      <tr className={color}><th colSpan={fixed.length+columns.length+3} className={cell+' text-left text-base'}>{zone} · {own.length} pedido(s) · {zoneCrates} jabas</th></tr>
+      <tr className={color} data-zone={zone}><th colSpan={fixed.length+columns.length+trailing} className={cell+' text-left text-base'}><span className="sticky left-1 inline-flex items-center gap-1">{handle({kind:'zone',id:zone,zone},'Arrastrar zona '+zone)}<button type="button" className={move} aria-label={'Subir zona '+zone} disabled={z===0||!onChange} onClick={()=>shiftZone(zone,-1)}>▲</button><button type="button" className={move} aria-label={'Bajar zona '+zone} disabled={z===zoneNames.length-1||!onChange} onClick={()=>shiftZone(zone,1)}>▼</button>{zone} · {own.length} pedido(s) · {zoneCrates} jabas</span></th></tr>
       {own.map((order,i)=>order.lines.map((line,li)=>{const parts=lineParts(line),current=lineCells(grid,order.id,line),assigned=current.reduce((n,c)=>n+c.amount,0),ordered=Object.values(parts).reduce((a,b)=>a+b,0),changed=grid.cells.some(c=>c.orderId===order.id&&c.lineId===line.id),truck=distributed?.get(order.id+'|'+line.id),name=order.customer_name||'Cliente no informado';
-       return <tr key={order.id+'|'+line.id}>
-        <td className={cell+' '+color+' whitespace-nowrap'}>{li===0&&<><button type="button" className={move} aria-label={'Subir '+name} disabled={i===0||!onChange} onClick={()=>shift(zone,order.id,-1)}>▲</button><button type="button" className={move} aria-label={'Bajar '+name} disabled={i===own.length-1||!onChange} onClick={()=>shift(zone,order.id,1)}>▼</button></>}</td>
+       return <tr key={order.id+'|'+line.id} data-zone={zone} data-order={order.id}>
+        <td className={cell+' '+color+' whitespace-nowrap'}>{li===0&&<>{handle({kind:'order',id:order.id,zone},'Arrastrar '+name)}<button type="button" className={move} aria-label={'Subir '+name} disabled={i===0||!onChange} onClick={()=>shift(zone,order.id,-1)}>▲</button><button type="button" className={move} aria-label={'Bajar '+name} disabled={i===own.length-1||!onChange} onClick={()=>shift(zone,order.id,1)}>▼</button></>}</td>
         <td className={cell}>—</td>
         <td className={cell}><strong>{li===0?name:''}</strong><div className="text-xs">{order.display_label} · {line.product_name}</div></td>
         <td className={cell}>—</td>
         <td className={cell}>{line.unit||'—'}</td>
-        {columns.map(c=>{const applies=(parts[c.part]??0)>0,value=current.filter(x=>supplierKey(x.supplier)===c.key&&x.part===c.part).reduce((n,x)=>n+x.amount,0);
-         return <td key={c.key+c.part} className={cell+' text-center'}>{applies?<input aria-label={`${name} ${line.product_name} · ${c.name} ${partLabel[c.part]}`} inputMode="numeric" readOnly={!onChange} className={'min-h-11 w-14 rounded border text-center text-base font-bold '+(value?'border-blue-600 bg-blue-50':'border-zinc-300 bg-white')} value={value||''} onFocus={e=>e.target.select()} onChange={e=>setCell(order.id,line,c.key,c.part,e.target.value)}/>:null}</td>;})}
+        {columns.map(c=>{const applies=(parts[c.part]??0)>0||flexible(line,c.part),value=current.filter(x=>supplierKey(x.supplier)===c.key&&x.part===c.part).reduce((n,x)=>n+x.amount,0),label=`${name} ${line.product_name} · ${c.name} ${partLabel[c.part]}`;
+         return <td key={c.key+c.part} className={cell+' text-center'}>{applies?<input aria-label={label} inputMode="none" readOnly={!onChange} className={'min-h-11 w-14 rounded border text-center text-base font-bold '+(value?'border-blue-600 bg-blue-50':'border-zinc-300 bg-white')} value={value||''} onFocus={e=>{e.target.select();if(onChange)setEditing({orderId:order.id,line,key:c.key,part:c.part,label,draft:String(value||'')});}} onChange={e=>{if(setCell(order.id,line,c.key,c.part,e.target.value))setEditing(old=>old&&{...old,draft:e.target.value});}}/>:null}</td>;})}
         <td className={cell+' text-center font-bold'}>{ordered||'—'}</td>
-        <td className={cell+' text-center'+(ordered-assigned?' bg-amber-100 font-bold':'')}>{ordered-assigned}{changed&&<button type="button" className="ml-1 min-h-11 rounded border border-zinc-400 px-2 text-xs" aria-label={'Volver al pedido '+name} onClick={()=>restore(order.id,line.id)}>↺</button>}</td>
+        <td className={cell+' text-center'+(ordered-assigned?' bg-amber-100 font-bold':'')}>{ordered-assigned}{changed&&<button type="button" className="ml-1 min-h-11 rounded border border-zinc-400 px-2 text-xs" aria-label={'Volver al pedido '+name} disabled={!onChange} onClick={()=>restore(order.id,line.id)}>↺</button>}</td>
         <td className={cell}>{truck?<>{truck.crates} jabas · {truck.trailers.join(', ')}</>:'Sin asignar'}</td>
+        <td className={cell+' whitespace-nowrap'}>{li===0?name:''}</td>
+        <td className={cell}>—</td>
        </tr>;}))}
      </Fragment>;})}
    </tbody></table></div>}
-  <p className="text-xs">Programado es la carga declarada de los tráilers, no stock físico. Editar distribuye el pedido entre proveedores; el pedido comercial no cambia. Hora y tipo de pedido no vienen en la fuente actual.{unconverted?` ${unconverted} cantidad(es) en unidades sin equivalencia confirmada quedan fuera del balance en jabas.`:''}</p>
+  {editing&&onChange&&<div role="dialog" aria-label="Cantidad" className="fixed bottom-2 right-2 z-20 w-64 rounded-lg border-2 border-blue-700 bg-white p-2 shadow-xl">
+   <p className="text-xs font-semibold">{editing.label}</p><output aria-label="Cantidad a aplicar" className="block text-center text-2xl font-bold">{editing.draft||'0'}</output>
+   <WarehouseT2QaNumericTouchPad resetKey={editing.label} label="Teclado numérico de la grilla" draft={editing.draft} onDraft={draft=>setEditing({...editing,draft})}>
+    <div className="grid grid-cols-2 gap-1.5"><button type="button" className="min-h-11 rounded border border-zinc-500 text-sm font-bold" onClick={()=>setEditing(null)}>Cerrar</button><button type="button" className={qaNumericTouchConfirmClass} onClick={()=>{if(setCell(editing.orderId,editing.line,editing.key,editing.part,editing.draft))setEditing(null);}}>Aplicar</button></div>
+   </WarehouseT2QaNumericTouchPad>
+  </div>}
+  <details className="text-xs"><summary className="cursor-pointer font-semibold">Notas de la grilla{unconverted?` · ${unconverted} cantidad(es) fuera del balance`:''}</summary><p>Programado es la carga declarada de los tráilers, no stock físico. Editar distribuye el pedido entre proveedores; el pedido comercial no cambia. Hora, tipo de pedido y teléfono del cliente no vienen en las fuentes actuales.{unconverted?` ${unconverted} cantidad(es) en unidades sin equivalencia confirmada quedan fuera del balance en jabas.`:''}</p></details>
  </section>;
 }

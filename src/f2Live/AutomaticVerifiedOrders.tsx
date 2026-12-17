@@ -7,6 +7,8 @@ import {createSelectiveOrderSupabasePort} from './selectiveOrderSupabasePort';
 import {readSelectiveOrders} from './selectiveOrderTransport';
 
 type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string};
+// Se cargan todos los pedidos autorizados de la jornada; el listado admite como máximo 1000.
+const ALL_AUTHORIZED=1000,PARALLEL_DETAILS=6;
 const initial:Progress={phase:'idle',total:0,checked:0,verified:0,rejected:0,errors:0,coverage:''};
 import {parseDateCandidates} from './dateCandidates';
 export {parseDateCandidates} from './dateCandidates';
@@ -35,11 +37,11 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   void (async()=>{setProgress({...initial,phase:'loading'});try{
    if(!await sessionOk())return;let ids:string[],coverage:string;
    if(selectiveEnabled){
-    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se verifican hasta 40 detalles.`});},pageCursor,[...loadedIds.current],order=>{if(valid())callbacks.current.onOrder(order);});
+    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se cargan todos.`});},pageCursor,[...loadedIds.current],order=>{if(valid())callbacks.current.onOrder(order);},ALL_AUTHORIZED,PARALLEL_DETAILS);
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
     for(const order of result.orders)loadedIds.current.add(order.id);setNextCursor(result.nextCursor);setHasMore(result.hasMore);
-    settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} identificadores autorizados consultados; se verifican hasta 40 pedidos por carga. ${result.listTruncated?'Límite de listado alcanzado; no se pueden consultar los pedidos posteriores. ':''}Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; altas anteriores al último pedido requieren reiniciar la consulta.`});return;
+    settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} pedidos autorizados para esta jornada. ${result.listTruncated?'Límite de listado alcanzado; no se pueden consultar los pedidos posteriores. ':''}Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; altas anteriores al último pedido requieren reiniciar la consulta.`});return;
    }
    {
     const response=await supabase.functions.invoke('p07-verified-order-read',{body:{delivery_date:date}});
@@ -62,7 +64,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   return()=>{abort.abort();if(pendingAbort.current===abort)pendingAbort.current=null;generation.current++;if(!settled&&started.current===key)started.current='';};
  },[actor,active,date,mode,attempt,pageCursor,invalidation,accessEpoch]);
  const cancel=()=>{pendingAbort.current?.abort();generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
- return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos':progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
+ return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos'+(progress.rejected?' · '+progress.rejected+' no verificados':'')+(hasMore?' · INCOMPLETA, abrir para continuar':''):progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
   {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: '+enabledDaysLabel()+'.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
   {progress.phase==='loading'&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
   {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}

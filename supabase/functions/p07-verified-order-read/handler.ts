@@ -16,7 +16,10 @@ const MAX_PILOT_LINES = 20;
 const MAX_TITLE_CANDIDATES = 2;
 const MAX_GRAPH_GETS = 10 + MAX_PILOT_LINES;
 const TOTAL_BUDGET_MS = 18_000;
-const HEADER_FIELDS = "Title,cliente,Estado_venta,FechaEntrega";
+const HEADER_FIELDS = "Title,cliente,Estado_venta,FechaEntrega,zona";
+// Maestro de clientes (solo lectura): unicamente se consulta el telefono del cliente de un pedido ya autorizado.
+const CLIENT_MASTER_LIST: List = { id: "a2f5db8b-4c58-493e-bdda-03522a22e038", titleColumnId: "" };
+const PHONE = /^[0-9+()\s-]{6,20}$/;
 const DETAIL_FIELDS = "Title,cliente,Producto0,Ave,Proveedor,unidades,cantidad,cantidadhembra,cantidadmacho,Cantidad_confirmada,Hembra_Confirmado,Macho_confirmado";
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ITEM_ID = /^[1-9]\d{0,9}$/;
@@ -398,8 +401,29 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         return item;
       };
 
+      let zoneValue: unknown = null;
+      const readPhone = async (customer: string | null): Promise<string | null> => {
+        const name = customer?.trim();
+        if (!name) return null;
+        try {
+          const result = await projectedGraph(CLIENT_MASTER_LIST, "/items", "Title,CELULAR", {
+            $filter: "fields/Title eq '" + name.replaceAll("'", "''") + "'", $top: "2",
+          });
+          requireProjection(result, ["@odata.context", "@odata.nextLink", "value"]);
+          if (!Array.isArray(result.value) || result.value.length !== 1 || result.value.length > 2) return null;
+          const row = projectedItem(result.value[0], "Title,CELULAR");
+          const title = row.fields.Title, phone = row.fields.CELULAR;
+          if (typeof title !== "string" || title.trim().toUpperCase() !== name.toUpperCase()) return null;
+          return typeof phone === "string" && PHONE.test(phone.trim()) ? phone.trim() : null;
+        } catch (error) {
+          if ((error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError") throw error;
+          return null;
+        }
+      };
+
       const readOrder = async (id: string): Promise<ReadOrder> => {
         const item = await getItem(header, id, HEADER_FIELDS);
+        zoneValue = item.fields.zona;
         const headerDay = conservativeDeliveryDate(item.fields.FechaEntrega);
         if (headerDay.delivery_date_status !== 'available' || headerDay.delivery_date !== day) throw new QaReadError(403, 'forbidden');
         await requireScope();
@@ -515,8 +539,11 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         if (partial && reasons.length === 0) reasons.push("partial_result");
         return reply(409, { code: "order_not_verified", stage, upstream_status: upstreamStatus, upstream_code: upstreamCode, upstream_flags: upstreamFlags, reasons });
       }
+      // Zona comercial del pedido y telefono del cliente (solo con coincidencia exacta y unica por nombre). Un fallo aqui no invalida el pedido.
+      const zone = typeof zoneValue === "string" && zoneValue.trim() ? zoneValue.trim().toUpperCase() : null;
+      const customerPhone = await readPhone(order.customerName);
       return reply(200, { source: "sharepoint_live", consulted_at: new Date().toISOString(), complete: true,
-        order: { id: order.externalId, display_label: order.displayLabel, customer_name: order.customerName, sales_status: order.salesStatus, delivery_date: order.delivery_date, delivery_date_status: order.delivery_date_status,
+        order: { id: order.externalId, display_label: order.displayLabel, customer_name: order.customerName, zone, customer_phone: customerPhone, sales_status: order.salesStatus, delivery_date: order.delivery_date, delivery_date_status: order.delivery_date_status,
           lines: order.lines.map(line => ({ id: line.externalLineId, product_name: line.productName, unit: line.unit,
             supplier_name: line.supplierName, bird_type: line.birdType, quantity: line.quantity, presale_quantity: line.presaleQuantity,
             female_quantity: line.femaleQuantity, male_quantity: line.maleQuantity })) } });

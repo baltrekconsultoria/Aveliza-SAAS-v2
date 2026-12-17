@@ -25,7 +25,7 @@ export function parseVerifiedOrder(x:unknown,headerId:string):{order:SalesOrder;
   if(!['available','missing','invalid','ambiguous'].includes(String(o.delivery_date_status)))return null;
   if(o.delivery_date_status==='available'?!isOperationalDate(o.delivery_date):o.delivery_date!==null)return null;
  }
- if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>20)return null;
+ if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!(o.zone===undefined||text(o.zone))||!(o.customer_phone===undefined||text(o.customer_phone))||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>20)return null;
  if(!o.lines.every(l=>obj(l)&&typeof l.id==='string'&&l.id.length>0&&text(l.product_name)&&text(l.unit)&&text(l.supplier_name)&&text(l.bird_type)&&number(l.quantity)&&number(l.presale_quantity)))return null;
  if(new Set(o.lines.map(l=>l.id)).size!==o.lines.length)return null;
  return {order:o as SalesOrder,consultedAt:x.consulted_at};

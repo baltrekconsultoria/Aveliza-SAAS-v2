@@ -58,7 +58,6 @@ const cell='border border-zinc-300 px-1 py-1';
 const move='min-h-11 min-w-11 rounded border border-zinc-400 bg-white text-base font-bold disabled:opacity-30';
 const zoneColors=['bg-sky-100','bg-amber-100','bg-emerald-100','bg-violet-100','bg-rose-100','bg-lime-100','bg-orange-100','bg-cyan-100'];
 export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=emptyGrid(),onChange:change,save,toolbar,sexRedistribution=false,author='operador'}:Props){
- const [overflow,setOverflow]=useState<{orderId:string;line:SalesLine;key:string;part:GridPart;amount:number;ordered:number;total:number}|null>(null);
  const [query,setQuery]=useState(''),[notice,setNotice]=useState(''),[editing,setEditing]=useState<Editing|null>(null),drag=useRef<Drag|null>(null);
  // Mientras se recupera lo guardado no se edita: hacerlo impediría recuperarlo.
  const onChange=save?.restoring?undefined:change;
@@ -85,24 +84,27 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
   if(!/^\d{0,6}$/.test(raw.trim())){setNotice('Indique un número entero.');return false;}
   const amount=Number(raw.trim()||0),current=lineCells(grid,orderId,line),parts=lineParts(line),both=flexible(line,part),ordered=both?(parts.male??0)+(parts.female??0):parts[part]??0;
   const others=current.filter(c=>!(supplierKey(c.supplier)===key&&c.part===part)),taken=others.filter(c=>both?c.part!=='quantity':c.part===part).reduce((n,c)=>n+c.amount,0);
-  const total=taken+amount,kept=(grid.confirmed??[]).filter(c=>!(c.orderId===orderId&&c.lineId===line.id));
-  if(total>ordered){
-   if(!both){setNotice(`Supera lo pedido (${ordered} ${partLabel[part]}). Reduzca primero la cantidad en otro proveedor.`);return false;}
-   // M+H por encima de lo pedido: se advierte y solo se aplica con confirmación; queda registrado el original, lo modificado y la diferencia.
-   if(!(grid.confirmed??[]).some(c=>c.orderId===orderId&&c.lineId===line.id&&c.original===ordered&&c.modified===total)){setNotice('');setOverflow({orderId,line,key,part,amount,ordered,total});return false;}
-   kept.push((grid.confirmed??[]).find(c=>c.orderId===orderId&&c.lineId===line.id)!);
-  }
-  setNotice('');setOverflow(null);
+  const total=taken+amount;
+  if(!both&&total>ordered){setNotice(`Supera lo pedido (${ordered} ${partLabel[part]}). Reduzca primero la cantidad en otro proveedor.`);return false;}
+  const cells=[...others,{orderId,lineId:line.id,supplier:suppliers.get(key)!,part,amount}],orderedMH=(parts.male??0)+(parts.female??0),mhAfter=cells.filter(c=>c.part!=='quantity').reduce((n,c)=>n+c.amount,0);
+  // Alterar el total M+H (al alza o a la baja) se permite, pero obliga a confirmarlo antes de guardar; una confirmación previa solo vale para el mismo total.
+  const kept=(grid.confirmed??[]).filter(c=>!(c.orderId===orderId&&c.lineId===line.id)||(c.original===orderedMH&&c.modified===mhAfter&&mhAfter!==orderedMH));
+  setNotice('');
   const {confirmed:_before,...rest}=grid;
-  onChange({...rest,cells:[...grid.cells.filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),...others,{orderId,lineId:line.id,supplier:suppliers.get(key)!,part,amount}],...(kept.length?{confirmed:kept}:{})});
+  onChange({...rest,cells:[...grid.cells.filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),...cells],...(kept.length?{confirmed:kept}:{})});
   return true;
  }
- function confirmOverflow(){
-  if(!overflow||!onChange)return;
-  const {orderId,line,key,part,amount,ordered,total}=overflow,current=lineCells(grid,orderId,line),others=current.filter(c=>!(supplierKey(c.supplier)===key&&c.part===part));
-  const entry:GridConfirmation={orderId,lineId:line.id,original:ordered,modified:total,difference:total-ordered,by:author,at:new Date().toISOString()};
-  onChange({...grid,cells:[...grid.cells.filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),...others,{orderId,lineId:line.id,supplier:suppliers.get(key)!,part,amount}],confirmed:[...(grid.confirmed??[]).filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),entry]});
-  setOverflow(null);setEditing(null);
+ const alteration=(orderId:string,line:SalesLine)=>{
+  const lp=lineParts(line),original=(lp.male??0)+(lp.female??0);
+  if(original===0||!grid.cells.some(c=>c.orderId===orderId&&c.lineId===line.id))return null;
+  const modified=lineCells(grid,orderId,line).filter(c=>c.part!=='quantity').reduce((n,c)=>n+c.amount,0);
+  return modified===original?null:{original,modified,difference:modified-original,confirmation:(grid.confirmed??[]).find(c=>c.orderId===orderId&&c.lineId===line.id&&c.original===original&&c.modified===modified)};
+ };
+ const unconfirmed=orders.flatMap(o=>o.lines.map(l=>alteration(o.id,l))).filter(a=>a&&!a.confirmation).length;
+ function confirmTotal(orderId:string,line:SalesLine){
+  const a=alteration(orderId,line);if(!a||!onChange)return;
+  const entry:GridConfirmation={orderId,lineId:line.id,original:a.original,modified:a.modified,difference:a.difference,by:author,at:new Date().toISOString()};
+  onChange({...grid,confirmed:[...(grid.confirmed??[]).filter(c=>!(c.orderId===orderId&&c.lineId===line.id)),entry]});
  }
  const zoneIds=(zone:string)=>shown.filter(o=>zoneLabel(zones,o.id)===zone).map(o=>o.id);
  const saveOrder=(ids:string[])=>onChange?.({...grid,sequence:[...grid.sequence.filter(x=>!ids.includes(x)),...ids]});
@@ -131,18 +133,13 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
  };
  const fixed=['Orden','Hora','Cliente / pedido','Tipo de pedido','Medida'],trailing=5;
  const balanceRow=(label:string,value:(key:string,part:GridPart)=>number,difference=false)=><tr className="bg-zinc-100 font-semibold"><th className={cell+' text-right'} colSpan={fixed.length}>{label}</th>{columns.map(c=>{const n=value(c.key,c.part),relevant=used.has(c.key+'|'+c.part);return <td key={c.key+c.part} aria-label={label+' '+c.name+' '+partLabel[c.part]} className={cell+' text-center'+(difference&&n<0?' bg-red-200 text-red-900':'')}>{relevant?n:''}</td>;})}<td className={cell} colSpan={trailing}/></tr>;
- const state=!save?'':save.restoring?'Recuperando lo guardado: espere a que terminen de cargar los pedidos.':save.busy?'Guardando o consultando…':save.failed&&save.dirty?'NO GUARDADO. '+save.notice:save.dirty?'Cambios sin guardar.':'Sin cambios pendientes.';
+ const state=!save?'':save.restoring?'Recuperando lo guardado: espere a que terminen de cargar los pedidos.':save.busy?'Guardando o consultando…':save.failed&&save.dirty?'NO GUARDADO. '+save.notice:unconfirmed?'Confirme el cambio de total M+H de '+unconfirmed+' línea(s) antes de guardar.':save.dirty?'Cambios sin guardar.':'Sin cambios pendientes.';
  return <section aria-label="Grilla de ventas" className="f2-sales-demand-grid space-y-1 rounded-xl border border-slate-300 bg-white p-2 text-slate-950">
   <header className="flex flex-wrap items-center gap-2"><h2 className="text-base font-bold">Grilla de Ventas</h2>{toolbar}<span className="text-sm">{toolbar?'':'Jornada '+date+' · '}{shown.length} pedidos</span>
    <label className="ml-auto text-sm">Filtrar pedidos cargados <input type="search" value={query} onChange={e=>setQuery(e.target.value)} className="min-h-11 rounded border border-slate-400 px-2" /></label>
-   {save&&<button type="button" className="f2-grid-save min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white disabled:border-slate-300 disabled:bg-slate-200" disabled={!save.dirty||save.busy||save.restoring} onClick={save.onSave}>Guardar cambios</button>}</header>
+   {save&&<button type="button" className="f2-grid-save min-h-11 rounded border border-blue-800 bg-blue-700 px-4 text-sm font-bold text-white disabled:border-slate-300 disabled:bg-slate-200" disabled={!save.dirty||save.busy||save.restoring||unconfirmed>0} onClick={save.onSave}>Guardar cambios</button>}</header>
   {save&&<p role="status" aria-label="Estado del guardado" className={'text-sm font-semibold '+(save.failed&&save.dirty?'text-red-800':save.dirty?'text-amber-800':'text-emerald-800')}>{state}</p>}
   {notice&&<p role="alert" className="rounded border border-red-400 bg-red-50 p-2 text-sm font-semibold text-red-900">{notice}</p>}
-  {overflow&&onChange&&<div role="alertdialog" aria-label="Confirmar cambio del total" className="rounded border-2 border-amber-600 bg-amber-50 p-2 text-sm text-amber-950">
-   <p className="font-bold">ALERTA: el total M+H de «{overflow.line.product_name}» pasaría de {overflow.ordered} (pedido) a {overflow.total} ({overflow.total-overflow.ordered>0?'+':''}{overflow.total-overflow.ordered}).</p>
-   <p>El pedido comercial no se modifica; el original, el valor modificado y la diferencia quedan registrados con su nombre y hora.</p>
-   <div className="mt-1 flex gap-2"><button type="button" className="min-h-11 rounded border border-zinc-500 bg-white px-3 font-bold" onClick={()=>setOverflow(null)}>Cancelar</button><button type="button" className="f2-grid-save min-h-11 rounded border border-amber-800 bg-amber-700 px-3 font-bold text-white" onClick={confirmOverflow}>Confirmar cambio de total</button></div>
-  </div>}
   {shown.length===0&&<p>{orders.length?'Ningún pedido cargado coincide con el filtro.':'No hay pedidos verificados de esta jornada. La ausencia no acredita que no existan pedidos.'}</p>}
   {(shown.length>0||supply.length>0)&&<div className="max-h-[80vh] max-w-full overflow-auto"><table className="w-full border-collapse text-sm">
    <thead className="sticky top-0 z-10 bg-zinc-200"><tr>{fixed.map(x=><th key={x} rowSpan={2} className={cell}>{x}</th>)}{[...suppliers].map(([key,name])=><th key={key} colSpan={columns.filter(c=>c.key===key).length} className={cell}>{name}{supply.length>0&&!programmedKeys.has(key)&&<div className="text-xs font-normal text-red-800">sin programación</div>}</th>)}<th rowSpan={2} className={cell}>Total</th><th rowSpan={2} className={cell}>Sin distribuir</th><th rowSpan={2} className={cell}>Camión</th><th rowSpan={2} className={cell}>Nombre del cliente</th><th rowSpan={2} className={cell}>Teléfono</th></tr>
@@ -159,7 +156,7 @@ export function SalesDemandGrid({orders,date,distributed,zones,supply=[],grid=em
        return <tr key={order.id+'|'+line.id} data-zone={zone} data-order={order.id}>
         <td className={cell+' '+color+' whitespace-nowrap'}>{li===0&&<>{handle({kind:'order',id:order.id,zone},'Arrastrar '+name)}<button type="button" className={move} aria-label={'Subir '+name} disabled={i===0||!onChange} onClick={()=>shift(zone,order.id,-1)}>▲</button><button type="button" className={move} aria-label={'Bajar '+name} disabled={i===own.length-1||!onChange} onClick={()=>shift(zone,order.id,1)}>▼</button></>}</td>
         <td className={cell}>—</td>
-        <td className={cell+' min-w-44'}><strong>{li===0?name:''}</strong><div className="text-xs">{order.display_label} · {line.product_name}</div>{(()=>{const c=grid.confirmed?.find(x=>x.orderId===order.id&&x.lineId===line.id);return c&&<div className="text-xs font-bold text-amber-900">Total M+H alterado: pedido {c.original} → {c.modified} ({c.difference>0?'+':''}{c.difference})</div>;})()}</td>
+        <td className={cell+' min-w-44'}><strong>{li===0?name:''}</strong>{li===0&&order.customer_phone&&<div className="text-xs">Tel. {order.customer_phone}</div>}<div className="text-xs">{order.display_label} · {line.product_name}</div>{(()=>{const a=alteration(order.id,line);if(!a)return null;const sg=a.difference>0?'+':'';return a.confirmation?<div className="text-xs font-bold text-amber-900">Total M+H alterado: pedido {a.original} → {a.modified} ({sg}{a.difference}) · confirmado</div>:<div role="alert" aria-label="Confirmar cambio del total" className="rounded border border-red-600 bg-red-50 p-1 text-xs font-bold text-red-900">ALERTA: el total M+H pasaría de {a.original} (pedido) a {a.modified} ({sg}{a.difference}). Sin confirmar no se puede guardar. <button type="button" className="f2-grid-save min-h-11 rounded border border-red-800 bg-red-700 px-2 text-white" disabled={!onChange} onClick={()=>confirmTotal(order.id,line)}>Confirmar cambio de total</button></div>;})()}</td>
         <td className={cell}>—</td>
         <td className={cell}>{line.unit||'—'}</td>
         {columns.map(c=>{const applies=(parts[c.part]??0)>0||flexible(line,c.part),value=current.filter(x=>supplierKey(x.supplier)===c.key&&x.part===c.part).reduce((n,x)=>n+x.amount,0),label=`${name} ${line.product_name} · ${c.name} ${partLabel[c.part]}`;

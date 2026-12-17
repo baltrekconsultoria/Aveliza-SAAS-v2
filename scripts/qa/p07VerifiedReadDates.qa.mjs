@@ -76,11 +76,13 @@ const orderFetch=async target=>{
   if(t.endsWith('/auth/v1/user'))return Response.json({id,role:'authenticated',is_anonymous:false});
   if(t.includes('/oauth2/')){tokens++;return Response.json({access_token:'t',expires_in:3600});}
   if(t.includes('/columns')){columns++;return Response.json({value:[{name:'Title',indexed:true}]});}
-  const head={id:'5',eTag:'h',fields:{Title:'P-5',cliente:'CLIENTE SINTÉTICO',Estado_venta:'Confirmado',FechaEntrega:'2027-01-05T12:00:00Z'}};
+  if(t.includes('a2f5db8b')){masterReads++;return master instanceof Error?new Response('{}',{status:400}):Response.json({value:master});}
+  const head={id:'5',eTag:'h',fields:{Title:'P-5',cliente:'CLIENTE SINTÉTICO',Estado_venta:'Confirmado',FechaEntrega:'2027-01-05T12:00:00Z',zona:' sjl '}};
   const inHeader=t.includes('aad2d504');
   if(/\/items\/\d+\?/.test(t))return Response.json(inHeader?head:line);
   return Response.json({value:[inHeader?{id:'5',eTag:'h',fields:{Title:'P-5'}}:{id:'9',eTag:'d',fields:{Title:'P-5'}}]});
 };
+let master=[],masterReads=0;
 const orderHandler=createQaReadHandler(msEnv,orderFetch,async()=>{checks++;return scoped;});
 const read=async()=>{
   const response=await orderHandler(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2027-01-05',header_id:'5'})}));
@@ -89,4 +91,14 @@ const read=async()=>{
 for(let i=0;i<2;i++){[status,value]=await read();assert.equal(status,200,JSON.stringify(value));assert.equal(value.order.lines[0].male_quantity,3);}
 assert.deepEqual([tokens,columns],[1,2]);assert.equal(checks,6);
 scoped=false;[status,value]=await read();assert.equal(status,403);assert.equal(value.order,undefined);
+// Zona comercial y telefono: solo con coincidencia exacta y unica por nombre; nunca se devuelve el maestro.
+scoped=true;
+const m=(n,phone,extra={})=>({id:String(n),eTag:'m',fields:{Title:'CLIENTE SINTÉTICO',CELULAR:phone,...extra}});
+master=[m(1,'987 654 321')];[status,value]=await read();assert.equal(status,200);assert.equal(value.order.zone,'SJL');assert.equal(value.order.customer_phone,'987 654 321');assert.equal(JSON.stringify(value).includes('CELULAR'),false);
+master=[m(1,'987654321'),m(2,'911111111')];[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);
+master=[];[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);
+master=[{...m(1,'999999999'),fields:{Title:'OTRO CLIENTE',CELULAR:'999999999'}}];[status,value]=await read();assert.equal(value.order.customer_phone,null);
+master=[m(1,'no es un telefono')];[status,value]=await read();assert.equal(value.order.customer_phone,null);
+master=new Error('rechazado');[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);assert.equal(value.order.lines[0].male_quantity,3);
+master=[m(1,'987654321',{Otro:'x'})];[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

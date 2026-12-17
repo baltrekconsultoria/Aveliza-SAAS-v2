@@ -230,6 +230,31 @@ do $$declare got text; begin
  raise notice 'EVAL_SHARED_READ_PASS %',got;
 end$$;
 
+-- Registros por trailer en jornada compartida (20261217110000): sin la ruta T1, el miembro no lee la sesion.
+truncate public.results;
+\ir ../../supabase/candidates/20261217110000_f2_evaluation_trailer_route_scope.sql
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{trailerEvents}','[{"type":"guide","routeId":"a1000000-0000-4000-8000-000000000001"}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '1_ruta_propia',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
+reset role; reset session authorization;
+alter table f2_eval_private.session_current disable trigger user;
+update f2_eval_private.session_current set payload=jsonb_set(public.p('[]'),'{trailerEvents}','[{"type":"guide","routeId":"a1000000-0000-4000-8000-0000000000ff"}]') where actor='70000000-0000-4000-8000-000000000001';
+alter table f2_eval_private.session_current enable trigger user;
+set session authorization authenticator; set role authenticated;
+insert into public.results select '2_ruta_ajena',public.t_member(null,0);
+reset role; reset session authorization;
+\ir ../../supabase/candidates/20261217110000_f2_evaluation_trailer_route_scope.rollback.sql
+set session authorization authenticator; set role authenticated;
+insert into public.results select '3_retirado',case when public.t_member(null,0)~'^[0-9]+$' then 'OK' else 'NO' end;
+reset role; reset session authorization;
+do $$declare got text; begin
+ select string_agg(k||'='||v,' ' order by k) into got from public.results;
+ if got<>'1_ruta_propia=OK 2_ruta_ajena=EVAL_DENIED 3_retirado=OK' then raise exception 'EVAL_TRAILER_ROUTE_FAIL %',got; end if;
+ raise notice 'EVAL_TRAILER_ROUTE_PASS %',got;
+end$$;
+
 -- Funciones T2, inventario apagado/encendido y jornadas reales (20261216260000-280000) sobre estructuras t2 simuladas.
 reset role; reset session authorization;
 create schema t2;

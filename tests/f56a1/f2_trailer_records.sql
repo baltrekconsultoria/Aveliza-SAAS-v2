@@ -1,6 +1,13 @@
--- Registros por trailer (20261217100000): solo se agregan y un trailer cerrado no admite mas. Aisla este disparador.
+-- Registros por trailer (20261217100000): solo se agregan, bien formados, y un trailer cerrado no admite mas.
 reset role; reset session authorization;
+create table public.before_install as select actor,day,revision,md5(payload::text) h from f2_eval_private.session_current;
 \ir ../../supabase/candidates/20261217100000_f2_evaluation_trailer_records.sql
+do $$begin
+ if exists(select 1 from f2_eval_private.session_current s full join public.before_install b on b.actor=s.actor and b.day=s.day
+   where s.revision is distinct from b.revision or md5(s.payload::text) is distinct from b.h) then raise exception 'EVAL_TRAILER_INSTALL_CHANGED_ROWS'; end if;
+ raise notice 'EVAL_TRAILER_INSTALL_PRESERVES_PASS';
+end$$;
+drop table public.before_install;
 alter table f2_eval_private.session_current disable trigger user;
 alter table f2_eval_private.session_current enable trigger f2_eval_trailer_records;
 create function public.t_trailer(events jsonb) returns text language plpgsql as $$
@@ -12,22 +19,36 @@ begin
 exception when check_violation then return sqlerrm;
 end$$;
 do $$
-declare a jsonb:='{"type":"received","routeId":"r1"}'; c jsonb:='{"type":"close","routeId":"r1"}'; b jsonb:='{"type":"guide","routeId":"r2"}'; got text;
+declare
+ a jsonb:='{"type":"received","routeId":"r1","route":"R-1","at":"t","by":"u","reason":"","lines":[{"product":"P","crates":5}]}';
+ m jsonb:='{"type":"mix","routeId":"r1","route":"R-1","at":"t","product":"P","mix":[{"type":"JA","crates":3},{"type":"BA","crates":null}]}';
+ c jsonb:='{"type":"close","routeId":"r1","route":"R-1","at":"t","supplier":"S","plate":"X","driver":"D","guide":{"number":"","grossKg":null,"netKg":null},"lines":[{"product":"P","programmed":5,"declared":0,"received":5,"mix":[],"density":8,"priceCategory":null}]}';
+ b jsonb:='{"type":"guide","routeId":"r2","route":"R-2","at":"t","number":"7","grossKg":4.5,"netKg":null}';
+ got text; bad jsonb; n int:=0;
 begin
  got:=concat_ws(' ',
-  public.t_trailer(jsonb_build_array(a)),
-  public.t_trailer(jsonb_build_array(a,c)),
-  public.t_trailer(jsonb_build_array(a,c,b)),
-  public.t_trailer(jsonb_build_array(a,c,b,a)),
-  public.t_trailer(jsonb_build_array(a,c,b,c)),
-  public.t_trailer(jsonb_build_array(c,a,b)),
-  public.t_trailer(jsonb_build_array(a,c)),
+  public.t_trailer(jsonb_build_array(a,m)),
+  public.t_trailer(jsonb_build_array(a,m,c)),
+  public.t_trailer(jsonb_build_array(a,m,c,b)),
+  public.t_trailer(jsonb_build_array(a,m,c,b,a)),
+  public.t_trailer(jsonb_build_array(a,m,c,b,c)),
+  public.t_trailer(jsonb_build_array(c,a,m,b)),
+  public.t_trailer(jsonb_build_array(a,m,c)),
   public.t_trailer(null),
-  public.t_trailer('{}'::jsonb),
-  public.t_trailer(jsonb_build_array(a,c,b,'{"type":"reopen","routeId":"r3"}'::jsonb)));
- if got<>'OK OK OK EVAL_TRAILER_CLOSED EVAL_TRAILER_CLOSED EVAL_TRAILER_HISTORY EVAL_TRAILER_HISTORY EVAL_TRAILER_HISTORY EVAL_TRAILER EVAL_TRAILER' then
+  public.t_trailer('{}'::jsonb));
+ if got<>'OK OK OK EVAL_TRAILER_CLOSED EVAL_TRAILER_CLOSED EVAL_TRAILER_HISTORY EVAL_TRAILER_HISTORY EVAL_TRAILER_HISTORY EVAL_TRAILER' then
   raise exception 'EVAL_TRAILER_FAIL %',got; end if;
- raise notice 'EVAL_TRAILER_PASS %',got;
+ foreach bad in array array[
+  b-'routeId', b-'route', b-'at', b||'{"type":"reopen"}', b||'{"by":""}', b-'netKg', b||'{"grossKg":-1}', b||'{"netKg":"3"}', b||'{"number":7}',
+  a-'reason', a||'{"lines":[]}', a||'{"lines":[{"product":"P","crates":-1}]}', a||'{"lines":[{"product":"P","crates":1.5}]}', a||'{"lines":[{"crates":1}]}',
+  m-'product', m||'{"mix":[{"type":"JA"}]}', m||'{"mix":{}}', c-'guide', c||'{"supplier":null}', c||'{"lines":[{"product":"P","declared":0,"received":5,"mix":[]}]}',
+  '"texto"'::jsonb ] loop
+  bad:=case when jsonb_typeof(bad)='object' and bad?'routeId' then bad||'{"routeId":"r9"}' else bad end;
+  n:=n+1;
+  got:=public.t_trailer(jsonb_build_array(a,m,c,b,bad));
+  if got<>'EVAL_TRAILER' then raise exception 'EVAL_TRAILER_SHAPE_FAIL caso % %',n,got; end if;
+ end loop;
+ raise notice 'EVAL_TRAILER_PASS % casos mal formados rechazados',n;
 end$$;
 drop function public.t_trailer(jsonb);
 -- El procedimiento de comprobacion posterior a la instalacion termina en error a proposito y no deja nada.
@@ -45,6 +66,7 @@ end$$;
 \ir ../../supabase/candidates/20261217100000_f2_evaluation_trailer_records.rollback.sql
 alter table f2_eval_private.session_current enable trigger user;
 do $$begin
- if to_regprocedure('f2_eval_private.trailer_records_trigger()') is not null then raise exception 'EVAL_TRAILER_ROLLBACK_FAIL'; end if;
+ if to_regprocedure('f2_eval_private.trailer_records_trigger()') is not null or to_regprocedure('f2_eval_private.trailer_event_valid(jsonb)') is not null then
+  raise exception 'EVAL_TRAILER_ROLLBACK_FAIL'; end if;
  raise notice 'EVAL_TRAILER_ROLLBACK_PASS';
 end$$;

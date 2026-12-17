@@ -69,7 +69,7 @@ create policy site_weighing_points_write on public.site_weighing_points for all 
 create policy site_commercial_zones_write on public.site_commercial_zones for all to authenticated using((select public.is_admin())) with check((select public.is_admin()));
 create policy site_users_write on public.site_users for all to authenticated using((select public.is_admin())) with check((select public.is_admin()));
 
-revoke all on public.sites,public.site_destinations,public.site_users,public.site_weighing_points from public,anon,authenticated;
-grant select,insert,update on public.sites,public.site_destinations,public.site_users,public.site_weighing_points to authenticated;
+revoke all on public.sites,public.site_destinations,public.site_users,public.site_weighing_points,public.site_commercial_zones from public,anon,authenticated;
+grant select,insert,update on public.sites,public.site_destinations,public.site_users,public.site_weighing_points,public.site_commercial_zones to authenticated;
 
 commit;

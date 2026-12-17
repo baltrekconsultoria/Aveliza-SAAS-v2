@@ -10,7 +10,9 @@
 
 **Revisión visual (navegador, datos sintéticos, 768×1024):** arrastre de pedidos, teclado, aplicar, guardar simulado y teclado de jabas funcionan. El arrastre se probó con puntero simulado, no con el dedo en una pantalla táctil.
 
-**Sede:** autorizado el desarrollo; falta que el responsable habilite en su terminal el dominio `protected_destructive_ops` de Control Rod (no habilitado). Resultado esperado el 01/12: las 5 rutas de Bambúes.
+**Sede (implementada, sin publicar):** `src/f2Live/sites.ts` lista las sedes y sus destinos; Tráileres y grilla muestran solo las rutas cuyo destino, leído con `t1_ro_route_supply_v1`, es Bambúes; las de otra sede se cuentan y las no verificadas se ocultan con aviso. Caso de 7 rutas → 5 probado con datos sintéticos en `f2DaySupply`; no verificado en la web. «Compras consolidadas» se rotula «todas las sedes» (su fuente no tiene destino). Sin selector ni sede por usuario (requiere tabla y permisos nuevos). Desarrollado con habilitación de Control Rod creada por el responsable, a revocar.
+
+**Hallazgo previo, no modificado:** la consulta de rutas T1 exige perfil `net09_viewer` (`intF037MinimalRoute`); con una cuenta `administrator` muestra «consulta no disponible» aunque `T1SupplyContext` admite ese perfil.
 
 **Teléfono y sede del pedido:** sin fuente conocida; hay que ver las columnas de `TBM_CLIENTE` y de la cabecera de pedidos en SharePoint con una sesión iniciada por el responsable.
 

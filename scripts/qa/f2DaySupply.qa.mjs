@@ -26,9 +26,11 @@ try{
   const n=Number(args.p_route_id.slice(-3));detailed.push(n);return {error:null,data:{id:args.p_route_id,code:'RT-'+n,status:'scheduled',version:1,purchaseCode:'P',purchaseStatus:null,supplier:'Proveedor '+n,vehicleId:null,vehicleCode:null,plate:null,trailer:null,commercialVersion:1,syncedCommercialVersion:1,sourceCommercialVersion:1,lines:[{id:id(n+1000),productCode:'S',product:'Producto',assigned:n,actual:null,density:10}],linesHasMore:false}};};
  supabase.rpc=(name,args)=>name==='t1_ro_route_supply_v1'?supplyOf(args.p_route_id):seven(name,args);
  placeOf=route=>route===id(549)?'4c51e740-09b9-44eb-949b-62c49dac861c':route===id(552)?'65099a37-ad55-464e-a7f8-9d18ba1a1187':bambues;
- const mount=async()=>{root=createRoot(document.getElementById('root'));await act(async()=>{root.render(React.createElement(T1SupplyContext,{actor,role:'net09_viewer',date:'2026-12-01',onRows:r=>{supplied=r;}}));await new Promise(r=>setTimeout(r,60));});};
+ let who='net09_viewer';const mount=async()=>{root=createRoot(document.getElementById('root'));await act(async()=>{root.render(React.createElement(T1SupplyContext,{actor,role:who,date:'2026-12-01',onRows:r=>{supplied=r;}}));await new Promise(r=>setTimeout(r,60));});};
  await mount();assert.deepEqual(supplied.map(r=>r.route),['RT-546','RT-547','RT-548','RT-550','RT-551']);assert.deepEqual(detailed,[546,547,548,550,551]);
  assert.match(document.body.textContent,/Sede Bambúes · 5 rutas visibles/);assert.match(document.body.textContent,/2 ruta\(s\) con destino a otra sede/);
+ // Un administrador con concesiones lee las mismas rutas: el servidor decide por concesión, no por perfil.
+ await act(async()=>root.unmount());who='administrator';detailed=[];await mount();assert.deepEqual(supplied.map(r=>r.route),['RT-546','RT-547','RT-548','RT-550','RT-551']);who='net09_viewer';
  await act(async()=>root.unmount());placeOf=route=>route===id(546)?undefined:route===id(547)?null:bambues;detailed=[];await mount();
  assert.deepEqual(detailed,[548,549,550,551,552]);assert.match(document.body.textContent,/2 ruta\(s\) sin destino verificado, ocultas/);
  console.log('F2_DAY_SUPPLY_PASS: date cancellation, strict candidates, authorized T1 and sign-out');

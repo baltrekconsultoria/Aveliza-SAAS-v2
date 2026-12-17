@@ -4,7 +4,9 @@
 
 **Prioridad (reunión funcional del 17/12):** avanzar pantalla por pantalla, con persistencia, antes de la siguiente. La grilla de ventas no se modifica sin revisar antes esta pantalla. Jornadas reales, distribución T2 e inventario se conservan sin ampliarse.
 
-**Implementado y probado (`b2c3f03`, CI 50086263462), no publicado:**
+**Publicado el 17/12:** web `b2c3f03ecd4f04388d2924256ac7e30d34712c45` (CI 50086263462), verificada archivo por archivo contra su manifiesto; balanza física desactivada; sin cambios de base ni permisos.
+
+**Contenido:**
 - Rutas T1 programadas, sin las anuladas. «Declarado en granja» sale solo del registro del chofer en T1; sin registro es cero.
 - «Recibido en local» por producto y diferencia recibido − declarado; lo programado y lo declarado no se reescriben. Corregir pide motivo.
 - Jabas por tipo, con cantidad o sin ella. Guía por tráiler (número, bruto y neto, opcionales).
@@ -18,7 +20,16 @@
 - Al 17/12 no había cargas registradas por choferes en rutas de diciembre: «Declarado en granja» se verá en cero.
 - El panel «Recepción al descargar y merma de traslado» se conserva: además de la guía tiene pesaje, cruce directo y merma. Pendiente que Roberto confirme si se retira.
 
-**Siguiente paso:** revisión con Roberto. Con autorización: publicar la web y, según se decida, instalar `20261217100000` y compartir la jornada.
+**Corrección preparada, no publicada (`9ae8e46`, CI 50090928323):** en `b2c3f03` la fecha queda bloqueada tras el primer registro (se libera al recargar). La corrección permite cambiar de jornada solo cuando lo visible coincide con lo guardado.
+
+**Efecto fuera de la pantalla:** no cambió el código de la grilla, pero sus cantidades de abastecimiento usan lo recibido en local cuando ya está registrado (antes, la carga ajustada).
+
+**Prueba real pendiente (responsable):** jornada 01/12; en un tráiler, jabas (un tipo con cantidad y otro sin ella), recepción y guía con un peso vacío; esperar «Copia de evaluación guardada», recargar y comparar. Cerrar solo un tráiler que pueda quedar cerrado: no hay reapertura.
+
+**Candidato `20261217100000`, listo para instalación controlada (no instalado):**
+- Comprobado en solo lectura el 17/12: no existe en la base; la tabla es de `f2_eval_executor`; el instalador es miembro sin `set` ni herencia abiertos; una sesión, sin `trailerEvents` (no afecta datos existentes).
+- Instalar el archivo completo en una transacción. Después: existe el disparador `f2_eval_trailer_records`, el instalador queda sin `set`/herencia y la revisión de la sesión no cambió.
+- Retiro: `20261217100000_f2_evaluation_trailer_records.rollback.sql`; no modifica sesiones.
 
 ## Checkpoint 16/12/2026, noche (Lima) — T2 pendiente de instalación
 

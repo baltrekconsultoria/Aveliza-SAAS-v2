@@ -1,6 +1,26 @@
 # Continuidad por frente
 
-## Checkpoint 16/12/2026, noche (Lima) — estado vigente
+## Checkpoint 17/12/2026 (Lima) — estado vigente: Tráileres programados
+
+**Prioridad (reunión funcional del 17/12):** avanzar pantalla por pantalla, con persistencia, antes de la siguiente. La grilla de ventas no se modifica sin revisar antes esta pantalla. Jornadas reales, distribución T2 e inventario se conservan sin ampliarse.
+
+**Implementado y probado (`b2c3f03`, CI 50086263462), no publicado:**
+- Rutas T1 programadas, sin las anuladas. «Declarado en granja» sale solo del registro del chofer en T1; sin registro es cero.
+- «Recibido en local» por producto y diferencia recibido − declarado; lo programado y lo declarado no se reescriben. Corregir pide motivo.
+- Jabas por tipo, con cantidad o sin ella. Guía por tráiler (número, bruto y neto, opcionales).
+- Abierto/cerrado con filtro. El cerrado conserva lo confirmado aunque T1 cambie; no hay reapertura.
+- Persiste en la sesión de evaluación (`trailerEvents`, solo se agrega; sin migración). La pantalla recupera al entrar y guarda cada registro; no reemplaza registros guardados que no tenga cargados.
+- Retirado de la pantalla «Saldos entre jornadas»; «Distribución de la jornada» queda oculta (`VITE_F2_DAY_ASSIGNMENTS`). La lógica se conserva.
+
+**Límites vigentes:**
+- La protección de un tráiler cerrado está en la pantalla. La del servidor es el candidato `20261217100000`, probado en CI y **no instalado**.
+- «Otro usuario autorizado» no ve la misma información todavía: requiere compartir la jornada (`day_members`), que es un permiso real no concedido.
+- Al 17/12 no había cargas registradas por choferes en rutas de diciembre: «Declarado en granja» se verá en cero.
+- El panel «Recepción al descargar y merma de traslado» se conserva: además de la guía tiene pesaje, cruce directo y merma. Pendiente que Roberto confirme si se retira.
+
+**Siguiente paso:** revisión con Roberto. Con autorización: publicar la web y, según se decida, instalar `20261217100000` y compartir la jornada.
+
+## Checkpoint 16/12/2026, noche (Lima) — T2 pendiente de instalación
 
 **Incremento T2 certificado:** `ed65e56fcdea378dfdb1f92a3fe9ab78b51470e2`, CI 49932592537 aprobada, **pendiente de instalación y despliegue**. Posterior a ese SHA solo hay texto de interfaz y este HANDOFF.
 

@@ -65,6 +65,13 @@ do $$begin
    where r.rolname='f2_eval_executor' and u.rolname=current_user and (m.set_option or m.inherit_option)) then raise exception 'EVAL_TRAILER_VERIFY_ROLE_OPEN'; end if;
  raise notice 'EVAL_TRAILER_VERIFY_PASS';
 end$$;
+-- Registros tal como los genera la pantalla (salida de scripts/qa/f2Operations.qa.mjs): el servidor debe aceptarlos.
+do $$
+declare events jsonb:='[{"routeId":"rt","route":"RT-1","at":"2026-12-17T16:48:47.783Z","by":"u-1","type":"received","lines":[{"product":"PROD-006 · Pollo Hembra","crates":96},{"product":"PROD-005 · Pollo Macho","crates":38}],"reason":""},{"routeId":"rt","route":"RT-1","at":"2026-12-17T16:48:47.924Z","by":"u-1","type":"mix","product":"PROD-006 · Pollo Hembra","mix":[{"type":"JC","crates":50},{"type":"M","crates":null}]},{"routeId":"rt","route":"RT-1","at":"2026-12-17T16:48:47.985Z","by":"u-1","type":"guide","number":"G-001","grossKg":null,"netKg":null},{"routeId":"rt","route":"RT-1","at":"2026-12-17T16:48:48.043Z","by":"u-1","type":"close","supplier":"PROV","plate":"ABC-123","driver":"sin dato","guide":{"number":"G-001","grossKg":5200.5,"netKg":4100},"lines":[{"product":"PROD-006 · Pollo Hembra","programmed":100,"declared":96,"received":90,"mix":[{"type":"JC","crates":50},{"type":"M","crates":null}],"density":8,"priceCategory":null},{"product":"PROD-005 · Pollo Macho","programmed":40,"declared":0,"received":38,"mix":[],"density":7,"priceCategory":null}]}]';
+begin
+ if (select bool_and(f2_eval_private.trailer_event_valid(e)) from jsonb_array_elements(events) e) is distinct from true then raise exception 'EVAL_TRAILER_CLIENT_SHAPE_FAIL'; end if;
+ raise notice 'EVAL_TRAILER_CLIENT_SHAPE_PASS';
+end$$;
 \ir ../../supabase/candidates/20261217100000_f2_evaluation_trailer_records.rollback.sql
 alter table f2_eval_private.session_current enable trigger user;
 do $$begin

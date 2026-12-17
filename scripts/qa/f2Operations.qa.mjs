@@ -49,7 +49,7 @@ try{
   {id:'l-m',routeId:'rt',route:'RT-1',supplier:'PROV',product:cockP,crates:40,storedActualCrates:0,density:7,plate:'ABC-123',trailer:null},
   {id:'x',routeId:'rt2',route:'RT-2',supplier:'OTRO',product:cockP,crates:5,density:7,plate:'ZZZ-999',trailer:null},
   {id:'c',routeId:'rt3',route:'RT-3',supplier:'ANULADO',product:cockP,crates:5,density:7,plate:'NNN-000',routeStatus:'cancelled',trailer:null}];
- let events=[];const paint=async()=>act(async()=>root.render(React.createElement(TrailerSchedule,{rows:supply,events,actor:'u-1',onChange:n=>{events=n;},used:(id,p)=>id==='l-h'&&p===henP?60:0})));
+ let events=[],cwr=false;const paint=async()=>act(async()=>root.render(React.createElement(TrailerSchedule,{rows:supply,events,actor:'u-1',closeWithoutReception:cwr,onChange:n=>{events=n;},used:(id,p)=>id==='l-h'&&p===henP?60:0})));
  const tap=async label=>{const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===label);assert.ok(b,label);assert.ok(!b.disabled,label);await act(async()=>b.click());await paint();};
  const trailer=route=>document.querySelector('article[aria-label^="Tráiler '+route+' "]');
  const row=(route,product)=>[...trailer(route).querySelectorAll('tbody tr')].find(tr=>tr.children[2].textContent===product);
@@ -71,6 +71,10 @@ try{
  await set('Peso bruto de guía','');await set('Número de guía','G-001');await tap('Guardar guía');assert.match(trailer('RT-1').textContent,/Guía G-001 · bruto — kg · neto — kg/);
  await tap('Guía RT-1');await set('Peso bruto de guía','5200,5');await set('Peso neto de guía','4100');await tap('Guardar guía');assert.match(trailer('RT-1').textContent,/bruto 5200\.5 kg · neto 4100 kg/);
  await tap('Cerrar tráiler RT-2');assert.ok([...document.querySelectorAll('button')].find(x=>x.textContent==='Confirmar cierre').disabled);await tap('Cerrar tráiler RT-2');
+ // Decisión funcional 17/12: con el indicador, se cierra sin recepción tras una advertencia; no se copia lo programado.
+ cwr=true;await paint();await tap('Cerrar tráiler RT-2');assert.match(text(),/ADVERTENCIA: este tráiler no tiene recepción registrada/);
+ const noReception=[...document.querySelectorAll('button')].find(x=>x.textContent==='Cerrar sin recepción');assert.ok(noReception&&!noReception.disabled);await tap('Cerrar sin recepción');
+ const rt2=events.find(e=>e.type==='close'&&e.route==='RT-2');assert.ok(rt2&&rt2.lines.every(l=>l.received===null),'cierre sin recepción');assert.match(trailer('RT-2').textContent,/Cerrado/);cwr=false;await paint();
  await tap('Cerrar tráiler RT-1');await tap('Confirmar cierre');
  assert.match(trailer('RT-1').textContent,/Cerrado/);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Registrar recepción"]'),null);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Configurar jabas"]'),null);assert.equal(trailer('RT-1').querySelector('button[aria-label^="Guía"]'),null);
  // Cerrado: una consulta posterior de T1 no cambia lo conservado, ni aunque la ruta deje de venir.

@@ -375,3 +375,4 @@ do $$begin
 end$$;
 \ir f2_trailer_records.sql
 \ir f2_sex_redistribution.sql
+\ir f2_trailer_close_without_reception.sql

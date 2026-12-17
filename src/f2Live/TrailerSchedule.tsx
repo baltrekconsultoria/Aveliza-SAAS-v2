@@ -19,10 +19,10 @@ const cancelled=(row:PurchaseRow)=>row.routeStatus==='cancelled'||row.routeStatu
 type Filter='all'|'open'|'closed';
 /** Con `sync`, un registro solo cuenta como guardado cuando el servidor lo confirmó. */
 type Saving={sync?:TrailerSync;discarded?:readonly TrailerEvent[];onRecover?:()=>void;onDiscard?:(routeId:string)=>void};
-type Props={rows:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:(next:TrailerEvent[])=>void;used?:UsedCrates;actor?:string;earlier?:readonly LoadAdjustment[]}&Saving;
+type Props={rows:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:(next:TrailerEvent[])=>void;used?:UsedCrates;actor?:string;earlier?:readonly LoadAdjustment[];closeWithoutReception?:boolean}&Saving;
 const confirmedClose=(events:readonly TrailerEvent[],closed:TrailerEvent|null,sync?:TrailerSync)=>!!closed&&(!sync||events.indexOf(closed)<sync.stored);
 
-export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[],sync,discarded,onRecover,onDiscard}:Props){
+export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[],closeWithoutReception=false,sync,discarded,onRecover,onDiscard}:Props){
  const [search,setSearch]=useState(''),[filter,setFilter]=useState<Filter>('all');
  const byRoute=new Map<string,PurchaseRow[]>();
  for(const row of rows)if(!cancelled(row)){const key=row.routeId??row.route;byRoute.set(key,[...(byRoute.get(key)??[]),row]);}
@@ -38,7 +38,7 @@ export function TrailerSchedule({rows,events,onChange,used=()=>0,actor,earlier=[
    <label className="block grow">Buscar <input aria-label="Buscar placa, ruta o proveedor" className={input+' w-full max-w-md'} placeholder="Buscar placa, ruta o proveedor" value={search} onChange={e=>setSearch(e.target.value)}/></label>
    <label>Estado <select aria-label="Estado del tráiler" className={input} value={filter} onChange={e=>setFilter(e.target.value as Filter)}><option value="all">Todos ({trailers.length})</option><option value="open">Abiertos ({trailers.length-closedCount})</option><option value="closed">Cerrados ({closedCount})</option></select></label>
   </div>
-  {trailers.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ningún tráiler coincide con el filtro.</p>:shown.map(t=><Trailer key={t.key} routeId={t.key} rows={t.own} catalog={rows} events={events} onChange={onChange} used={used} actor={actor} earlier={earlier} sync={sync} discarded={discarded} onRecover={onRecover} onDiscard={onDiscard}/>)}
+  {trailers.length===0?<p>No hay rutas T1 visibles para esta jornada.</p>:shown.length===0?<p>Ningún tráiler coincide con el filtro.</p>:shown.map(t=><Trailer key={t.key} routeId={t.key} rows={t.own} catalog={rows} events={events} onChange={onChange} used={used} actor={actor} earlier={earlier} closeWithoutReception={closeWithoutReception} sync={sync} discarded={discarded} onRecover={onRecover} onDiscard={onDiscard}/>)}
  </section>;
 }
 
@@ -46,7 +46,7 @@ type ReceiveDraft={product:string;crates:string;added:boolean};
 type MixDraft={type:string;crates:string};
 type Panel=''|'receive'|'guide'|'close'|'history'|{product:string};
 
-function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,discarded=[],onRecover,onDiscard}:{key?:string;routeId:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:Props['onChange'];used:UsedCrates;actor?:string;earlier:readonly LoadAdjustment[]}&Saving){
+function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,closeWithoutReception=false,sync,discarded=[],onRecover,onDiscard}:{key?:string;routeId:string;rows:readonly PurchaseRow[];catalog:readonly PurchaseRow[];events:readonly TrailerEvent[];onChange:Props['onChange'];used:UsedCrates;actor?:string;earlier:readonly LoadAdjustment[];closeWithoutReception?:boolean}&Saving){
  const [padLine,setPadLine]=useState<number|null>(null);
  const state=trailerState(events,routeId),closed=state.closed,first=rows[0],closeSaved=confirmedClose(events,closed,sync);
  const unsaved=sync?state.history.filter(e=>events.indexOf(e)>=sync.stored):[],failed=sync?.failed??'',lost=discarded.filter(e=>e.routeId===routeId);
@@ -86,9 +86,9 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
  }
  const pending=lines.some(l=>l.received===null);
  function close(){
-  if(pending){setNotice('Registre primero la recepción en local de todos los productos.');return;}
+  if(pending&&!closeWithoutReception){setNotice('Registre primero la recepción en local de todos los productos.');return;}
   append({...stamp(),type:'close',supplier,plate,driver,guide:state.guide??{number:'',grossKg:null,netKg:null},
-   lines:lines.map(l=>({product:l.product,programmed:l.programmed,declared:l.declared,received:l.received as number,mix:l.mix.map(c=>({type:c.type,crates:c.crates})),density:l.density,priceCategory:l.priceCategory}))},'Tráiler cerrado.');
+   lines:lines.map(l=>({product:l.product,programmed:l.programmed,declared:l.declared,received:l.received,mix:l.mix.map(c=>({type:c.type,crates:c.crates})),density:l.density,priceCategory:l.priceCategory}))},'Tráiler cerrado.');
  }
  const setLine=(i:number,part:Partial<ReceiveDraft>)=>setReceive(x=>x.map((l,j)=>j===i?{...l,...part}:l));
  const who=(by?:string)=>by?(by===actor?'usted':by.slice(0,8)):'sin registrar';
@@ -106,8 +106,8 @@ function Trailer({routeId,rows,catalog,events,onChange,used,actor,earlier,sync,d
   {/* La confirmación va junto al botón: abrirla no bloquea nada todavía. */}
   {panel==='close'&&!closed&&<div aria-label="Cerrar tráiler" role="group" className="space-y-2 border-b-2 border-blue-700 bg-blue-50 p-2">
    <h4 className="text-base font-bold">Confirmar recepción y cerrar · {title}</h4>
-   <p className="font-semibold">{pending?'NO SE PUEDE CERRAR TODAVÍA: falta registrar la recepción en local ('+lines.filter(l=>l.received===null).map(l=>shortProduct(l.product)).join(', ')+'). El tráiler sigue abierto.':'El tráiler sigue abierto hasta pulsar «Confirmar cierre». Después, recepción, jabas y guía quedan bloqueadas y no hay reapertura.'}</p>
-   <div className="flex flex-wrap gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button>{pending&&<button type="button" className={primary+' flex-1'} onClick={openReceive}>Registrar la recepción faltante</button>}<button type="button" className={primary+' flex-1 disabled:opacity-40'} disabled={pending} onClick={close}>Confirmar cierre</button></div>
+   <p className="font-semibold">{pending?(closeWithoutReception?'ADVERTENCIA: este tráiler no tiene recepción registrada en local ('+lines.filter(l=>l.received===null).map(l=>shortProduct(l.product)).join(', ')+'). Puede cerrarse sin ella: quedará «sin recepción», no se copiarán las cantidades programadas y después no podrá registrarse. Sigue abierto hasta pulsar el botón.':'NO SE PUEDE CERRAR TODAVÍA: falta registrar la recepción en local ('+lines.filter(l=>l.received===null).map(l=>shortProduct(l.product)).join(', ')+'). El tráiler sigue abierto.'):'El tráiler sigue abierto hasta pulsar «Confirmar cierre». Después, recepción, jabas y guía quedan bloqueadas y no hay reapertura.'}</p>
+   <div className="flex flex-wrap gap-2"><button type="button" className={button+' flex-1'} onClick={()=>setPanel('')}>Cancelar</button>{pending&&<button type="button" className={primary+' flex-1'} onClick={openReceive}>Registrar la recepción faltante</button>}<button type="button" className={primary+' flex-1 disabled:opacity-40'} disabled={pending&&!closeWithoutReception} onClick={close}>{pending&&closeWithoutReception?'Cerrar sin recepción':'Confirmar cierre'}</button></div>
   </div>}
   {closeSaved&&<p className="border-b border-zinc-700 bg-zinc-200 p-2 text-center font-bold">Tráiler cerrado: recepción, jabas y guía bloqueadas.</p>}
   {unsaved.length>0&&<div role={failed?'alert':'status'} className={'space-y-1 border-b p-2 '+(failed?'border-red-700 bg-red-50 text-red-950':'border-amber-500 bg-amber-50')}>

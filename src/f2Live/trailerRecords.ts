@@ -7,7 +7,7 @@ import type {CrateMix} from './LoadAdjustments';
  */
 export type ReceivedLine={product:string;crates:number};
 export type Guide={number:string;grossKg:number|null;netKg:number|null};
-export type ClosedLine={product:string;programmed:number|null;declared:number;received:number;mix:CrateMix[];density:number|null;priceCategory:number|null};
+export type ClosedLine={product:string;programmed:number|null;declared:number;received:number|null;mix:CrateMix[];density:number|null;priceCategory:number|null};
 type Base={routeId:string;route:string;at:string;by?:string};
 export type TrailerEvent=Base&(
  {type:'received';lines:ReceivedLine[];reason:string}
@@ -34,7 +34,7 @@ export function parseTrailerEvents(raw:unknown):TrailerEvent[]|null{
   x.type==='received'?free(x.reason)&&list(x.lines,l=>uint(l.crates))
   :x.type==='mix'?text(x.product)&&isMix(x.mix)
   :x.type==='guide'?isGuide(x)
-  :x.type==='close'&&free(x.supplier)&&free(x.plate)&&free(x.driver)&&isGuide(x.guide)&&list(x.lines,l=>optional(l.programmed)&&uint(l.declared)&&uint(l.received)&&isMix(l.mix)&&optional(l.density)&&optional(l.priceCategory))));
+  :x.type==='close'&&free(x.supplier)&&free(x.plate)&&free(x.driver)&&isGuide(x.guide)&&list(x.lines,l=>optional(l.programmed)&&uint(l.declared)&&(l.received===null||uint(l.received))&&isMix(l.mix)&&optional(l.density)&&optional(l.priceCategory))));
  return valid?raw as TrailerEvent[]:null;
 }
 

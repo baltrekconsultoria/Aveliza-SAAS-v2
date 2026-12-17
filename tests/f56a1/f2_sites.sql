@@ -54,6 +54,15 @@ begin
  if public.t_as(op,$q$insert into public.sites(code,name) values('cusco','Cusco')$q$)<>'42501' then raise exception 'OPERATOR_CREATED_SITE'; end if;
  if public.t_as(op,format($q$insert into public.site_users values('%s','%s')$q$,other,s1))<>'42501' then raise exception 'OPERATOR_ASSIGNED'; end if;
  if public.t_as(op,format($q$insert into public.site_weighing_points values('BAL-09','%s')$q$,s1))<>'42501' then raise exception 'OPERATOR_SCALE'; end if;
+ -- Homologacion comercial (Bambues = ATE, BAMBUES, BRASA, SJL): el administrador la configura; una zona pertenece a una sola sede;
+ -- el valor vacio no se asigna; el operativo solo la lee y no la cambia.
+ got:=public.t_as(adm,format($q$insert into public.site_commercial_zones(zone_value,site_id) values('ATE','%s'),('BAMBUES','%s'),('BRASA','%s'),('SJL','%s'),('ICA','%s')$q$,s1,s1,s1,s1,s2));
+ if got<>'OK' then raise exception 'ADMIN_ZONES %',got; end if;
+ if public.t_as(adm,format($q$insert into public.site_commercial_zones values('ATE','%s')$q$,s2))<>'23505' then raise exception 'ZONE_TWICE'; end if;
+ if public.t_as(adm,format($q$insert into public.site_commercial_zones values('','%s')$q$,s1))<>'23514' then raise exception 'ZONE_EMPTY'; end if;
+ if public.t_as(adm,format($q$insert into public.site_commercial_zones values('sjl','%s')$q$,s1))<>'23514' then raise exception 'ZONE_NOT_NORMALIZED'; end if;
+ if public.t_count(op,'public.site_commercial_zones')<>4 or public.t_count(adm,'public.site_commercial_zones')<>5 then raise exception 'ZONE_SCOPE'; end if;
+ if public.t_as(op,format($q$insert into public.site_commercial_zones values('TRAPICHE','%s')$q$,s1))<>'42501' then raise exception 'OPERATOR_ZONE'; end if;
  -- Sin sesion no se lee nada.
  if public.t_as('00000000-0000-4000-8000-000000000000','select count(*) from public.sites')<>'OK' or public.t_count('00000000-0000-4000-8000-000000000000','public.sites')<>0 then raise exception 'ANON_SCOPE'; end if;
  raise notice 'SITES_PASS';

@@ -36,7 +36,18 @@ try{
  assert.equal(q('UNO Pollo · PROV H'),null);flex=true;await paint();
  const set=async(label,value)=>{const input=q(label);assert.ok(input,label);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}))});await paint();};
  await set('UNO Pollo · PROV H','3');assert.equal(q('UNO Pollo · PROV H').value,'3');
- await set('UNO Pollo · PROV H','4');assert.match(document.body.textContent,/entre M y H/);assert.equal(q('UNO Pollo · PROV H').value,'3');assert.equal(orders[0].lines[0].female_quantity,null);
+ // Superar el total M+H pedido: alerta y confirmación; sin confirmar no cambia nada.
+ await set('UNO Pollo · PROV H','4');assert.match(q('Confirmar cambio del total').textContent,/ALERTA: el total M\+H .* pasaría de 10 \(pedido\) a 11 \(\+1\)/);
+ assert.equal(q('UNO Pollo · PROV H').value,'3');assert.equal(grid.confirmed,undefined);
+ await click(button('Cancelar'));assert.equal(q('Confirmar cambio del total'),null);assert.equal(q('UNO Pollo · PROV H').value,'3');assert.equal(grid.confirmed,undefined);
+ await set('UNO Pollo · PROV H','4');await click(button('Confirmar cambio de total'));
+ assert.equal(q('UNO Pollo · PROV H').value,'4');assert.equal(q('Confirmar cambio del total'),null);
+ assert.equal(grid.confirmed.length,1);assert.deepEqual({...grid.confirmed[0],at:'x'},{orderId:'1',lineId:'l1',original:10,modified:11,difference:1,by:'operador',at:'x'});
+ assert.deepEqual(parseGrid(grid),grid);assert.match(document.body.textContent,/Total M\+H alterado: pedido 10 → 11 \(\+1\)/);
+ assert.equal(orders[0].lines[0].female_quantity,null);assert.equal(orders[0].lines[0].male_quantity,10);
+ // Mismo total ya confirmado: no vuelve a preguntar. Volver al total pedido retira la alerta; una cantidad sin sentido se rechaza.
+ await set('UNO Pollo · PROV H','3');assert.equal(grid.confirmed,undefined);assert.equal(q('Confirmar cambio del total'),null);
+ await set('UNO Pollo · PROV H','a');assert.match(document.body.textContent,/número entero/);
  // Guardado: botón y estado según lo confirmado por el servidor.
  assert.equal(button('Guardar cambios').disabled,true);save={...save,dirty:true};await paint();await click(button('Guardar cambios'));assert.equal(saves,1);
  save={...save,failed:true,notice:'Motivo sintético.'};await paint();assert.match(q('Estado del guardado').textContent,/NO GUARDADO\. Motivo sintético/);

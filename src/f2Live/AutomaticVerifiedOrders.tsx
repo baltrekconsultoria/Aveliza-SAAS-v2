@@ -12,7 +12,7 @@ import {parseDateCandidates} from './dateCandidates';
 export {parseDateCandidates} from './dateCandidates';
 
 /** Session-only convenience reads; candidates are never treated as complete orders. */
-export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch}:{actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
+export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch}:{key?:string;actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
  const [progress,setProgress]=useState<Progress>(initial),[mode,setMode]=useState<'confirmed'|'presale'|'unknown'>('confirmed'),[attempt,setAttempt]=useState(0);
  const [pageCursor,setPageCursor]=useState<string|null>(null),[nextCursor,setNextCursor]=useState<string|null>(null),[hasMore,setHasMore]=useState(false),loadedIds=useRef(new Set<string>());
  const selectiveEnabled=import.meta.env.VITE_ENABLE_P07_SELECTIVE_READ==='true';

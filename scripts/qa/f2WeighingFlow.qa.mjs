@@ -88,6 +88,11 @@ try{
  await press('Cerrar tráiler');await click('Confirmar cierre');await act(async()=>{await wait(60)});assert.equal(saved.trailerEvents.at(-1).type,'close');
  // Al recargar y entrar a la pantalla se recupera solo, ya cerrado.
  await mount();await act(async()=>setView('purchases'));await setValue(document.querySelector('input[aria-label="Jornada operacional de tráilers"]'),day);await act(async()=>{await wait(120)});assert.match(text(),/Cerrado/);assert.match(text(),/Guía G-9/);
+ // Con todo guardado se puede cambiar de jornada: la otra empieza vacia y al volver se recupera lo mismo.
+ const dateInput=()=>document.querySelector('input[aria-label="Jornada operacional de tráilers"]');assert.equal(dateInput().disabled,false);
+ const events=JSON.stringify(saved.trailerEvents);
+ await setValue(dateInput(),'2026-12-02');await act(async()=>{await wait(60)});assert.doesNotMatch(text(),/Guía G-9/);assert.equal(JSON.stringify(saved.trailerEvents),events);
+ await setValue(dateInput(),day);await act(async()=>{await wait(150)});assert.match(text(),/Guía G-9/);assert.match(text(),/Cerrado/);assert.equal(JSON.stringify(saved.trailerEvents),events);
  await act(async()=>setView('weighing'));assert.match(text(),/Salida 2 · tráiler CAMION-QA/);
  // Zonas de entrega: agrupacion y asignacion del saldo de una zona completa
  await fresh({quantity:5,male_quantity:0,female_quantity:0});await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(900)});

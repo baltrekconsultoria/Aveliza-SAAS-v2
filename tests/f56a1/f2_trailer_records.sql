@@ -9,6 +9,8 @@ do $$begin
 end$$;
 drop table public.before_install;
 alter table f2_eval_private.session_current disable trigger user;
+-- Parte sin registros: otras pruebas anteriores dejan los suyos en esta sesion.
+update f2_eval_private.session_current set payload=payload-'trailerEvents';
 alter table f2_eval_private.session_current enable trigger f2_eval_trailer_records;
 create function public.t_trailer(events jsonb) returns text language plpgsql as $$
 begin

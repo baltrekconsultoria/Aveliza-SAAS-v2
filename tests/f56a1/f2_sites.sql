@@ -1,6 +1,9 @@
 -- Base desechable y datos sinteticos. Prueba del candidato 20261217300000: lectura por sede, escritura solo administrador.
 \set ON_ERROR_STOP 1
-create role authenticated nologin; create role anon nologin;
+do $$begin
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+end$$;
 create schema auth;
 create function auth.jwt() returns jsonb language sql stable as $$select nullif(current_setting('request.jwt.claims',true),'')::jsonb$$;
 create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;

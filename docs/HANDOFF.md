@@ -33,6 +33,8 @@
 
 **No ejecutado:** la ejecución del SQL fue rechazada y la base sigue igual (sin columna ni funciones nuevas; sesión sin cambios). Web sin publicar (`8589575`), confirmación apagada.
 
+**Certificado:** `7f1d752`, CI 50392031502, cuatro trabajos conformes. `ee35053` queda como checkpoint anterior. SQL definitivo pendiente de autorización: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `7f1d752`.
+
 **Antes de instalar:** las funciones instaladas coinciden con `20261216230000` (registro) y `20261217200000` sin comentarios (control), de modo que la reversión restaura el mismo comportamiento.
 
 **Defectos de `ee35053` reproducidos y corregidos:** 1) una asignación sin `units` desactivaba el control en unidades de toda la línea; 2) al confirmar, mezclar asignaciones con y sin `units` ignoraba lo declarado; 3) `f2_eval_line_densities` no comprobaba pedidos. **El SQL de `ee35053` no debe instalarse.**

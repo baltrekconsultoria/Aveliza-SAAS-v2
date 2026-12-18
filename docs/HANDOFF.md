@@ -45,7 +45,7 @@ Parte de `f1bbb82`. Nada instalado, desplegado, activado ni publicado.
 
 **Instalación (con autorización):** 1) `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` como `postgres`; 2) función Edge `f2-order-limits` (envía proveedor); 3) aplicación; 4) `VITE_F2_TRUCK_CONFIRM=true` y nueva publicación; 5) QA autenticado. **Reversión:** 1) indicador apagado y publicar; 2) aplicación anterior; 3) `f2-order-limits` anterior; 4) `…truck_confirmation.rollback.sql`. No borra sesiones; las confirmaciones quedan sin protección.
 
-**Validación:** ver commit de cierre; prueba SQL y tres carreras en PostgreSQL 18 local, reversión y suite de límites con y sin candidato; pruebas `f2*` de pantalla.
+**Certificado: `94e14a8`.** CI con PostgreSQL 17 en verde, cuatro trabajos ([ejecución 50384102935](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50384102935)): prueba SQL de confirmación, tres carreras, reversión y pruebas de pantalla. En local, además, suite de límites con y sin candidato (PostgreSQL 18). Sin prueba autenticada.
 
 ### AVZ-T2-08: decisiones funcionales de Roberto
 

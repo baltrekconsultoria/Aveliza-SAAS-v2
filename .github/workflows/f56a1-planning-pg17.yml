@@ -92,6 +92,12 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d order_limits -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_order_limits.sql
           createdb -h 127.0.0.1 -U postgres sites
           psql -h 127.0.0.1 -U postgres -d sites -X -v ON_ERROR_STOP=1 -f tests/f56a1/f2_sites.sql
+          dropdb -h 127.0.0.1 -U postgres order_limits
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres truck
+          psql -h 127.0.0.1 -U postgres -d truck -X -v ON_ERROR_STOP=1 -f tests/f56a1/f2_truck_confirmation.sql
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=truck bash tests/f56a1/truck_confirmation_race.sh
+          psql -h 127.0.0.1 -U postgres -d truck -X -v ON_ERROR_STOP=1 -f supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.rollback.sql
   transport:
     runs-on: ubuntu-latest
     steps:

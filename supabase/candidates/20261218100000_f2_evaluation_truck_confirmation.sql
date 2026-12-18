@@ -132,19 +132,23 @@ begin
  loop
   select * into lim from f2_eval_private.order_limits t where t.actor=me and t.day=new.day and t.order_id=k.o and t.line_id=k.l and t.expires_at>clock_timestamp();
   if not found then raise exception 'EVAL_ORDER_UNVERIFIED' using errcode='23514'; end if;
-  -- Gallinas y pavos con detalle en unidades: el saldo se controla en unidades y cada camion ocupa sus jabas completas.
-  if lim.divisor is not null and not exists(select 1 from jsonb_array_elements(new.payload->'plans') p
-      where p->>'orderId'=k.o and p->>'lineId'=k.l and jsonb_typeof(p->'units') is distinct from 'object') then
+  -- Linea con equivalencia: el saldo se controla en unidades de origen y cada camion ocupa sus jabas completas.
+  -- Toda asignacion nueva o modificada declara sus unidades; las guardadas antes sin ellas cuentan como sus jabas
+  -- llenas. Omitirlas nunca pasa al control por jabas.
+  if lim.divisor is not null then
    if exists(select 1 from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l and (
-       exists(select 1 from unnest(array['m','h','s']) part where jsonb_typeof(p->'units'->part) is distinct from 'number'
-         or (p->'units'->>part)::numeric<0 or trunc((p->'units'->>part)::numeric)<>(p->'units'->>part)::numeric)
-       or (p->>'crates')::numeric is distinct from ceil((p->'units'->>'m')::numeric/lim.divisor)+ceil((p->'units'->>'h')::numeric/lim.divisor)+ceil((p->'units'->>'s')::numeric/lim.divisor)
-       or coalesce((p->>'male')::numeric,0)<>ceil((p->'units'->>'m')::numeric/lim.divisor)
-       or coalesce((p->>'female')::numeric,0)<>ceil((p->'units'->>'h')::numeric/lim.divisor))) then
+       case when jsonb_typeof(p->'units')='object' then
+        exists(select 1 from unnest(array['m','h','s']) part where jsonb_typeof(p->'units'->part) is distinct from 'number'
+          or (p->'units'->>part)::numeric<0 or trunc((p->'units'->>part)::numeric)<>(p->'units'->>part)::numeric)
+        or (p->>'crates')::numeric is distinct from ceil((p->'units'->>'m')::numeric/lim.divisor)+ceil((p->'units'->>'h')::numeric/lim.divisor)+ceil((p->'units'->>'s')::numeric/lim.divisor)
+        or coalesce((p->>'male')::numeric,0)<>ceil((p->'units'->>'m')::numeric/lim.divisor)
+        or coalesce((p->>'female')::numeric,0)<>ceil((p->'units'->>'h')::numeric/lim.divisor)
+       else not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p) end)) then
     raise exception 'EVAL_ORDER_UNITS' using errcode='23514'; end if;
-   select sum((p->'units'->>'m')::numeric) m, sum((p->'units'->>'h')::numeric) h, sum((p->'units'->>'s')::numeric) s
-     into used from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l;
-   if used.m>lim.male or used.h>lim.female or used.s>lim.general then raise exception 'EVAL_ORDER_LIMIT' using errcode='23514'; end if;
+   select sum(q.m) m, sum(q.h) h, sum(q.s) s into used from jsonb_array_elements(new.payload->'plans') p,
+     lateral f2_eval_private.plan_units(p,lim.divisor) q where p->>'orderId'=k.o and p->>'lineId'=k.l;
+   if (case when lim.male+lim.female>0 then used.m>lim.male or used.h>lim.female or used.s>lim.general
+            else used.m+used.h+used.s>lim.general end) then raise exception 'EVAL_ORDER_LIMIT' using errcode='23514'; end if;
    continue;
   end if;
   select sum((p->>'crates')::numeric) crates, sum(coalesce((p->>'male')::numeric,0)) male, sum(coalesce((p->>'female')::numeric,0)) female
@@ -273,9 +277,10 @@ begin
     where p->>'orderId'=k.o and p->>'lineId'=k.l and p->>'trailer' in (select f2_eval_private.confirmed_trucks(s.payload))
   )
   select sum((p->>'crates')::numeric) crates, sum(coalesce((p->>'male')::numeric,0)) male, sum(coalesce((p->>'female')::numeric,0)) female,
-         sum(u.m) um, sum(u.h) uh, sum(u.s) us, bool_and(coalesce(jsonb_typeof(p->'units')='object',false)) with_units
+         sum(u.m) um, sum(u.h) uh, sum(u.s) us
     into used from confirmed, lateral f2_eval_private.plan_units(p,coalesce(lim.divisor,1)) u;
-  if (case when lim.divisor is not null and used.with_units then used.um>lim.male or used.uh>lim.female or used.us>lim.general
+  if (case when lim.divisor is not null and lim.male+lim.female>0 then used.um>lim.male or used.uh>lim.female or used.us>lim.general
+          when lim.divisor is not null then used.um+used.uh+used.us>lim.general
           else used.crates>lim.crate_limit or (lim.male+lim.female>0 and (used.male>lim.male_crates or used.female>lim.female_crates
                or (lim.general>0 and used.crates-used.male-used.female>lim.general_crates))) end) then
    raise exception 'EVAL_CONFIRM_BALANCE' using errcode='23514'; end if;
@@ -304,14 +309,16 @@ begin
     where s.day=p_day and s.actor<>a and public.f2_eval_actor_site(s.actor)=site group by 1) t),'[]'::jsonb));
 end$$;
 -- Aves por jaba de compra para las lineas que la pantalla ya tiene (proveedor y sexos pedidos); no devuelve cantidades,
--- precios ni compras. El limite que se hace cumplir lo calcula el registro de referencias con datos verificados.
+-- precios ni compras. Solo responde por lineas de pedidos que quien consulta tiene autorizados (el proveedor lo
+-- envia la pantalla). El limite que se hace cumplir lo calcula el registro de referencias con datos verificados.
 create function public.f2_eval_line_densities(p_day date,p_lines jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 begin
  perform f2_eval_private.require_scope(p_day);
  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)>800 then raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
  return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'male',l.m,'female',l.f,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.m,l.f))))
-   from (select distinct x->>'supplier' s, coalesce((x->>'male')::boolean,false) m, coalesce((x->>'female')::boolean,false) f from jsonb_array_elements(p_lines) x) l),'[]'::jsonb);
+   from (select distinct x->>'supplier' s, coalesce((x->>'male')::boolean,false) m, coalesce((x->>'female')::boolean,false) f from jsonb_array_elements(p_lines) x
+    where public.p07_verified_order_scope_v1(p_day,x->>'orderId') is true) l),'[]'::jsonb);
 end$$;
 -- Vehiculos disponibles para T2: solo operador o supervisor de la jornada, con sede. No concede lectura del maestro.
 create function public.f2_eval_vehicles(p_day date) returns jsonb

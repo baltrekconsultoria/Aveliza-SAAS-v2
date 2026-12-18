@@ -63,13 +63,14 @@ const needsDensity=(l:SalesLine)=>isUnitCount(l.unit)&&!!l.supplier_name&&l.bird
 /** Agrega a cada línea las aves por jaba de las compras de la jornada. Sin respuesta del servidor la línea queda sin equivalencia. */
 export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly SalesOrder[]){
  const [state,setState]=useState<{day:string;map:ReadonlyMap<string,readonly number[]>}>({day:'',map:new Map()});
- const wanted=JSON.stringify([...new Set(orders.flatMap(o=>o.lines.filter(needsDensity).map(lineKey)))].sort());
+ // El servidor responde solo por pedidos autorizados: cada consulta va con su pedido.
+ const wanted=JSON.stringify([...new Set(orders.flatMap(o=>o.lines.filter(needsDensity).map(l=>JSON.stringify([o.id,lineKey(l)]))))].sort());
  useEffect(()=>{
   const keys=JSON.parse(wanted) as string[];
   if(!enabled||!keys.length||!isCurrentEvaluationDay(day))return;
   let live=true;
   void (async()=>{try{
-   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_lines:keys.map(k=>{const [supplier,male,female]=JSON.parse(k) as [string,boolean,boolean];return {supplier,male,female};})} as never);
+   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_lines:keys.map(k=>{const [orderId,key]=JSON.parse(k) as [string,string],[supplier,male,female]=JSON.parse(key) as [string,boolean,boolean];return {orderId,supplier,male,female};})} as never);
    const rows=reply.data as unknown;
    if(!live||reply.error||!Array.isArray(rows))return;
    setState({day,map:new Map((rows as {supplier:string;male:boolean;female:boolean;densities:number[]}[]).map(r=>[JSON.stringify([r.supplier,r.male,r.female]),r.densities]))});

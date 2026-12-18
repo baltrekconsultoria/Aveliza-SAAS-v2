@@ -104,7 +104,7 @@ create function public.t_densities(who int) returns text language plpgsql as $$
 begin
  perform public.t_claims(who);
  return (select string_agg((x->>'supplier')||'='||(x->>'densities')||':'||(select string_agg(k,'+' order by k) from jsonb_object_keys(x) k),';' order by x->>'supplier')
-  from jsonb_array_elements(public.f2_eval_line_densities('2026-12-01','[{"supplier":"Redondos","male":true,"female":true},{"supplier":"Rocio","male":true,"female":false},{"supplier":"Dispar","male":true,"female":false},{"supplier":"Solo Macho","male":false,"female":true}]')) x);
+  from jsonb_array_elements(public.f2_eval_line_densities('2026-12-01','[{"orderId":"o","supplier":"Redondos","male":true,"female":true},{"orderId":"o","supplier":"Rocio","male":true,"female":false},{"orderId":"o","supplier":"Dispar","male":true,"female":false},{"orderId":"o","supplier":"Solo Macho","male":false,"female":true},{"orderId":"x","supplier":"Solo Macho","male":true,"female":false}]')) x);
 exception when others then return sqlerrm;
 end$$;
 grant execute on function public.t_claims(int),public.t_status(int,date),public.t_vehicles(int,date),public.t_densities(int) to authenticated;
@@ -151,6 +151,10 @@ insert into public.results select '05c_excede_macho',public.t_save(1,public.doc(
 -- Sin equivalencia no admite jabas; gallina Roja identificada por el proveedor admite 25 unidades en 3 jabas.
 insert into public.results select '05d_sin_equivalencia',public.t_save(1,public.doc(array[public.plan('k1','k','T1',1)]));
 insert into public.results select '05e_gallina_roja',public.t_save(1,public.doc(array[public.plan('r1','r','T1',3,null,null,'{"m":0,"h":0,"s":25}')]));
+-- Sin 'units' no se puede eludir el control de cantidades originales en una linea con equivalencia (20 aves, 2 jabas).
+insert into public.results select '05j_mixta_unidades_infladas',public.t_save(1,public.doc(array[public.plan('x1','ar','T1',1,null,null,'{"m":0,"h":0,"s":100}'),public.plan('x2','ar','T2',1)]));
+insert into public.results select '05k_mixta_nueva_sin_unidades',public.t_save(1,public.doc(array[public.plan('x1','ar','T1',1,null,null,'{"m":0,"h":0,"s":10}'),public.plan('x2','ar','T2',1)]));
+insert into public.results select '05l_solo_jabas',public.t_save(1,public.doc(array[public.plan('x2','ar','T2',2)]));
 -- Confirmacion y bloqueo posterior.
 insert into public.results select '06_vacio',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T3']));
 -- El exceso de capacidad no impide confirmar.
@@ -217,6 +221,36 @@ insert into public.results select '48_vehiculos_otra_jornada',public.t_vehicles(
 insert into public.results select '49_vehiculos_sin_jornada',public.t_vehicles(8);
 insert into public.results select '50_vehiculos_otra_sede',public.t_vehicles(5);
 reset role; reset session authorization;
+-- Asignaciones guardadas antes del control (sin 'units'), mezcladas con otras que si lo traen: la confirmacion las
+-- suma en unidades de origen. Se insertan sin disparadores, como datos previos.
+create function public.t_legacy(a jsonb) returns text language plpgsql as $f$
+begin
+ alter table f2_eval_private.session_current disable trigger user;
+ update f2_eval_private.session_current set payload=jsonb_set(jsonb_set(payload,'{plans}',
+   (select coalesce(jsonb_agg(p),'[]'::jsonb) from jsonb_array_elements(payload->'plans') p where p->>'trailer'<>'LEG')||a),
+   '{trailers}',case when payload->'trailers' ? 'LEG' then payload->'trailers' else (payload->'trailers')||'"LEG"'::jsonb end)
+  where actor='70000000-0000-4000-8000-000000000006';
+ alter table f2_eval_private.session_current enable trigger user;
+ return 'OK';
+end$f$;
+create function public.t_confirm(who int,truck text) returns text language plpgsql as $f$
+declare base jsonb;
+begin
+ perform public.t_claims(who);
+ base:=public.f2_eval_session_load('2026-12-01')->'payload';
+ base:=jsonb_set(base,'{history}',(base->'history')||jsonb_build_object('sequence',jsonb_array_length(base->'history')+1,'action','Confirmación de camión','reason',truck,'before',null,'after',null,'at','2026-12-18T10:00:00Z'));
+ return public.t_save(who,base);
+exception when others then return sqlerrm;
+end$f$;
+grant execute on function public.t_confirm(int,text) to authenticated;
+select public.t_legacy(jsonb_build_array(public.plan('l1','ar','LEG',1,null,null,'{"m":0,"h":0,"s":100}'),public.plan('l2','ar','LEG',1)));
+set session authorization authenticator; set role authenticated;
+insert into public.results select '50b_confirma_mixta_excedida',public.t_confirm(6,'LEG');
+reset role; reset session authorization;
+select public.t_legacy(jsonb_build_array(public.plan('l1','ar','LEG',1,null,null,'{"m":0,"h":0,"s":10}'),public.plan('l2','ar','LEG',1)));
+set session authorization authenticator; set role authenticated;
+insert into public.results select '50c_confirma_mixta_dentro',public.t_confirm(6,'LEG');
+reset role; reset session authorization;
 -- Anonimos y servicio no ejecutan nada; autenticados solo las tres consultas; ninguno lee las tablas de origen.
 insert into public.results select '51_concesiones',string_agg(split_part(split_part(f,'f2_eval_',2),'(',1)||':'||r,',' order by f,r)
  from unnest(array['anon','authenticated','service_role']) r, unnest(array['public.f2_eval_truck_status(date)','public.f2_eval_line_densities(date,jsonb)','public.f2_eval_vehicles(date)','public.f2_eval_actor_site(uuid)','public.f2_eval_vehicle_active(text)','public.f2_eval_vehicle_list()','public.f2_eval_purchase_densities(date,text,boolean,boolean)']) f where has_function_privilege(r,f,'execute');
@@ -224,7 +258,7 @@ insert into public.results select '52_tablas',count(*)::text from unnest(array['
  unnest(array['public.sites','public.site_users','public.fleet_units','public.purchase_orders','public.purchase_order_items']) tb where has_table_privilege(r,tb,'select');
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k collate "C") into got from public.results;
- if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=OK 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 05f_pavo_por_sexo=OK 05g_pavo_reparto=OK 05h_pavo_excede_sexo=EVAL_ORDER_LIMIT 05i_pavo_jabas_mal=EVAL_ORDER_UNITS 06_vacio=EVAL_TRUCK_EMPTY 08_confirma_con_exceso=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK 17_camion_con_carga_ajena=EVAL_TRUCK_SHARED 18_carga_confirmado=EVAL_TRUCK_TAKEN 19_confirma_confirmado=EVAL_TRUCK_TAKEN 20_estado=true;T1:5:true,T2:1:false 21_solo_acceso_borrador=OK 22_solo_acceso_confirma=EVAL_CONFIRM_DENIED 23_miembro_de_otra_jornada=EVAL_CONFIRM_DENIED 24_sin_acceso_a_la_jornada=EVAL_DENIED 25_miembro_de_otra_sede=EVAL_CONFIRM_DENIED 26_estado_solo_acceso=false 27_estado_sin_jornada=EVAL_DENIED 28_estado_miembro_otra_sede=EVAL_DENIED 29_estado_supervisor_otra_sede=true;- 29b_estado_otra_jornada=true;- 30_otra_sede_misma_referencia=OK 31_compartida_carga=OK 32_compartida_confirma=OK 33_compartida_completa=2 34_vehiculo_inexistente=EVAL_VEHICLE_UNKNOWN 35_vehiculo_tracto=EVAL_VEHICLE_UNKNOWN 35b_vehiculo_inactivo=EVAL_VEHICLE_UNKNOWN 36_vehiculo_confirma=OK 37_mismo_vehiculo_otra_referencia=EVAL_TRUCK_TAKEN 38_vehiculo_repetido=EVAL_VEHICLE_DUPLICATE 38b_vehiculo_confirmado_no_cambia=EVAL_TRUCK_CONFIRMED 39_pollo_jabas_mal=EVAL_ORDER_UNITS 40_pollo_excede=EVAL_ORDER_LIMIT 41_pollo=OK 42_densidad_ambigua=EVAL_ORDER_LIMIT 43_compra_anulada=EVAL_ORDER_LIMIT 43b_densidad_distinta_por_sexo=EVAL_ORDER_LIMIT 43c_falta_compra_de_un_sexo=EVAL_ORDER_LIMIT 43d_pollo_sin_sexo=EVAL_ORDER_LIMIT 43e_ave_roja_es_gallina=OK 44_densidades=Dispar=[8]:densities+female+male+supplier;Redondos=[8]:densities+female+male+supplier;Rocio=[8, 9]:densities+female+male+supplier;Solo Macho=[]:densities+female+male+supplier 44b_densidades_sin_jornada=EVAL_DENIED 45_vehiculos_operador=ABC-123:0:capacity+id+plate,CAP-140:140:capacity+id+plate 46_vehiculos_supervisor=ABC-123:0:capacity+id+plate,CAP-140:140:capacity+id+plate 47_vehiculos_solo_acceso=EVAL_DENIED 48_vehiculos_otra_jornada=EVAL_DENIED 49_vehiculos_sin_jornada=EVAL_DENIED 50_vehiculos_otra_sede=EVAL_DENIED 51_concesiones=line_densities:authenticated,truck_status:authenticated,vehicles:authenticated 52_tablas=0' then
+ if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=OK 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_UNITS 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 05f_pavo_por_sexo=OK 05g_pavo_reparto=OK 05h_pavo_excede_sexo=EVAL_ORDER_LIMIT 05i_pavo_jabas_mal=EVAL_ORDER_UNITS 05j_mixta_unidades_infladas=EVAL_ORDER_UNITS 05k_mixta_nueva_sin_unidades=EVAL_ORDER_UNITS 05l_solo_jabas=EVAL_ORDER_UNITS 06_vacio=EVAL_TRUCK_EMPTY 08_confirma_con_exceso=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK 17_camion_con_carga_ajena=EVAL_TRUCK_SHARED 18_carga_confirmado=EVAL_TRUCK_TAKEN 19_confirma_confirmado=EVAL_TRUCK_TAKEN 20_estado=true;T1:5:true,T2:1:false 21_solo_acceso_borrador=OK 22_solo_acceso_confirma=EVAL_CONFIRM_DENIED 23_miembro_de_otra_jornada=EVAL_CONFIRM_DENIED 24_sin_acceso_a_la_jornada=EVAL_DENIED 25_miembro_de_otra_sede=EVAL_CONFIRM_DENIED 26_estado_solo_acceso=false 27_estado_sin_jornada=EVAL_DENIED 28_estado_miembro_otra_sede=EVAL_DENIED 29_estado_supervisor_otra_sede=true;- 29b_estado_otra_jornada=true;- 30_otra_sede_misma_referencia=OK 31_compartida_carga=OK 32_compartida_confirma=OK 33_compartida_completa=2 34_vehiculo_inexistente=EVAL_VEHICLE_UNKNOWN 35_vehiculo_tracto=EVAL_VEHICLE_UNKNOWN 35b_vehiculo_inactivo=EVAL_VEHICLE_UNKNOWN 36_vehiculo_confirma=OK 37_mismo_vehiculo_otra_referencia=EVAL_TRUCK_TAKEN 38_vehiculo_repetido=EVAL_VEHICLE_DUPLICATE 38b_vehiculo_confirmado_no_cambia=EVAL_TRUCK_CONFIRMED 39_pollo_jabas_mal=EVAL_ORDER_UNITS 40_pollo_excede=EVAL_ORDER_LIMIT 41_pollo=OK 42_densidad_ambigua=EVAL_ORDER_LIMIT 43_compra_anulada=EVAL_ORDER_LIMIT 43b_densidad_distinta_por_sexo=EVAL_ORDER_LIMIT 43c_falta_compra_de_un_sexo=EVAL_ORDER_LIMIT 43d_pollo_sin_sexo=EVAL_ORDER_LIMIT 43e_ave_roja_es_gallina=OK 44_densidades=Dispar=[8]:densities+female+male+supplier;Redondos=[8]:densities+female+male+supplier;Rocio=[8, 9]:densities+female+male+supplier;Solo Macho=[]:densities+female+male+supplier 44b_densidades_sin_jornada=EVAL_DENIED 45_vehiculos_operador=ABC-123:0:capacity+id+plate,CAP-140:140:capacity+id+plate 46_vehiculos_supervisor=ABC-123:0:capacity+id+plate,CAP-140:140:capacity+id+plate 47_vehiculos_solo_acceso=EVAL_DENIED 48_vehiculos_otra_jornada=EVAL_DENIED 49_vehiculos_sin_jornada=EVAL_DENIED 50_vehiculos_otra_sede=EVAL_DENIED 50b_confirma_mixta_excedida=EVAL_CONFIRM_BALANCE 50c_confirma_mixta_dentro=OK 51_concesiones=line_densities:authenticated,truck_status:authenticated,vehicles:authenticated 52_tablas=0' then
   raise exception 'TRUCK_CONFIRM_FAIL %',got; end if;
  raise notice 'TRUCK_CONFIRM_PASS %',got;
 end$$;

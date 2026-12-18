@@ -27,7 +27,23 @@
 - **Pruebas:** local PostgreSQL 18 (confirmación, carrera, reversión y límites previos) en verde con el candidato corregido; `f2OrderLimits` y `f2LiveSession` en verde. El fallo de `f2LiveSession` era solo una etiqueta de menú obsoleta. Con T2-04, las pruebas `f2*` afectadas y la revisión de tipos del frente pasan. **CI integrada con PostgreSQL 17 en verde sobre `367dac8`** ([ejecución 50370368468](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50370368468), cuatro trabajos, incluida confirmación y carrera entre operadores). La primera (50369664933, `d530b29`) falló solo porque la prueba nueva ordenaba los casos según el idioma de la base. Rama subida; no se instaló, desplegó, activó ni publicó nada. **Siguiente:** autorización para instalar `20261218100000`.
 - **Preguntas para Roberto:** quién puede confirmar; si la capacidad excedida bloquea; identidad de un camión entre operadores y capacidades reales; pavo en número impar; líneas sin equivalencia y UND de pollo; si las gallinas repartidas pueden ocupar una jaba más.
 
-### AVZ-T2-10: preinstalación y homologación de pollo (estado vigente; corrige densidad, compatibilidad y secuencia de AVZ-T2-09)
+### AVZ-T2-11: instalación detenida en el SQL; corrección del control en unidades (estado vigente)
+
+**Ejecutado (autorizado):** `f2-order-limits` **v2** desplegada el 18/12 (contenido de `ee35053`; `ezbr_sha256` `dc594f836ca968cdb3d76f3ffd1b8edb791f3d2de536b194458ab58c271b1a28`; `verify_jwt` activo). Compatible con el SQL vigente, que ignora el proveedor. Comprobado sin credenciales: preflight 204 y 401 sin sesión; falta la prueba autenticada. Reversión: redesplegar el contenido de `8589575` (v1).
+
+**No ejecutado:** la ejecución del SQL fue rechazada y la base sigue igual (sin columna ni funciones nuevas; sesión sin cambios). Web sin publicar (`8589575`), confirmación apagada.
+
+**Antes de instalar:** las funciones instaladas coinciden con `20261216230000` (registro) y `20261217200000` sin comentarios (control), de modo que la reversión restaura el mismo comportamiento.
+
+**Defectos de `ee35053` reproducidos y corregidos:** 1) una asignación sin `units` desactivaba el control en unidades de toda la línea; 2) al confirmar, mezclar asignaciones con y sin `units` ignoraba lo declarado; 3) `f2_eval_line_densities` no comprobaba pedidos. **El SQL de `ee35053` no debe instalarse.**
+
+- Toda asignación nueva o modificada de una línea con equivalencia declara `units` (`EVAL_ORDER_UNITS`); las guardadas antes cuentan como jabas llenas; el saldo se controla siempre en unidades, también al confirmar.
+- Densidades: solo por pedidos autorizados (`p07_verified_order_scope_v1`). **Límite:** el proveedor lo envía la pantalla; la base no guarda el proveedor de cada pedido.
+- Vehículos: conforme (operador o supervisor de la jornada y sede; identificador, placa y capacidad; el maestro no tiene sede).
+
+**Al instalar:** la web publicada (`8589575`) no envía `units`; sus asignaciones de gallina se rechazarán hasta publicar la nueva. Instalar SQL y publicar seguidos. **Revisar en QA:** editar jabas o anotar macho/hembra en una gallina pedida en cantidad general (el servidor puede rechazarlo).
+
+### AVZ-T2-10: preinstalación y homologación de pollo (corrige densidad, compatibilidad y secuencia de AVZ-T2-09; ver AVZ-T2-11)
 
 No autorizada la instalación, el despliegue ni la activación. Nada remoto modificado; solo consultas de lectura.
 

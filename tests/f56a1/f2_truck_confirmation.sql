@@ -93,7 +93,7 @@ insert into public.results select '15_excede_saldo',public.t_save(2,public.doc(a
 insert into public.results select '16_saldo_exacto',public.t_save(2,public.doc(array[public.plan('c','j','T2',5,3,2)],array['T2']));
 reset role; reset session authorization;
 do $$declare got text; begin
- select string_agg(k||'='||v,' ' order by k) into got from public.results;
+ select string_agg(k||'='||v,' ' order by k collate "C") into got from public.results;
  if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=EVAL_ORDER_LIMIT 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 06_vacio=EVAL_TRUCK_EMPTY 07_capacidad=EVAL_TRUCK_CAPACITY 08_confirma=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK' then
   raise exception 'TRUCK_CONFIRM_FAIL %',got; end if;
  raise notice 'TRUCK_CONFIRM_PASS %',got;

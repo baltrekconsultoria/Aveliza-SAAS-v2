@@ -24,8 +24,8 @@ export function lineDemand(line:SalesLine):LineDemand|null{
  if(c.unit==='JABAS')return {load,divisor:1};
  const unit=c.unit||'sin unidad';
  if(!isUnitCount(c.unit))return {reason:'Unidad '+unit+' sin equivalencia en jabas'};
- const divisor=lineDivisor(line),hen=/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '));
- if(!divisor)return {reason:hen?'Gallina sin tipo Doble o Roja':!line.purchase_densities?unit+' sin equivalencia confirmada para este producto':line.purchase_densities.length?'Varias densidades de compra ('+line.purchase_densities.join(', ')+'): no se elige ninguna':'Sin densidad de compra para este proveedor y producto'};
+ const divisor=lineDivisor(line),hen=/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '))||/^(roja|doble)$/i.test(line.bird_type?.trim()??'');
+ if(!divisor)return {reason:hen?'Gallina sin tipo Doble o Roja':!line.purchase_densities?unit+' sin equivalencia confirmada para este producto':line.purchase_densities.length?'Varias densidades de compra ('+line.purchase_densities.join(', ')+'): no se elige ninguna':'Sin densidad de compra para este proveedor y sexo'};
  if(hen&&load.m+load.h>0)return {reason:'Gallina registrada con macho/hembra: pendiente de revisión'};
  return {load,divisor};
 }

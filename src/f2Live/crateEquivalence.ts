@@ -3,6 +3,10 @@
 export function crateDivisor(product:string|null|undefined,birdType?:string|null,supplier?:string|null):2|6|10|null{
  const name=[product,birdType,supplier].map(v=>v??'').join(' ').toLocaleLowerCase('es');
  if(/pavo/.test(name))return 2;
+ // El ave 'Roja' o 'Doble' es gallina aunque ningún campo lo diga (misma clasificación que compras y Power BI).
+ const ave=(birdType??'').trim().toLocaleLowerCase('es');
+ if(ave==='doble')return 6;
+ if(ave==='roja')return 10;
  if(!/gall/.test(name))return null;
  return /doble/.test(name)?6:/roja/.test(name)?10:null;
 }

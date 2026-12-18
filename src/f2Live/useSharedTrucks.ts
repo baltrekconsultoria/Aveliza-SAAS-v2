@@ -57,27 +57,27 @@ export function useFleetVehicles(day:string,enabled:boolean,restricted:boolean):
  return key&&state.key===key?state.list:[];
 }
 
-const lineKey=(supplier:string|null|undefined,product:string|null|undefined)=>JSON.stringify([supplier??'',product??'']);
-/** Solo el pollo en unidades necesita la densidad de la compra; gallina y pavo tienen regla fija. */
-const needsDensity=(l:SalesLine)=>isUnitCount(l.unit)&&!!l.supplier_name&&!!l.product_name&&!crateDivisor(l.product_name,l.bird_type,l.supplier_name)&&!/gall|pavo/i.test([l.product_name,l.bird_type,l.supplier_name].join(' '));
+const lineKey=(l:SalesLine)=>JSON.stringify([l.supplier_name??'',(l.male_quantity??0)>0,(l.female_quantity??0)>0]);
+/** Solo el pollo en unidades con macho o hembra necesita la densidad de la compra; gallina y pavo tienen regla fija. */
+const needsDensity=(l:SalesLine)=>isUnitCount(l.unit)&&!!l.supplier_name&&l.bird_type?.trim().toUpperCase()==='POLLO'&&((l.male_quantity??0)>0||(l.female_quantity??0)>0)&&!crateDivisor(l.product_name,l.bird_type,l.supplier_name)&&!/gall|pavo/i.test([l.product_name,l.supplier_name].join(' '));
 /** Agrega a cada línea las aves por jaba de las compras de la jornada. Sin respuesta del servidor la línea queda sin equivalencia. */
 export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly SalesOrder[]){
  const [state,setState]=useState<{day:string;map:ReadonlyMap<string,readonly number[]>}>({day:'',map:new Map()});
- const wanted=JSON.stringify([...new Set(orders.flatMap(o=>o.lines.filter(needsDensity).map(l=>lineKey(l.supplier_name,l.product_name))))].sort());
+ const wanted=JSON.stringify([...new Set(orders.flatMap(o=>o.lines.filter(needsDensity).map(lineKey)))].sort());
  useEffect(()=>{
   const keys=JSON.parse(wanted) as string[];
   if(!enabled||!keys.length||!isCurrentEvaluationDay(day))return;
   let live=true;
   void (async()=>{try{
-   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_lines:keys.map(k=>{const [supplier,product]=JSON.parse(k) as string[];return {supplier,product};})} as never);
+   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_lines:keys.map(k=>{const [supplier,male,female]=JSON.parse(k) as [string,boolean,boolean];return {supplier,male,female};})} as never);
    const rows=reply.data as unknown;
    if(!live||reply.error||!Array.isArray(rows))return;
-   setState({day,map:new Map((rows as {supplier:string;product:string;densities:number[]}[]).map(r=>[lineKey(r.supplier,r.product),r.densities]))});
+   setState({day,map:new Map((rows as {supplier:string;male:boolean;female:boolean;densities:number[]}[]).map(r=>[JSON.stringify([r.supplier,r.male,r.female]),r.densities]))});
   }catch{/* sin densidad la línea no se asigna */}})();
   return()=>{live=false;};
  },[day,enabled,wanted]);
  // Una lista vacía significa "se consultó y no hay compra"; sin consulta la línea queda como está.
- const enrich=(line:SalesLine):SalesLine=>{const found=state.day===day&&needsDensity(line)?state.map.get(lineKey(line.supplier_name,line.product_name)):undefined;return found?{...line,purchase_densities:found}:line;};
+ const enrich=(line:SalesLine):SalesLine=>{const found=state.day===day&&needsDensity(line)?state.map.get(lineKey(line)):undefined;return found?{...line,purchase_densities:found}:line;};
  const order=(o:SalesOrder):SalesOrder=>{const lines=o.lines.map(enrich);return lines.every((l,i)=>l===o.lines[i])?o:{...o,lines};};
  return {line:enrich,order};
 }

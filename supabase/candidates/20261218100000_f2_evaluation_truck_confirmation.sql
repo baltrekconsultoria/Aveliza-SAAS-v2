@@ -31,21 +31,27 @@ begin
    from public.fleet_units u where u.status='active' and u.vehicle_type='truck'),'[]'::jsonb);
 end$$;
 
--- Aves por jaba de las compras del dia para ese proveedor y producto. Varias densidades distintas se devuelven todas.
-create function public.f2_eval_purchase_densities(p_day date,p_supplier text,p_product text) returns smallint[]
+-- Aves por jaba de pollo de las compras del dia para ese proveedor, por sexo (compras 'Pollo Macho' y 'Pollo Hembra';
+-- la presentacion del pedido no interviene y Pollo Brasa es otra categoria). Si falta la compra de un sexo pedido no se
+-- devuelve ninguna; varias densidades distintas se devuelven todas.
+create function public.f2_eval_purchase_densities(p_day date,p_supplier text,p_male boolean,p_female boolean) returns smallint[]
 language plpgsql stable security definer set search_path='' as $$
-declare s text:=translate(lower(btrim(regexp_replace(coalesce(p_supplier,''),'\s+',' ','g'))),'áéíóúü','aeiouu');
- pr text:=translate(lower(btrim(regexp_replace(coalesce(p_product,''),'\s+',' ','g'))),'áéíóúü','aeiouu');
+declare s text:=translate(lower(btrim(regexp_replace(coalesce(p_supplier,''),'\s+',' ','g'))),'áéíóúü','aeiouu'); result smallint[];
 begin
- if s='' or pr='' then return array[]::smallint[]; end if;
- return array(select distinct i.birds_per_crate from public.purchase_orders o join public.purchase_order_items i on i.purchase_order_id=o.id
-   where o.dispatch_date=p_day and o.operational_status<>'cancelled'
-     and translate(lower(btrim(regexp_replace(o.supplier_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=s
-     and translate(lower(btrim(regexp_replace(i.product_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=pr
-   order by 1);
+ if s='' or not (coalesce(p_male,false) or coalesce(p_female,false)) then return array[]::smallint[]; end if;
+ select case when (coalesce(p_male,false) and not coalesce(bool_or(x.sex='pollo macho'),false))
+               or (coalesce(p_female,false) and not coalesce(bool_or(x.sex='pollo hembra'),false)) then array[]::smallint[]
+        else coalesce(array_agg(distinct x.birds order by x.birds),array[]::smallint[]) end
+   into result
+   from (select lower(btrim(regexp_replace(i.product_name_snapshot,'\s+',' ','g'))) sex, i.birds_per_crate birds
+     from public.purchase_orders o join public.purchase_order_items i on i.purchase_order_id=o.id
+    where o.dispatch_date=p_day and o.operational_status<>'cancelled' and i.birds_per_crate between 1 and 15
+      and translate(lower(btrim(regexp_replace(o.supplier_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=s) x
+  where (coalesce(p_male,false) and x.sex='pollo macho') or (coalesce(p_female,false) and x.sex='pollo hembra');
+ return result;
 end$$;
-revoke all on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,text) from public,anon,authenticated,service_role;
-grant execute on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,text) to f2_eval_executor;
+revoke all on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,boolean,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,boolean,boolean) to f2_eval_executor;
 
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 grant create on schema public to f2_eval_executor;
@@ -75,13 +81,15 @@ begin
   -- El proveedor tambien identifica Gallina y Pavo (lo envia f2-order-limits).
   -- Los pedidos en KG salen del stock de brasa: quedan sin equivalencia y no admiten jabas.
   name:=lower(coalesce(x->>'product','')||' '||coalesce(x->>'birdType','')||' '||coalesce(x->>'supplier',''));
+  -- El ave 'Roja' o 'Doble' es gallina aunque ningun campo lo diga (misma clasificacion que compras y Power BI).
   d:=case when u !~ '^(UND?S?|UNIDAD(ES)?)$' then null when name like '%pavo%' then 2
-          when name like '%gall%' and name like '%doble%' then 6 when name like '%gall%' and name like '%roja%' then 10 end;
-  -- Pollo en unidades: densidad de la compra del dia (proveedor y producto). Sin compra o con varias densidades no
-  -- se elige ninguna y la linea no admite jabas. La densidad nunca llega del navegador.
+          when lower(btrim(coalesce(x->>'birdType','')))='doble' or (name like '%gall%' and name like '%doble%') then 6
+          when lower(btrim(coalesce(x->>'birdType','')))='roja' or (name like '%gall%' and name like '%roja%') then 10 end;
+  -- Pollo en unidades: densidad de la compra del dia (proveedor y sexo pedido). Sin compra, sin sexo o con varias
+  -- densidades no se elige ninguna y la linea no admite jabas. La densidad nunca llega del navegador.
   per_bird:=false;
-  if d is null and u ~ '^(UND?S?|UNIDAD(ES)?)$' and name !~ '(gall|pavo)' then
-   ds:=public.f2_eval_purchase_densities(p_day,x->>'supplier',x->>'product');
+  if d is null and u ~ '^(UND?S?|UNIDAD(ES)?)$' and name !~ '(gall|pavo)' and lower(btrim(coalesce(x->>'birdType','')))='pollo' then
+   ds:=public.f2_eval_purchase_densities(p_day,x->>'supplier',m>0,f>0);
    if cardinality(ds)=1 then d:=ds[1]; per_bird:=true; end if;
   end if;
   g:=case when q>0 and (m+f=0 or (name ~ '(gallina|brasa|pechuga|pata)' and q<>m+f)) then q else 0 end;
@@ -295,15 +303,15 @@ begin
      from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
     where s.day=p_day and s.actor<>a and public.f2_eval_actor_site(s.actor)=site group by 1) t),'[]'::jsonb));
 end$$;
--- Aves por jaba de compra para las lineas que la pantalla ya tiene (proveedor y producto); no devuelve cantidades,
+-- Aves por jaba de compra para las lineas que la pantalla ya tiene (proveedor y sexos pedidos); no devuelve cantidades,
 -- precios ni compras. El limite que se hace cumplir lo calcula el registro de referencias con datos verificados.
 create function public.f2_eval_line_densities(p_day date,p_lines jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 begin
  perform f2_eval_private.require_scope(p_day);
  if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)>800 then raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
- return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'product',l.p,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.p))))
-   from (select distinct x->>'supplier' s, x->>'product' p from jsonb_array_elements(p_lines) x) l),'[]'::jsonb);
+ return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'male',l.m,'female',l.f,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.m,l.f))))
+   from (select distinct x->>'supplier' s, coalesce((x->>'male')::boolean,false) m, coalesce((x->>'female')::boolean,false) f from jsonb_array_elements(p_lines) x) l),'[]'::jsonb);
 end$$;
 -- Vehiculos disponibles para T2: solo operador o supervisor de la jornada, con sede. No concede lectura del maestro.
 create function public.f2_eval_vehicles(p_day date) returns jsonb

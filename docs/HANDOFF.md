@@ -27,7 +27,35 @@
 - **Pruebas:** local PostgreSQL 18 (confirmación, carrera, reversión y límites previos) en verde con el candidato corregido; `f2OrderLimits` y `f2LiveSession` en verde. El fallo de `f2LiveSession` era solo una etiqueta de menú obsoleta. Con T2-04, las pruebas `f2*` afectadas y la revisión de tipos del frente pasan. **CI integrada con PostgreSQL 17 en verde sobre `367dac8`** ([ejecución 50370368468](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50370368468), cuatro trabajos, incluida confirmación y carrera entre operadores). La primera (50369664933, `d530b29`) falló solo porque la prueba nueva ordenaba los casos según el idioma de la base. Rama subida; no se instaló, desplegó, activó ni publicó nada. **Siguiente:** autorización para instalar `20261218100000`.
 - **Preguntas para Roberto:** quién puede confirmar; si la capacidad excedida bloquea; identidad de un camión entre operadores y capacidades reales; pavo en número impar; líneas sin equivalencia y UND de pollo; si las gallinas repartidas pueden ocupar una jaba más.
 
-### AVZ-T2-09: reglas de asignación T2 (estado vigente; prevalece sobre AVZ-T2-08)
+### AVZ-T2-10: preinstalación y homologación de pollo (estado vigente; corrige densidad, compatibilidad y secuencia de AVZ-T2-09)
+
+No autorizada la instalación, el despliegue ni la activación. Nada remoto modificado; solo consultas de lectura.
+
+**Equivalencia verificada** (modelo Power BI `COMPRAS_PEDIDOS_V02`): pedidos y compras se separan en las mismas clases M, H, D, R, P, G, N. En pedidos, M y H salen de cantidad macho y hembra, y D y R del ave `DOBLE` y `ROJA`; en compras, de `TIPO_PRODUCTO`. La presentación (vivo, cerrado, destripado) es otra dimensión y no interviene. No hay identificadores comunes y no se encontraron reglas de Power Apps exportadas. El proveedor se relaciona por nombre.
+
+**Cambio preparado:** 1) ave `Roja`/`Doble` es gallina (10/6) aunque ningún campo diga «gallina»; 2) pollo (ave `POLLO`): densidad de las compras de la jornada del proveedor por sexo pedido (`Pollo Macho`/`Pollo Hembra`, sin Brasa); sin compra de un sexo pedido, sin sexo o con varias densidades, la línea sigue visible sin asignarse.
+
+**Cobertura sobre 19.313 líneas en UND que no se reconocían como gallina ni pavo** (réplica de 2025):
+
+| Grupo | Líneas | Resultado |
+| --- | ---: | --- |
+| Ave Roja o Doble, solo cantidad general | 4.356 | Resueltas (10 o 6) |
+| Ave Roja o Doble con macho/hembra o sin cantidad | 62 | Revisión |
+| Pollo con un solo sexo | 2.877 | Candidatas; depende de la compra del día |
+| Pollo con ambos sexos | 1.707 | Casi siempre ambiguas: en compras, solo 9 de 218 proveedor-día con ambos sexos tienen la misma densidad |
+| Pollo sin sexo o sin cantidad | 233 | Ambiguas |
+| Sin ave (solo 6 con proveedor) | 10.078 | No resolubles |
+
+La cobertura real de pollo **no es medible** con estos datos: la réplica de pedidos no tiene fecha de entrega y las compras empiezan el 23/09/2026. Se mide en el QA con pedidos vigentes. Resolver las líneas con ambos sexos exige una densidad por sexo (tabla, control SQL y pantalla): pendiente de decisión.
+
+**Preinstalación**
+- Dependencias presentes (ver AVZ-T2-09). Sesiones: 1, sin asignaciones, confirmaciones ni capturas; los controles solo evalúan cambios nuevos. Las referencias de pedido vigentes (máximo 10 minutos) quedan sin divisor hasta renovarse.
+- Permisos: vehículos solo operador o supervisor de la jornada y sede. Ocupación y densidades: cualquier usuario con acceso a la jornada, sin límite por ruta NET09; las compras no tienen sede. Limitarlas a quien confirma ocultaría la conversión a quien hoy puede preparar borradores. Anónimos y servicio, sin acceso; ningún `SELECT` nuevo.
+- Compatibilidad: función nueva con SQL actual, inocua (ignora el proveedor). SQL nuevo con función actual, rechaza de más en gallina y pavo registrados como proveedor. Aplicación nueva con indicador apagado y SQL actual: no llama consultas nuevas; **el pavo en UND con macho/hembra se vería asignable y el servidor lo rechaza** hasta instalar el SQL.
+- **Secuencia:** 1) Edge `f2-order-limits`; 2) SQL como `postgres`, sin usuarios operando; 3) aplicación con indicador apagado; 4) QA autenticado de conversión y borradores; 5) `VITE_F2_TRUCK_CONFIRM=true`, publicar y QA de confirmación. **Reversión** inversa; la función vuelve al contenido de `8589575` (igual a la v1 desplegada).
+- **Con indicador apagado:** grilla y tablero T2, gallina, KG excluidos y avisos de capacidad. **Solo con el indicador, después de certificar el servidor:** confirmación, ocupación compartida, densidades de pollo y vehículos para operador o supervisor. El pollo en unidades no se asigna antes de ese paso.
+
+### AVZ-T2-09: reglas de asignación T2 (prevalece sobre AVZ-T2-08; ver AVZ-T2-10)
 
 Parte de `f1bbb82`. Nada instalado, desplegado, activado ni publicado.
 

@@ -16,6 +16,8 @@ try{
  const line=(id,extra)=>({id,product_name:'PRODUCTO-QA',supplier_name:'PROVEEDOR-QA',bird_type:null,unit:'JABAS',quantity:0,male_quantity:0,female_quantity:0,presale_quantity:null,...extra});
  // Conversiones: la gallina puede venir como proveedor y su tipo en el ave; el pavo impar redondea hacia arriba.
  assert.equal(planningCrates(13,'UND','PRODUCTO-QA','Doble','GALLINA'),3);assert.equal(planningCrates(11,'UND','GALLINA ROJA'),2);
+ assert.equal(planningCrates(11,'UND','Vivo','ROJA'),2);assert.equal(planningCrates(13,'UND','Cerrado','Doble'),3);assert.equal(planningCrates(5,'UND','Vivo','POLLO'),null);
+ assert.match(lineDemand(line('ar',{unit:'UND',male_quantity:4,product_name:'Vivo',bird_type:'ROJA'})).reason,/macho\/hembra/);
  assert.equal(planningCrates(8,'UND','PAVO'),4);assert.equal(planningCrates(7,'UND','PRODUCTO-QA',null,'PAVO'),4);assert.equal(planningCrates(5,'KG','GALLINA DOBLE'),null);
  assert.deepEqual(splitCrates([7,5],'UND','GALLINA DOBLE'),[2,0],'repartir entre proveedores no suma jabas');
  const hens=line('h',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'});

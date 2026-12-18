@@ -103,7 +103,7 @@ reset role;
 drop function public.f2_eval_actor_site(uuid);
 drop function public.f2_eval_vehicle_active(text);
 drop function public.f2_eval_vehicle_list();
-drop function public.f2_eval_purchase_densities(date,text,text);
+drop function public.f2_eval_purchase_densities(date,text,boolean,boolean);
 revoke create on schema public from f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
 notify pgrst, 'reload schema';

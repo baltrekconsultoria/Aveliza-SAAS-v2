@@ -27,6 +27,26 @@
 - **Pruebas:** local PostgreSQL 18 (confirmación, carrera, reversión y límites previos) en verde con el candidato corregido; `f2OrderLimits` y `f2LiveSession` en verde. El fallo de `f2LiveSession` era solo una etiqueta de menú obsoleta. Con T2-04, las pruebas `f2*` afectadas y la revisión de tipos del frente pasan. **CI integrada con PostgreSQL 17 en verde sobre `367dac8`** ([ejecución 50370368468](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50370368468), cuatro trabajos, incluida confirmación y carrera entre operadores). La primera (50369664933, `d530b29`) falló solo porque la prueba nueva ordenaba los casos según el idioma de la base. Rama subida; no se instaló, desplegó, activó ni publicó nada. **Siguiente:** autorización para instalar `20261218100000`.
 - **Preguntas para Roberto:** quién puede confirmar; si la capacidad excedida bloquea; identidad de un camión entre operadores y capacidades reales; pavo en número impar; líneas sin equivalencia y UND de pollo; si las gallinas repartidas pueden ocupar una jaba más.
 
+### AVZ-T2-08: decisiones funcionales de Roberto (estado vigente; prevalece sobre lo anterior de esta sección)
+
+El checkpoint certificado `367dac8` (HANDOFF `58f4ee9`) se conserva como referencia.
+
+- **Capacidad:** el exceso solo alerta (nominal, asignadas y exceso); ya no impide confirmar, ni en pantalla ni en el candidato (`EVAL_TRUCK_CAPACITY` retirado).
+- **Pavos:** 2 por jaba con redondeo hacia arriba por sexo (5 M y 3 H = 5 jabas), también en cada camión; saldo en unidades por sexo.
+- **KG:** fuera de la asignación T2, de la capacidad y de los saldos de camión; la información comercial no cambia. El candidato les da cero jabas. No se toca inventario de brasa. El pollo en UND sigue sin equivalencia.
+- **Gallinas:** Doble /6 y Roja /10. Si repartir entre camiones ocupa jabas de más, la pantalla lo indica como **criterio técnico pendiente de conformidad funcional**.
+- **Camión compartido:** se identifica por jornada y nombre entre las sesiones de todos los operadores (hay una sola sede activa; una segunda sede exige incluirla en la clave). En el candidato: nadie carga ni confirma un camión confirmado por otro (`EVAL_TRUCK_TAKEN`) ni confirma uno con carga ajena (`EVAL_TRUCK_SHARED`; debe retirarse antes), y `f2_eval_truck_status` devuelve solo camión, jabas y confirmado de otras sesiones. Esa función agrega **un permiso de ejecución a `authenticated`** dentro del candidato, con la misma verificación de acceso de la sesión. La pantalla lo consulta al cargar, al guardar y con «Actualizar camiones» (no en tiempo real); el control definitivo es del servidor. No hay maestro de camiones ni capacidades reales.
+- **`f2-order-limits`:** sin cambios nuevos; transmite las líneas (con proveedor) y la conversión se hace en SQL. Sigue sin desplegar.
+- **Límite del control de capacidad:** la capacidad registrada es de cada sesión; dos operadores pueden tener capacidades distintas para el mismo camión.
+
+**Propuesta de autorización para confirmar (no aplicada; decide Roberto):** reutilizar permisos existentes, sin conceder nuevos: puede confirmar quien tenga `supervisor_scope` vigente de la jornada, o nivel `supervisor`/`superior` en `day_members`. Hoy hay 0 supervisores y 1 miembro de nivel operador: con esa regla nadie podría confirmar hasta que el responsable asigne ese nivel a alguien. La alternativa (cualquier `actor_scope` vigente, 2 hoy) no se asume. La regla se agregaría al candidato antes de instalarlo; hasta entonces `VITE_F2_TRUCK_CONFIRM` sigue apagado.
+
+**Instalación controlada:** igual que arriba (candidato, función, cliente, indicador), con la regla de autorización decidida antes del paso 1; reversión en orden inverso (el `.rollback.sql` retira también `f2_eval_truck_status`). Instalar el candidato es independiente de encender el indicador, pero el candidato por sí solo no restringe quién confirma.
+
+**Preguntas pendientes:** quién puede confirmar; conformidad de la jaba adicional por reparto; equivalencia del pollo y demás líneas en UND; capacidades reales de los camiones.
+
+**Validación:** PostgreSQL 18 local (conversiones, camión compartido, carrera sobre el mismo camión y sobre el mismo pedido, reversión, suite previa de límites) y pruebas `f2*` de la CI en verde; tablero revisado en navegador con datos sintéticos. **CI integrada con PostgreSQL 17 en verde sobre `f1bbb82`** ([ejecución 50377555188](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50377555188), cuatro trabajos). Sin prueba autenticada. Nada instalado, desplegado, activado ni publicado.
+
 ## Checkpoint 18/12/2026, cargador ante limitaciones de SharePoint (Lima) — superado en parte por la sección anterior
 
 - **Publicado en producción de evaluación: `8589575`** (rama `codex/f56a4-operational-boundary-20261212`, CI completa en verde; Vercel alias avelizafase2; verificación pública superada). Mismos seis indicadores VITE que `4959f66`; báscula física apagada.

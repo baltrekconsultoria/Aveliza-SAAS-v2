@@ -7,12 +7,16 @@ export function crateDivisor(product:string|null|undefined,birdType?:string|null
  return /doble/.test(name)?6:/roja/.test(name)?10:null;
 }
 export const isUnitCount=(unit:string|null|undefined)=>/^(UND?S?|UNIDAD(ES)?)$/.test(unit?.trim().toUpperCase()??'');
+/** Los pedidos en kilos salen del stock de brasa: no se asignan a camiones T2 (decisión funcional 18/12). */
+export const isKilos=(unit:string|null|undefined)=>/^(KGS?|KILOS?|KILOGRAMOS?)$/.test(unit?.trim().toUpperCase()??'');
+/** Jabas de una carga en unidades: cada componente (macho, hembra, general) redondea por separado hacia arriba. */
+export const loadCrates=(load:{m:number;h:number;s:number},divisor:number)=>Math.ceil(load.m/divisor)+Math.ceil(load.h/divisor)+Math.ceil(load.s/divisor);
 /** Planning crates of a commercial amount, or null when the unit has no confirmed equivalence. The amount itself is never changed.
- *  Un número impar de pavos queda sin equivalencia: el redondeo está pendiente de decisión funcional. */
+ *  Con macho y hembra se llama una vez por sexo para redondear cada uno por separado. */
 export function planningCrates(amount:number,unit:string|null|undefined,product:string|null|undefined,birdType?:string|null,supplier?:string|null):number|null{
  if(/^JABAS?$/.test(unit?.trim().toUpperCase()??''))return amount;
  const divisor=isUnitCount(unit)?crateDivisor(product,birdType,supplier):null;
- if(!divisor||divisor===2&&amount%2!==0)return null;
+ if(!divisor)return null;
  return Math.ceil(amount/divisor);
 }
 /** Jabas de una línea repartida entre proveedores: se calcula sobre el acumulado para que la distribución no duplique jabas. */

@@ -1,6 +1,7 @@
 /** Modelo puro de la asignación de pedidos a camiones T2. Las cantidades se llevan en la unidad de origen del pedido. */
 import type {SalesLine} from './SalesRead';
 import {lineDemand,type LimitedPlan,type SourceUnits} from './lineLimits';
+import {loadCrates} from './crateEquivalence';
 
 export type TruckPlan=LimitedPlan&{trailer:string};
 export type Demand={load:SourceUnits;divisor:1|2|6|10};
@@ -8,7 +9,13 @@ export type LoadChange={trailer:string;orderId:string;line:SalesLine;load:Source
 export const PARTS=['m','h','s'] as const;
 export const noLoad=():SourceUnits=>({m:0,h:0,s:0});
 export const loadTotal=(u:SourceUnits)=>u.m+u.h+u.s;
-export const cratesOf=(load:SourceUnits,divisor:number)=>Math.ceil(loadTotal(load)/divisor);
+export const cratesOf=loadCrates;
+/** Jabas de más que ocupa una línea por repartirse entre camiones, frente a redondear una sola vez lo asignado.
+ *  Criterio técnico pendiente de conformidad funcional. */
+export function splitExtra(plans:readonly TruckPlan[],orderId:string,lineId:string,demand:Demand):number{
+ const own=plans.filter(p=>p.orderId===orderId&&p.lineId===lineId);
+ return own.reduce((n,p)=>n+p.crates,0)-cratesOf(assignedLoad(own,orderId,lineId,demand),demand.divisor);
+}
 export function demandOf(line:SalesLine):Demand|null{const d=lineDemand(line);return d&&'load' in d?d:null;}
 /** Lo que un plan lleva, en unidades de origen; los planes sin ese detalle se leen desde sus jabas.
  *  En una línea pedida sin macho/hembra, un desglose M/H anotado en la hoja no cambia lo que se descuenta. */
@@ -30,7 +37,7 @@ export function balanceOf(demand:Demand,plans:readonly TruckPlan[],orderId:strin
 /** Campos del plan para una carga: las jabas son la ocupación física de ese camión. */
 export function planFields(demand:Demand,load:SourceUnits){
  const {divisor}=demand,sexed=demand.load.m+demand.load.h>0;
- return {crates:cratesOf(load,divisor),male:sexed?load.m/divisor:null,female:sexed?load.h/divisor:null,...(divisor>1?{units:{...load}}:{})};
+ return {crates:cratesOf(load,divisor),male:sexed?Math.ceil(load.m/divisor):null,female:sexed?Math.ceil(load.h/divisor):null,...(divisor>1?{units:{...load}}:{})};
 }
 export type Applied<P>={plans:P[];entries:{before:P|null;after:P|null}[]};
 /** Fija la carga de cada pedido/línea en un camión (0 la retira). Devuelve el motivo si no se puede. */
@@ -39,7 +46,7 @@ export function applyLoads<P extends TruckPlan>(plans:readonly P[],changes:reado
  for(const change of changes){
   const {trailer,orderId,line,load}=change,demand=demandOf(line);
   if(!demand)return 'La línea no tiene una equivalencia en jabas.';
-  if(PARTS.some(k=>!Number.isSafeInteger(load[k])||load[k]<0||demand.divisor===2&&load[k]%2!==0))return demand.divisor===2?'El pavo se asigna de 2 en 2 unidades.':'Indique cantidades enteras positivas.';
+  if(PARTS.some(k=>!Number.isSafeInteger(load[k])||load[k]<0))return 'Indique cantidades enteras positivas.';
   const own=next.filter(p=>p.trailer===trailer&&p.orderId===orderId&&p.lineId===line.id);
   if(own.some(p=>locked(p.id)))return 'La asignación tiene pesadas registradas y no puede modificarse.';
   const others=assignedLoad(next.filter(p=>!own.includes(p)),orderId,line.id,demand);
@@ -66,6 +73,12 @@ export const CONFIRM_ACTION='Confirmación de camión';
 export type ConfirmRequest={id:number;truck:string;trailers:string[];status:'sending'|'uncertain'};
 export type ConfirmEntry={sequence:number;action:string;before:null;after:null;reason:string;at:string};
 export type ConfirmResult={state:'confirmed';entry:ConfirmEntry;trailers:string[]}|{state:'rejected';reason:string}|{state:'uncertain'};
+/** El registro queda donde el servidor lo guardó; lo anotado mientras se esperaba va después, renumerado. */
+export function insertConfirmation<E extends {sequence:number}>(history:readonly E[],entry:E):E[]{
+ const at=entry.sequence-1;return [...history.slice(0,at),entry,...history.slice(at).map(e=>({...e,sequence:e.sequence+1}))];
+}
+/** Lo que otros operadores tienen en un camión compartido de la jornada. */
+export type SharedTruck={crates:number;confirmed:boolean};
 type HistoryEntry={action:string;reason:string|null;at:string};
 export function confirmedTrucks(history:readonly HistoryEntry[]):Map<string,string>{
  return new Map(history.filter(h=>h.action===CONFIRM_ACTION&&h.reason).map(h=>[h.reason!,h.at]));

@@ -2,7 +2,7 @@ import {Fragment,useRef,useState,type PointerEvent,type ReactNode} from 'react';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
 import {WarehouseT2QaNumericTouchPad,qaNumericTouchConfirmClass} from '../features/warehouseT2/WarehouseT2QaNumericTouchPad';
 import type {SalesLine,SalesOrder} from './SalesRead';
-import {splitCrates,verifiedGeneral} from './crateEquivalence';
+import {crateDivisor,isUnitCount,splitCrates,verifiedGeneral} from './crateEquivalence';
 import {zoneLabel,zonePending,type Zones} from './zoneModel';
 
 export type LineDistribution={crates:number;male:number|null;female:number|null;trailers:string[]};
@@ -51,7 +51,14 @@ export function lineCells(grid:GridState,orderId:string,line:SalesLine):GridCell
 }
 
 /** Jabas de cada celda de una línea; null si la unidad no tiene equivalencia. Distribuir entre proveedores no suma jabas. */
-export function cellCrates(cells:readonly GridCell[],line:SalesLine){return splitCrates(cells.map(c=>c.amount),line.unit,line.product_name,line.bird_type,line.supplier_name);}
+export function cellCrates(cells:readonly GridCell[],line:SalesLine){
+ const split=(list:readonly GridCell[])=>splitCrates(list.map(c=>c.amount),line.unit,line.product_name,line.bird_type,line.supplier_name);
+ if(crateDivisor(line.product_name,line.bird_type,line.supplier_name)!==2||!isUnitCount(line.unit))return split(cells);
+ // Pavo: cada sexo redondea por separado.
+ const out=cells.map(()=>0);
+ for(const part of new Set(cells.map(c=>c.part))){const at=cells.flatMap((c,i)=>c.part===part?[i]:[]);split(at.map(i=>cells[i]))!.forEach((n,i)=>{out[at[i]]=n;});}
+ return out;
+}
 
 export type GridSave={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string;onSave:()=>void};
 type Props={orders:readonly SalesOrder[];date:string;distributed?:ReadonlyMap<string,LineDistribution>;zones?:Zones;supply?:readonly PurchaseRow[];grid?:GridState;onChange?:(next:GridState)=>void;save?:GridSave;toolbar?:ReactNode;sexRedistribution?:boolean;author?:string};

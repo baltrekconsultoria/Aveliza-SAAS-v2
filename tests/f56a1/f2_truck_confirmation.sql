@@ -41,7 +41,7 @@ insert into auth.sessions select ('71000000-0000-4000-8000-00000000000'||n)::uui
 insert into public.profiles(id,is_active) select ('70000000-0000-4000-8000-00000000000'||n)::uuid,true from generate_series(1,2) n;
 insert into f2_eval_private.actor_scope(actor,day,expires_at) select ('70000000-0000-4000-8000-00000000000'||n)::uuid,'2026-12-01',now()+interval '1 hour' from generate_series(1,2) n;
 select public.f2_eval_record_order_limits(('70000000-0000-4000-8000-00000000000'||n)::uuid,'2026-12-01','["o"]',
- '[{"orderId":"o","lineId":"j","unit":"JABAS","male":6,"female":4},{"orderId":"o","lineId":"g","unit":"UND","quantity":12,"product":"Gallina Doble"},{"orderId":"o","lineId":"p","unit":"UND","male":4,"female":2,"product":"Pavo"},{"orderId":"o","lineId":"i","unit":"UND","quantity":5,"product":"Pavo"},{"orderId":"o","lineId":"k","unit":"KG","quantity":500,"product":"Pollo"},{"orderId":"o","lineId":"r","unit":"UND","quantity":25,"product":"Aves","birdType":"Roja","supplier":"Gallina"}]')
+ '[{"orderId":"o","lineId":"j","unit":"JABAS","male":6,"female":4},{"orderId":"o","lineId":"g","unit":"UND","quantity":12,"product":"Gallina Doble"},{"orderId":"o","lineId":"p","unit":"UND","male":4,"female":2,"product":"Pavo"},{"orderId":"o","lineId":"i","unit":"UND","quantity":5,"product":"Pavo"},{"orderId":"o","lineId":"k","unit":"KG","quantity":500,"product":"Pollo"},{"orderId":"o","lineId":"t","unit":"UND","male":5,"female":3,"product":"Pavo"},{"orderId":"o","lineId":"r","unit":"UND","quantity":25,"product":"Aves","birdType":"Roja","supplier":"Gallina"}]')
  from generate_series(1,2) n;
 
 create table public.seq(n serial);
@@ -56,6 +56,13 @@ begin
  return 'OK';
 exception when others then return sqlerrm;
 end$$;
+-- Lo que el operador ve de los camiones cargados por los demas.
+create function public.t_status(who int) returns text language plpgsql as $$
+begin
+ perform set_config('request.jwt.claims',format('{"sub":"70000000-0000-4000-8000-00000000000%s","session_id":"71000000-0000-4000-8000-00000000000%s","exp":4102444800,"role":"authenticated","aud":"authenticated","is_anonymous":false}',who,who),true);
+ return (select string_agg((x->>'truck')||':'||(x->>'crates')||':'||(x->>'confirmed'),',' order by x->>'truck') from jsonb_array_elements(public.f2_eval_truck_status('2026-12-01')) x);
+end$$;
+grant execute on function public.t_status(int) to authenticated;
 create function public.plan(id text,line text,truck text,crates int,male int default null,female int default null,units text default null) returns jsonb language sql as $$
  select jsonb_strip_nulls(jsonb_build_object('units',units::jsonb))||jsonb_build_object('id',id,'orderId','o','lineId',line,'trailer',truck,'crates',crates,'male',male,'female',female)$$;
 create function public.doc(plans jsonb[],confirmed text[] default '{}',trailers text default '["T1","T2","T3"]',capacity text default null) returns jsonb language sql as $$
@@ -70,7 +77,12 @@ insert into public.results select '01_gallina_repartida',public.t_save(1,public.
 insert into public.results select '02_gallina_excede',public.t_save(1,public.doc(array[public.plan('g1','g','T1',2,null,null,'{"m":0,"h":0,"s":8}'),public.plan('g2','g','T2',1,null,null,'{"m":0,"h":0,"s":5}')]));
 insert into public.results select '03_jabas_mal',public.t_save(1,public.doc(array[public.plan('g1','g','T1',1,null,null,'{"m":0,"h":0,"s":7}')]));
 insert into public.results select '04_pavo',public.t_save(1,public.doc(array[public.plan('p1','p','T1',3,2,1,'{"m":4,"h":2,"s":0}')]));
-insert into public.results select '05_pavo_impar',public.t_save(1,public.doc(array[public.plan('i1','i','T1',3)]));
+insert into public.results select '05_pavo_impar',public.t_save(1,public.doc(array[public.plan('i1','i','T1',3,null,null,'{"m":0,"h":0,"s":5}')]));
+-- 5 machos y 3 hembras ocupan 3 + 2 jabas; repartidos se controla cada sexo en unidades.
+insert into public.results select '05f_pavo_por_sexo',public.t_save(1,public.doc(array[public.plan('t1','t','T1',5,3,2,'{"m":5,"h":3,"s":0}')]));
+insert into public.results select '05g_pavo_reparto',public.t_save(1,public.doc(array[public.plan('t1','t','T1',1,1,0,'{"m":1,"h":0,"s":0}'),public.plan('t2','t','T2',4,2,2,'{"m":4,"h":3,"s":0}')]));
+insert into public.results select '05h_pavo_excede_sexo',public.t_save(1,public.doc(array[public.plan('t1','t','T1',3,3,0,'{"m":5,"h":0,"s":0}'),public.plan('t2','t','T2',1,1,0,'{"m":1,"h":0,"s":0}')]));
+insert into public.results select '05i_pavo_jabas_mal',public.t_save(1,public.doc(array[public.plan('t1','t','T1',4,3,2,'{"m":5,"h":3,"s":0}')]));
 -- Las reglas anteriores siguen: linea sin referencia, gallinas sin detalle de unidades y exceso de jabas macho.
 insert into public.results select '05a_sin_referencia',public.t_save(1,public.doc(array[public.plan('z','z','T1',1)]));
 insert into public.results select '05b_gallina_sin_unidades',public.t_save(1,public.doc(array[public.plan('g1','g','T1',2),public.plan('g2','g','T2',2)]));
@@ -80,21 +92,26 @@ insert into public.results select '05d_sin_equivalencia',public.t_save(1,public.
 insert into public.results select '05e_gallina_roja',public.t_save(1,public.doc(array[public.plan('r1','r','T1',3,null,null,'{"m":0,"h":0,"s":25}')]));
 -- Confirmacion y bloqueo posterior.
 insert into public.results select '06_vacio',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T3']));
-insert into public.results select '07_capacidad',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T1'],'["T1","T2","T3"]','{"T1":4}'));
-insert into public.results select '08_confirma',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T1']));
+-- El exceso de capacidad no impide confirmar.
+insert into public.results select '08_confirma_con_exceso',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T1'],'["T1","T2","T3"]','{"T1":4}'));
 insert into public.results select '09_cambia',public.t_save(1,public.doc(array[public.plan('a','j','T1',4,2,2)],array['T1']));
 insert into public.results select '10_retira',public.t_save(1,public.doc('{}'::jsonb[],array['T1']));
 insert into public.results select '11_agrega',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2),public.plan('b','j','T1',1,1,0)],array['T1']));
 insert into public.results select '12_salida',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T1'],'["T2","T1","T3"]'));
 insert into public.results select '13_otro_camion',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2),public.plan('b','j','T2',1,1,0)],array['T1']));
 -- Segundo operador: su sesion no ve la del primero, pero no puede confirmar mas de lo que queda.
-insert into public.results select '14_borrador_2',public.t_save(2,public.doc(array[public.plan('c','j','T2',8,5,3)]));
-insert into public.results select '15_excede_saldo',public.t_save(2,public.doc(array[public.plan('c','j','T2',8,5,3)],array['T2']));
-insert into public.results select '16_saldo_exacto',public.t_save(2,public.doc(array[public.plan('c','j','T2',5,3,2)],array['T2']));
+insert into public.results select '14_borrador_2',public.t_save(2,public.doc(array[public.plan('c','j','T3',8,5,3)]));
+insert into public.results select '15_excede_saldo',public.t_save(2,public.doc(array[public.plan('c','j','T3',8,5,3)],array['T3']));
+insert into public.results select '16_saldo_exacto',public.t_save(2,public.doc(array[public.plan('c','j','T3',5,3,2)],array['T3']));
+-- Camion compartido: el primero tiene carga en T2 y confirmo T1.
+insert into public.results select '17_camion_con_carga_ajena',public.t_save(2,public.doc(array[public.plan('c','j','T3',5,3,2),public.plan('d','g','T2',1,null,null,'{"m":0,"h":0,"s":6}')],array['T3','T2']));
+insert into public.results select '18_carga_confirmado',public.t_save(2,public.doc(array[public.plan('c','j','T3',5,3,2),public.plan('d','g','T1',1,null,null,'{"m":0,"h":0,"s":6}')],array['T3']));
+insert into public.results select '19_confirma_confirmado',public.t_save(2,public.doc(array[public.plan('c','j','T3',5,3,2),public.plan('d','g','T1',1,null,null,'{"m":0,"h":0,"s":6}')],array['T3','T1']));
+insert into public.results select '20_estado',public.t_status(2);
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k collate "C") into got from public.results;
- if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=EVAL_ORDER_LIMIT 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 06_vacio=EVAL_TRUCK_EMPTY 07_capacidad=EVAL_TRUCK_CAPACITY 08_confirma=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK' then
+ if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=OK 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 05f_pavo_por_sexo=OK 05g_pavo_reparto=OK 05h_pavo_excede_sexo=EVAL_ORDER_LIMIT 05i_pavo_jabas_mal=EVAL_ORDER_UNITS 06_vacio=EVAL_TRUCK_EMPTY 08_confirma_con_exceso=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK 17_camion_con_carga_ajena=EVAL_TRUCK_SHARED 18_carga_confirmado=EVAL_TRUCK_TAKEN 19_confirma_confirmado=EVAL_TRUCK_TAKEN 20_estado=T1:5:true,T2:1:false' then
   raise exception 'TRUCK_CONFIRM_FAIL %',got; end if;
  raise notice 'TRUCK_CONFIRM_PASS %',got;
 end$$;

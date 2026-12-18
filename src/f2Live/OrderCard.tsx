@@ -10,9 +10,10 @@ export function orderBreakdown(order:SalesOrder,grid:GridState){
  const suppliers=new Map<string,{name:string;values:Map<Code,{amount:number;units:boolean}>}>();
  let crates=0,unconverted=0;
  for(const line of order.lines){
-  const amount=Object.values(lineParts(line)).reduce((a,b)=>a+b,0),converted=planningCrates(amount,line.unit,line.product_name,line.bird_type,line.supplier_name);
-  if(converted===null)unconverted+=amount;else crates+=converted;
-  const hen=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
+  const parts=Object.values(lineParts(line)),amount=parts.reduce((a,b)=>a+b,0),hen=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
+  // Pavo: cada sexo redondea por separado; el resto redondea una vez sobre el total de la línea.
+  const each=(hen===2?parts:[amount]).map(n=>planningCrates(n,line.unit,line.product_name,line.bird_type,line.supplier_name));
+  if(each.includes(null))unconverted+=amount;else crates+=each.reduce<number>((a,b)=>a+b!,0);
   for(const c of lineCells(grid,order.id,line)){
    if(!c.amount)continue;
    const code:Code=c.part==='male'?'M':c.part==='female'?'H':hen===6?'D':hen===10?'R':'Cant.',key=supplierKey(c.supplier);

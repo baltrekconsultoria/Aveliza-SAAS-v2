@@ -6,6 +6,7 @@ grant create on schema public to f2_eval_executor;
 set role f2_eval_executor;
 drop trigger f2_eval_z_truck_confirmation on f2_eval_private.session_current;
 drop function f2_eval_private.truck_confirmation_trigger();
+drop function public.f2_eval_truck_status(date);
 
 create or replace function public.f2_eval_record_order_limits(p_actor uuid,p_day date,p_orders jsonb,p_lines jsonb) returns integer
 language plpgsql security definer set search_path='' as $$

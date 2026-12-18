@@ -26,7 +26,8 @@ begin
   end if;
   q:=coalesce((x->>'quantity')::numeric,0); m:=coalesce((x->>'male')::numeric,0); f:=coalesce((x->>'female')::numeric,0);
   u:=upper(trim(coalesce(x->>'unit','')));
-  -- El proveedor tambien identifica Gallina y Pavo; hoy la funcion f2-order-limits no lo envia.
+  -- El proveedor tambien identifica Gallina y Pavo (lo envia f2-order-limits).
+  -- Los pedidos en KG salen del stock de brasa: quedan sin equivalencia y no admiten jabas.
   name:=lower(coalesce(x->>'product','')||' '||coalesce(x->>'birdType','')||' '||coalesce(x->>'supplier',''));
   d:=case when u !~ '^(UND?S?|UNIDAD(ES)?)$' then null when name like '%pavo%' then 2
           when name like '%gall%' and name like '%doble%' then 6 when name like '%gall%' and name like '%roja%' then 10 end;
@@ -34,7 +35,7 @@ begin
   mc:=0; fc:=0; gc:=g;
   if u in ('JABA','JABAS') then mc:=m; fc:=f;
   elsif d=2 then
-   if m%2=0 and f%2=0 and g%2=0 then mc:=m/2; fc:=f/2; gc:=g/2; else d:=null; gc:=0; end if; -- impar: pendiente
+   mc:=ceil(m::numeric/2)::integer; fc:=ceil(f::numeric/2)::integer; gc:=ceil(g::numeric/2)::integer; -- cada sexo redondea por separado
   elsif d is not null then
    if m+f=0 then gc:=ceil(g::numeric/d)::integer; else d:=null; gc:=0; end if; -- gallina con M/H: pendiente
   else
@@ -75,11 +76,10 @@ begin
       where p->>'orderId'=k.o and p->>'lineId'=k.l and jsonb_typeof(p->'units') is distinct from 'object') then
    if exists(select 1 from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l and (
        exists(select 1 from unnest(array['m','h','s']) part where jsonb_typeof(p->'units'->part) is distinct from 'number'
-         or (p->'units'->>part)::numeric<0 or trunc((p->'units'->>part)::numeric)<>(p->'units'->>part)::numeric
-         or (lim.divisor=2 and (p->'units'->>part)::numeric%2<>0))
-       or (p->>'crates')::numeric is distinct from ceil(((p->'units'->>'m')::numeric+(p->'units'->>'h')::numeric+(p->'units'->>'s')::numeric)/lim.divisor)
-       or coalesce((p->>'male')::numeric,0)*lim.divisor<>(p->'units'->>'m')::numeric
-       or coalesce((p->>'female')::numeric,0)*lim.divisor<>(p->'units'->>'h')::numeric)) then
+         or (p->'units'->>part)::numeric<0 or trunc((p->'units'->>part)::numeric)<>(p->'units'->>part)::numeric)
+       or (p->>'crates')::numeric is distinct from ceil((p->'units'->>'m')::numeric/lim.divisor)+ceil((p->'units'->>'h')::numeric/lim.divisor)+ceil((p->'units'->>'s')::numeric/lim.divisor)
+       or coalesce((p->>'male')::numeric,0)<>ceil((p->'units'->>'m')::numeric/lim.divisor)
+       or coalesce((p->>'female')::numeric,0)<>ceil((p->'units'->>'h')::numeric/lim.divisor))) then
     raise exception 'EVAL_ORDER_UNITS' using errcode='23514'; end if;
    select sum((p->'units'->>'m')::numeric) m, sum((p->'units'->>'h')::numeric) h, sum((p->'units'->>'s')::numeric) s
      into used from jsonb_array_elements(new.payload->'plans') p where p->>'orderId'=k.o and p->>'lineId'=k.l;
@@ -123,8 +123,10 @@ language sql immutable set search_path='' as $$
   where h->>'action'='Confirmación de camión' and coalesce(h->>'reason','')<>''
 $$;
 
--- Un camion confirmado no cambia (asignaciones, orden de entrega ni orden de salida) y lo confirmado por todos los
--- operadores de la jornada no puede superar lo pedido. El historial ya es inmutable en el guardado.
+-- El camion es compartido: se identifica por jornada y nombre entre las sesiones de todos los operadores (hoy opera
+-- una sola sede; con una segunda sede la clave debe incluirla). Un camion confirmado no cambia (asignaciones, orden de
+-- entrega ni orden de salida), ningun otro operador puede confirmarlo ni cargarlo, y lo confirmado en la jornada no
+-- puede superar lo pedido. La capacidad solo se alerta en pantalla. El historial ya es inmutable en el guardado.
 create function f2_eval_private.truck_confirmation_trigger() returns trigger
 language plpgsql set search_path='' as $$
 declare old_payload jsonb; truck text; k record; lim f2_eval_private.order_limits%rowtype; used record;
@@ -140,16 +142,27 @@ begin
         is distinct from (select min(i) from jsonb_array_elements_text(old_payload->'trailers') with ordinality x(t,i) where t=truck) then
    raise exception 'EVAL_TRUCK_CONFIRMED' using errcode='23514'; end if;
  end loop;
- if not exists(select f2_eval_private.confirmed_trucks(new.payload) except select f2_eval_private.confirmed_trucks(old_payload)) then return new; end if;
- -- Dos operadores que confirman a la vez se atienden de uno en uno por jornada; el segundo ve lo del primero.
- perform pg_advisory_xact_lock(hashtextextended('f2_eval_confirm:'||new.day::text,0));
+ -- Quien carga o confirma se atiende de uno en uno por jornada; el siguiente ve lo que guardo el anterior.
+ if exists(select 1 from jsonb_array_elements(new.payload->'plans') p where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p))
+    or exists(select f2_eval_private.confirmed_trucks(new.payload) except select f2_eval_private.confirmed_trucks(old_payload)) then
+  perform pg_advisory_xact_lock(hashtextextended('f2_eval_confirm:'||new.day::text,0));
+ else return new; end if;
+ -- Nadie carga (asignacion nueva o cambiada) un camion que otro operador ya confirmo; retirar si esta permitido.
+ if exists(select 1 from jsonb_array_elements(new.payload->'plans') p
+    where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p)
+      and exists(select 1 from f2_eval_private.session_current s, lateral f2_eval_private.confirmed_trucks(s.payload) c(t)
+        where s.day=new.day and s.actor<>new.actor and c.t=p->>'trailer')) then
+  raise exception 'EVAL_TRUCK_TAKEN' using errcode='23514'; end if;
  for truck in select f2_eval_private.confirmed_trucks(new.payload) except select f2_eval_private.confirmed_trucks(old_payload) loop
   if not (new.payload->'trailers') ? truck or not exists(select 1 from jsonb_array_elements(new.payload->'plans') p where p->>'trailer'=truck) then
    raise exception 'EVAL_TRUCK_EMPTY' using errcode='23514'; end if;
-  -- Capacidad registrada en la sesion (politica provisional). Las capacidades por defecto solo existen en la pantalla.
-  if jsonb_typeof(new.payload->'trailerCapacity'->truck)='number'
-     and (select sum((p->>'crates')::numeric) from jsonb_array_elements(new.payload->'plans') p where p->>'trailer'=truck)>(new.payload->'trailerCapacity'->>truck)::numeric then
-   raise exception 'EVAL_TRUCK_CAPACITY' using errcode='23514'; end if;
+  if exists(select 1 from f2_eval_private.session_current s, lateral f2_eval_private.confirmed_trucks(s.payload) c(t)
+     where s.day=new.day and s.actor<>new.actor and c.t=truck) then
+   raise exception 'EVAL_TRUCK_TAKEN' using errcode='23514'; end if;
+  -- Lo que otro operador tiene en el mismo camion quedaria fuera de la confirmacion: debe retirarse antes.
+  if exists(select 1 from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
+     where s.day=new.day and s.actor<>new.actor and p->>'trailer'=truck) then
+   raise exception 'EVAL_TRUCK_SHARED' using errcode='23514'; end if;
  end loop;
  for k in
   select distinct p->>'orderId' o, p->>'lineId' l from jsonb_array_elements(new.payload->'plans') p
@@ -165,9 +178,9 @@ begin
     where p->>'orderId'=k.o and p->>'lineId'=k.l and p->>'trailer' in (select f2_eval_private.confirmed_trucks(s.payload))
   )
   select sum((p->>'crates')::numeric) crates, sum(coalesce((p->>'male')::numeric,0)) male, sum(coalesce((p->>'female')::numeric,0)) female,
-         sum(u.m) um, sum(u.h) uh, sum(u.s) us
+         sum(u.m) um, sum(u.h) uh, sum(u.s) us, bool_and(coalesce(jsonb_typeof(p->'units')='object',false)) with_units
     into used from confirmed, lateral f2_eval_private.plan_units(p,coalesce(lim.divisor,1)) u;
-  if (case when lim.divisor is not null then used.um>lim.male or used.uh>lim.female or used.us>lim.general
+  if (case when lim.divisor is not null and used.with_units then used.um>lim.male or used.uh>lim.female or used.us>lim.general
           else used.crates>lim.crate_limit or (lim.male+lim.female>0 and (used.male>lim.male_crates or used.female>lim.female_crates
                or (lim.general>0 and used.crates-used.male-used.female>lim.general_crates))) end) then
    raise exception 'EVAL_CONFIRM_BALANCE' using errcode='23514'; end if;
@@ -177,6 +190,21 @@ end$$;
 revoke all on function f2_eval_private.plan_units(jsonb,integer),f2_eval_private.confirmed_trucks(jsonb),f2_eval_private.truck_confirmation_trigger() from public,anon,authenticated;
 create trigger f2_eval_z_truck_confirmation before insert or update on f2_eval_private.session_current
  for each row execute function f2_eval_private.truck_confirmation_trigger();
+
+-- Lo que las sesiones de otros operadores tienen en cada camion de la jornada: nombre, jabas y si esta confirmado.
+-- Misma verificacion de acceso que la lectura de la sesion; no devuelve pedidos, clientes ni operadores.
+create function public.f2_eval_truck_status(p_day date) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare a uuid;
+begin
+ a:=f2_eval_private.require_scope(p_day);
+ return coalesce((select jsonb_agg(jsonb_build_object('truck',t.truck,'crates',t.crates,'confirmed',t.confirmed) order by t.truck) from (
+   select p->>'trailer' truck, sum((p->>'crates')::numeric) crates, bool_or(p->>'trailer' in (select f2_eval_private.confirmed_trucks(s.payload))) confirmed
+     from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
+    where s.day=p_day and s.actor<>a group by 1) t),'[]'::jsonb);
+end$$;
+revoke all on function public.f2_eval_truck_status(date) from public,anon;
+grant execute on function public.f2_eval_truck_status(date) to authenticated;
 
 reset role;
 revoke create on schema public from f2_eval_executor;

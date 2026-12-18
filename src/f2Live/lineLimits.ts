@@ -1,6 +1,6 @@
 import type {SalesLine} from './SalesRead';
 import {commercialQuantities} from './commercialQuantities';
-import {crateDivisor,isUnitCount,verifiedGeneral} from './crateEquivalence';
+import {crateDivisor,isKilos,isUnitCount,loadCrates,verifiedGeneral} from './crateEquivalence';
 
 /** Cantidad asignada en la unidad de origen cuando esta no es la jaba (gallinas y pavos en unidades). */
 export type SourceUnits={m:number;h:number;s:number};
@@ -15,8 +15,9 @@ function components(line:SalesLine):{unit:string;quantity:number;male:number;fem
  return {unit:c.unit?.trim().toUpperCase()??'',quantity:verifiedGeneral(c.quantity.value??0,male,female,line.product_name,line.bird_type,line.supplier_name),male,female};
 }
 export type LineDemand={load:SourceUnits;divisor:1|2|6|10}|{reason:string};
-/** Lo pedido en una línea, en su unidad de origen. Si no puede cargarse, el motivo; null si la línea no pide nada. */
+/** Lo pedido en una línea, en su unidad de origen. Si no puede cargarse, el motivo; null si no pide nada a los camiones. */
 export function lineDemand(line:SalesLine):LineDemand|null{
+ if(isKilos(line.unit))return null;
  const c=components(line);if(!c)return {reason:'Cantidad comercial inválida'};
  const load={m:c.male,h:c.female,s:c.quantity};
  if(load.m+load.h+load.s===0)return null;
@@ -25,8 +26,6 @@ export function lineDemand(line:SalesLine):LineDemand|null{
  if(!isUnitCount(c.unit))return {reason:'Unidad '+unit+' sin equivalencia en jabas'};
  const divisor=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
  if(!divisor)return {reason:/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '))?'Gallina sin tipo Doble o Roja':unit+' sin equivalencia confirmada para este producto'};
- // Pavos impares: se conserva el dato y queda pendiente; no se inventa un redondeo.
- if(divisor===2&&[load.m,load.h,load.s].some(v=>v%2!==0))return {reason:'Pavo en número impar: equivalencia pendiente'};
  if(divisor!==2&&load.m+load.h>0)return {reason:'Gallina registrada con macho/hembra: pendiente de revisión'};
  return {load,divisor};
 }
@@ -35,7 +34,7 @@ export function sexedLine(line:SalesLine):{male:number;female:number}|null{
  const c=components(line);if(!c||c.male+c.female===0)return null;
  if(c.unit==='JABAS')return {male:c.male,female:c.female};
  const d=lineDemand(line);
- return d&&'load' in d&&d.divisor===2?{male:c.male/2,female:c.female/2}:null;
+ return d&&'load' in d&&d.divisor===2?{male:Math.ceil(c.male/2),female:Math.ceil(c.female/2)}:null;
 }
 
 /** Límite comparable en jabas; null si la unidad no permite comparar sin conversión. */
@@ -43,8 +42,8 @@ export function lineLimit(line:SalesLine):LineLimit|null{
  const d=lineDemand(line);if(!d||!('load' in d))return null;
  const {load,divisor}=d;
  // Unidades convertidas: tope en jabas calculado una sola vez sobre el total de la línea.
- const total=Math.ceil((load.m+load.h+load.s)/divisor),sexed=load.m+load.h>0;
- return {total,male:sexed?load.m/divisor:null,female:sexed?load.h/divisor:null};
+ const total=loadCrates(load,divisor),sexed=load.m+load.h>0;
+ return {total,male:sexed?Math.ceil(load.m/divisor):null,female:sexed?Math.ceil(load.h/divisor):null};
 }
 
 /** Suma acumulada por pedido/línea contra Cantidad y componentes M/H. Devuelve el motivo del primer exceso. */
@@ -57,7 +56,7 @@ export function checkLineLimits(plans:readonly LimitedPlan[],lineOf:(orderId:str
   const demand=lineDemand(line!);
   if(demand&&'load' in demand&&demand.divisor>1&&items.every(p=>p.units)){
    const {load,divisor}=demand;
-   if(items.some(p=>p.crates!==Math.ceil((p.units!.m+p.units!.h+p.units!.s)/divisor)))return 'Las jabas no corresponden a las unidades asignadas.';
+   if(items.some(p=>p.crates!==loadCrates(p.units!,divisor)))return 'Las jabas no corresponden a las unidades asignadas.';
    if((['m','h','s'] as const).some(k=>items.reduce((n,p)=>n+p.units![k],0)>load[k]))return `La suma asignada supera las ${load.m+load.h+load.s} unidades pedidas.`;
    continue;
   }

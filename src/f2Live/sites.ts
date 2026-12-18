@@ -18,3 +18,13 @@ export function ordersOfSite<T extends {zone?:string|null|undefined}>(site:Site,
  for(const o of orders){if(o.zone===undefined){mine.push(o);continue;}const z=o.zone?.trim().toUpperCase()??'';if(!z)unassigned++;else if(zones.has(z))mine.push(o);else other++;}
  return {orders:mine,unassigned,other};
 }
+
+export type SiteConfigRows={sites:{id:string;code:string}[];zones:{zone_value:string;site_id:string}[];destinations:{destination_id:string;site_id:string}[]};
+/** Aplica la configuración de la base (tablas sites, site_commercial_zones y site_destinations) sobre la de respaldo; lo que la base no define se conserva. */
+export function resolveSite(fallback:Site,rows:SiteConfigRows|null):Site{
+ const row=rows?.sites.find(s=>s.code===fallback.id);
+ if(!rows||!row)return fallback;
+ const zones=rows.zones.filter(z=>z.site_id===row.id).map(z=>z.zone_value.trim().toUpperCase()).filter(Boolean);
+ const destinations=rows.destinations.filter(d=>d.site_id===row.id).map(d=>d.destination_id.toLowerCase());
+ return {...fallback,commercialZones:zones.length?zones:fallback.commercialZones,destinationIds:destinations.length?destinations:fallback.destinationIds};
+}

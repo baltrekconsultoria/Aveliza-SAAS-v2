@@ -39,6 +39,23 @@
 
 **Certificado definitivo:** `deb09d5`, CI 50394358565, cuatro trabajos conformes. SQL pendiente de aprobación: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `deb09d5`. Instalar y publicar en una misma ventana sin usuarios operando.
 
+#### Retomar aquí: instalación coordinada preparada, sin ejecutar (aprobación pendiente)
+
+**Huellas SHA-256 (copia local):** candidato `5c107a288867a4f882a3e0c70bbde8ead374840a217bc7eb7141be001cddf9aa`; reversión `dbbf31b755fb71f373c441d8922960ff827ff70d6809929a29d6095df14b8bcb`.
+
+**Compilación lista:** `dist/f2-live-deb09d5-connected` (manifest `873ff60`, que solo difiere de `deb09d5` en este documento), auditoría conforme, sin `VITE_F2_TRUCK_CONFIRM`. Carpeta `../F2-LIVE-VERCEL/publicacion-lectura-deb09d5-20261218` lista. No recompilar.
+
+**Versión anterior:** `8589575`, despliegue `dpl_3prJjyMX7eJfUdkNRkUPGe6UKJnk`, carpeta `publicacion-lectura-8589575-20261218`.
+
+**Secuencia (una ventana sin usuarios):**
+1. Verificar: sin columnas `divisor`/`densities` ni funciones nuevas; md5 de registro `8b181f0df7f905946bbec2b87e933c78` y de control `0bddf15209f842247d9b16639e002372`; sesiones sin actividad reciente.
+2. Ejecutar el candidato sin líneas de comentario (el `t2-install.sql` temporal anterior está obsoleto).
+3. Verificar: dos columnas, disparador `f2_eval_z_truck_confirmation`, propietarios y permisos según el candidato, membresías del instalador con `set` e `inherit` falsos, sin `create` en `public`, sesiones sin cambios.
+4. Desde la carpeta de publicación: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`; luego, desde `F2-LIVE-VERCEL`, `node verificar-publicacion-deb09d5.mjs`.
+5. QA autenticado (el usuario inicia sesión): grilla, tablero, conversiones, edición, capacidad, persistencia, líneas no asignables, densidades de pollo (cadena pantalla → `f2-order-limits`). Sin confirmar camiones, inventario, SharePoint ni pesadas.
+
+**Recuperación:** si falla el SQL, la transacción no deja cambios; comprobarlo. Si falla la publicación, reintentarla en la ventana; si no es posible, ejecutar la reversión SQL (la web `8589575` no envía `units`). Si falla el QA, volver a `dpl_3prJjyMX7eJfUdkNRkUPGe6UKJnk` **y** ejecutar la reversión SQL. `f2-order-limits` v2 se conserva en todos los casos.
+
 **Antes de instalar:** las funciones instaladas coinciden con `20261216230000` (registro) y `20261217200000` sin comentarios (control), de modo que la reversión restaura el mismo comportamiento.
 
 **Defectos de `ee35053` reproducidos y corregidos:** 1) una asignación sin `units` desactivaba el control en unidades de toda la línea; 2) al confirmar, mezclar asignaciones con y sin `units` ignoraba lo declarado; 3) `f2_eval_line_densities` no comprobaba pedidos. **El SQL de `ee35053` no debe instalarse.**

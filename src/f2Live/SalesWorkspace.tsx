@@ -145,7 +145,7 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
  const hasCapture=(id:string)=>evaluationCaptures.some(item=>item.assignmentId===id);
  const confirmedMap=confirmedTrucks(history);
  // Un camión confirmado no admite cambios por ninguna de las vías de edición de la pantalla.
- const blockCaptured=(id:string)=>{const truck=plans.find(p=>p.id===id)?.trailer;if(truck&&confirmedMap.has(truck)){setError('El camión '+truck+' está confirmado y no admite cambios.');setDragNotice('El camión está confirmado y no admite cambios.');return true;}if(!hasCapture(id))return false;setError('Esta asignación tiene pesadas simuladas registradas; su modificación o retiro requiere un procedimiento de corrección aún no disponible.');setDragNotice('La asignación tiene pesadas simuladas y no puede modificarse.');return true;};
+ const blockCaptured=(id:string)=>{const truck=plans.find(p=>p.id===id)?.trailer;if(truck&&confirmRequest?.truck===truck){setError(awaiting);setDragNotice(awaiting);return true;}if(truck&&confirmedMap.has(truck)){setError('El camión '+truck+' está confirmado y no admite cambios.');setDragNotice('El camión está confirmado y no admite cambios.');return true;}if(!hasCapture(id))return false;setError('Esta asignación tiene pesadas simuladas registradas; su modificación o retiro requiere un procedimiento de corrección aún no disponible.');setDragNotice('La asignación tiene pesadas simuladas y no puede modificarse.');return true;};
  function removePlan(id:string){if(blockCaptured(id))return;const index=plans.findIndex(p=>p.id===id),plan=plans[index];if(!plan)return;if(editing!==id){setEditing(id);setEditAmount(String(plan.crates));setEditReason('');setError('Indique el motivo y confirme el retiro.');return;}if(!editReason.trim()){setError('Indique el motivo del retiro.');return;}record('Retiro',snapshot(plan,index+1),null,editReason.trim());setPlans(current=>current.filter(p=>p.id!==id));setEditing(null);setEditReason('');setLastAssignment(null);setError('');}
  function applyOrder(id:string,ids:string[]){const before=plans.findIndex(p=>p.id===id),after=ids.indexOf(id);if(before<0||after<0||before===after)return;if([...confirmedMap.keys()].some(truck=>{const own=plans.filter(p=>p.trailer===truck).map(p=>p.id);return own.join()!==ids.filter(x=>own.includes(x)).join();})){setError('El orden de un camión confirmado no se puede cambiar.');return;}record('Orden',snapshot(plans[before],before+1),snapshot(plans[before],after+1));setPlans(ids.map(key=>plans.find(item=>item.id===key)!));}
  function move(id:string,direction:-1|1){applyOrder(id,moveDispatchQaItem(plans.map(x=>x.id),id,direction));}
@@ -224,7 +224,9 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
   if(!confirmRequest)return;
   if(result.state==='uncertain'){setConfirmRequest({...confirmRequest,status:'uncertain'});return;}
   if(result.state==='rejected')setConfirmError({truck:confirmRequest.truck,reason:result.reason});
-  else{setManualTrailers(result.trailers);setHistory(current=>[...current,result.entry]);setUndo(null);}
+  else{setManualTrailers(result.trailers);
+   // El registro queda donde el servidor lo guardó; lo anotado mientras tanto va después.
+   setHistory(current=>{const at=result.entry.sequence-1;return [...current.slice(0,at),result.entry,...current.slice(at).map(e=>({...e,sequence:e.sequence+1}))];});setUndo(null);}
   setConfirmRequest(null);
  }
  const supplyRows=applyReceived(applyAdjustments(routeRows,adjustments),trailerEvents);

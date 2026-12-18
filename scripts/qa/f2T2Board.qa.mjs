@@ -90,6 +90,10 @@ try{
  const confirm=async()=>{await b.press(b.text('Confirmar camión'),'confirmar');assert.match(body(),/No podrá editarse después/);await b.press(b.text('Sí, confirmar'),'sí');await settle();};
  const editable=()=>{assert.doesNotMatch(body(),/Camión confirmado el/);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1').disabled,false);};
  await settle();
+ // La sesión falla antes de enviar: no queda «Confirmando».
+ const session=supabase.auth.getSession;supabase.auth.getSession=async()=>{throw Error('sesión no disponible')};
+ await confirm();editable();assert.match(body(),/No se envió la confirmación/);assert.equal(confirmSaves.length,0);
+ supabase.auth.getSession=session;
  // Rechazo del servidor: nada queda confirmado, sigue editable y se explica el motivo.
  mode='reject';await confirm();editable();assert.match(body(),/otro operador ya confirmó/);
  // Sin respuesta y sin recibo: se consulta lo guardado antes de permitir otra confirmación.

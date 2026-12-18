@@ -106,7 +106,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){confirmed=true;storedTrailers.current=trailers;savedRef.current=outgoing;sessionStorage.removeItem(storageKey);setPending(null);if(confirming)settle('confirmed');}else setFailed('');
    setNotice(kind==='save'?'Copia de evaluación guardada; los cambios posteriores permanecen en sesión.':'Revisión de evaluación consultada.');
   }catch{if(epoch.current===generation)setNotice(kind==='save'&&sent?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');}
-  finally{if(inFlight.current===controller)inFlight.current=null;if(epoch.current===generation){if(confirming)settle('uncertain');setBusy(false);if(kind==='save'&&!confirmed)setFailed(rejected?'rejected':'uncertain');}}
+  finally{if(inFlight.current===controller)inFlight.current=null;if(epoch.current===generation){if(confirming)settle(sent?'uncertain':'rejected','No se envió la confirmación. Las asignaciones siguen editables.');setBusy(false);if(kind==='save'&&!confirmed)setFailed(rejected?'rejected':'uncertain');}}
  };
  // La recuperación necesita los pedidos asignados; se reintenta sin volver al servidor cuando llegan.
  useEffect(()=>{const held=waiting.current;if(!held||!pristine||!restoreRef.current(held.payload))return;

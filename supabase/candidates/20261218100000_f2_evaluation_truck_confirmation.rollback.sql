@@ -7,6 +7,9 @@ set role f2_eval_executor;
 drop trigger f2_eval_z_truck_confirmation on f2_eval_private.session_current;
 drop function f2_eval_private.truck_confirmation_trigger();
 drop function public.f2_eval_truck_status(date);
+drop function public.f2_eval_line_densities(date,jsonb);
+drop function f2_eval_private.confirm_allowed(uuid,date);
+drop function f2_eval_private.same_truck(jsonb,text,jsonb,text);
 
 create or replace function public.f2_eval_record_order_limits(p_actor uuid,p_day date,p_orders jsonb,p_lines jsonb) returns integer
 language plpgsql security definer set search_path='' as $$
@@ -96,6 +99,9 @@ drop function f2_eval_private.confirmed_trucks(jsonb);
 drop function f2_eval_private.plan_units(jsonb,integer);
 alter table f2_eval_private.order_limits drop column divisor;
 reset role;
+drop function public.f2_eval_actor_site(uuid);
+drop function public.f2_eval_vehicle_active(text);
+drop function public.f2_eval_purchase_densities(date,text,text);
 revoke create on schema public from f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
 notify pgrst, 'reload schema';

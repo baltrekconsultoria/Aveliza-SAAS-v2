@@ -4,7 +4,7 @@ import {lineDemand,type LimitedPlan,type SourceUnits} from './lineLimits';
 import {loadCrates} from './crateEquivalence';
 
 export type TruckPlan=LimitedPlan&{trailer:string};
-export type Demand={load:SourceUnits;divisor:1|2|6|10};
+export type Demand={load:SourceUnits;divisor:number};
 export type LoadChange={trailer:string;orderId:string;line:SalesLine;load:SourceUnits};
 export const PARTS=['m','h','s'] as const;
 export const noLoad=():SourceUnits=>({m:0,h:0,s:0});

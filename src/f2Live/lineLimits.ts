@@ -1,6 +1,6 @@
 import type {SalesLine} from './SalesRead';
 import {commercialQuantities} from './commercialQuantities';
-import {crateDivisor,isKilos,isUnitCount,loadCrates,verifiedGeneral} from './crateEquivalence';
+import {isKilos,isUnitCount,lineDivisor,loadCrates,verifiedGeneral} from './crateEquivalence';
 
 /** Cantidad asignada en la unidad de origen cuando esta no es la jaba (gallinas y pavos en unidades). */
 export type SourceUnits={m:number;h:number;s:number};
@@ -14,7 +14,7 @@ function components(line:SalesLine):{unit:string;quantity:number;male:number;fem
  const male=c.male.value??0,female=c.female.value??0;
  return {unit:c.unit?.trim().toUpperCase()??'',quantity:verifiedGeneral(c.quantity.value??0,male,female,line.product_name,line.bird_type,line.supplier_name),male,female};
 }
-export type LineDemand={load:SourceUnits;divisor:1|2|6|10}|{reason:string};
+export type LineDemand={load:SourceUnits;divisor:number}|{reason:string};
 /** Lo pedido en una línea, en su unidad de origen. Si no puede cargarse, el motivo; null si no pide nada a los camiones. */
 export function lineDemand(line:SalesLine):LineDemand|null{
  if(isKilos(line.unit))return null;
@@ -24,17 +24,17 @@ export function lineDemand(line:SalesLine):LineDemand|null{
  if(c.unit==='JABAS')return {load,divisor:1};
  const unit=c.unit||'sin unidad';
  if(!isUnitCount(c.unit))return {reason:'Unidad '+unit+' sin equivalencia en jabas'};
- const divisor=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
- if(!divisor)return {reason:/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '))?'Gallina sin tipo Doble o Roja':unit+' sin equivalencia confirmada para este producto'};
- if(divisor!==2&&load.m+load.h>0)return {reason:'Gallina registrada con macho/hembra: pendiente de revisión'};
+ const divisor=lineDivisor(line),hen=/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '));
+ if(!divisor)return {reason:hen?'Gallina sin tipo Doble o Roja':!line.purchase_densities?unit+' sin equivalencia confirmada para este producto':line.purchase_densities.length?'Varias densidades de compra ('+line.purchase_densities.join(', ')+'): no se elige ninguna':'Sin densidad de compra para este proveedor y producto'};
+ if(hen&&load.m+load.h>0)return {reason:'Gallina registrada con macho/hembra: pendiente de revisión'};
  return {load,divisor};
 }
-/** Línea con pedido M/H, en jabas. UND no equivale a JABAS salvo la regla confirmada del pavo. */
+/** Línea con pedido M/H, en jabas. UND no equivale a JABAS salvo pavo o densidad de compra. */
 export function sexedLine(line:SalesLine):{male:number;female:number}|null{
  const c=components(line);if(!c||c.male+c.female===0)return null;
  if(c.unit==='JABAS')return {male:c.male,female:c.female};
  const d=lineDemand(line);
- return d&&'load' in d&&d.divisor===2?{male:Math.ceil(c.male/2),female:Math.ceil(c.female/2)}:null;
+ return d&&'load' in d?{male:Math.ceil(c.male/d.divisor),female:Math.ceil(c.female/d.divisor)}:null;
 }
 
 /** Límite comparable en jabas; null si la unidad no permite comparar sin conversión. */

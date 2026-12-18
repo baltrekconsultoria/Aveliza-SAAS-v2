@@ -11,8 +11,8 @@ export function orderBreakdown(order:SalesOrder,grid:GridState){
  let crates=0,unconverted=0;
  for(const line of order.lines){
   const parts=Object.values(lineParts(line)),amount=parts.reduce((a,b)=>a+b,0),hen=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
-  // Pavo: cada sexo redondea por separado; el resto redondea una vez sobre el total de la línea.
-  const each=(hen===2?parts:[amount]).map(n=>planningCrates(n,line.unit,line.product_name,line.bird_type,line.supplier_name));
+  // En unidades cada componente (macho, hembra, general) redondea por separado.
+  const each=parts.map(n=>planningCrates(n,line.unit,line.product_name,line.bird_type,line.supplier_name,line.purchase_densities));
   if(each.includes(null))unconverted+=amount;else crates+=each.reduce<number>((a,b)=>a+b!,0);
   for(const c of lineCells(grid,order.id,line)){
    if(!c.amount)continue;

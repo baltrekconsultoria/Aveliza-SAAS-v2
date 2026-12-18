@@ -27,7 +27,21 @@
 - **Pruebas:** local PostgreSQL 18 (confirmación, carrera, reversión y límites previos) en verde con el candidato corregido; `f2OrderLimits` y `f2LiveSession` en verde. El fallo de `f2LiveSession` era solo una etiqueta de menú obsoleta. Con T2-04, las pruebas `f2*` afectadas y la revisión de tipos del frente pasan. **CI integrada con PostgreSQL 17 en verde sobre `367dac8`** ([ejecución 50370368468](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50370368468), cuatro trabajos, incluida confirmación y carrera entre operadores). La primera (50369664933, `d530b29`) falló solo porque la prueba nueva ordenaba los casos según el idioma de la base. Rama subida; no se instaló, desplegó, activó ni publicó nada. **Siguiente:** autorización para instalar `20261218100000`.
 - **Preguntas para Roberto:** quién puede confirmar; si la capacidad excedida bloquea; identidad de un camión entre operadores y capacidades reales; pavo en número impar; líneas sin equivalencia y UND de pollo; si las gallinas repartidas pueden ocupar una jaba más.
 
-### AVZ-T2-08: decisiones funcionales de Roberto (estado vigente; prevalece sobre lo anterior de esta sección)
+### AVZ-T2-09: cierre de reglas de asignación (en curso, NO certificado; prevalece sobre AVZ-T2-08)
+
+Se trabaja sobre `f1bbb82`, que sigue siendo el último checkpoint certificado.
+
+- **Confirmación:** operador o supervisor de la jornada y sede (`day_members` en cualquier nivel o `supervisor_scope`); `actor_scope` solo no basta (`EVAL_CONFIRM_DENIED`). Sin concesiones nuevas a usuarios. Deja sin efecto la propuesta «solo supervisor».
+- **Capacidad:** maestro T1 `public.fleet_units` (`id`, `capacity_crates`; `status='active'`, `vehicle_type='truck'`), leído por `listFleetUnits()` con la seguridad vigente: solo `administrator` y `t1_programmer` lo ven; los demás usan los camiones ficticios. Sin capacidad: 0 y «Capacidad no configurada».
+- **Identidad:** jornada, sede (`sites`/`site_users`, sede del titular de la sesión) y `fleet_units.id` en `trailerVehicles`; sin vehículo, la referencia visible.
+- **Densidad de compra:** `purchase_order_items.birds_per_crate` de órdenes no anuladas con `purchase_orders.dispatch_date` = jornada, por nombre de proveedor y de producto normalizados (los pedidos de venta no traen identificadores). Varias densidades: la línea no se asigna. La coincidencia de nombres SharePoint/catálogo no está comprobada.
+- **Gallinas:** conversión y jaba adicional por reparto conformes (Roberto); ya no es decisión pendiente.
+- **Jornada compartida:** los miembros de `day_members` trabajan en una sola sesión y confirman la carga completa; `EVAL_TRUCK_SHARED` se mantiene para sesiones individuales.
+- **Permisos dentro del candidato (no instalado):** `EXECUTE` a `authenticated` en `f2_eval_truck_status` y en la nueva `f2_eval_line_densities`; tres lecturas internas solo para `f2_eval_executor`.
+
+**Estado:** pantalla y pruebas `f2*` de pantalla actualizadas. El candidato se instala y revierte en PostgreSQL 18 local, pero **su prueba SQL no está actualizada y falla** (no crea `sites`, maestro ni compras), así que las reglas nuevas del servidor **no están validadas** y no hay CI. Causa: Control Rod rechazó (HARD_STOP, «protected / destructive ops») el comando que ampliaba la prueba; falta la habilitación. Nada instalado, desplegado, activado ni publicado.
+
+### AVZ-T2-08: decisiones funcionales de Roberto
 
 El checkpoint certificado `367dac8` (HANDOFF `58f4ee9`) se conserva como referencia.
 

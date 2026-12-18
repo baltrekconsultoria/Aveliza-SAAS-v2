@@ -25,6 +25,12 @@ try{
  assert.equal(lineDemand(line('o',{unit:'KG',quantity:40})),null,'los kilos no van a camiones');
  assert.match(lineDemand(line('c',{unit:'UND',quantity:9,product_name:'POLLO-QA'})).reason,/sin equivalencia confirmada/);
  assert.equal(lineDemand(line('z',{quantity:null,male_quantity:null,female_quantity:null})),null);
+ // Pollo en unidades: densidad de la compra, por componente; varias o ninguna densidad no se eligen.
+ const chicken=extra=>line('q',{unit:'UND',male_quantity:10,female_quantity:5,product_name:'POLLO-QA',...extra});
+ assert.deepEqual(lineDemand(chicken({purchase_densities:[8]})),{load:{m:10,h:5,s:0},divisor:8});assert.deepEqual(lineLimit(chicken({purchase_densities:[8]})),{total:3,male:2,female:1});
+ assert.match(lineDemand(chicken({purchase_densities:[8,9]})).reason,/Varias densidades de compra \(8, 9\)/);
+ assert.match(lineDemand(chicken({purchase_densities:[]})).reason,/Sin densidad de compra/);
+ assert.equal(lineDemand(line('h2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble',purchase_densities:[8]})).divisor,6,'la gallina conserva su regla');
  // Saldo en unidades de origen: 7 y 5 gallinas ocupan 2 y 1 jabas sin perder unidades ni dejar saldo artificial.
  const create=(c,fields)=>({id:c.trailer+'-'+c.line.id,orderId:c.orderId,lineId:c.line.id,trailer:c.trailer,...fields}),open=()=>false;
  const first=m.applyLoads([], [{trailer:'A',orderId:'o1',line:hens,load:{m:0,h:0,s:7}}],create,open);assert.equal(first.plans[0].crates,2);
@@ -53,12 +59,12 @@ try{
  const day='2026-12-01',current={user:{id:'actor',role:'authenticated',is_anonymous:false},access_token:'synthetic'};
  supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
  // Servidor sintético de evaluación: el modo decide qué ocurre con el guardado que confirma un camión.
- let stored={revision:0,payload:null},mode='ok',release=null,others=[];const receipts=new Map(),confirmSaves=[];
+ let stored={revision:0,payload:null},mode='ok',release=null,canConfirm=true,others=[];const receipts=new Map(),confirmSaves=[];
  const confirms=payload=>(payload?.history??[]).filter(e=>e.action===m.CONFIRM_ACTION).length;
  const answer=async(name,p)=>{
   if(name==='f2_eval_session_load')return {data:{mode:'evaluation',day:p.p_day,...stored},error:null};
   if(name==='f2_eval_session_receipt')return {data:{mode:'evaluation',found:receipts.has(p.p_request),revision:receipts.get(p.p_request)},error:null};
-  if(name==='f2_eval_truck_status')return {data:others,error:null};
+  if(name==='f2_eval_truck_status')return {data:{canConfirm,trucks:others},error:null};
   if(name!=='f2_eval_session_save')return {data:null,error:{code:'unexpected'}};
   const confirming=confirms(p.p_payload)>confirms(stored.payload);
   if(confirming){confirmSaves.push(p.p_request);
@@ -71,6 +77,10 @@ try{
   return {data:{mode:'evaluation',revision:stored.revision},error:null};
  };
  supabase.rpc=(name,params)=>{const reply=answer(name,params);reply.abortSignal=()=>reply;return reply;};
+ // Maestro de vehículos T1 (solo lectura): un camión sin capacidad y un tracto.
+ const unit=(id,plate,vehicle_type)=>({id,code:plate,carrier_id:null,plate,description:null,status:'active',vehicle_type,capacity_crates:null,max_payload_kg:null}),realFrom=supabase.from.bind(supabase);
+ const fleet={data:[unit('vehicle-qa','QA-001','truck'),unit('tractor-qa','QA-002','tractor')],error:null},query={select:()=>query,order:()=>query,then:(done,fail)=>Promise.resolve(fleet).then(done,fail)};
+ supabase.from=table=>table==='fleet_units'?query:realFrom(table);
  const orders={'1':[line('l1',{male_quantity:3,female_quantity:2})],'2':[line('l2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'}),line('l3',{unit:'KG',quantity:40})],'3':[line('l4',{quantity:4})],'4':[line('l5',{unit:'KG',quantity:25})]};
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'?null:'ZONA-QA',status:id==='3'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
  root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:'dispatch',canPlan:true,onNavigate:()=>{}})));
@@ -136,10 +146,19 @@ try{
  await b.drag(b.byLabel('Cambiar orden de entrega de CLIENTE-2'),b.truckCard('Ficticio 4'));
  assert.match(body(),/Otro operador confirmó ese camión: no admite más carga/);assert.match(document.querySelector('[aria-label="Detalle del camión"] h3').textContent,/Ficticio 3/);
  others=[];await refresh();
+ // Sin asignación de operador o supervisor en la jornada no se ofrece confirmar.
+ canConfirm=false;await refresh();
+ assert.match(body(),/su usuario no tiene esa asignación/);assert.equal(b.text('Confirmar camión'),undefined);
+ canConfirm=true;await refresh();
  // El servidor rechaza si otro confirmó el mismo camión entre la consulta y la confirmación.
  mode='taken';await confirm();assert.doesNotMatch(body(),/Confirmando/);assert.match(body(),/otro operador ya confirmó ese camión/);assert.equal(confirms(stored.payload),1);
  // Sin respuesta pero ya guardado: el recibo lo acredita y el camión queda confirmado.
  await settle();mode='lost-saved';await confirm();await settle();
  assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),2);
+ // Vehículo del maestro sin capacidad informada: se identifica por su id y no calcula exceso.
+ const pick=document.querySelector('select[aria-label="Vehículo del maestro"]');assert.match(pick.textContent,/QA-001 · Capacidad no configurada/);assert.doesNotMatch(pick.textContent,/QA-002/,'los tractos no se ofrecen');
+ await b.setValue(pick,'vehicle-qa');await settle();
+ assert.match(b.truckCard('QA-001').textContent,/0 jabas · Capacidad no configurada/);
+ assert.equal(stored.payload.trailerVehicles?.['QA-001'],'vehicle-qa');
  console.log('F2_T2_BOARD_PASS: conversions, source-unit balance, four columns, KG excluded, capacity alert, shared trucks, per-truck confirmation, weighing contract');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close();}

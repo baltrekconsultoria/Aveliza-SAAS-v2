@@ -1,17 +1,55 @@
 -- Evaluacion: confirmacion definitiva por camion T2 protegida en el servidor y saldo en unidades de origen
--- (gallinas y pavos). Requiere 20261216250000 y 20261217200000. No cambia permisos de usuarios ni datos.
--- No crea movimientos ni escribe en T1 o SharePoint. NO INSTALADO. Ejecutar completo en una transaccion.
+-- (gallinas, pavos y pollo en unidades con la densidad de la compra). Requiere 20261216250000, 20261217200000
+-- y las tablas de sedes. No cambia permisos de usuarios ni datos. No crea movimientos ni escribe en T1 o
+-- SharePoint. NO INSTALADO. Ejecutar completo en una transaccion.
 begin;
+
+-- Lecturas minimas de maestros y compras para el rol de evaluacion. Las crea el instalador (que ya puede leer las
+-- tablas); ningun usuario puede ejecutarlas directamente.
+create function public.f2_eval_actor_site(p_actor uuid) returns uuid
+language plpgsql stable security definer set search_path='' as $$
+declare found_site uuid;
+begin
+ select u.site_id into found_site from public.site_users u where u.profile_id=p_actor;
+ if found then return found_site; end if;
+ -- Sin asignacion y con una sola sede activa, esa es la sede; con varias no se supone ninguna.
+ if (select count(*) from public.sites where is_active)=1 then select id into found_site from public.sites where is_active; end if;
+ return found_site;
+end$$;
+
+create function public.f2_eval_vehicle_active(p_vehicle text) returns boolean
+language plpgsql stable security definer set search_path='' as $$
+begin
+ return exists(select 1 from public.fleet_units where id::text=p_vehicle and status='active' and vehicle_type='truck');
+end$$;
+
+-- Aves por jaba de las compras del dia para ese proveedor y producto. Varias densidades distintas se devuelven todas.
+create function public.f2_eval_purchase_densities(p_day date,p_supplier text,p_product text) returns smallint[]
+language plpgsql stable security definer set search_path='' as $$
+declare s text:=translate(lower(btrim(regexp_replace(coalesce(p_supplier,''),'\s+',' ','g'))),'áéíóúü','aeiouu');
+ pr text:=translate(lower(btrim(regexp_replace(coalesce(p_product,''),'\s+',' ','g'))),'áéíóúü','aeiouu');
+begin
+ if s='' or pr='' then return array[]::smallint[]; end if;
+ return array(select distinct i.birds_per_crate from public.purchase_orders o join public.purchase_order_items i on i.purchase_order_id=o.id
+   where o.dispatch_date=p_day and o.operational_status<>'cancelled'
+     and translate(lower(btrim(regexp_replace(o.supplier_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=s
+     and translate(lower(btrim(regexp_replace(i.product_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=pr
+   order by 1);
+end$$;
+revoke all on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_purchase_densities(date,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_purchase_densities(date,text,text) to f2_eval_executor;
+
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 grant create on schema public to f2_eval_executor;
 set role f2_eval_executor;
 
 -- Divisor con el que se convirtio la linea; nulo si va en jabas o no tiene equivalencia confirmada.
-alter table f2_eval_private.order_limits add column divisor smallint check(divisor in (2,6,10));
+alter table f2_eval_private.order_limits add column divisor smallint check(divisor between 1 and 15);
 
 create or replace function public.f2_eval_record_order_limits(p_actor uuid,p_day date,p_orders jsonb,p_lines jsonb) returns integer
 language plpgsql security definer set search_path='' as $$
 declare x jsonb; q integer; m integer; f integer; u text; name text; d integer; g integer; gc integer; mc integer; fc integer; n integer:=0; until timestamptz;
+ ds smallint[]; per_bird boolean;
 begin
  if p_actor is null or p_day is null or jsonb_typeof(p_lines) is distinct from 'array' or jsonb_typeof(p_orders) is distinct from 'array' or jsonb_array_length(p_orders)>40 or jsonb_array_length(p_lines)>800 then
   raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
@@ -31,11 +69,18 @@ begin
   name:=lower(coalesce(x->>'product','')||' '||coalesce(x->>'birdType','')||' '||coalesce(x->>'supplier',''));
   d:=case when u !~ '^(UND?S?|UNIDAD(ES)?)$' then null when name like '%pavo%' then 2
           when name like '%gall%' and name like '%doble%' then 6 when name like '%gall%' and name like '%roja%' then 10 end;
+  -- Pollo en unidades: densidad de la compra del dia (proveedor y producto). Sin compra o con varias densidades no
+  -- se elige ninguna y la linea no admite jabas. La densidad nunca llega del navegador.
+  per_bird:=false;
+  if d is null and u ~ '^(UND?S?|UNIDAD(ES)?)$' and name !~ '(gall|pavo)' then
+   ds:=public.f2_eval_purchase_densities(p_day,x->>'supplier',x->>'product');
+   if cardinality(ds)=1 then d:=ds[1]; per_bird:=true; end if;
+  end if;
   g:=case when q>0 and (m+f=0 or (name ~ '(gallina|brasa|pechuga|pata)' and q<>m+f)) then q else 0 end;
   mc:=0; fc:=0; gc:=g;
   if u in ('JABA','JABAS') then mc:=m; fc:=f;
-  elsif d=2 then
-   mc:=ceil(m::numeric/2)::integer; fc:=ceil(f::numeric/2)::integer; gc:=ceil(g::numeric/2)::integer; -- cada sexo redondea por separado
+  elsif d=2 or per_bird then
+   mc:=ceil(m::numeric/d)::integer; fc:=ceil(f::numeric/d)::integer; gc:=ceil(g::numeric/d)::integer; -- cada sexo redondea por separado
   elsif d is not null then
    if m+f=0 then gc:=ceil(g::numeric/d)::integer; else d:=null; gc:=0; end if; -- gallina con M/H: pendiente
   else
@@ -123,14 +168,30 @@ language sql immutable set search_path='' as $$
   where h->>'action'='Confirmación de camión' and coalesce(h->>'reason','')<>''
 $$;
 
--- El camion es compartido: se identifica por jornada y nombre entre las sesiones de todos los operadores (hoy opera
--- una sola sede; con una segunda sede la clave debe incluirla). Un camion confirmado no cambia (asignaciones, orden de
--- entrega ni orden de salida), ningun otro operador puede confirmarlo ni cargarlo, y lo confirmado en la jornada no
--- puede superar lo pedido. La capacidad solo se alerta en pantalla. El historial ya es inmutable en el guardado.
+-- Confirman el operador o el supervisor de la jornada (day_members o supervisor_scope). La habilitacion de acceso
+-- (actor_scope) por si sola no basta.
+create function f2_eval_private.confirm_allowed(p_actor uuid,p_day date) returns boolean
+language sql stable set search_path='' as $$
+ select exists(select 1 from f2_eval_private.day_members m where m.actor=p_actor and m.day=p_day and m.revoked_at is null and m.expires_at>clock_timestamp())
+     or exists(select 1 from f2_eval_private.supervisor_scope s where s.actor=p_actor and s.day=p_day and s.revoked_at is null and s.expires_at>clock_timestamp())
+$$;
+
+-- Mismo camion en dos sesiones: mismo vehiculo del maestro o, como resguardo, la misma referencia.
+create function f2_eval_private.same_truck(a jsonb,an text,b jsonb,bn text) returns boolean
+language sql immutable set search_path='' as $$
+ select an=bn or coalesce(a->'trailerVehicles'->>an=b->'trailerVehicles'->>bn,false)
+$$;
+
+-- El camion es compartido: jornada, sede (la del titular de la sesion) y vehiculo del maestro (fleet_units.id) en
+-- trailerVehicles; los camiones ficticios o sin vehiculo se identifican por su referencia. Un camion confirmado no
+-- cambia (asignaciones, orden de entrega, orden de salida ni vehiculo), ninguna otra sesion de la sede puede
+-- confirmarlo ni cargarlo, y lo confirmado en la jornada no puede superar lo pedido. La capacidad solo se alerta en
+-- pantalla. El historial ya es inmutable en el guardado.
 create function f2_eval_private.truck_confirmation_trigger() returns trigger
 language plpgsql set search_path='' as $$
-declare old_payload jsonb; truck text; k record; lim f2_eval_private.order_limits%rowtype; used record;
+declare old_payload jsonb; truck text; k record; lim f2_eval_private.order_limits%rowtype; used record; v record;
  me uuid:=coalesce((nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid,new.actor);
+ site uuid:=public.f2_eval_actor_site(new.actor);
 begin
  select s.payload into old_payload from f2_eval_private.session_current s where s.actor=new.actor and s.day=new.day;
  old_payload:=coalesce(old_payload,'{}'::jsonb);
@@ -138,10 +199,21 @@ begin
   if not exists(select 1 from f2_eval_private.confirmed_trucks(new.payload) c where c=truck)
      or (select jsonb_agg(p order by i) from jsonb_array_elements(new.payload->'plans') with ordinality x(p,i) where p->>'trailer'=truck)
         is distinct from (select jsonb_agg(p order by i) from jsonb_array_elements(old_payload->'plans') with ordinality x(p,i) where p->>'trailer'=truck)
+     or (new.payload->'trailerVehicles'->>truck) is distinct from (old_payload->'trailerVehicles'->>truck)
      or (select min(i) from jsonb_array_elements_text(new.payload->'trailers') with ordinality x(t,i) where t=truck)
         is distinct from (select min(i) from jsonb_array_elements_text(old_payload->'trailers') with ordinality x(t,i) where t=truck) then
    raise exception 'EVAL_TRUCK_CONFIRMED' using errcode='23514'; end if;
  end loop;
+ -- Un vehiculo nuevo o cambiado debe ser un camion activo del maestro y no repetirse en la sesion.
+ if new.payload ? 'trailerVehicles' then
+  if jsonb_typeof(new.payload->'trailerVehicles')<>'object'
+     or (select count(*)<>count(distinct e.value) from jsonb_each_text(new.payload->'trailerVehicles') e) then
+   raise exception 'EVAL_VEHICLE_DUPLICATE' using errcode='23514'; end if;
+  for v in select e.key,e.value from jsonb_each_text(new.payload->'trailerVehicles') e loop
+   if (old_payload->'trailerVehicles'->>v.key) is distinct from v.value and not public.f2_eval_vehicle_active(v.value) then
+    raise exception 'EVAL_VEHICLE_UNKNOWN' using errcode='23514'; end if;
+  end loop;
+ end if;
  -- Quien carga o confirma se atiende de uno en uno por jornada; el siguiente ve lo que guardo el anterior.
  if exists(select 1 from jsonb_array_elements(new.payload->'plans') p where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p))
     or exists(select f2_eval_private.confirmed_trucks(new.payload) except select f2_eval_private.confirmed_trucks(old_payload)) then
@@ -151,17 +223,24 @@ begin
  if exists(select 1 from jsonb_array_elements(new.payload->'plans') p
     where not exists(select 1 from jsonb_array_elements(coalesce(old_payload->'plans','[]'::jsonb)) prev where prev=p)
       and exists(select 1 from f2_eval_private.session_current s, lateral f2_eval_private.confirmed_trucks(s.payload) c(t)
-        where s.day=new.day and s.actor<>new.actor and c.t=p->>'trailer')) then
+        where s.day=new.day and s.actor<>new.actor and public.f2_eval_actor_site(s.actor) is not distinct from site
+          and f2_eval_private.same_truck(new.payload,p->>'trailer',s.payload,c.t))) then
   raise exception 'EVAL_TRUCK_TAKEN' using errcode='23514'; end if;
  for truck in select f2_eval_private.confirmed_trucks(new.payload) except select f2_eval_private.confirmed_trucks(old_payload) loop
+  -- Operador o supervisor de la jornada, de la misma sede que la sesion.
+  if site is null or public.f2_eval_actor_site(me) is distinct from site or not f2_eval_private.confirm_allowed(me,new.day) then
+   raise exception 'EVAL_CONFIRM_DENIED' using errcode='23514'; end if;
   if not (new.payload->'trailers') ? truck or not exists(select 1 from jsonb_array_elements(new.payload->'plans') p where p->>'trailer'=truck) then
    raise exception 'EVAL_TRUCK_EMPTY' using errcode='23514'; end if;
   if exists(select 1 from f2_eval_private.session_current s, lateral f2_eval_private.confirmed_trucks(s.payload) c(t)
-     where s.day=new.day and s.actor<>new.actor and c.t=truck) then
+     where s.day=new.day and s.actor<>new.actor and public.f2_eval_actor_site(s.actor) is not distinct from site
+       and f2_eval_private.same_truck(new.payload,truck,s.payload,c.t)) then
    raise exception 'EVAL_TRUCK_TAKEN' using errcode='23514'; end if;
-  -- Lo que otro operador tiene en el mismo camion quedaria fuera de la confirmacion: debe retirarse antes.
+  -- Carga de otra sesion individual en el mismo camion: quedaria fuera de la confirmacion. Los operadores de una
+  -- jornada compartida (day_members) trabajan en una sola sesion y su carga se confirma completa.
   if exists(select 1 from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
-     where s.day=new.day and s.actor<>new.actor and p->>'trailer'=truck) then
+     where s.day=new.day and s.actor<>new.actor and public.f2_eval_actor_site(s.actor) is not distinct from site
+       and f2_eval_private.same_truck(new.payload,truck,s.payload,p->>'trailer')) then
    raise exception 'EVAL_TRUCK_SHARED' using errcode='23514'; end if;
  end loop;
  for k in
@@ -187,24 +266,39 @@ begin
  end loop;
  return new;
 end$$;
-revoke all on function f2_eval_private.plan_units(jsonb,integer),f2_eval_private.confirmed_trucks(jsonb),f2_eval_private.truck_confirmation_trigger() from public,anon,authenticated;
+revoke all on function f2_eval_private.plan_units(jsonb,integer),f2_eval_private.confirmed_trucks(jsonb),f2_eval_private.confirm_allowed(uuid,date),f2_eval_private.same_truck(jsonb,text,jsonb,text),f2_eval_private.truck_confirmation_trigger() from public,anon,authenticated;
 create trigger f2_eval_z_truck_confirmation before insert or update on f2_eval_private.session_current
  for each row execute function f2_eval_private.truck_confirmation_trigger();
 
--- Lo que las sesiones de otros operadores tienen en cada camion de la jornada: nombre, jabas y si esta confirmado.
--- Misma verificacion de acceso que la lectura de la sesion; no devuelve pedidos, clientes ni operadores.
+-- Lo que las otras sesiones de la misma sede tienen en cada camion de la jornada (referencia, vehiculo, jabas y si
+-- esta confirmado) y si quien consulta puede confirmar. Misma verificacion de acceso que la lectura de la sesion y la
+-- misma sede; no devuelve pedidos, clientes ni operadores.
 create function public.f2_eval_truck_status(p_day date) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare a uuid;
+declare a uuid; me uuid; site uuid;
 begin
  a:=f2_eval_private.require_scope(p_day);
- return coalesce((select jsonb_agg(jsonb_build_object('truck',t.truck,'crates',t.crates,'confirmed',t.confirmed) order by t.truck) from (
-   select p->>'trailer' truck, sum((p->>'crates')::numeric) crates, bool_or(p->>'trailer' in (select f2_eval_private.confirmed_trucks(s.payload))) confirmed
+ me:=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid;
+ site:=public.f2_eval_actor_site(a);
+ if site is null or public.f2_eval_actor_site(me) is distinct from site then raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ return jsonb_build_object('canConfirm',f2_eval_private.confirm_allowed(me,p_day),'trucks',coalesce((select jsonb_agg(jsonb_build_object('truck',t.truck,'vehicle',t.vehicle,'crates',t.crates,'confirmed',t.confirmed) order by t.truck) from (
+   select p->>'trailer' truck, max(s.payload->'trailerVehicles'->>(p->>'trailer')) vehicle, sum((p->>'crates')::numeric) crates,
+          bool_or(p->>'trailer' in (select f2_eval_private.confirmed_trucks(s.payload))) confirmed
      from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
-    where s.day=p_day and s.actor<>a group by 1) t),'[]'::jsonb);
+    where s.day=p_day and s.actor<>a and public.f2_eval_actor_site(s.actor)=site group by 1) t),'[]'::jsonb));
 end$$;
-revoke all on function public.f2_eval_truck_status(date) from public,anon;
-grant execute on function public.f2_eval_truck_status(date) to authenticated;
+-- Aves por jaba de compra para las lineas que la pantalla ya tiene (proveedor y producto); no devuelve cantidades,
+-- precios ni compras. El limite que se hace cumplir lo calcula el registro de referencias con datos verificados.
+create function public.f2_eval_line_densities(p_day date,p_lines jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+begin
+ perform f2_eval_private.require_scope(p_day);
+ if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)>800 then raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'product',l.p,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.p))))
+   from (select distinct x->>'supplier' s, x->>'product' p from jsonb_array_elements(p_lines) x) l),'[]'::jsonb);
+end$$;
+revoke all on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb) from public,anon,service_role;
+grant execute on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb) to authenticated;
 
 reset role;
 revoke create on schema public from f2_eval_executor;

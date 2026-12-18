@@ -15,15 +15,16 @@ type Props={orders:readonly SalesOrder[];zones:Zones;zoneProblem:string;onRetryZ
  eligible:(order:SalesOrder)=>boolean;ineligible:(order:SalesOrder)=>string;crate:string;onCrate:(code:string)=>void;
  onLoads:(changes:LoadChange[])=>string;onMove:(orderId:string,from:string,to:string)=>string;onTrucks:(names:string[])=>void;onDeliveries:(truck:string,orderIds:string[])=>void;onConfirm:(truck:string)=>void;
  confirmRequest?:ConfirmRequest|null;confirmError?:{truck:string;reason:string}|null;onCheckConfirm?:()=>void;
- shared?:ReadonlyMap<string,SharedTruck>;sharedProblem?:string;onRefreshShared?:()=>void;
- onAddTruck:(name:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void};
+ shared?:{get:(truck:string)=>SharedTruck|undefined};sharedProblem?:string;onRefreshShared?:()=>void;
+ vehicles?:readonly {id:string;plate:string;capacity:number}[];masterTruck?:(truck:string)=>boolean;canConfirm?:boolean;onAddTruck:(name:string,vehicleId?:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void};
 type Item={kind:'zone';id:string}|{kind:'order';id:string}|{kind:'line';id:string;lineId:string}|{kind:'truck';id:string}|{kind:'delivery';id:string};
 type Target={order:SalesOrder;line:SalesLine;demand:Demand};
 type Sheet={truck:string;targets:Target[];values:SourceUnits[];focus:{row:number;part:keyof SourceUnits}|null};
 const button='min-h-11 rounded border border-zinc-500 bg-white px-2 text-sm font-semibold text-zinc-950 disabled:opacity-40';
 const handle=button+' min-w-11 touch-none cursor-grab select-none';
 const text=(v:string|null|undefined,missing:string)=>v?.trim()||missing;
-const birdCode=(demand:Demand,line:SalesLine)=>demand.divisor===6?'Doble':demand.divisor===10?'Roja':demand.divisor===2?'Und':/brasa|pechuga|pata|gall/i.test([line.product_name,line.bird_type].join(' '))?'Otros':'Cant.';
+const isHen=(line:SalesLine)=>/gall/i.test([line.product_name,line.bird_type,line.supplier_name].join(' '));
+const birdCode=(demand:Demand,line:SalesLine)=>isHen(line)&&demand.divisor===6?'Doble':isHen(line)&&demand.divisor===10?'Roja':demand.divisor===2?'Und':/brasa|pechuga|pata|gall/i.test([line.product_name,line.bird_type].join(' '))?'Otros':'Cant.';
 const partName=(part:keyof SourceUnits,demand:Demand,line:SalesLine)=>part==='m'?'M':part==='h'?'H':birdCode(demand,line);
 const itemKey=(i:Item)=>i.kind+':'+i.id+(i.kind==='line'?':'+i.lineId:'');
 
@@ -46,12 +47,14 @@ export function T2AssignmentBoard(p:Props){
  // El camión es compartido en la jornada: su ocupación incluye lo de otros operadores.
  const others=(t:string)=>p.shared?.get(t)?.crates??0;
  const used=(t:string)=>p.plans.filter(x=>x.trailer===t).reduce((n,x)=>n+x.crates,0)+others(t);
- const excess=(t:string)=>{const cap=p.capacity(t);return cap===undefined?0:Math.max(0,used(t)-cap);};
+ // Capacidad cero: sin configurar en el maestro; no se calcula exceso.
+ const excess=(t:string)=>{const cap=p.capacity(t);return cap?Math.max(0,used(t)-cap):0;};
+ const capacityText=(cap:number|undefined)=>cap===undefined?'Capacidad no consultable con su usuario':cap===0?'Capacidad no configurada':'';
  const locked=(t:string)=>p.confirmed.has(t);
  const taken=(t:string)=>!locked(t)&&!!p.shared?.get(t)?.confirmed;
  const closedTo=(t:string)=>locked(t)?t+' está confirmado y no admite cambios.':taken(t)?'Otro operador confirmó '+t+': no admite más carga.':'';
  const overload=(t:string)=>'Excede la capacidad: nominal '+p.capacity(t)+' jabas, asignadas '+used(t)+', exceso '+excess(t)+'.';
- const extraNote=(n:number)=>n>0&&<span className="block text-xs font-semibold text-amber-900">+{n} jaba(s) adicional(es) por redondeo al repartir entre camiones (criterio técnico pendiente de conformidad).</span>;
+ const extraNote=(n:number)=>n>0&&<span className="block text-xs font-semibold text-amber-900">+{n} jaba(s) adicional(es) por redondeo al repartir entre camiones.</span>;
 
  /** Jabas de los pedidos sin equivalencia, para saber qué falta sin volver a consultar SharePoint. */
  const pendingSummary=new Map<string,number>();
@@ -102,8 +105,8 @@ export function T2AssignmentBoard(p:Props){
  }
  const supplierText=(t:{order:SalesOrder;line:SalesLine})=>{const names=[...new Set(lineCells(p.grid,t.order.id,t.line).filter(c=>c.amount>0).map(c=>c.supplier))];return (names.join(' + ')||text(t.line.supplier_name,'Proveedor no informado'))+' · '+text(t.line.bird_type,text(t.line.product_name,'Ave no informada'));};
  const amounts=(load:SourceUnits,demand:Demand,line:SalesLine,of?:SourceUnits)=>PARTS.filter(k=>(of??load)[k]>0).map(k=><span key={k} className="whitespace-nowrap">{partName(k,demand,line)} <b>{load[k]}</b>{of&&<small>/{of[k]}</small>}{demand.divisor>1&&<small> und</small>}</span>);
- const hensLast=(a:Target,b:Target)=>Number(a.demand.divisor>2)-Number(b.demand.divisor>2);
- const bar=(t:string)=>{const cap=p.capacity(t),n=used(t),over=excess(t);return <span className="block"><span className="block h-2 overflow-hidden rounded bg-zinc-300"><span className={'block h-full '+(over?'bg-red-600':cap&&n>cap*.95?'bg-amber-500':'bg-cyan-700')} style={{width:cap?Math.min(100,n/cap*100)+'%':'0'}}/></span><span className="text-xs">{n} / {cap??'sin dato'} jabas{cap!==undefined&&!over?' · libre '+(cap-n):''}</span></span>;};
+ const hensLast=(a:Target,b:Target)=>Number(isHen(a.line))-Number(isHen(b.line));
+ const bar=(t:string)=>{const cap=p.capacity(t),n=used(t),over=excess(t);return <span className="block"><span className="block h-2 overflow-hidden rounded bg-zinc-300"><span className={'block h-full '+(over?'bg-red-600':cap&&n>cap*.95?'bg-amber-500':'bg-cyan-700')} style={{width:cap?Math.min(100,n/cap*100)+'%':'0'}}/></span><span className="text-xs">{capacityText(cap)?n+' jabas · '+capacityText(cap):n+' / '+cap+' jabas'+(over?'':' · libre '+(cap!-n))}</span></span>;};
  const visible=orders.filter(o=>!zone||zoneOf(o)===zone).filter(o=>!hide||!done(o)).sort((a,b)=>zoneNames.indexOf(zoneOf(a))-zoneNames.indexOf(zoneOf(b)));
  const deliveries=deliveryOrder(p.plans,selected),own=p.plans.filter(x=>x.trailer===selected);
  const male=own.reduce((n,x)=>n+(x.male??0),0),female=own.reduce((n,x)=>n+(x.female??0),0),isLocked=locked(selected);
@@ -138,16 +141,17 @@ export function T2AssignmentBoard(p:Props){
      <div className="flex items-center gap-1"><button type="button" className={handle} aria-label={'Cambiar orden de '+t} {...dragProps({kind:'truck',id:t})} aria-pressed={undefined} disabled={p.readOnly||locked(t)}>≡</button><button type="button" aria-pressed={t===selected} aria-label={'Seleccionar camión '+t} className={button+' flex-1 text-left'} onClick={()=>tapTruck(t)}><b>{i+1}° · {t}</b>{p.fictitious.includes(t)&&<span className="ml-1 text-xs">(ficticio · evaluación)</span>}</button></div>
      {bar(t)}
      <div className="flex items-center gap-1"><button type="button" className={button} aria-label={'Adelantar salida de '+t} disabled={p.readOnly||i===0||locked(t)||locked(p.trucks[i-1])} onClick={()=>p.onTrucks(reorder([...p.trucks],t,p.trucks[i-1])!)}>▲</button><button type="button" className={button} aria-label={'Retrasar salida de '+t} disabled={p.readOnly||i===p.trucks.length-1||locked(t)||locked(p.trucks[i+1])} onClick={()=>p.onTrucks(reorder([...p.trucks],t,p.trucks[i+1])!)}>▼</button>
-      <label className="ml-auto text-xs">Capacidad <input aria-label={'Capacidad en jabas de '+t} className="min-h-11 w-16 rounded border border-zinc-400 p-1" inputMode="numeric" disabled={p.readOnly||locked(t)} value={p.capacity(t)??''} onChange={e=>{const v=e.target.value.trim();if(v===''||/^[1-9]\d{0,4}$/.test(v))p.onCapacity(t,v===''?null:Number(v));}}/></label></div>
+      <label className="ml-auto text-xs">Capacidad <input aria-label={'Capacidad en jabas de '+t} className="min-h-11 w-16 rounded border border-zinc-400 p-1" inputMode="numeric" disabled={p.readOnly||locked(t)||!!p.masterTruck?.(t)} value={p.capacity(t)||''} onChange={e=>{const v=e.target.value.trim();if(v===''||/^[1-9]\d{0,4}$/.test(v))p.onCapacity(t,v===''?null:Number(v));}}/></label></div>
      {excess(t)>0&&<p role="status" className="rounded bg-red-600 px-1 text-xs font-bold text-white">{overload(t)}</p>}
      {others(t)>0&&<p className="text-xs">Incluye {others(t)} jabas de otros operadores.</p>}
      {locked(t)&&<p className="text-xs font-bold text-emerald-800">CONFIRMADO</p>}
      {taken(t)&&<p className="text-xs font-bold text-emerald-800">CONFIRMADO POR OTRO OPERADOR</p>}
     </article>)}
-    <details className="text-sm"><summary className="min-h-11 cursor-pointer font-semibold">Otra referencia de camión</summary><input aria-label="Nueva referencia de tráiler" className="min-h-11 w-full rounded border p-2" maxLength={80} value={newTruck} onChange={e=>setNewTruck(e.target.value)}/><button type="button" className={button} disabled={p.readOnly} onClick={()=>{const v=newTruck.trim();if(!v||p.trucks.includes(v)){setNotice('Indique una referencia nueva.');return;}p.onAddTruck(v);setNewTruck('');setTruck(v);}}>Agregar tráiler</button></details>
+    <details className="text-sm"><summary className="min-h-11 cursor-pointer font-semibold">Otra referencia de camión</summary><input aria-label="Nueva referencia de tráiler" className="min-h-11 w-full rounded border p-2" maxLength={80} value={newTruck} onChange={e=>setNewTruck(e.target.value)}/><button type="button" className={button} disabled={p.readOnly} onClick={()=>{const v=newTruck.trim();if(!v||p.trucks.includes(v)){setNotice('Indique una referencia nueva.');return;}p.onAddTruck(v);setNewTruck('');setTruck(v);}}>Agregar tráiler</button>
+     {!!p.vehicles?.length&&<label className="mt-1 block text-xs">Vehículo del maestro (T1)<select aria-label="Vehículo del maestro" className="min-h-11 w-full rounded border p-2" value="" disabled={p.readOnly} onChange={e=>{const v=p.vehicles!.find(x=>x.id===e.target.value);if(!v)return;if(p.trucks.includes(v.plate)){setNotice('Ese vehículo ya está en la lista.');return;}p.onAddTruck(v.plate,v.id);setTruck(v.plate);}}><option value="">Elija un vehículo</option>{p.vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.capacity?v.capacity+' jabas':'Capacidad no configurada'}</option>)}</select></label>}</details>
    </div>
    <div className="f2-t2-column" data-t2-detail aria-label="Detalle del camión"><h3>Detalle · {selected}</h3>
-    <dl className="grid grid-cols-5 gap-1 text-center text-xs">{[['Total',used(selected)],['Macho',male],['Hembra',female],['Gall./otros',used(selected)-male-female],['Libre',p.capacity(selected)===undefined?'—':p.capacity(selected)!-used(selected)]].map(([k,v])=><div key={k} className="rounded border border-zinc-300 bg-white"><dt>{k}</dt><dd className="text-lg font-bold">{v}</dd></div>)}</dl>
+    <dl className="grid grid-cols-5 gap-1 text-center text-xs">{[['Total',used(selected)],['Macho',male],['Hembra',female],['Gall./otros',used(selected)-male-female],['Libre',p.capacity(selected)?p.capacity(selected)!-used(selected):'—']].map(([k,v])=><div key={k} className="rounded border border-zinc-300 bg-white"><dt>{k}</dt><dd className="text-lg font-bold">{v}</dd></div>)}</dl>
     {excess(selected)>0&&<p role="alert" className="rounded border-2 border-red-700 bg-red-50 p-2 text-sm font-bold text-red-900">{overload(selected)}</p>}
     {p.sharedProblem&&<p role="alert" className="text-xs font-semibold">{p.sharedProblem}</p>}
     {p.onRefreshShared&&<button type="button" className={button} onClick={p.onRefreshShared}>Actualizar camiones</button>}
@@ -164,6 +168,7 @@ export function T2AssignmentBoard(p:Props){
      :p.confirmRequest?<div role="status" className="mt-1 rounded border-2 border-amber-600 bg-amber-50 p-2 text-sm font-bold">Confirmando {p.confirmRequest.truck}…{p.confirmRequest.status==='uncertain'&&<><p className="font-normal">Sin respuesta del servidor. Se consulta lo guardado antes de permitir otra confirmación.</p><button type="button" className={button} onClick={()=>p.onCheckConfirm?.()}>Consultar estado</button></>}</div>
      :!p.confirmationEnabled?<p className="mt-1 rounded border border-zinc-400 bg-white p-2 text-xs">Confirmación no habilitada: falta comprobar la protección en el servidor.</p>
      :taken(selected)?<p role="status" className="mt-1 rounded bg-amber-100 p-2 text-sm font-bold">Confirmado por otro operador. Retire o traslade sus asignaciones de este camión.</p>
+     :p.canConfirm===false?<p role="status" className="mt-1 rounded bg-amber-100 p-2 text-sm font-semibold">Confirman el operador o el supervisor asignados a esta jornada; su usuario no tiene esa asignación.</p>
      :others(selected)>0?<p role="status" className="mt-1 rounded bg-amber-100 p-2 text-sm font-semibold">No se puede confirmar: otro operador tiene {others(selected)} jabas en este camión.</p>
      :confirming===selected?<div role="group" aria-label="Confirmación definitiva" className="mt-1 rounded border-2 border-red-700 bg-red-50 p-2 text-sm"><b>¿Confirmar {selected}? No podrá editarse después.</b>{excess(selected)>0&&<p className="font-semibold text-red-900">{overload(selected)}</p>}<div className="flex gap-1"><button type="button" className={button} onClick={()=>setConfirming('')}>Cancelar</button><button type="button" className={button} disabled={p.readOnly||!own.length} onClick={()=>{p.onConfirm(selected);setConfirming('');}}>Sí, confirmar</button></div></div>
      :<div className="mt-1"><button type="button" className={button+' w-full'} disabled={p.readOnly||!own.length} onClick={()=>setConfirming(selected)}>Confirmar camión</button></div>}

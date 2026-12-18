@@ -31,6 +31,8 @@
 
 No autorizada la instalación, el despliegue ni la activación. Nada remoto modificado; solo consultas de lectura.
 
+**Certificado: `ee35053`.** CI con PostgreSQL 17 en verde, cuatro trabajos ([ejecución 50387374493](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50387374493)). Sin prueba autenticada.
+
 **Equivalencia verificada** (modelo Power BI `COMPRAS_PEDIDOS_V02`): pedidos y compras se separan en las mismas clases M, H, D, R, P, G, N. En pedidos, M y H salen de cantidad macho y hembra, y D y R del ave `DOBLE` y `ROJA`; en compras, de `TIPO_PRODUCTO`. La presentación (vivo, cerrado, destripado) es otra dimensión y no interviene. No hay identificadores comunes y no se encontraron reglas de Power Apps exportadas. El proveedor se relaciona por nombre.
 
 **Cambio preparado:** 1) ave `Roja`/`Doble` es gallina (10/6) aunque ningún campo diga «gallina»; 2) pollo (ave `POLLO`): densidad de las compras de la jornada del proveedor por sexo pedido (`Pollo Macho`/`Pollo Hembra`, sin Brasa); sin compra de un sexo pedido, sin sexo o con varias densidades, la línea sigue visible sin asignarse.

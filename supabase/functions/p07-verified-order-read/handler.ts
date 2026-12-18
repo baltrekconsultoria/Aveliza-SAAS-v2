@@ -72,6 +72,18 @@ function requireValue(env: Env, name: string, pattern?: RegExp): string {
   return value;
 }
 
+/** Retry-After como segundos enteros o fecha HTTP. Ausente, invalido, cero o pasado -> null (el cliente usa su espera progresiva). Sin tope de 60 s: se respeta lo que pida Microsoft (maximo 1 dia por sanidad). */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | null {
+  const text = value?.trim();
+  if (!text) return null;
+  if (/^\d{1,7}$/.test(text)) { const seconds = Number(text); return seconds > 0 && seconds <= 86_400 ? seconds : null; }
+  if (!/^[A-Za-z]{3}, /.test(text)) return null;
+  const at = Date.parse(text);
+  if (!Number.isFinite(at)) return null;
+  const seconds = Math.ceil((at - now) / 1000);
+  return seconds > 0 && seconds <= 86_400 ? seconds : null;
+}
+
 function listValues(value: string): string[] {
   return value.split(",").map((entry) => entry.trim());
 }
@@ -156,6 +168,8 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
     let upstreamStatus: number | null = null;
     let upstreamCode: string | null = null;
     let upstreamFlags: string[] = [];
+    // Segundos que Microsoft pide esperar (429/503); null si falta o no es valido.
+    let retryAfter: number | null = null;
 
     if (origin && !headers.has("Access-Control-Allow-Origin")) return reply(403, { code: "origin_forbidden" });
     if (request.method === "OPTIONS" && origin) return new Response(null, { status: 204, headers });
@@ -264,6 +278,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           }),
         });
         if (!tokenResponse.ok) {
+          if (tokenResponse.status === 429 || tokenResponse.status === 503) retryAfter = parseRetryAfter(tokenResponse.headers.get("Retry-After"));
           throw new QaReadError(503, tokenResponse.status === 400 ? "microsoft_unauthorized" : classifyMicrosoftHttpStatus(tokenResponse.status));
         }
         const granted = await readJson(tokenResponse, "microsoft_unauthorized");
@@ -281,12 +296,14 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         upstreamStatus = null;
         upstreamCode = null;
         upstreamFlags = [];
+        retryAfter = null;
         const url = new URL("/v1.0/sites/" + encodeURIComponent(siteId) + "/lists/" + list.id + resource, WAREHOUSE_T2_GRAPH_ORIGIN);
         url.search = new URLSearchParams(parameters).toString();
         const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
         upstreamStatus = response.status;
         if (response.status === 401) appToken = null;
         if (!response.ok) {
+          if (response.status === 429 || response.status === 503) retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
           const errorBody: unknown = await response.json().catch((): null => null);
           const errorRecord = asRecord(asRecord(errorBody)?.error);
           const candidateCode = errorRecord?.code;
@@ -365,7 +382,10 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           if (++graphGets > MAX_GRAPH_GETS) throw new QaReadError(502, "graph_request_budget_exceeded");
           stage = "header_date_page";
           const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
-          if (!response.ok) throw new QaReadError(503, "graph_page_unavailable");
+          if (!response.ok) {
+            if (response.status === 429 || response.status === 503) retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
+            throw new QaReadError(503, "graph_page_unavailable");
+          }
           result = await readJson(response, "incomplete_data");
         }
         await requireScope();
@@ -549,7 +569,11 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
             female_quantity: line.femaleQuantity, male_quantity: line.maleQuantity })) } });
     } catch (error) {
       // Neither upstream bodies nor business values are returned or logged on failure.
-      if (error instanceof QaReadError) return reply(error.status, { code: error.code, stage, upstream_status: upstreamStatus, upstream_code: upstreamCode, upstream_flags: upstreamFlags });
+      if (error instanceof QaReadError) {
+        const wait = error.status === 503 && retryAfter !== null ? { retry_after_s: retryAfter } : {};
+        if ("retry_after_s" in wait) { headers.set("Retry-After", String(retryAfter)); headers.set("Access-Control-Expose-Headers", "Retry-After"); }
+        return reply(error.status, { code: error.code, stage, upstream_status: upstreamStatus, upstream_code: upstreamCode, upstream_flags: upstreamFlags, ...wait });
+      }
       const code = classifyMicrosoftRequestFailure(error);
       return reply(code === "timeout" ? 504 : 503, { code });
     }

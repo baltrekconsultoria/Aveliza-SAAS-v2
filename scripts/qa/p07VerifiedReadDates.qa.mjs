@@ -1,6 +1,6 @@
 // La funcion no decide fechas: el servidor de datos concede o rechaza. Datos sinteticos, sin red.
 import assert from 'node:assert/strict';
-import {createQaReadHandler} from '../../supabase/functions/p07-verified-order-read/handler.ts';
+import {createQaReadHandler,parseRetryAfter} from '../../supabase/functions/p07-verified-order-read/handler.ts';
 import {createScopeProvider,createGrantedIdsProvider,createDayListProvider} from '../../supabase/functions/p07-verified-order-read/scope-provider.ts';
 
 const url='https://synthetic.example';
@@ -79,10 +79,11 @@ const orderFetch=async target=>{
   if(t.includes('a2f5db8b')){masterReads++;return master instanceof Error?new Response('{}',{status:400}):Response.json({value:master});}
   const head={id:'5',eTag:'h',fields:{Title:'P-5',cliente:'CLIENTE SINTÉTICO',Estado_venta:'Confirmado',FechaEntrega:'2027-01-05T12:00:00Z',zona:' sjl '}};
   const inHeader=t.includes('aad2d504');
+  if(throttle&&inHeader&&/\/items\/\d+\?/.test(t))return throttle();
   if(/\/items\/\d+\?/.test(t))return Response.json(inHeader?head:line);
   return Response.json({value:[inHeader?{id:'5',eTag:'h',fields:{Title:'P-5'}}:{id:'9',eTag:'d',fields:{Title:'P-5'}}]});
 };
-let master=[],masterReads=0;
+let master=[],masterReads=0,throttle=null;
 const orderHandler=createQaReadHandler(msEnv,orderFetch,async()=>{checks++;return scoped;});
 const read=async()=>{
   const response=await orderHandler(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2027-01-05',header_id:'5'})}));
@@ -101,4 +102,14 @@ master=[{...m(1,'999999999'),fields:{Title:'OTRO CLIENTE',CELULAR:'999999999'}}]
 master=[m(1,'no es un telefono')];[status,value]=await read();assert.equal(value.order.customer_phone,null);
 master=new Error('rechazado');[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);assert.equal(value.order.lines[0].male_quantity,3);
 master=[m(1,'987654321',{Otro:'x'})];[status,value]=await read();assert.equal(status,200);assert.equal(value.order.customer_phone,null);
+// Retry-After de Microsoft (429/503): segundos enteros o fecha HTTP; sin tope de 60 s; ausente o invalido -> sin campo.
+const now=Date.UTC(2027,0,5,12,0,0);
+assert.equal(parseRetryAfter('7',now),7);assert.equal(parseRetryAfter(' 120 ',now),120);assert.equal(parseRetryAfter('3600',now),3600);
+for(const bad of [null,'','0','-5','abc','1.5','99999999','Tue, 05 Jan 2027 11:00:00 GMT','Fri, 99 Zzz 2027 00:00:00 GMT','86401'])assert.equal(parseRetryAfter(bad,now),null,String(bad));
+assert.equal(parseRetryAfter('Tue, 05 Jan 2027 12:01:30 GMT',now),90);
+let hdr=null,upstream=429;throttle=()=>new Response('{}',{status:upstream,headers:hdr===null?{}:{'Retry-After':hdr}});
+for(const [h,expected] of [['7',7],['120',120],[null,undefined],['abc',undefined],['0',undefined]]){hdr=h;upstream=429;[status,value]=await read();assert.equal(status,503);assert.equal(value.code,'rate_limited');assert.equal(value.retry_after_s,expected,String(h));assert.equal(value.order,undefined);}
+hdr='30';upstream=503;[status,value]=await read();assert.equal(status,503);assert.equal(value.retry_after_s,30);
+for(const other of [500,403,502]){hdr='30';upstream=other;[status,value]=await read();assert.equal(value.retry_after_s,undefined,'solo 429/503');assert.equal(value.order,undefined);}
+throttle=null;[status,value]=await read();assert.equal(status,200);assert.equal(value.retry_after_s,undefined);
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

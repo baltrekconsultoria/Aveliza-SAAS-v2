@@ -5,7 +5,8 @@ import type {SalesOrder} from './SalesRead';
 
 import {parseZones,zoneLabel,type ZoneInfo,type Zones} from './zoneModel';
 /** Delivery zones of the individually verified orders already loaded. Nothing is stored. */
-export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
+/** paused: the main order load is running or about to resume; zones wait so both do not compete for the same SharePoint quota. */
+export function useDeliveryZones(orders:readonly SalesOrder[],day:string,paused=false,waits:readonly number[]=[5000,15000]){
  const [zones,setZones]=useState<Map<string,ZoneInfo>>(new Map()),[problem,setProblem]=useState(''),[attempt,setAttempt]=useState(0);
  const cache=useRef<{day:string;found:Map<string,ZoneInfo>}>({day:'',found:new Map()});
  const key=orders.filter(o=>o.verified_at&&/^[1-9]\d{0,9}$/.test(o.id)).map(o=>o.id).sort().join(',');
@@ -13,13 +14,22 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
   let active=true;setProblem('');
   if(cache.current.day!==day||!key)cache.current={day,found:new Map()};
   const known=cache.current.found;setZones(new Map(known));
-  if(!key||!day)return;
+  if(!key||!day||paused)return;
   const ids=key.split(',').filter(id=>!known.has(id));if(!ids.length)return;
   // Wait until the progressive order load settles before asking once for all of them.
   const timer=window.setTimeout(async()=>{
    const found=new Map<string,ZoneInfo>();
    for(let i=0;i<ids.length&&active;i+=100){
-    const {data,error}=await supabase.functions.invoke('f2-delivery-zones-read',{body:{delivery_date:day,header_ids:ids.slice(i,i+100)}}).catch(()=>({data:null,error:true}));
+    let data:unknown=null,error:unknown=null;
+    // Limit answered by SharePoint (429): up to two spaced retries, then the existing message.
+    for(let tryNumber=0;;tryNumber++){
+     ({data,error}=await supabase.functions.invoke('f2-delivery-zones-read',{body:{delivery_date:day,header_ids:ids.slice(i,i+100)}}).catch(()=>({data:null,error:true})));
+     if(!error||tryNumber>=waits.length||!active)break;
+     const body=await (error as {context?:{json?:()=>Promise<{code?:unknown}>}}).context?.json?.().catch(()=>null);
+     if(typeof body?.code!=='string'||!/(_429|rate_limited)$/.test(body.code))break;
+     await new Promise(r=>window.setTimeout(r,waits[tryNumber]));
+    }
+    if(!active)return;
     const page=error?null:parseZones(data,day);
     if(!page){
      // The function answers with a short cause code and no data; showing it allows diagnosis from a screenshot.
@@ -33,7 +43,7 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string){
    if(active){found.forEach((v,k)=>known.set(k,v));setZones(new Map(known));}
   },600);
   return()=>{active=false;window.clearTimeout(timer);};
- },[key,day,attempt]);
+ },[key,day,attempt,paused]);
  return {zones,problem,retry:()=>setAttempt(n=>n+1)};
 }
 const button='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm font-semibold text-cyan-950 disabled:opacity-50';

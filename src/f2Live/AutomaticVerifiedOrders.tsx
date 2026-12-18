@@ -4,21 +4,29 @@ import {parseVerifiedOrder} from './VerifiedSalesCandidates';
 import type {SalesOrder} from './SalesRead';
 import {enabledDaysLabel,isCurrentEvaluationDay} from './authorizedDayScope';
 import {createSelectiveOrderSupabasePort} from './selectiveOrderSupabasePort';
-import {readSelectiveOrders} from './selectiveOrderTransport';
+import {readSelectiveOrders,defaultRetryPolicy,type RetryPolicy} from './selectiveOrderTransport';
 
-type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string};
+type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string;pending:number;retries:number;waitUntil:number|null};
 // Se cargan todos los pedidos autorizados de la jornada; el listado admite como máximo 1000.
 const ALL_AUTHORIZED=1000,PARALLEL_DETAILS=6;
-const initial:Progress={phase:'idle',total:0,checked:0,verified:0,rejected:0,errors:0,coverage:''};
+const initial:Progress={phase:'idle',total:0,checked:0,verified:0,rejected:0,errors:0,coverage:'',pending:0,retries:0,waitUntil:null};
+// Reanudaciones automáticas tras una interrupción y espera entre ellas; después queda el botón manual.
+const MAX_AUTO_RESUMES=3,AUTO_RESUME_WAIT_MS=15000;
 import {parseDateCandidates} from './dateCandidates';
 export {parseDateCandidates} from './dateCandidates';
 
 /** Session-only convenience reads; candidates are never treated as complete orders. */
-export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch}:{key?:string;actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
- const [progress,setProgress]=useState<Progress>(initial),[mode,setMode]=useState<'confirmed'|'presale'|'unknown'>('confirmed'),[attempt,setAttempt]=useState(0);
+export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch,onBusy,policy,resumeWaitMs}:{key?:string;onBusy?:(busy:boolean)=>void;policy?:RetryPolicy;resumeWaitMs?:number;actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
+ const [progress,setProgress]=useState<Progress>(initial),[mode,setMode]=useState<'confirmed'|'presale'|'unknown'>('confirmed'),[attempt,setAttempt]=useState(0),[autoPending,setAutoPending]=useState(false),[blockedUntil,setBlockedUntil]=useState<number|null>(null);
  const [pageCursor,setPageCursor]=useState<string|null>(null),[nextCursor,setNextCursor]=useState<string|null>(null),[hasMore,setHasMore]=useState(false),loadedIds=useRef(new Set<string>());
+ const retryBase=policy??defaultRetryPolicy,MAX_TOTAL_RETRIES=retryBase.maxTotalRetries;
  const selectiveEnabled=import.meta.env.VITE_ENABLE_P07_SELECTIVE_READ==='true';
- const pendingAbort=useRef<AbortController|null>(null);
+ const pendingAbort=useRef<AbortController|null>(null),autoResumes=useRef(0),attemptsById=useRef(new Map<string,number>()),blockTimer=useRef<number|null>(null),autoTimer=useRef<number|null>(null),resumeMode=useRef(false),totalRetries=useRef(0);
+ const blocked=blockedUntil!==null&&blockedUntil>Date.now();
+ const blockFor=(until:number|null)=>{if(blockTimer.current!==null){window.clearTimeout(blockTimer.current);blockTimer.current=null;}setBlockedUntil(until);if(until!==null)blockTimer.current=window.setTimeout(()=>{blockTimer.current=null;setBlockedUntil(null);},Math.max(0,until-Date.now())+50);};
+ const clearAuto=()=>{if(autoTimer.current!==null){window.clearTimeout(autoTimer.current);autoTimer.current=null;}setAutoPending(false);};
+ useEffect(()=>()=>{if(autoTimer.current!==null)window.clearTimeout(autoTimer.current);if(blockTimer.current!==null)window.clearTimeout(blockTimer.current);},[]);
+ useEffect(()=>{onBusy?.(progress.phase==='loading'||autoPending);},[progress.phase,autoPending,onBusy]);
  const started=useRef(''),generation=useRef(0),callbacks=useRef({onOrder,onInvalidate});callbacks.current={onOrder,onInvalidate};
  useEffect(()=>{if(accessEpoch>0){generation.current++;loadedIds.current.clear();setNextCursor(null);setHasMore(false);setProgress(p=>({...p,phase:'denied'}));}},[accessEpoch]);
  useEffect(()=>()=>{generation.current++;},[]);
@@ -37,11 +45,14 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   void (async()=>{setProgress({...initial,phase:'loading'});try{
    if(!await sessionOk())return;let ids:string[],coverage:string;
    if(selectiveEnabled){
-    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,coverage:`${p.candidates} identificadores autorizados; se cargan todos.`});},pageCursor,[...loadedIds.current],order=>{if(valid())callbacks.current.onOrder(order);},ALL_AUTHORIZED,PARALLEL_DETAILS);
+    const skip:ReadonlySet<string>|null=resumeMode.current?new Set<string>(loadedIds.current):null;resumeMode.current=false;
+    const result=await readSelectiveOrders(createSelectiveOrderSupabasePort(supabase,actor,true),date,abort.signal,20,p=>{if(valid())setProgress({...initial,phase:'loading',total:p.batchTotal,checked:p.checked,verified:p.verified,rejected:p.rejected,pending:p.pending,retries:p.retries,waitUntil:p.waitUntil,coverage:`${p.candidates} identificadores autorizados; se cargan todos.`});},pageCursor,[...loadedIds.current],order=>{if(valid()){loadedIds.current.add(order.id);callbacks.current.onOrder(order);}},ALL_AUTHORIZED,PARALLEL_DETAILS,{...retryBase,maxTotalRetries:Math.max(0,MAX_TOTAL_RETRIES-totalRetries.current)},skip,attemptsById.current);
     if(!valid()||!await sessionOk())return;
     if(result.ok===false){if(result.reason==='denied')denied();else if(result.reason!=='cancelled')setProgress(p=>({...p,phase:'error'}));return;}
     for(const order of result.orders)loadedIds.current.add(order.id);setNextCursor(result.nextCursor);setHasMore(result.hasMore);
-    settled=true;setProgress({...initial,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} pedidos autorizados para esta jornada. ${result.listTruncated?'Límite de listado alcanzado; no se pueden consultar los pedidos posteriores. ':''}Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; altas anteriores al último pedido requieren reiniciar la consulta.`});return;
+    totalRetries.current+=result.retries;blockFor(result.notBefore);
+    if(result.interrupted&&result.nextCursor&&result.notBefore===null&&!result.permanent&&autoResumes.current<MAX_AUTO_RESUMES&&totalRetries.current<MAX_TOTAL_RETRIES){autoResumes.current++;setAutoPending(true);const resumeFrom=result.nextCursor;autoTimer.current=window.setTimeout(()=>{autoTimer.current=null;setAutoPending(false);resumeMode.current=true;if(resumeFrom===pageCursor)setAttempt(n=>n+1);else setPageCursor(resumeFrom);},resumeWaitMs??AUTO_RESUME_WAIT_MS);}
+    settled=true;setProgress({...initial,errors:result.exhausted,retries:totalRetries.current,phase:'done',total:result.orders.length+result.rejected,checked:result.orders.length+result.rejected,verified:result.orders.length,rejected:result.rejected,coverage:`${result.interrupted?'Carga interrumpida por un error de detalle; se conservan solo los pedidos verificados. ':''}${result.authorizedCandidates} pedidos autorizados para esta jornada. ${result.listTruncated?'Límite de listado alcanzado; no se pueden consultar los pedidos posteriores. ':''}Cobertura ${result.coverage==='partial'?'parcial':'no acreditada'}; altas anteriores al último pedido requieren reiniciar la consulta.`});return;
    }
    {
     const response=await supabase.functions.invoke('p07-verified-order-read',{body:{delivery_date:date}});
@@ -63,12 +74,13 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
   }catch{if(valid()){settled=true;setProgress(p=>({...p,phase:'error'}));}}})();
   return()=>{abort.abort();if(pendingAbort.current===abort)pendingAbort.current=null;generation.current++;if(!settled&&started.current===key)started.current='';};
  },[actor,active,date,mode,attempt,pageCursor,invalidation,accessEpoch]);
- const cancel=()=>{pendingAbort.current?.abort();generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
+ const cancel=()=>{clearAuto();pendingAbort.current?.abort();generation.current++;setProgress(p=>({...p,phase:'cancelled'}));};
  return <details hidden={!active} aria-label="Carga automática de pedidos" className="rounded border border-cyan-700 bg-white p-2 text-sm"><summary className="cursor-pointer font-semibold">Carga de pedidos · {progress.phase==='loading'?progress.checked+'/'+progress.total:progress.phase==='done'?progress.verified+' completos'+(progress.rejected?' · '+progress.rejected+' no verificados':'')+(hasMore?' · INCOMPLETA, abrir para continuar':''):progress.phase==='denied'?'sin autorización':progress.phase==='error'?'error de conexión':progress.phase==='cancelled'?'cancelada':'preparando'}</summary><div role="status">
-  {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: '+enabledDaysLabel()+'.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage} Cada pedido se consulta por separado; no es un corte común.</span>}
-  {progress.phase==='loading'&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
-  {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setAttempt(n=>n+1)}>Actualizar consulta</button>}
-  {selectiveEnabled&&hasMore&&progress.phase==='done'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>{if(nextCursor===pageCursor)setAttempt(n=>n+1);else setPageCursor(nextCursor);}}>{progress.coverage.startsWith('Carga interrumpida')?'Reintentar desde interrupción':'Consultar siguientes pedidos'}</button>}
+  {!isCurrentEvaluationDay(date)?'Seleccione la jornada autorizada para esta evaluación: '+enabledDaysLabel()+'.':progress.phase==='idle'?'Preparando carga de pedidos.':progress.phase==='denied'?'No hay autorización para consultar pedidos.':progress.phase==='error'?'No se pudo consultar candidatos para la jornada.':<span>{progress.phase==='loading'?'Verificando pedidos':'Carga de pedidos '+(progress.phase==='cancelled'?'cancelada':'finalizada')}: {progress.checked}/{progress.total} · {progress.verified} completos · {progress.rejected} no verificados · {progress.errors} errores. {progress.coverage}{progress.phase==='loading'&&progress.waitUntil?' En espera por el límite de SharePoint: reintento en '+Math.max(1,Math.ceil((progress.waitUntil-Date.now())/1000))+' s.':''}{progress.phase==='loading'?' Pendientes: '+progress.pending+'.':''}{progress.retries?' Reintentos automáticos: '+progress.retries+'.':''}{autoPending?' Reanudación automática en unos segundos.':''}{blocked&&blockedUntil!==null?' Microsoft pidió esperar hasta las '+new Date(blockedUntil).toLocaleTimeString('es-PE')+'; no se puede reanudar antes.':''} Cada pedido se consulta por separado; no es un corte común.</span>}
+  {(progress.phase==='loading'||autoPending)&&<button type="button" className="ml-2 rounded border px-2" onClick={cancel}>Cancelar carga</button>}
+  {isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<button type="button" className="ml-2 rounded border px-2" disabled={blocked} onClick={()=>{clearAuto();autoResumes.current=0;totalRetries.current=0;attemptsById.current.clear();resumeMode.current=false;setAttempt(n=>n+1);}}>Actualizar consulta</button>}
+  {selectiveEnabled&&hasMore&&progress.phase==='done'&&<button type="button" className="ml-2 rounded border px-2" disabled={blocked} onClick={()=>{clearAuto();autoResumes.current=0;totalRetries.current=0;attemptsById.current.clear();resumeMode.current=true;if(nextCursor===pageCursor)setAttempt(n=>n+1);else setPageCursor(nextCursor);}}>{progress.coverage.startsWith('Carga interrumpida')?'Reintentar desde interrupción':'Consultar siguientes pedidos'}</button>}
+  {selectiveEnabled&&progress.phase==='cancelled'&&<button type="button" className="ml-2 rounded border px-2" disabled={blocked} onClick={()=>{resumeMode.current=true;totalRetries.current=0;attemptsById.current.clear();setAttempt(n=>n+1);}}>Reanudar carga</button>}
   {selectiveEnabled&&pageCursor!==null&&progress.phase==='done'&&<button type="button" className="ml-2 rounded border px-2" onClick={()=>setPageCursor(null)}>Reiniciar desde el primer pedido</button>}
   {!selectiveEnabled&&isCurrentEvaluationDay(date)&&progress.phase!=='loading'&&progress.phase!=='denied'&&<><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('confirmed')}>Consultar confirmados</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('presale')}>Consultar preventas</button><button type="button" className="ml-2 rounded border px-2" onClick={()=>setMode('unknown')}>Consultar estado desconocido</button></>}
  </div></details>;

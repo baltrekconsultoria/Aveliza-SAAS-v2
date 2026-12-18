@@ -1,6 +1,18 @@
 # Continuidad por frente
 
-## Checkpoint 18/12/2026 (Lima) — estado vigente
+## Checkpoint 18/12/2026, cargador ante limitaciones de SharePoint (Lima) — estado vigente
+
+- **Publicado en producción de evaluación: `8589575`** (rama `codex/f56a4-operational-boundary-20261212`, CI completa en verde; Vercel alias avelizafase2; verificación pública superada). Mismos seis indicadores VITE que `4959f66`; báscula física apagada.
+- **Función `p07-verified-order-read` v18** (despliegue puntual autorizado; `verify_jwt` activo, sin listado por día). Los 6 archivos desplegados son idénticos a los del commit. Único cambio frente a v17: `handler.ts` propaga `retry_after_s`/`Retry-After` en los 503 originados por 429 o 503 de Microsoft. Reversión: redesplegar la función desde `b5d9600` (contenido de v17).
+- **Cargador:** reintentos automáticos acotados (5 por pedido, 40 en total, conservados entre reanudaciones automáticas), espera de Microsoft respetada (si supera 15 min, el botón manual queda bloqueado hasta esa hora), concurrencia reducida ante limitación, errores permanentes sin reintento, y zonas de entrega consultadas después de los pedidos.
+- **Medición autenticada única (cuenta de lectura net09, jornada 01/12, solo por la interfaz, sin escrituras):** 270 autorizados → **266 verificados, 4 rechazados**; grilla Bambúes **204 pedidos**; pedidos completos en **147 s** y zonas 37 s más (antes ≈10 min con reintentos manuales); 270 lecturas, promedio 3,0 s, máximo 5,7 s; **0 respuestas de limitación, 0 reintentos automáticos, 0 intervenciones**. Totales por proveedor sin cambios (REDONDOS 933/572, SANTA ELENA 238/192, ROCIO 371/0).
+- **Límite de la medición:** Microsoft no limitó en esta corrida, así que los reintentos están validados solo con pruebas sintéticas.
+- **Cuatro pedidos no verificados:** los cuatro responden 409 con `no_verified_lines` únicamente, con SharePoint en 200. La cabecera existe, es única por Title y estable durante la lectura, pero no tiene líneas de detalle asociadas por Title. Clasificación: **inconsistencia de datos en el origen** (no es fallo temporal, rechazo de autorización ni fuente modificada). Si pertenecen a Bambúes no está determinado: el 409 no devuelve zona. Identificadores en `AVELIZA_PRIVATE` (no versionados). Pendiente que Roberto decida su tratamiento.
+- **Rendimiento pendiente (estructural):** cada pedido repite varias consultas a Graph, incluida la del maestro de clientes para el teléfono. No se añadió caché comercial; la mejora de fondo es PERSIST-07 (no activado).
+- **Control Rod:** el permiso temporal de superficie de autenticación (solo para `f2SelectiveOrderTransport.qa.mjs`, valores sintéticos) fue revocado por el operador. Sus condiciones quedan registradas pero no se aplican técnicamente: abre el dominio completo mientras está vigente.
+- **Pendiente para Roberto:** lo listado en el checkpoint siguiente (persistencia y cierre sin recepción en tráiler acordado, contraste con Power BI, los 4 pedidos). Asignación de pedidos y pesadas sin iniciar.
+
+## Checkpoint 18/12/2026 (Lima) — superado en parte por la sección anterior
 
 - **Publicado en producción de evaluación: `4959f66`** (Vercel, alias avelizafase2; verificación pública superada). Compilado con VITE_ENABLE_P07_SELECTIVE_READ, VITE_ENABLE_F2_EVAL_PERSISTENCE, VITE_F2_CAPTURE_ANNULMENT, VITE_F2_ORDER_LIMITS, VITE_F2_SEX_REDISTRIBUTION y VITE_F2_CLOSE_WITHOUT_RECEPTION activados; la báscula física sigue apagada.
 - **Función `p07-verified-order-read` v17** desplegada desde el contenido certificado de `16767583` (`verify_jwt` activo, sin listado por día; devuelve `zone` y `customer_phone` por coincidencia exacta y única).

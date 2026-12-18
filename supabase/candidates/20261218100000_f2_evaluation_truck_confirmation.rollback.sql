@@ -99,6 +99,7 @@ end$$;
 drop function f2_eval_private.confirmed_trucks(jsonb);
 drop function f2_eval_private.plan_units(jsonb,integer);
 alter table f2_eval_private.order_limits drop column divisor;
+alter table f2_eval_private.order_limits drop column densities;
 reset role;
 drop function public.f2_eval_actor_site(uuid);
 drop function public.f2_eval_vehicle_active(text);

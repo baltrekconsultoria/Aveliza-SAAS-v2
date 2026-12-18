@@ -39,6 +39,45 @@ export function planFields(demand:Demand,load:SourceUnits){
  const {divisor}=demand,sexed=demand.load.m+demand.load.h>0;
  return {crates:cratesOf(load,divisor),male:sexed?Math.ceil(load.m/divisor):null,female:sexed?Math.ceil(load.h/divisor):null,...(divisor>1?{units:{...load}}:{})};
 }
+const EXCEEDS='La asignación supera la cantidad pedida.';
+/** Reparte las unidades de una línea sin macho/hembra según las jabas M/H anotadas en la hoja; null si no calzan. */
+function annotated(total:number,male:number,female:number,crates:number,divisor:number):SourceUnits|null{
+ const m=Math.min(male*divisor,total),h=Math.min(female*divisor,total-m),load={m,h,s:total-m-h};
+ return Math.ceil(m/divisor)===male&&Math.ceil(h/divisor)===female&&cratesOf(load,divisor)===crates?load:null;
+}
+/** Nuevas jabas de una asignación existente, con sus unidades de origen al día. Devuelve el motivo si no se puede. */
+export function editCrates<P extends TruckPlan>(plans:readonly P[],plan:P,demand:Demand|null,crates:number):P|string{
+ if(!demand||demand.divisor===1)return plan.units?'Sin equivalencia disponible para esta línea; no puede ajustarse.':{...plan,crates};
+ const {divisor}=demand,now=planLoad(plan,demand),free=balanceOf(demand,plans.filter(p=>p.id!==plan.id),plan.orderId,plan.lineId);
+ if(demand.load.m+demand.load.h===0){
+  const total=Math.min(crates*divisor,free.s);
+  if(Math.ceil(total/divisor)!==crates)return EXCEEDS;
+  const units=annotated(total,plan.male??0,plan.female??0,crates,divisor);
+  return units?{...plan,crates,units}:'El desglose M/H no es compatible con la nueva cantidad.';
+ }
+ const m=Math.min(now.m,free.m),h=Math.min(now.h,free.h),male=Math.ceil(m/divisor),female=Math.ceil(h/divisor),rest=crates-male-female;
+ if(rest<0)return 'El desglose M/H no es compatible con la nueva cantidad.';
+ const s=Math.min(rest*divisor,free.s);
+ return Math.ceil(s/divisor)===rest?{...plan,crates,male,female,units:{m,h,s}}:EXCEEDS;
+}
+/** Nuevas jabas macho o hembra de una asignación. En una línea pedida por sexo cambian las unidades y las jabas; en
+ *  una línea sin macho/hembra es solo una anotación: se conservan las unidades y las jabas. */
+export function editSex<P extends TruckPlan>(plans:readonly P[],plan:P,demand:Demand|null,sex:'M'|'H',value:number):P|string{
+ const next={...plan,...(sex==='M'?{male:value}:{female:value})};
+ if(!demand||demand.divisor===1)return plan.units?'Sin equivalencia disponible para esta línea; no puede ajustarse.':next;
+ if(!Number.isSafeInteger(value)||value<0)return 'Indique una cantidad entera de jabas.';
+ const {divisor}=demand,now=planLoad(plan,demand);
+ if(demand.load.m+demand.load.h===0){
+  const units=annotated(loadTotal(now),next.male??0,next.female??0,plan.crates,divisor);
+  return units?{...next,units}:'El desglose M/H no corresponde a las unidades asignadas.';
+ }
+ const key=sex==='M'?'m' as const:'h' as const,free=balanceOf(demand,plans.filter(p=>p.id!==plan.id),plan.orderId,plan.lineId);
+ const amount=value===Math.ceil(now[key]/divisor)?Math.min(now[key],free[key]):Math.min(value*divisor,free[key]);
+ if(Math.ceil(amount/divisor)!==value)return EXCEEDS;
+ const units={...now,[key]:amount},crates=cratesOf(units,divisor);
+ if(crates<1)return 'Para dejar la asignación sin jabas use Retirar.';
+ return {...plan,crates,male:Math.ceil(units.m/divisor),female:Math.ceil(units.h/divisor),units};
+}
 export type Applied<P>={plans:P[];entries:{before:P|null;after:P|null}[]};
 /** Fija la carga de cada pedido/línea en un camión (0 la retira). Devuelve el motivo si no se puede. */
 export function applyLoads<P extends TruckPlan>(plans:readonly P[],changes:readonly LoadChange[],create:(change:LoadChange,fields:ReturnType<typeof planFields>)=>P,locked:(planId:string)=>boolean):Applied<P>|string{

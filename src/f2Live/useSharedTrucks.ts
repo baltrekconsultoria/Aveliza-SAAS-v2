@@ -57,28 +57,28 @@ export function useFleetVehicles(day:string,enabled:boolean,restricted:boolean):
  return key&&state.key===key?state.list:[];
 }
 
-const lineKey=(l:SalesLine)=>JSON.stringify([l.supplier_name??'',(l.male_quantity??0)>0,(l.female_quantity??0)>0]);
 /** Solo el pollo en unidades con macho o hembra necesita la densidad de la compra; gallina y pavo tienen regla fija. */
 const needsDensity=(l:SalesLine)=>isUnitCount(l.unit)&&!!l.supplier_name&&l.bird_type?.trim().toUpperCase()==='POLLO'&&((l.male_quantity??0)>0||(l.female_quantity??0)>0)&&!crateDivisor(l.product_name,l.bird_type,l.supplier_name)&&!/gall|pavo/i.test([l.product_name,l.supplier_name].join(' '));
 /** Agrega a cada línea las aves por jaba de las compras de la jornada. Sin respuesta del servidor la línea queda sin equivalencia. */
 export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly SalesOrder[]){
  const [state,setState]=useState<{day:string;map:ReadonlyMap<string,readonly number[]>}>({day:'',map:new Map()});
- // El servidor responde solo por pedidos autorizados: cada consulta va con su pedido.
- const wanted=JSON.stringify([...new Set(orders.flatMap(o=>o.lines.filter(needsDensity).map(l=>JSON.stringify([o.id,lineKey(l)]))))].sort());
+ // El proveedor no se envía: el servidor lee cada pedido (f2-order-limits) y responde por sus líneas.
+ const wanted=JSON.stringify(orders.filter(o=>o.lines.some(needsDensity)).map(o=>o.id).sort());
  useEffect(()=>{
-  const keys=JSON.parse(wanted) as string[];
-  if(!enabled||!keys.length||!isCurrentEvaluationDay(day))return;
+  const ids=JSON.parse(wanted) as string[];
+  if(!enabled||!ids.length||!isCurrentEvaluationDay(day))return;
   let live=true;
   void (async()=>{try{
-   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_lines:keys.map(k=>{const [orderId,key]=JSON.parse(k) as [string,string],[supplier,male,female]=JSON.parse(key) as [string,boolean,boolean];return {orderId,supplier,male,female};})} as never);
+   for(let i=0;i<ids.length;i+=40)await supabase.functions.invoke('f2-order-limits',{body:{delivery_date:day,header_ids:ids.slice(i,i+40)}});
+   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_orders:ids} as never);
    const rows=reply.data as unknown;
    if(!live||reply.error||!Array.isArray(rows))return;
-   setState({day,map:new Map((rows as {supplier:string;male:boolean;female:boolean;densities:number[]}[]).map(r=>[JSON.stringify([r.supplier,r.male,r.female]),r.densities]))});
+   setState({day,map:new Map((rows as {orderId:string;lineId:string;densities:number[]}[]).map(r=>[JSON.stringify([r.orderId,r.lineId]),r.densities]))});
   }catch{/* sin densidad la línea no se asigna */}})();
   return()=>{live=false;};
  },[day,enabled,wanted]);
  // Una lista vacía significa "se consultó y no hay compra"; sin consulta la línea queda como está.
- const enrich=(line:SalesLine):SalesLine=>{const found=state.day===day&&needsDensity(line)?state.map.get(lineKey(line)):undefined;return found?{...line,purchase_densities:found}:line;};
- const order=(o:SalesOrder):SalesOrder=>{const lines=o.lines.map(enrich);return lines.every((l,i)=>l===o.lines[i])?o:{...o,lines};};
+ const enrich=(orderId:string,line:SalesLine):SalesLine=>{const found=state.day===day&&needsDensity(line)?state.map.get(JSON.stringify([orderId,line.id])):undefined;return found?{...line,purchase_densities:found}:line;};
+ const order=(o:SalesOrder):SalesOrder=>{const lines=o.lines.map(l=>enrich(o.id,l));return lines.every((l,i)=>l===o.lines[i])?o:{...o,lines};};
  return {line:enrich,order};
 }

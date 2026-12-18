@@ -35,6 +35,8 @@
 
 **Certificado:** `7f1d752`, CI 50392031502, cuatro trabajos conformes. `ee35053` queda como checkpoint anterior. SQL definitivo pendiente de autorización: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `7f1d752`.
 
+**Ajustes previos a instalar (18/12, sustituyen al SQL de `7f1d752`):** editar una asignación mantiene `units`, jabas y desglose (en líneas pedidas por sexo, cambiar M/H cambia las jabas; en líneas sin sexo es solo una anotación). Las densidades se consultan por identificador de pedido: la base las guarda al registrar las referencias con el proveedor del pedido verificado (`order_limits.densities`); la pantalla ya no envía proveedor y la consulta depende de `VITE_F2_ORDER_LIMITS`, no de la confirmación. `f2-order-limits` v2 sin cambios. **Límite de pruebas:** la edición y el modelo tienen pruebas; la cadena pantalla → Edge → densidades se comprueba en el QA autenticado.
+
 **Antes de instalar:** las funciones instaladas coinciden con `20261216230000` (registro) y `20261217200000` sin comentarios (control), de modo que la reversión restaura el mismo comportamiento.
 
 **Defectos de `ee35053` reproducidos y corregidos:** 1) una asignación sin `units` desactivaba el control en unidades de toda la línea; 2) al confirmar, mezclar asignaciones con y sin `units` ignoraba lo declarado; 3) `f2_eval_line_densities` no comprobaba pedidos. **El SQL de `ee35053` no debe instalarse.**

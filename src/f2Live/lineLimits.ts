@@ -54,10 +54,13 @@ export function checkLineLimits(plans:readonly LimitedPlan[],lineOf:(orderId:str
   const line=lineOf(items[0].orderId,items[0].lineId),limit=line?lineLimit(line):null;if(!limit)continue;
   // Gallinas y pavos repartidos entre camiones: el saldo se controla en unidades de origen; cada camión ocupa sus jabas completas.
   const demand=lineDemand(line!);
-  if(demand&&'load' in demand&&demand.divisor>1&&items.every(p=>p.units)){
+  if(demand&&'load' in demand&&demand.divisor>1&&items.some(p=>p.units)){
    const {load,divisor}=demand;
-   if(items.some(p=>p.crates!==loadCrates(p.units!,divisor)))return 'Las jabas no corresponden a las unidades asignadas.';
-   if((['m','h','s'] as const).some(k=>items.reduce((n,p)=>n+p.units![k],0)>load[k]))return `La suma asignada supera las ${load.m+load.h+load.s} unidades pedidas.`;
+   if(items.some(p=>p.units&&p.crates!==loadCrates(p.units,divisor)))return 'Las jabas no corresponden a las unidades asignadas.';
+   // Como en el servidor: una asignación guardada sin unidades cuenta como sus jabas llenas.
+   const used=items.map(p=>p.units??{m:(p.male??0)*divisor,h:(p.female??0)*divisor,s:(p.crates-(p.male??0)-(p.female??0))*divisor});
+   const sum=(k:'m'|'h'|'s')=>used.reduce((n,u)=>n+u[k],0),ordered=load.m+load.h+load.s;
+   if(load.m+load.h>0?(['m','h','s'] as const).some(k=>sum(k)>load[k]):sum('m')+sum('h')+sum('s')>ordered)return `La suma asignada supera las ${ordered} unidades pedidas.`;
    continue;
   }
   const total=items.reduce((n,p)=>n+p.crates,0);

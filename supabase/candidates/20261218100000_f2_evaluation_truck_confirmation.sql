@@ -59,6 +59,8 @@ set role f2_eval_executor;
 
 -- Divisor con el que se convirtio la linea; nulo si va en jabas o no tiene equivalencia confirmada.
 alter table f2_eval_private.order_limits add column divisor smallint check(divisor between 1 and 15);
+-- Densidades de compra del pollo, calculadas con el proveedor leido del pedido verificado; nulo en las demas lineas.
+alter table f2_eval_private.order_limits add column densities smallint[];
 
 create or replace function public.f2_eval_record_order_limits(p_actor uuid,p_day date,p_orders jsonb,p_lines jsonb) returns integer
 language plpgsql security definer set search_path='' as $$
@@ -87,7 +89,7 @@ begin
           when lower(btrim(coalesce(x->>'birdType','')))='roja' or (name like '%gall%' and name like '%roja%') then 10 end;
   -- Pollo en unidades: densidad de la compra del dia (proveedor y sexo pedido). Sin compra, sin sexo o con varias
   -- densidades no se elige ninguna y la linea no admite jabas. La densidad nunca llega del navegador.
-  per_bird:=false;
+  per_bird:=false; ds:=null;
   if d is null and u ~ '^(UND?S?|UNIDAD(ES)?)$' and name !~ '(gall|pavo)' and lower(btrim(coalesce(x->>'birdType','')))='pollo' then
    ds:=public.f2_eval_purchase_densities(p_day,x->>'supplier',m>0,f>0);
    if cardinality(ds)=1 then d:=ds[1]; per_bird:=true; end if;
@@ -102,10 +104,10 @@ begin
   else
    gc:=0; -- unidad sin equivalencia definida: la linea no admite jabas
   end if;
-  insert into f2_eval_private.order_limits(actor,day,order_id,line_id,quantity,male,female,general,general_crates,male_crates,female_crates,crate_limit,expires_at,divisor)
-   values(p_actor,p_day,x->>'orderId',x->>'lineId',q,m,f,g,gc,mc,fc,mc+fc+gc,until,d)
+  insert into f2_eval_private.order_limits(actor,day,order_id,line_id,quantity,male,female,general,general_crates,male_crates,female_crates,crate_limit,expires_at,divisor,densities)
+   values(p_actor,p_day,x->>'orderId',x->>'lineId',q,m,f,g,gc,mc,fc,mc+fc+gc,until,d,ds)
    on conflict(actor,day,order_id,line_id) do update set quantity=excluded.quantity,male=excluded.male,female=excluded.female,general=excluded.general,general_crates=excluded.general_crates,
-    male_crates=excluded.male_crates,female_crates=excluded.female_crates,crate_limit=excluded.crate_limit,recorded_at=now(),expires_at=excluded.expires_at,divisor=excluded.divisor;
+    male_crates=excluded.male_crates,female_crates=excluded.female_crates,crate_limit=excluded.crate_limit,recorded_at=now(),expires_at=excluded.expires_at,divisor=excluded.divisor,densities=excluded.densities;
   n:=n+1;
  end loop;
  return n;
@@ -308,17 +310,21 @@ begin
      from f2_eval_private.session_current s, lateral jsonb_array_elements(s.payload->'plans') p
     where s.day=p_day and s.actor<>a and public.f2_eval_actor_site(s.actor)=site group by 1) t),'[]'::jsonb));
 end$$;
--- Aves por jaba de compra para las lineas que la pantalla ya tiene (proveedor y sexos pedidos); no devuelve cantidades,
--- precios ni compras. Solo responde por lineas de pedidos que quien consulta tiene autorizados (el proveedor lo
--- envia la pantalla). El limite que se hace cumplir lo calcula el registro de referencias con datos verificados.
-create function public.f2_eval_line_densities(p_day date,p_lines jsonb) returns jsonb
+-- Aves por jaba de compra de las lineas de pollo de los pedidos pedidos por identificador. El proveedor no lo envia la
+-- pantalla: se usa lo calculado al registrar las referencias con el pedido verificado (f2-order-limits), solo para
+-- quien las registro, mientras siguen vigentes y conserva la autorizacion del pedido. No devuelve cantidades,
+-- proveedor, precios ni compras.
+create function public.f2_eval_line_densities(p_day date,p_orders jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
+declare a uuid;
 begin
  perform f2_eval_private.require_scope(p_day);
- if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines)>800 then raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
- return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'male',l.m,'female',l.f,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.m,l.f))))
-   from (select distinct x->>'supplier' s, coalesce((x->>'male')::boolean,false) m, coalesce((x->>'female')::boolean,false) f from jsonb_array_elements(p_lines) x
-    where public.p07_verified_order_scope_v1(p_day,x->>'orderId') is true) l),'[]'::jsonb);
+ a:=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid;
+ if jsonb_typeof(p_orders) is distinct from 'array' or jsonb_array_length(p_orders)>800 then raise exception 'EVAL_INVALID_LIMITS' using errcode='22023'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('orderId',t.order_id,'lineId',t.line_id,'densities',to_jsonb(t.densities)))
+   from f2_eval_private.order_limits t
+  where t.actor=a and t.day=p_day and t.expires_at>clock_timestamp() and t.densities is not null and p_orders ? t.order_id
+    and public.p07_verified_order_scope_v1(p_day,t.order_id) is true),'[]'::jsonb);
 end$$;
 -- Vehiculos disponibles para T2: solo operador o supervisor de la jornada, con sede. No concede lectura del maestro.
 create function public.f2_eval_vehicles(p_day date) returns jsonb

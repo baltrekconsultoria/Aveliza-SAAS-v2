@@ -49,6 +49,26 @@ try{
  assert.equal(m.loadTotal(m.balanceOf(m.demandOf(odd),rest.plans,'o1','p')),0);assert.equal(checkLineLimits(rest.plans,()=>odd),null);
  assert.equal(m.splitExtra(rest.plans,'o1','p',m.demandOf(odd)),0);
  assert.match(m.applyLoads(rest.plans,[{trailer:'C',orderId:'o1',line:odd,load:{m:1,h:0,s:0}}],create,open),/supera/);
+ // Editar una asignación existente mantiene unidades, jabas y desglose al día (gallina, pavo y pollo con densidad).
+ const consistent=(p,d)=>{assert.equal(p.crates,m.cratesOf(p.units,d));assert.equal(p.male??0,Math.ceil(p.units.m/d));assert.equal(p.female??0,Math.ceil(p.units.h/d));};
+ const hd=m.demandOf(hens),reduced=m.editCrates(second.plans,second.plans[0],hd,1);consistent(reduced,6);assert.deepEqual(reduced.units,{m:0,h:0,s:6});
+ assert.match(m.editCrates(second.plans,second.plans[0],hd,3),/supera/);
+ const freed=second.plans.map(p=>p.id===reduced.id?reduced:p);assert.match(m.editCrates(freed,freed[1],hd,2),/supera/);
+ const grown=m.editCrates(freed,freed[0],hd,2);consistent(grown,6);assert.equal(grown.units.s,7);
+ assert.equal(checkLineLimits(freed.map(p=>p.id===grown.id?grown:p),()=>hens),null);
+ const noted=m.editSex(second.plans,second.plans[0],hd,'M',1);consistent(noted,6);assert.equal(noted.crates,2);assert.equal(m.loadTotal(noted.units),7,'anotar macho no cambia las unidades');
+ assert.equal(checkLineLimits(second.plans.map(p=>p.id===noted.id?noted:p),()=>hens),null);
+ assert.match(m.editSex(second.plans,second.plans[0],hd,'M',3),/no corresponde/);
+ const pd=m.demandOf(odd),less=m.editSex(rest.plans,rest.plans[1],pd,'M',1);consistent(less,2);assert.deepEqual([less.units,less.crates],[{m:2,h:3,s:0},3]);
+ const back=rest.plans.map(p=>p.id===less.id?less:p),more=m.editSex(back,back[1],pd,'M',2);consistent(more,2);assert.equal(more.units.m,4);
+ assert.match(m.editSex(rest.plans,rest.plans[1],pd,'M',3),/supera/);assert.match(m.editCrates(rest.plans,rest.plans[1],pd,3),/desglose/);
+ assert.match(m.editSex(male.plans,male.plans[0],pd,'M',0),/Retirar/);
+ const fowl=chicken({purchase_densities:[8]}),cd=m.demandOf(fowl),loaded=m.applyLoads([],[{trailer:'A',orderId:'o1',line:fowl,load:{m:10,h:5,s:0}}],create,open);
+ const half=m.editSex(loaded.plans,loaded.plans[0],cd,'M',1);consistent(half,8);assert.deepEqual([half.units,half.crates],[{m:8,h:5,s:0},2]);
+ const whole=m.editSex([half],half,cd,'M',2);consistent(whole,8);assert.equal(whole.units.m,10,'el último macho completa las 10 aves');
+ const gone=m.applyLoads(loaded.plans,[{trailer:'A',orderId:'o1',line:fowl,load:{m:0,h:0,s:0}}],create,open);assert.deepEqual(gone.plans,[]);
+ // Una asignación previa sin unidades las adquiere al editarse.
+ const old={id:'v',orderId:'o1',lineId:'h',trailer:'A',crates:2,male:null,female:null};consistent(m.editCrates([old],old,hd,1),6);
  // La confirmación aceptada queda en su posición; lo anotado mientras tanto va después.
  assert.deepEqual(m.insertConfirmation([{sequence:1,a:'antes'},{sequence:2,a:'mientras'}],{sequence:2,a:'confirmación'}).map(e=>[e.sequence,e.a]),[[1,'antes'],[2,'confirmación'],[3,'mientras']]);
  // Contrato de pesadas: solo camiones confirmados, con su orden de salida y de entrega.

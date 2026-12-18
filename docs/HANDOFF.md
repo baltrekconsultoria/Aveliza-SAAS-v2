@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## Checkpoint 18/12/2026 (Lima) — estado vigente
+
+- **Función `p07-verified-order-read` desplegada (v17)** desde el contenido del commit `16767583`, `verify_jwt` activo, sin listado por día. Devuelve `zone` y `customer_phone` (solo coincidencia exacta y única en TBM_CLIENTE por nombre). Sin errores en los registros tras el despliegue; **aún sin lectura autenticada ni medición de rendimiento** (requiere sesión iniciada por Juan o Roberto).
+- **Sedes conectadas al frontend** (commit `4959f66`, CI verde, **no publicado**; la publicada sigue siendo `16767583`): `useOperationalSite` lee `sites`, `site_commercial_zones` y `site_destinations` con la seguridad por fila (el administrador ve todo; un usuario sin sede asignada usa el respaldo de `sites.ts`). No se asignó ningún usuario a una sede.
+- **Conciliación (01/12):** cabeceras 542; Bambúes 420; autorizados 270 (Juan y Roberto, mismo conjunto); autorizados de Bambúes 208 (ATE 49, SJL 134, BAMBUES 5, BRASA 20); autorizados de Trapiche 14; sin zona 48. 208 no es toda la demanda de Bambúes: faltan 212 pedidos de Bambúes sin concesión. Para contrastar con COMPRAS_PEDIDOS_V03 hacen falta los totales por línea de los pedidos recuperados (se obtienen en la lectura autenticada).
+- **Control Rod:** el Write de un guion de QA que lee el token de sesión del navegador fue bloqueado (`Auth / security surfaces`, HARD_STOP); no se repitió por otra vía.
+- **Pendiente:** publicar `4959f66` (requiere autorización), lectura autenticada con medición, y revisión funcional de Roberto (persistencia de recepción/jabas/guía, alertas M/H, cierre sin recepción en un tráiler de prueba, no real).
+
 ## Checkpoint 17/12/2026, cierre del incremento (Lima) — estado vigente
 
 - **Publicado:** `16767583cf8c5242408fb29c17442fd871538b7c` (CI verde, 4/4 trabajos) en https://avelizafase2.vercel.app con `VITE_F2_SEX_REDISTRIBUTION=true` y `VITE_F2_CLOSE_WITHOUT_RECEPTION=true`. Verificación pública: HTML, 4 activos, CSP y rutas restringidas.

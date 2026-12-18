@@ -71,8 +71,8 @@ try{
   assert.equal(retryDelayMs(fast,1,null),1);assert.equal(retryDelayMs({...fast,baseMs:3000,maxWaitMs:60000},3,null),12000);
  }
  // 9) tras una limitacion baja la cantidad de pedidos simultaneos
- {const many=Array.from({length:24},(_,i)=>String(200+i));let inflight=0,peakAfter=0,limited=0;
-  const stress={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many,null)};inflight++;try{if(!limited){limited=Date.now();await new Promise(r=>setTimeout(r,3));return {status:429,data:null};}if(Date.now()-limited>40)peakAfter=Math.max(peakAfter,inflight);await new Promise(r=>setTimeout(r,4));return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
+ {const many=Array.from({length:24},(_,i)=>String(200+i));let inflight=0,peakAfter=0,limited=0,started=0;
+  const stress={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many,null)};inflight++;started++;const mine=started;try{if(!limited){limited=Date.now();await new Promise(r=>setTimeout(r,3));return {status:429,data:null};}if(mine>7)peakAfter=Math.max(peakAfter,inflight);await new Promise(r=>setTimeout(r,4));return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
   result=await readSelectiveOrders(stress,day,signal,3,undefined,null,[],undefined,40,6,{...fast,baseMs:2,sleep:defaultRetryPolicy.sleep});assert.equal(result.orders.length,24);assert.ok(peakAfter>=1&&peakAfter<=3,'simultaneos tras limitacion: '+peakAfter);}
  // 10) el puerto entrega Retry-After y la causa desde el encabezado o el cuerpo
  {const client0={auth:{getSession:async()=>({data:{session:{user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'}},error:null})}};const ctx=context=>({auth:client0.auth,functions:{invoke:async()=>({data:null,error:{context}})}});

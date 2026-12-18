@@ -3,7 +3,7 @@ import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 
 type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void};
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number};
 /** Estado de la grilla frente a lo confirmado por el servidor. */
 export type GridSync={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string};
 /** Cuántos registros de tráiler confirmó el servidor y si el último guardado de los demás falló. */
@@ -21,8 +21,8 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid}:Props){
- const gridReported=useRef('');
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0}:Props){
+ const gridReported=useRef(''),boardSaved=useRef(0),boardAsked=useRef(0);
  const [failed,setFailed]=useState<TrailerSync['failed']>(''),reported=useRef('');
  const enabled=import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true';
  const [revision,setRevision]=useState<number|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
@@ -112,6 +112,12 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
  useEffect(()=>{const status:TrailerSync={stored:storedTrailers.current,failed:trailers>storedTrailers.current?failed:''},key=status.stored+status.failed;
   if(reported.current!==key){reported.current=key;onTrailers?.(status);}});
  useEffect(()=>{if(recoverSignal)void call('recover');},[recoverSignal]);
+ // La asignación en curso se guarda tras cada cambio, sin botón de borrador. Un rechazo no se reintenta hasta el siguiente cambio.
+ useEffect(()=>{if(!boardSignal){boardSaved.current=0;boardAsked.current=0;return;}
+  if(!ready||boardSignal===boardSaved.current)return;
+  if(revision===null){if(boardAsked.current!==boardSignal){boardAsked.current=boardSignal;void call('load');}return;}
+  boardSaved.current=boardSignal;void call('save');
+ },[boardSignal,ready,revision]);
  // La grilla se guarda con su botón; si aún no hay revisión, primero se consulta.
  useEffect(()=>{if(saveSignal)void call(revision===null?'load':'save');},[saveSignal]);
  const storedGrid=(savedRef.current as {gridDistribution?:unknown}|null)?.gridDistribution??{cells:[],sequence:[]},gridDirty=stable(snapshot.gridDistribution??{cells:[],sequence:[]})!==stable(storedGrid);

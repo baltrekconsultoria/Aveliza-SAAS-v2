@@ -18,7 +18,7 @@ try{
  // Columnas: programados en la jornada y, además, el proveedor que aún tiene cantidades, señalado.
  const headers=[...document.querySelectorAll('thead th')].map(th=>th.textContent);
  assert.ok(headers.includes('PROV')&&headers.includes('OTRO')&&headers.includes('SIN CARGAsin programación'),headers.join('|'));
- assert.ok(headers.includes('Nombre del cliente')&&headers.includes('Teléfono'));
+ assert.ok(headers.includes('Nombre del cliente')&&headers.includes('Celular'));
  // Orden individual y de grupos.
  assert.equal(names(),'1,2,3');await click(q('Bajar UNO'));assert.equal(names(),'2,1,3');
  await click(q('Subir zona SUR'));assert.equal(names(),'3,2,1');assert.deepEqual(grid.zones,['SUR','NORTE']);assert.deepEqual(parseGrid(grid),grid);

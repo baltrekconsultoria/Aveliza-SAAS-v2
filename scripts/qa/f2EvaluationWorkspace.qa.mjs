@@ -15,7 +15,8 @@ try{
  const input=document.querySelector('input[aria-label="Jornada operacional"]');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,day);input.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,30))});
  assert.match(document.body.textContent,/PED-QA/);
  const click=async text=>act(async()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===text);assert.ok(b,text);b.click();await new Promise(r=>setTimeout(r,10))});
- await click('Consultar y recuperar');assert.match(document.body.textContent,/CAMION-QA/);assert.match(document.body.textContent,/Pesadas simuladas: 2/);assert.match(document.body.textContent,/Revisión: 1/);
+ // La asignación recupera sola lo guardado al entrar, como la grilla.
+ assert.match(document.body.textContent,/CAMION-QA/);assert.match(document.body.textContent,/Pesadas simuladas: 2/);assert.match(document.body.textContent,/Revisión: 1/);
  await click('Guardar evaluación');assert.equal(saves,1);assert.match(document.body.textContent,/Revisión: 2/);
  await act(async()=>{for(const listener of listeners)listener('SIGNED_OUT',null)});assert.doesNotMatch(document.body.textContent,/CLIENTE-QA/);assert.doesNotMatch(document.body.textContent,/CAMION-QA/);
  console.log('F2_EVALUATION_WORKSPACE_PASS: verified source, restore, capture, save and logout');

@@ -1,19 +1,30 @@
-/** Confirmed rule: hens are sold in units; for planning, Doble /6 and Roja /10 rounded up give crates. */
-export function henDivisor(product:string|null|undefined,birdType?:string|null):6|10|null{
- const name=((product??'')+' '+(birdType??'')).toLocaleLowerCase('es');
+/** Reglas de carga confirmadas: gallina Doble /6 y Roja /10 redondeando arriba; pavo, 2 unidades por jaba.
+ *  El tipo puede venir en el producto, el ave o el proveedor (Gallina y Pavo se registran como proveedor). */
+export function crateDivisor(product:string|null|undefined,birdType?:string|null,supplier?:string|null):2|6|10|null{
+ const name=[product,birdType,supplier].map(v=>v??'').join(' ').toLocaleLowerCase('es');
+ if(/pavo/.test(name))return 2;
  if(!/gall/.test(name))return null;
  return /doble/.test(name)?6:/roja/.test(name)?10:null;
 }
-/** Planning crates of a commercial amount, or null when the unit has no confirmed equivalence. The amount itself is never changed. */
-export function planningCrates(amount:number,unit:string|null|undefined,product:string|null|undefined,birdType?:string|null):number|null{
- const u=unit?.trim().toUpperCase()??'';
- if(/^JABAS?$/.test(u))return amount;
- const divisor=/^UND?S?$|^UNIDAD(ES)?$/.test(u)?henDivisor(product,birdType):null;
- return divisor?Math.ceil(amount/divisor):null;
+export const isUnitCount=(unit:string|null|undefined)=>/^(UND?S?|UNIDAD(ES)?)$/.test(unit?.trim().toUpperCase()??'');
+/** Planning crates of a commercial amount, or null when the unit has no confirmed equivalence. The amount itself is never changed.
+ *  Un número impar de pavos queda sin equivalencia: el redondeo está pendiente de decisión funcional. */
+export function planningCrates(amount:number,unit:string|null|undefined,product:string|null|undefined,birdType?:string|null,supplier?:string|null):number|null{
+ if(/^JABAS?$/.test(unit?.trim().toUpperCase()??''))return amount;
+ const divisor=isUnitCount(unit)?crateDivisor(product,birdType,supplier):null;
+ if(!divisor||divisor===2&&amount%2!==0)return null;
+ return Math.ceil(amount/divisor);
+}
+/** Jabas de una línea repartida entre proveedores: se calcula sobre el acumulado para que la distribución no duplique jabas. */
+export function splitCrates(amounts:readonly number[],unit:string|null|undefined,product:string|null|undefined,birdType?:string|null,supplier?:string|null):number[]|null{
+ if(planningCrates(amounts.reduce((a,b)=>a+b,0),unit,product,birdType,supplier)===null)return null;
+ if(!isUnitCount(unit))return [...amounts];
+ const divisor=crateDivisor(product,birdType,supplier)!;
+ let sum=0;return amounts.map(amount=>{const before=Math.ceil(sum/divisor);sum+=amount;return Math.ceil(sum/divisor)-before;});
 }
 /** Cantidad general is independent of M/H. With M/H it is demand only for hens or Brasa and when it does not repeat M+H;
  * otherwise its source is ambiguous and only that component is not assignable. */
-export function verifiedGeneral(quantity:number,male:number,female:number,product:string|null|undefined,birdType?:string|null):number{
+export function verifiedGeneral(quantity:number,male:number,female:number,product:string|null|undefined,birdType?:string|null,supplier?:string|null):number{
  if(male+female===0)return quantity;
- return /gallina|brasa|pechuga|pata/i.test((product??'')+' '+(birdType??''))&&quantity!==male+female?quantity:0;
+ return /gallina|brasa|pechuga|pata/i.test([product,birdType,supplier].map(v=>v??'').join(' '))&&quantity!==male+female?quantity:0;
 }

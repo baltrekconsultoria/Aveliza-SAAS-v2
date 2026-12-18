@@ -1,5 +1,5 @@
 import type {SalesOrder} from './SalesRead';
-import {henDivisor,planningCrates} from './crateEquivalence';
+import {crateDivisor,planningCrates} from './crateEquivalence';
 import {lineCells,lineParts,supplierKey,type GridState} from './SalesDemandGrid';
 
 type Code='M'|'H'|'D'|'R'|'Cant.';
@@ -10,9 +10,9 @@ export function orderBreakdown(order:SalesOrder,grid:GridState){
  const suppliers=new Map<string,{name:string;values:Map<Code,{amount:number;units:boolean}>}>();
  let crates=0,unconverted=0;
  for(const line of order.lines){
-  const amount=Object.values(lineParts(line)).reduce((a,b)=>a+b,0),converted=planningCrates(amount,line.unit,line.product_name,line.bird_type);
+  const amount=Object.values(lineParts(line)).reduce((a,b)=>a+b,0),converted=planningCrates(amount,line.unit,line.product_name,line.bird_type,line.supplier_name);
   if(converted===null)unconverted+=amount;else crates+=converted;
-  const hen=henDivisor(line.product_name,line.bird_type);
+  const hen=crateDivisor(line.product_name,line.bird_type,line.supplier_name);
   for(const c of lineCells(grid,order.id,line)){
    if(!c.amount)continue;
    const code:Code=c.part==='male'?'M':c.part==='female'?'H':hen===6?'D':hen===10?'R':'Cant.',key=supplierKey(c.supplier);

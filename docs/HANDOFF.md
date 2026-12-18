@@ -1,6 +1,19 @@
 # Continuidad por frente
 
-## Checkpoint 18/12/2026, cargador ante limitaciones de SharePoint (Lima) — estado vigente
+## Checkpoint 18/12/2026, grilla y asignación T2 (Lima) — estado vigente
+
+- **Estado:** implementado y validado con datos sintéticos en la rama `codex/f56a4-operational-boundary-20261212`. **No publicado**: producción de evaluación sigue en `8589575` con la función v18 (sección siguiente).
+- **Grilla:** celular en la última columna, encabezados compactos y pedidos sin zona logística al final como «pendiente de clasificación». Se conserva `f2-delivery-zones-read` sin cambios.
+- **Unidades:** gallina Doble 6 y Roja 10 und/jaba, pavo 2; el saldo se lleva en unidades de origen. Pavo impar, KG, pollo en UND y gallina sin tipo o con M/H quedan visibles con cantidad, unidad y motivo, y **no son asignables** (antes se podían digitar jabas a mano).
+- **Tablero:** cuatro columnas, parcial con teclado táctil, traslado y orden de entregas, cuatro camiones ficticios de evaluación. Cada cambio se guarda en la persistencia de evaluación existente.
+- **Capacidad (provisional, pendiente de validación con Roberto):** se alerta el exceso y se bloquea la confirmación del camión mientras exista.
+- **Confirmación por camión: no certificada.** Está detrás de `VITE_F2_TRUCK_CONFIRM` (apagado). Falta comprobar en el servidor que no se modifiquen asignaciones confirmadas ni se superen saldos entre operadores concurrentes, y cómo trata el campo nuevo `units`, los eventos de confirmación y las gallinas repartidas (7+5 unidades ocupan 3 jabas, no 2). No publicar antes.
+- **Líneas UND (jornada 01/12, medición previa):** 85 con M/H (2 970 und: M 2 018, H 952), todas de REDONDOS, SANTA ELENA y ROCIO, ninguna del proveedor GALLINA; 142 sin M/H (1 589 und). El reparto por producto **no se capturó** y no se repitió la carga; el resumen «Líneas sin equivalencia» del tablero lo muestra por producto en la próxima carga.
+- **Validación:** 14 pruebas `f2*` afectadas y revisión de tipos del frente `f2Live` en verde; tablero revisado en navegador a 1280 y 1024 px con datos sintéticos. No se ejecutó CI remota, `tsc` completo (sin memoria local) ni prueba autenticada. `f2LiveSession.qa.mjs` espera una etiqueta de menú que `LiveApp` ya no usa; `LiveApp` no se modificó.
+- **Control Rod:** dos operaciones rechazadas y no ejecutadas por otra vía: un borrado de temporales y una lectura de la definición del dominio de esquema.
+- **Siguiente:** revisión SQL agrupada de la confirmación, con permiso temporal del operador; sin instalar migraciones, tocar funciones Edge ni ampliar concesiones sin autorización. Pesadas completas sin iniciar.
+
+## Checkpoint 18/12/2026, cargador ante limitaciones de SharePoint (Lima) — superado en parte por la sección anterior
 
 - **Publicado en producción de evaluación: `8589575`** (rama `codex/f56a4-operational-boundary-20261212`, CI completa en verde; Vercel alias avelizafase2; verificación pública superada). Mismos seis indicadores VITE que `4959f66`; báscula física apagada.
 - **Función `p07-verified-order-read` v18** (despliegue puntual autorizado; `verify_jwt` activo, sin listado por día). Los 6 archivos desplegados son idénticos a los del commit. Único cambio frente a v17: `handler.ts` propaga `retry_after_s`/`Retry-After` en los 503 originados por 429 o 503 de Microsoft. Reversión: redesplegar la función desde `b5d9600` (contenido de v17).

@@ -7,6 +7,11 @@ export function zoneLabel(zones:Zones|undefined,orderId:string){
  if(info.status==='available'&&info.zone)return info.zone;
  return info.status==='ambiguous'?'Zona ambigua':info.status==='not_found'?'Cliente sin coincidencia':'Zona no informada';
 }
+/** Consultado y sin zona de despacho identificada. No se sustituye por la zona comercial. */
+export function zonePending(zones:Zones|undefined,orderId:string){
+ const info=zones?.get(orderId);
+ return !!info&&!(info.status==='available'&&info.zone);
+}
 export function parseZones(raw:unknown,day:string):Map<string,ZoneInfo>|null{
  const value=raw as {delivery_date?:unknown;zones?:unknown}|null;
  if(!value||value.delivery_date!==day||!Array.isArray(value.zones))return null;

@@ -1,0 +1,77 @@
+/** Modelo puro de la asignación de pedidos a camiones T2. Las cantidades se llevan en la unidad de origen del pedido. */
+import type {SalesLine} from './SalesRead';
+import {lineDemand,type LimitedPlan,type SourceUnits} from './lineLimits';
+
+export type TruckPlan=LimitedPlan&{trailer:string};
+export type Demand={load:SourceUnits;divisor:1|2|6|10};
+export type LoadChange={trailer:string;orderId:string;line:SalesLine;load:SourceUnits};
+export const PARTS=['m','h','s'] as const;
+export const noLoad=():SourceUnits=>({m:0,h:0,s:0});
+export const loadTotal=(u:SourceUnits)=>u.m+u.h+u.s;
+export const cratesOf=(load:SourceUnits,divisor:number)=>Math.ceil(loadTotal(load)/divisor);
+export function demandOf(line:SalesLine):Demand|null{const d=lineDemand(line);return d&&'load' in d?d:null;}
+/** Lo que un plan lleva, en unidades de origen; los planes sin ese detalle se leen desde sus jabas.
+ *  En una línea pedida sin macho/hembra, un desglose M/H anotado en la hoja no cambia lo que se descuenta. */
+export function planLoad(p:LimitedPlan,demand:Demand):SourceUnits{
+ const {divisor}=demand,m=(p.male??0)*divisor,h=(p.female??0)*divisor;
+ const load=p.units??{m,h,s:Math.max(0,p.crates*divisor-m-h)};
+ return demand.load.m+demand.load.h>0?load:{m:0,h:0,s:loadTotal(load)};
+}
+export const sumLoads=(items:readonly SourceUnits[])=>items.reduce((a,b)=>({m:a.m+b.m,h:a.h+b.h,s:a.s+b.s}),noLoad());
+export function assignedLoad(plans:readonly TruckPlan[],orderId:string,lineId:string,demand:Demand,trailer?:string){
+ return sumLoads(plans.filter(p=>p.orderId===orderId&&p.lineId===lineId&&(!trailer||p.trailer===trailer)).map(p=>planLoad(p,demand)));
+}
+export function balanceOf(demand:Demand,plans:readonly TruckPlan[],orderId:string,lineId:string):SourceUnits{
+ const used=assignedLoad(plans,orderId,lineId,demand),out=noLoad();
+ let left=Math.max(0,loadTotal(demand.load)-loadTotal(used));
+ for(const k of PARTS){out[k]=Math.min(left,Math.max(0,demand.load[k]-used[k]));left-=out[k];}
+ return out;
+}
+/** Campos del plan para una carga: las jabas son la ocupación física de ese camión. */
+export function planFields(demand:Demand,load:SourceUnits){
+ const {divisor}=demand,sexed=demand.load.m+demand.load.h>0;
+ return {crates:cratesOf(load,divisor),male:sexed?load.m/divisor:null,female:sexed?load.h/divisor:null,...(divisor>1?{units:{...load}}:{})};
+}
+export type Applied<P>={plans:P[];entries:{before:P|null;after:P|null}[]};
+/** Fija la carga de cada pedido/línea en un camión (0 la retira). Devuelve el motivo si no se puede. */
+export function applyLoads<P extends TruckPlan>(plans:readonly P[],changes:readonly LoadChange[],create:(change:LoadChange,fields:ReturnType<typeof planFields>)=>P,locked:(planId:string)=>boolean):Applied<P>|string{
+ let next=[...plans];const entries:Applied<P>['entries']=[];
+ for(const change of changes){
+  const {trailer,orderId,line,load}=change,demand=demandOf(line);
+  if(!demand)return 'La línea no tiene una equivalencia en jabas.';
+  if(PARTS.some(k=>!Number.isSafeInteger(load[k])||load[k]<0||demand.divisor===2&&load[k]%2!==0))return demand.divisor===2?'El pavo se asigna de 2 en 2 unidades.':'Indique cantidades enteras positivas.';
+  const own=next.filter(p=>p.trailer===trailer&&p.orderId===orderId&&p.lineId===line.id);
+  if(own.some(p=>locked(p.id)))return 'La asignación tiene pesadas registradas y no puede modificarse.';
+  const others=assignedLoad(next.filter(p=>!own.includes(p)),orderId,line.id,demand);
+  const before=assignedLoad(own,orderId,line.id,demand);
+  if(PARTS.some(k=>load[k]>before[k]&&others[k]+load[k]>demand.load[k])||loadTotal(load)>loadTotal(before)&&loadTotal(others)+loadTotal(load)>loadTotal(demand.load))return 'La asignación supera la cantidad pedida.';
+  if(PARTS.every(k=>load[k]===before[k]))continue;
+  if(!loadTotal(load)){own.forEach(p=>entries.push({before:p,after:null}));next=next.filter(p=>!own.includes(p));continue;}
+  const fields=planFields(demand,load);
+  if(!own.length){const plan=create(change,fields);next=[...next,plan];entries.push({before:null,after:plan});continue;}
+  const merged={...own[0],...fields};
+  next=next.flatMap(p=>p===own[0]?[merged]:own.includes(p)?[]:[p]);
+  entries.push({before:own[0],after:merged});own.slice(1).forEach(p=>entries.push({before:p,after:null}));
+ }
+ return {plans:next,entries};
+}
+/** Orden de entrega de un camión: el de la primera aparición de cada pedido. */
+export function deliveryOrder(plans:readonly TruckPlan[],trailer:string){return [...new Set(plans.filter(p=>p.trailer===trailer).map(p=>p.orderId))];}
+export function reorderDeliveries<P extends TruckPlan>(plans:readonly P[],trailer:string,orderIds:readonly string[]):P[]{
+ const own=plans.filter(p=>p.trailer===trailer).sort((a,b)=>orderIds.indexOf(a.orderId)-orderIds.indexOf(b.orderId));
+ let i=0;return plans.map(p=>p.trailer===trailer?own[i++]:p);
+}
+export const CONFIRM_ACTION='Confirmación de camión';
+type HistoryEntry={action:string;reason:string|null;at:string};
+export function confirmedTrucks(history:readonly HistoryEntry[]):Map<string,string>{
+ return new Map(history.filter(h=>h.action===CONFIRM_ACTION&&h.reason).map(h=>[h.reason!,h.at]));
+}
+/** Contrato de entrada para Pesadas: solo camiones confirmados, en orden de salida y con sus entregas en orden. */
+export type ConfirmedTruck={truck:string;departure:number;confirmedAt:string;deliveries:{sequence:number;orderId:string;lines:{planId:string;lineId:string;crates:number;male:number|null;female:number|null;units?:SourceUnits}[]}[]};
+export function confirmedTruckContract(trucks:readonly string[],plans:readonly TruckPlan[],history:readonly HistoryEntry[]):ConfirmedTruck[]{
+ const confirmed=confirmedTrucks(history);
+ return trucks.map((truck,i)=>({truck,departure:i+1})).filter(t=>confirmed.has(t.truck)).map(t=>({...t,confirmedAt:confirmed.get(t.truck)!,
+  deliveries:deliveryOrder(plans,t.truck).map((orderId,i)=>({sequence:i+1,orderId,lines:plans.filter(p=>p.trailer===t.truck&&p.orderId===orderId).map(p=>({planId:p.id,lineId:p.lineId,crates:p.crates,male:p.male,female:p.female,...(p.units?{units:p.units}:{})}))}))}));
+}
+/** Camiones ficticios de evaluación; no son un maestro de flota. */
+export const FICTITIOUS_TRUCKS:Readonly<Record<string,number>>={'Ficticio 1':160,'Ficticio 2':160,'Ficticio 3':120,'Ficticio 4':90};

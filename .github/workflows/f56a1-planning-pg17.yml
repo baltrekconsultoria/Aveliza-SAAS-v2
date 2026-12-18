@@ -120,6 +120,8 @@ jobs:
       - run: npx tsx scripts/qa/f2Operations.qa.mjs
       - run: npx tsx scripts/qa/f2TrailerSync.qa.mjs
       - run: npx tsx scripts/qa/f2GridEditing.qa.mjs
+      - run: npx tsx scripts/qa/f2T2Board.qa.mjs
+      - run: npx tsx scripts/qa/f2LiveContinuity.qa.mjs
       - run: npx tsx scripts/qa/p07VerifiedReadDates.qa.mjs
       - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
       - run: npx tsc --noEmit

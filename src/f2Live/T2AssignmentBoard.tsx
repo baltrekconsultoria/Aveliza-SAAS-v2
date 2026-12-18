@@ -7,12 +7,13 @@ import type {SalesLine,SalesOrder} from './SalesRead';
 import {lineDemand,type SourceUnits} from './lineLimits';
 import {lineCells,type GridState} from './SalesDemandGrid';
 import {zoneLabel,zonePending,type Zones} from './zoneModel';
-import {PARTS,assignedLoad,balanceOf,cratesOf,deliveryOrder,demandOf,loadTotal,noLoad,type Demand,type LoadChange,type TruckPlan} from './t2Assignment';
+import {PARTS,assignedLoad,balanceOf,cratesOf,deliveryOrder,demandOf,loadTotal,noLoad,type ConfirmRequest,type Demand,type LoadChange,type TruckPlan} from './t2Assignment';
 
 type Props={orders:readonly SalesOrder[];zones:Zones;zoneProblem:string;onRetryZones:()=>void;grid:GridState;plans:readonly TruckPlan[];
  trucks:readonly string[];fictitious:readonly string[];capacity:(truck:string)=>number|undefined;confirmed:ReadonlyMap<string,string>;confirmationEnabled:boolean;readOnly:boolean;
  eligible:(order:SalesOrder)=>boolean;ineligible:(order:SalesOrder)=>string;crate:string;onCrate:(code:string)=>void;
  onLoads:(changes:LoadChange[])=>string;onMove:(orderId:string,from:string,to:string)=>string;onTrucks:(names:string[])=>void;onDeliveries:(truck:string,orderIds:string[])=>void;onConfirm:(truck:string)=>void;
+ confirmRequest?:ConfirmRequest|null;confirmError?:{truck:string;reason:string}|null;onCheckConfirm?:()=>void;
  onAddTruck:(name:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void};
 type Item={kind:'zone';id:string}|{kind:'order';id:string}|{kind:'line';id:string;lineId:string}|{kind:'truck';id:string}|{kind:'delivery';id:string};
 type Target={order:SalesOrder;line:SalesLine;demand:Demand};
@@ -140,7 +141,9 @@ export function T2AssignmentBoard(p:Props){
      {targets.map(t=><div key={t.line.id} className="border-t border-zinc-300 text-sm"><span className="block text-xs uppercase">{supplierText(t)}</span><span className="flex flex-wrap gap-2">{amounts(assignedLoad(p.plans,orderId,t.line.id,t.demand,selected),t.demand,t.line)}</span></div>)}
      {!isLocked&&o&&<div className="flex gap-1"><button type="button" className={button} disabled={p.readOnly} aria-label={'Ajustar pedido de '+name} onClick={()=>openSheet(targets,selected)}>Ajustar</button><button type="button" className={button} disabled={p.readOnly} aria-label={'Quitar pedido de '+name} onClick={()=>setNotice(p.onLoads(targets.map(t=>({trailer:selected,orderId,line:t.line,load:noLoad()}))))}>Quitar</button></div>}
     </article>;})}
+    {p.confirmError?.truck===selected&&!isLocked&&<p role="alert" className="mt-1 rounded border border-red-700 bg-red-50 p-2 text-sm font-semibold text-red-900">{p.confirmError.reason}</p>}
     {isLocked?<p role="status" className="mt-1 rounded bg-emerald-100 p-2 text-sm font-bold">Camión confirmado el {p.confirmed.get(selected)}. No admite cambios.</p>
+     :p.confirmRequest?<div role="status" className="mt-1 rounded border-2 border-amber-600 bg-amber-50 p-2 text-sm font-bold">Confirmando {p.confirmRequest.truck}…{p.confirmRequest.status==='uncertain'&&<><p className="font-normal">Sin respuesta del servidor. Se consulta lo guardado antes de permitir otra confirmación.</p><button type="button" className={button} onClick={()=>p.onCheckConfirm?.()}>Consultar estado</button></>}</div>
      :!p.confirmationEnabled?<p className="mt-1 rounded border border-zinc-400 bg-white p-2 text-xs">Confirmación no habilitada: falta comprobar la protección en el servidor.</p>
      :confirming===selected?<div role="group" aria-label="Confirmación definitiva" className="mt-1 rounded border-2 border-red-700 bg-red-50 p-2 text-sm"><b>¿Confirmar {selected}? No podrá editarse después.</b><div className="flex gap-1"><button type="button" className={button} onClick={()=>setConfirming('')}>Cancelar</button><button type="button" className={button} disabled={p.readOnly||!own.length||excess(selected)>0} onClick={()=>{p.onConfirm(selected);setConfirming('');}}>Sí, confirmar</button></div></div>
      :<div className="mt-1"><button type="button" className={button+' w-full'} disabled={p.readOnly||!own.length||excess(selected)>0} onClick={()=>setConfirming(selected)}>Confirmar camión</button>{excess(selected)>0&&<p className="text-xs font-semibold text-red-800">No se puede confirmar mientras exceda la capacidad.</p>}</div>}

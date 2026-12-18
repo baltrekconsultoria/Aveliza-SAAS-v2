@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {createServer} from 'vite';
 import {boardDriver} from './f2T2BoardDriver.mjs';
-process.env.VITE_AUTH_MODE='supabase';process.env.VITE_QA_MODE='false';process.env.VITE_F2_TRUCK_CONFIRM='true';process.env.VITE_SUPABASE_URL='https://synthetic.example.invalid';process.env.VITE_SUPABASE_PUBLISHABLE_KEY='sb_publishable_synthetic_test';
+process.env.VITE_AUTH_MODE='supabase';process.env.VITE_QA_MODE='false';process.env.VITE_F2_TRUCK_CONFIRM='true';process.env.VITE_ENABLE_F2_EVAL_PERSISTENCE='true';process.env.VITE_SUPABASE_URL='https://synthetic.example.invalid';process.env.VITE_SUPABASE_PUBLISHABLE_KEY='sb_publishable_synthetic_test';
 const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});
 for(const name of ['window','document','navigator','HTMLElement','Element','Node','Event','MouseEvent','HTMLInputElement','HTMLSelectElement','sessionStorage'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.requestAnimationFrame=f=>{f();return 1};globalThis.fetch=async()=>{throw Error('unexpected network')};
@@ -43,7 +43,23 @@ try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;const {SalesWorkspace}=await load('SalesWorkspace.tsx');
  const day='2026-12-01',current={user:{id:'actor',role:'authenticated',is_anonymous:false},access_token:'synthetic'};
  supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
- supabase.rpc=async()=>({data:null,error:{code:'unexpected'}});
+ // Servidor sintético de evaluación: el modo decide qué ocurre con el guardado que confirma un camión.
+ let stored={revision:0,payload:null},mode='ok',release=null;const receipts=new Map(),confirmSaves=[];
+ const confirms=payload=>(payload?.history??[]).filter(e=>e.action===m.CONFIRM_ACTION).length;
+ const answer=async(name,p)=>{
+  if(name==='f2_eval_session_load')return {data:{mode:'evaluation',day:p.p_day,...stored},error:null};
+  if(name==='f2_eval_session_receipt')return {data:{mode:'evaluation',found:receipts.has(p.p_request),revision:receipts.get(p.p_request)},error:null};
+  if(name!=='f2_eval_session_save')return {data:null,error:{code:'unexpected'}};
+  const confirming=confirms(p.p_payload)>confirms(stored.payload);
+  if(confirming){confirmSaves.push(p.p_request);
+   if(mode==='reject')return {data:null,error:{code:'23514',message:'EVAL_CONFIRM_BALANCE'}};
+   if(mode==='lost')return {data:null,error:{code:'',message:'sin conexión'}};
+   if(mode==='hold')await new Promise(resolve=>release=resolve);}
+  stored={revision:stored.revision+1,payload:structuredClone(p.p_payload)};receipts.set(p.p_request,stored.revision);
+  if(confirming&&mode==='lost-saved')return {data:null,error:{code:'',message:'sin conexión'}};
+  return {data:{mode:'evaluation',revision:stored.revision},error:null};
+ };
+ supabase.rpc=(name,params)=>{const reply=answer(name,params);reply.abortSignal=()=>reply;return reply;};
  const orders={'1':[line('l1',{male_quantity:3,female_quantity:2})],'2':[line('l2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'}),line('l3',{unit:'KG',quantity:40})],'3':[line('l4',{quantity:4})]};
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'?null:'ZONA-QA',status:id==='3'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
  root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:'dispatch',canPlan:true,onNavigate:()=>{}})));
@@ -70,8 +86,20 @@ try{
  assert.match(body(),/Excede la capacidad en 1 jabas/);assert.ok(b.text('Confirmar camión').disabled);
  await b.press(b.byLabel('Quitar pedido de CLIENTE-2'),'quitar');assert.doesNotMatch(body(),/Excede la capacidad/);
  // Confirmación definitiva por camión.
- await b.press(b.text('Confirmar camión'),'confirmar');assert.match(body(),/No podrá editarse después/);await b.press(b.text('Sí, confirmar'),'sí');
- assert.match(body(),/Camión confirmado el/);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1'),undefined);assert.equal(b.byLabel('Quitar pedido de CLIENTE-1'),undefined);
+ const settle=()=>act(async()=>{await new Promise(r=>setTimeout(r,150));});
+ const confirm=async()=>{await b.press(b.text('Confirmar camión'),'confirmar');assert.match(body(),/No podrá editarse después/);await b.press(b.text('Sí, confirmar'),'sí');await settle();};
+ const editable=()=>{assert.doesNotMatch(body(),/Camión confirmado el/);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1').disabled,false);};
+ await settle();
+ // Rechazo del servidor: nada queda confirmado, sigue editable y se explica el motivo.
+ mode='reject';await confirm();editable();assert.match(body(),/otro operador ya confirmó/);
+ // Sin respuesta y sin recibo: se consulta lo guardado antes de permitir otra confirmación.
+ mode='lost';await confirm();await settle();editable();assert.match(body(),/no registró la confirmación/);
+ // Mientras responde: «Confirmando», sin segunda confirmación ni cambios.
+ const sent=confirmSaves.length;mode='hold';await confirm();
+ assert.match(body(),/Confirmando Ficticio 1/);assert.doesNotMatch(body(),/Camión confirmado el/);assert.equal(b.text('Confirmar camión'),undefined);
+ assert.ok(b.byLabel('Ajustar pedido de CLIENTE-1').disabled);assert.equal(confirmSaves.length,sent+1,'una sola solicitud');
+ mode='ok';await act(async()=>{release();await new Promise(r=>setTimeout(r,150));});
+ assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),1);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1'),undefined);assert.equal(b.byLabel('Quitar pedido de CLIENTE-1'),undefined);
  await b.selectTruck('Ficticio 2');await b.selectTruck('Ficticio 1');assert.ok(b.text('Deshacer última asignación').disabled);
  await b.drag(b.byLabel('Cambiar orden de entrega de CLIENTE-1'),b.truckCard('Ficticio 2'));assert.ok(b.delivery('1'),'un camión confirmado no cede entregas');assert.match(body(),/confirmado/);
  await b.press(b.byLabel('Arrastrar pedido CLIENTE-2'),'pedido');await b.selectTruck('Ficticio 1');assert.match(body(),/Ficticio 1 está confirmado y no admite cambios/);
@@ -80,5 +108,8 @@ try{
  await b.selectTruck('Ficticio 2');
  assert.match(b.delivery('2').textContent,/2 jabas/);
  await b.drag(b.byLabel('Cambiar orden de entrega de CLIENTE-2'),b.truckCard('Ficticio 3'));assert.match(b.delivery('2').textContent,/2 jabas/);assert.match(document.querySelector('[aria-label="Detalle del camión"] h3').textContent,/Ficticio 3/);
+ // Sin respuesta pero ya guardado: el recibo lo acredita y el camión queda confirmado.
+ await settle();mode='lost-saved';await confirm();await settle();
+ assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),2);
  console.log('F2_T2_BOARD_PASS: conversions, source-unit balance, four columns, capacity block, per-truck confirmation, weighing contract');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close();}

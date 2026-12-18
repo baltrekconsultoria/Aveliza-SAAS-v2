@@ -62,6 +62,10 @@ export function reorderDeliveries<P extends TruckPlan>(plans:readonly P[],traile
  let i=0;return plans.map(p=>p.trailer===trailer?own[i++]:p);
 }
 export const CONFIRM_ACTION='Confirmación de camión';
+/** Confirmación pedida y todavía sin respuesta verificada del servidor. */
+export type ConfirmRequest={id:number;truck:string;trailers:string[];status:'sending'|'uncertain'};
+export type ConfirmEntry={sequence:number;action:string;before:null;after:null;reason:string;at:string};
+export type ConfirmResult={state:'confirmed';entry:ConfirmEntry;trailers:string[]}|{state:'rejected';reason:string}|{state:'uncertain'};
 type HistoryEntry={action:string;reason:string|null;at:string};
 export function confirmedTrucks(history:readonly HistoryEntry[]):Map<string,string>{
  return new Map(history.filter(h=>h.action===CONFIRM_ACTION&&h.reason).map(h=>[h.reason!,h.at]));

@@ -47,7 +47,9 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
           if (data?.source !== 'sharepoint_live' || data.complete !== true || !order || order.id !== id || order.delivery_date !== day || !Array.isArray(order.lines)) { failed.push(id); return; }
           for (const raw of order.lines) {
             const line = record(raw);
-            if (line && typeof line.id === 'string') lines.push({ orderId: id, lineId: line.id, unit: line.unit, quantity: line.quantity ?? null, male: line.male_quantity ?? null, female: line.female_quantity ?? null, product: line.product_name, birdType: line.bird_type });
+            if (line && typeof line.id === 'string') lines.push({ orderId: id, lineId: line.id, unit: line.unit, quantity: line.quantity ?? null, male: line.male_quantity ?? null, female: line.female_quantity ?? null, product: line.product_name, birdType: line.bird_type,
+              // Gallinas y pavos pueden identificarse solo por el proveedor; no se devuelve al navegador.
+              supplier: line.supplier_name ?? null });
           }
           recorded.push(id);
         }));

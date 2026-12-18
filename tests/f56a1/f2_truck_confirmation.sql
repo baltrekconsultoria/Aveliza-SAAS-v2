@@ -41,7 +41,7 @@ insert into auth.sessions select ('71000000-0000-4000-8000-00000000000'||n)::uui
 insert into public.profiles(id,is_active) select ('70000000-0000-4000-8000-00000000000'||n)::uuid,true from generate_series(1,2) n;
 insert into f2_eval_private.actor_scope(actor,day,expires_at) select ('70000000-0000-4000-8000-00000000000'||n)::uuid,'2026-12-01',now()+interval '1 hour' from generate_series(1,2) n;
 select public.f2_eval_record_order_limits(('70000000-0000-4000-8000-00000000000'||n)::uuid,'2026-12-01','["o"]',
- '[{"orderId":"o","lineId":"j","unit":"JABAS","male":6,"female":4},{"orderId":"o","lineId":"g","unit":"UND","quantity":12,"product":"Gallina Doble"},{"orderId":"o","lineId":"p","unit":"UND","male":4,"female":2,"product":"Pavo"},{"orderId":"o","lineId":"i","unit":"UND","quantity":5,"product":"Pavo"}]')
+ '[{"orderId":"o","lineId":"j","unit":"JABAS","male":6,"female":4},{"orderId":"o","lineId":"g","unit":"UND","quantity":12,"product":"Gallina Doble"},{"orderId":"o","lineId":"p","unit":"UND","male":4,"female":2,"product":"Pavo"},{"orderId":"o","lineId":"i","unit":"UND","quantity":5,"product":"Pavo"},{"orderId":"o","lineId":"k","unit":"KG","quantity":500,"product":"Pollo"},{"orderId":"o","lineId":"r","unit":"UND","quantity":25,"product":"Aves","birdType":"Roja","supplier":"Gallina"}]')
  from generate_series(1,2) n;
 
 create table public.seq(n serial);
@@ -75,6 +75,9 @@ insert into public.results select '05_pavo_impar',public.t_save(1,public.doc(arr
 insert into public.results select '05a_sin_referencia',public.t_save(1,public.doc(array[public.plan('z','z','T1',1)]));
 insert into public.results select '05b_gallina_sin_unidades',public.t_save(1,public.doc(array[public.plan('g1','g','T1',2),public.plan('g2','g','T2',2)]));
 insert into public.results select '05c_excede_macho',public.t_save(1,public.doc(array[public.plan('a','j','T1',7,7,0)]));
+-- Sin equivalencia no admite jabas; gallina Roja identificada por el proveedor admite 25 unidades en 3 jabas.
+insert into public.results select '05d_sin_equivalencia',public.t_save(1,public.doc(array[public.plan('k1','k','T1',1)]));
+insert into public.results select '05e_gallina_roja',public.t_save(1,public.doc(array[public.plan('r1','r','T1',3,null,null,'{"m":0,"h":0,"s":25}')]));
 -- Confirmacion y bloqueo posterior.
 insert into public.results select '06_vacio',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T3']));
 insert into public.results select '07_capacidad',public.t_save(1,public.doc(array[public.plan('a','j','T1',5,3,2)],array['T1'],'["T1","T2","T3"]','{"T1":4}'));
@@ -91,7 +94,7 @@ insert into public.results select '16_saldo_exacto',public.t_save(2,public.doc(a
 reset role; reset session authorization;
 do $$declare got text; begin
  select string_agg(k||'='||v,' ' order by k) into got from public.results;
- if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=EVAL_ORDER_LIMIT 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 06_vacio=EVAL_TRUCK_EMPTY 07_capacidad=EVAL_TRUCK_CAPACITY 08_confirma=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK' then
+ if got<>'01_gallina_repartida=OK 02_gallina_excede=EVAL_ORDER_LIMIT 03_jabas_mal=EVAL_ORDER_UNITS 04_pavo=OK 05_pavo_impar=EVAL_ORDER_LIMIT 05a_sin_referencia=EVAL_ORDER_UNVERIFIED 05b_gallina_sin_unidades=EVAL_ORDER_LIMIT 05c_excede_macho=EVAL_ORDER_LIMIT 05d_sin_equivalencia=EVAL_ORDER_LIMIT 05e_gallina_roja=OK 06_vacio=EVAL_TRUCK_EMPTY 07_capacidad=EVAL_TRUCK_CAPACITY 08_confirma=OK 09_cambia=EVAL_TRUCK_CONFIRMED 10_retira=EVAL_TRUCK_CONFIRMED 11_agrega=EVAL_TRUCK_CONFIRMED 12_salida=EVAL_TRUCK_CONFIRMED 13_otro_camion=OK 14_borrador_2=OK 15_excede_saldo=EVAL_CONFIRM_BALANCE 16_saldo_exacto=OK' then
   raise exception 'TRUCK_CONFIRM_FAIL %',got; end if;
  raise notice 'TRUCK_CONFIRM_PASS %',got;
 end$$;

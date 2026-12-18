@@ -37,6 +37,8 @@ begin
    if m%2=0 and f%2=0 and g%2=0 then mc:=m/2; fc:=f/2; gc:=g/2; else d:=null; gc:=0; end if; -- impar: pendiente
   elsif d is not null then
    if m+f=0 then gc:=ceil(g::numeric/d)::integer; else d:=null; gc:=0; end if; -- gallina con M/H: pendiente
+  else
+   gc:=0; -- unidad sin equivalencia definida: la linea no admite jabas
   end if;
   insert into f2_eval_private.order_limits(actor,day,order_id,line_id,quantity,male,female,general,general_crates,male_crates,female_crates,crate_limit,expires_at,divisor)
    values(p_actor,p_day,x->>'orderId',x->>'lineId',q,m,f,g,gc,mc,fc,mc+fc+gc,until,d)

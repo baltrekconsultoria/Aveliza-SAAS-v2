@@ -15,7 +15,7 @@ try{
  const render=value=>renderToString(React.createElement(MemoryRouter,null,React.createElement(AuthContext.Provider,{value},React.createElement(Session))));
  const anon=render(base);assert.match(anon,/Correo electrónico/);assert.match(anon,/Contraseña/);assert.doesNotMatch(anon,/Consulta T1 candidata|Pedidos de venta|Accesos de demostración/);
  const user={id:'00000000-0000-4000-8000-000000000001',name:'Usuario sintético',role:'net09_viewer'};
- const viewer=render({...base,status:'authenticated',user,role:'net09_viewer'});assert.match(viewer,/herramienta general de rutas está fuera del alcance/);for(const name of ['Pedidos de venta','Asignación de jabas','Hoja de despacho','Tablero de despacho','Pesadas','Almacén y stock'])assert.ok(viewer.includes(name),name);
+ const viewer=render({...base,status:'authenticated',user,role:'net09_viewer'});assert.match(viewer,/herramienta general de rutas está fuera del alcance/);for(const name of ['Pedidos de venta','Asignación de jabas','Hoja de despacho','Asignación de pedidos','Pesadas','Almacén y stock'])assert.ok(viewer.includes(name),name);
  assert.match(viewer,/Gestión de pedidos/);assert.match(viewer,/Herramientas de consulta/);for(const label of ['Compras','Grilla de ventas','Asignación de pedidos','Pesadas'])assert.ok(viewer.includes(label),label);
  const admin=render({...base,status:'authenticated',user:{...user,role:'administrator'},role:'administrator'});for(const label of ['Compras','Grilla de ventas','Asignación de pedidos','Pesadas','Almacén y stock'])assert.ok(admin.includes(label),label);
  const buyer=render({...base,status:'authenticated',user,role:'buyer'});assert.match(buyer,/Pedidos de venta/);assert.doesNotMatch(buyer,/Gestión de pedidos|Almacén y stock|>Pesadas</);

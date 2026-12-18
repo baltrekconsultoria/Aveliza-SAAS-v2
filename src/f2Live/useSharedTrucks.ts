@@ -34,17 +34,27 @@ export function useSharedTrucks(day:string,enabled:boolean,refreshKey:string,veh
 }
 
 export type MasterVehicle={id:string;plate:string;capacity:number};
-/** Maestro de vehículos de T1 (fleet_units), solo lectura y con la seguridad por fila vigente. Capacidad sin informar: cero.
- *  Los tractos no tienen capacidad propia y no se ofrecen. */
-export function useFleetVehicles(enabled:boolean):readonly MasterVehicle[]{
- const [list,setList]=useState<readonly MasterVehicle[]>([]);
+/** Maestro de vehículos de T1 (fleet_units), solo lectura. Capacidad sin informar: cero. Los tractos no tienen capacidad
+ *  propia y no se ofrecen. Con la protección instalada se usa la lectura restringida al operador o supervisor de la
+ *  jornada (restricted); antes, la seguridad por fila vigente, que solo deja verlo a administración y programación T1. */
+export function useFleetVehicles(day:string,enabled:boolean,restricted:boolean):readonly MasterVehicle[]{
+ const [state,setState]=useState<{key:string;list:readonly MasterVehicle[]}>({key:'',list:[]});
+ const key=!enabled?'':!restricted?'maestro':isCurrentEvaluationDay(day)?day:'';
  useEffect(()=>{
-  if(!enabled)return;
+  if(!key)return;
   let live=true;
-  void listFleetUnits().then(units=>{if(live)setList(units.filter(u=>u.estado==='active'&&u.tipoVehiculo==='truck'&&u.supabaseId).map(u=>({id:u.supabaseId!,plate:u.placa,capacity:u.capacidadJabas??0})));}).catch(()=>{/* sin acceso al maestro quedan los camiones ficticios */});
+  void (async()=>{try{
+   let list:MasterVehicle[];
+   if(restricted){
+    const reply=await supabase.rpc('f2_eval_vehicles' as never,{p_day:key} as never);
+    if(reply.error||!Array.isArray(reply.data))return;
+    list=reply.data as MasterVehicle[];
+   }else list=(await listFleetUnits()).filter(u=>u.estado==='active'&&u.tipoVehiculo==='truck'&&u.supabaseId).map(u=>({id:u.supabaseId!,plate:u.placa,capacity:u.capacidadJabas??0}));
+   if(live)setState({key,list});
+  }catch{/* sin acceso al maestro quedan los camiones ficticios */}})();
   return()=>{live=false;};
- },[enabled]);
- return enabled?list:[];
+ },[key,restricted]);
+ return key&&state.key===key?state.list:[];
 }
 
 const lineKey=(supplier:string|null|undefined,product:string|null|undefined)=>JSON.stringify([supplier??'',product??'']);

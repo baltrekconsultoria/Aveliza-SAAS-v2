@@ -27,19 +27,25 @@
 - **Pruebas:** local PostgreSQL 18 (confirmación, carrera, reversión y límites previos) en verde con el candidato corregido; `f2OrderLimits` y `f2LiveSession` en verde. El fallo de `f2LiveSession` era solo una etiqueta de menú obsoleta. Con T2-04, las pruebas `f2*` afectadas y la revisión de tipos del frente pasan. **CI integrada con PostgreSQL 17 en verde sobre `367dac8`** ([ejecución 50370368468](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/actions/runs/50370368468), cuatro trabajos, incluida confirmación y carrera entre operadores). La primera (50369664933, `d530b29`) falló solo porque la prueba nueva ordenaba los casos según el idioma de la base. Rama subida; no se instaló, desplegó, activó ni publicó nada. **Siguiente:** autorización para instalar `20261218100000`.
 - **Preguntas para Roberto:** quién puede confirmar; si la capacidad excedida bloquea; identidad de un camión entre operadores y capacidades reales; pavo en número impar; líneas sin equivalencia y UND de pollo; si las gallinas repartidas pueden ocupar una jaba más.
 
-### AVZ-T2-09: cierre de reglas de asignación (en curso, NO certificado; prevalece sobre AVZ-T2-08)
+### AVZ-T2-09: reglas de asignación T2 (estado vigente; prevalece sobre AVZ-T2-08)
 
-Se trabaja sobre `f1bbb82`, que sigue siendo el último checkpoint certificado.
+Parte de `f1bbb82`. Nada instalado, desplegado, activado ni publicado.
 
-- **Confirmación:** operador o supervisor de la jornada y sede (`day_members` en cualquier nivel o `supervisor_scope`); `actor_scope` solo no basta (`EVAL_CONFIRM_DENIED`). Sin concesiones nuevas a usuarios. Deja sin efecto la propuesta «solo supervisor».
-- **Capacidad:** maestro T1 `public.fleet_units` (`id`, `capacity_crates`; `status='active'`, `vehicle_type='truck'`), leído por `listFleetUnits()` con la seguridad vigente: solo `administrator` y `t1_programmer` lo ven; los demás usan los camiones ficticios. Sin capacidad: 0 y «Capacidad no configurada».
-- **Identidad:** jornada, sede (`sites`/`site_users`, sede del titular de la sesión) y `fleet_units.id` en `trailerVehicles`; sin vehículo, la referencia visible.
-- **Densidad de compra:** `purchase_order_items.birds_per_crate` de órdenes no anuladas con `purchase_orders.dispatch_date` = jornada, por nombre de proveedor y de producto normalizados (los pedidos de venta no traen identificadores). Varias densidades: la línea no se asigna. La coincidencia de nombres SharePoint/catálogo no está comprobada.
-- **Gallinas:** conversión y jaba adicional por reparto conformes (Roberto); ya no es decisión pendiente.
-- **Jornada compartida:** los miembros de `day_members` trabajan en una sola sesión y confirman la carga completa; `EVAL_TRUCK_SHARED` se mantiene para sesiones individuales.
-- **Permisos dentro del candidato (no instalado):** `EXECUTE` a `authenticated` en `f2_eval_truck_status` y en la nueva `f2_eval_line_densities`; tres lecturas internas solo para `f2_eval_executor`.
+- **Confirmación:** operador o supervisor de la jornada y sede (`day_members` cualquier nivel o `supervisor_scope`); `actor_scope` solo no basta (`EVAL_CONFIRM_DENIED`). Sin concesiones a usuarios.
+- **Vehículos:** `public.fleet_units` (`id`, `capacity_crates`), solo camiones activos. Con la protección instalada se leen por `f2_eval_vehicles` (id, placa, capacidad) para operador o supervisor de la jornada y sede; antes, solo administración y programación T1. Sin capacidad: 0 y «Capacidad no configurada». Los cuatro ficticios siguen rotulados para evaluación.
+- **Identidad:** jornada, sede del titular de la sesión y `fleet_units.id` (`trailerVehicles`); sin vehículo, la referencia visible.
+- **Densidad:** `purchase_order_items.birds_per_crate` de compras no anuladas de la jornada, por nombre de proveedor y producto. **Con los datos actuales no resuelve ninguna línea de pollo:** ver «Comprobación de nombres».
+- **Gallinas:** conversión y jaba adicional por reparto conformes. **Jornada compartida:** una sola sesión, confirmación de la carga completa; entre sesiones individuales, `EVAL_TRUCK_SHARED`.
 
-**Estado:** pantalla y pruebas `f2*` de pantalla actualizadas. El candidato se instala y revierte en PostgreSQL 18 local, pero **su prueba SQL no está actualizada y falla** (no crea `sites`, maestro ni compras), así que las reglas nuevas del servidor **no están validadas** y no hay CI. Causa: Control Rod rechazó (HARD_STOP, «protected / destructive ops») el comando que ampliaba la prueba; falta la habilitación. Nada instalado, desplegado, activado ni publicado.
+**Comprobación de nombres (solo lectura, 18/12):** de 19 313 líneas en UND que no son gallina ni pavo, **0** tienen un producto igual al de compras (pedidos: presentación `vivo`, `cerrado`, `destripado`…; compras: `pollo macho/hembra`, `pollo brasa macho/hembra`). Proveedor: 8 931 coinciden, 102 no, 10 280 sin proveedor. No hay identificadores ni equivalencias en los pedidos. Una equivalencia por proveedor + jornada + sexo (no implementada; decide Roberto) tendría densidad única en 559 de 563 combinaciones de compra y alcanzaría hasta 4 557 líneas con macho/hembra; 4 354 solo tienen cantidad general y por jornada y proveedor la densidad es única en 52 de 303.
+
+**Permisos propuestos (en el candidato, sin instalar):** `EXECUTE` a `authenticated` en `f2_eval_truck_status`, `f2_eval_line_densities` y `f2_eval_vehicles`; `f2_eval_actor_site`, `f2_eval_vehicle_active`, `f2_eval_vehicle_list` y `f2_eval_purchase_densities` solo para `f2_eval_executor`. Ningún rol gana `SELECT` sobre las tablas de origen. Las densidades no se limitan por ruta NET09: cualquier usuario con acceso a la jornada puede consultar las aves por jaba de un proveedor y producto.
+
+**Dependencias verificadas en Supabase (18/12):** `20261216250000` y `20261217200000` instaladas; `sites` (1 activa), `site_users` (vacía: se usa la única sede), `fleet_units`, `purchase_orders`, `purchase_order_items` existen, de `postgres`, sin RLS forzada; el candidato no está instalado. Vigentes: 1 `day_members`, 0 `supervisor_scope`.
+
+**Instalación (con autorización):** 1) `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` como `postgres`; 2) función Edge `f2-order-limits` (envía proveedor); 3) aplicación; 4) `VITE_F2_TRUCK_CONFIRM=true` y nueva publicación; 5) QA autenticado. **Reversión:** 1) indicador apagado y publicar; 2) aplicación anterior; 3) `f2-order-limits` anterior; 4) `…truck_confirmation.rollback.sql`. No borra sesiones; las confirmaciones quedan sin protección.
+
+**Validación:** ver commit de cierre; prueba SQL y tres carreras en PostgreSQL 18 local, reversión y suite de límites con y sin candidato; pruebas `f2*` de pantalla.
 
 ### AVZ-T2-08: decisiones funcionales de Roberto
 

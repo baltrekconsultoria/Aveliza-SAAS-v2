@@ -64,6 +64,8 @@ try{
  const answer=async(name,p)=>{
   if(name==='f2_eval_session_load')return {data:{mode:'evaluation',day:p.p_day,...stored},error:null};
   if(name==='f2_eval_session_receipt')return {data:{mode:'evaluation',found:receipts.has(p.p_request),revision:receipts.get(p.p_request)},error:null};
+  // Lectura restringida del maestro: el servidor ya entrega solo camiones activos con id, placa y capacidad.
+  if(name==='f2_eval_vehicles')return {data:[{id:'vehicle-qa',plate:'QA-001',capacity:0},{id:'vehicle-qb',plate:'QA-002',capacity:140}],error:null};
   if(name==='f2_eval_truck_status')return {data:{canConfirm,trucks:others},error:null};
   if(name!=='f2_eval_session_save')return {data:null,error:{code:'unexpected'}};
   const confirming=confirms(p.p_payload)>confirms(stored.payload);
@@ -77,10 +79,6 @@ try{
   return {data:{mode:'evaluation',revision:stored.revision},error:null};
  };
  supabase.rpc=(name,params)=>{const reply=answer(name,params);reply.abortSignal=()=>reply;return reply;};
- // Maestro de vehículos T1 (solo lectura): un camión sin capacidad y un tracto.
- const unit=(id,plate,vehicle_type)=>({id,code:plate,carrier_id:null,plate,description:null,status:'active',vehicle_type,capacity_crates:null,max_payload_kg:null}),realFrom=supabase.from.bind(supabase);
- const fleet={data:[unit('vehicle-qa','QA-001','truck'),unit('tractor-qa','QA-002','tractor')],error:null},query={select:()=>query,order:()=>query,then:(done,fail)=>Promise.resolve(fleet).then(done,fail)};
- supabase.from=table=>table==='fleet_units'?query:realFrom(table);
  const orders={'1':[line('l1',{male_quantity:3,female_quantity:2})],'2':[line('l2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'}),line('l3',{unit:'KG',quantity:40})],'3':[line('l4',{quantity:4})],'4':[line('l5',{unit:'KG',quantity:25})]};
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'?null:'ZONA-QA',status:id==='3'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
  root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:'dispatch',canPlan:true,onNavigate:()=>{}})));
@@ -156,7 +154,7 @@ try{
  await settle();mode='lost-saved';await confirm();await settle();
  assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),2);
  // Vehículo del maestro sin capacidad informada: se identifica por su id y no calcula exceso.
- const pick=document.querySelector('select[aria-label="Vehículo del maestro"]');assert.match(pick.textContent,/QA-001 · Capacidad no configurada/);assert.doesNotMatch(pick.textContent,/QA-002/,'los tractos no se ofrecen');
+ const pick=document.querySelector('select[aria-label="Vehículo del maestro"]');assert.match(pick.textContent,/QA-001 · Capacidad no configurada/);assert.match(pick.textContent,/QA-002 · 140 jabas/);
  await b.setValue(pick,'vehicle-qa');await settle();
  assert.match(b.truckCard('QA-001').textContent,/0 jabas · Capacidad no configurada/);
  assert.equal(stored.payload.trailerVehicles?.['QA-001'],'vehicle-qa');

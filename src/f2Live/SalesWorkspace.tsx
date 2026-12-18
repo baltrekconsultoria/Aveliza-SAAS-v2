@@ -64,7 +64,7 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
  const [operationalDate,setOperationalDate]=useState(''),[accessEpoch,setAccessEpoch]=useState(0),[evaluationCaptures,setEvaluationCaptures]=useState<EvaluationCapture[]>([]);
  const [undo,setUndo]=useState<{before:Plan[];after:Plan[]}|null>(null),[boardSignal,setBoardSignal]=useState(0);
  // Vehículo del maestro T1 por referencia de camión y densidad de compra del pollo en unidades.
- const [truckVehicles,setTruckVehicles]=useState<Record<string,string>>({}),fleet=useFleetVehicles(import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true'),density=usePurchaseDensities(operationalDate,import.meta.env.VITE_F2_TRUCK_CONFIRM==='true',workspaceOrders);
+ const [truckVehicles,setTruckVehicles]=useState<Record<string,string>>({}),fleet=useFleetVehicles(operationalDate,import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true',import.meta.env.VITE_F2_TRUCK_CONFIRM==='true'),density=usePurchaseDensities(operationalDate,import.meta.env.VITE_F2_TRUCK_CONFIRM==='true',workspaceOrders);
  const [confirmRequest,setConfirmRequest]=useState<ConfirmRequest|null>(null),[confirmError,setConfirmError]=useState<{truck:string;reason:string}|null>(null),[checkSignal,setCheckSignal]=useState(0),confirmIds=useRef(0);
  const [origins,setOrigins]=useState<PlanOrigin[]>([]),[captureOriginId,setCaptureOriginId]=useState('');
  const [t1Rows,setT1Rows]=useState<PurchaseRow[]>([]),routeRows=givenRows.length?givenRows:t1Rows;

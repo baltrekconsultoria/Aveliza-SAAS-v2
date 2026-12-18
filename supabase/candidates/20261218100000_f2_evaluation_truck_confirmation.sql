@@ -23,6 +23,14 @@ begin
  return exists(select 1 from public.fleet_units where id::text=p_vehicle and status='active' and vehicle_type='truck');
 end$$;
 
+-- Camiones activos del maestro T1 con su capacidad (cero si no esta informada). Solo id, placa y capacidad.
+create function public.f2_eval_vehicle_list() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ return coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'plate',u.plate,'capacity',coalesce(u.capacity_crates,0)) order by u.plate)
+   from public.fleet_units u where u.status='active' and u.vehicle_type='truck'),'[]'::jsonb);
+end$$;
+
 -- Aves por jaba de las compras del dia para ese proveedor y producto. Varias densidades distintas se devuelven todas.
 create function public.f2_eval_purchase_densities(p_day date,p_supplier text,p_product text) returns smallint[]
 language plpgsql stable security definer set search_path='' as $$
@@ -36,8 +44,8 @@ begin
      and translate(lower(btrim(regexp_replace(i.product_name_snapshot,'\s+',' ','g'))),'áéíóúü','aeiouu')=pr
    order by 1);
 end$$;
-revoke all on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_purchase_densities(date,text,text) from public,anon,authenticated,service_role;
-grant execute on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_purchase_densities(date,text,text) to f2_eval_executor;
+revoke all on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.f2_eval_actor_site(uuid),public.f2_eval_vehicle_active(text),public.f2_eval_vehicle_list(),public.f2_eval_purchase_densities(date,text,text) to f2_eval_executor;
 
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 grant create on schema public to f2_eval_executor;
@@ -297,8 +305,20 @@ begin
  return coalesce((select jsonb_agg(jsonb_build_object('supplier',l.s,'product',l.p,'densities',to_jsonb(public.f2_eval_purchase_densities(p_day,l.s,l.p))))
    from (select distinct x->>'supplier' s, x->>'product' p from jsonb_array_elements(p_lines) x) l),'[]'::jsonb);
 end$$;
-revoke all on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb) from public,anon,service_role;
-grant execute on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb) to authenticated;
+-- Vehiculos disponibles para T2: solo operador o supervisor de la jornada, con sede. No concede lectura del maestro.
+create function public.f2_eval_vehicles(p_day date) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare a uuid; me uuid; site uuid;
+begin
+ a:=f2_eval_private.require_scope(p_day);
+ me:=(current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid;
+ site:=public.f2_eval_actor_site(a);
+ if site is null or public.f2_eval_actor_site(me) is distinct from site or not f2_eval_private.confirm_allowed(me,p_day) then
+  raise exception 'EVAL_DENIED' using errcode='42501'; end if;
+ return public.f2_eval_vehicle_list();
+end$$;
+revoke all on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb),public.f2_eval_vehicles(date) from public,anon,service_role;
+grant execute on function public.f2_eval_truck_status(date),public.f2_eval_line_densities(date,jsonb),public.f2_eval_vehicles(date) to authenticated;
 
 reset role;
 revoke create on schema public from f2_eval_executor;

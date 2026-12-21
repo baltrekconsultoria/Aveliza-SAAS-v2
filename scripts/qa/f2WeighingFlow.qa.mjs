@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {JSDOM} from 'jsdom';import {createServer} from 'vite';import {boardDriver} from './f2T2BoardDriver.mjs';
-process.env.VITE_AUTH_MODE='supabase';process.env.VITE_QA_MODE='false';process.env.VITE_ENABLE_F2_EVAL_PERSISTENCE='true';process.env.VITE_SUPABASE_URL='https://synthetic.example.invalid';process.env.VITE_SUPABASE_PUBLISHABLE_KEY='sb_publishable_synthetic_test';
+process.env.VITE_F2_TRUCK_CONFIRM='true';process.env.VITE_AUTH_MODE='supabase';process.env.VITE_QA_MODE='false';process.env.VITE_ENABLE_F2_EVAL_PERSISTENCE='true';process.env.VITE_SUPABASE_URL='https://synthetic.example.invalid';process.env.VITE_SUPABASE_PUBLISHABLE_KEY='sb_publishable_synthetic_test';
 const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});for(const name of ['window','document','navigator','HTMLElement','Element','Node','Event','HTMLInputElement','HTMLSelectElement','sessionStorage'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.requestAnimationFrame=f=>{f();return 1};globalThis.fetch=async()=>{throw Error('unexpected network')};
 const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client');const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});let root,client;
 try{
@@ -8,7 +8,7 @@ try{
  supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
  let saved=null,revision=0,lineData={};
  const t1=(name,args)=>name==='t1_ro_routes_by_date_v1'?{error:null,data:{items:[{id:route,code:'R-QA',date:args.p_route_date,purchaseCode:'OC-QA',vehicleId:null,vehicleCode:null,plate:null,status:'scheduled',version:2}],limit:20,offset:0,hasMore:false,navigationLimitReached:false}}:name==='t1_ro_route_detail_v1'?{error:null,data:{id:route,code:'R-QA',status:'scheduled',version:2,purchaseCode:'OC-QA',purchaseStatus:null,supplier:'PROV-QA',vehicleId:null,vehicleCode:null,plate:null,trailer:null,commercialVersion:1,syncedCommercialVersion:1,sourceCommercialVersion:1,lines:[{id:id(9),productCode:'S',product:'PRODUCTO-QA',assigned:5,actual:0,density:8}],linesHasMore:false}}:null;
- supabase.rpc=(name,args)=>t1(name,args)??({abortSignal:async()=>name==='f2_eval_session_load'?{data:{mode:'evaluation',day,revision,payload:saved},error:null,status:200}:name==='f2_eval_session_save'?(saved=args.p_payload,revision++,{data:{mode:'evaluation',revision,replayed:false},error:null,status:200}):name==='t1_ro_route_supply_v1'?{status:200,error:null,data:{routeId:route,purchaseOrderId:id(8),routeDate:day,routeStatus:'scheduled',routeVersion:2,destinationId:'9f014d6e-6291-42af-881d-5c583944a275',lines:[{routeLineId:id(9),purchaseOrderItemId:id(10),assignedCrates:0,actualCrates:null}],linesHasMore:false}}:{data:null,error:{code:'unexpected'},status:500}});
+ supabase.rpc=(name,args)=>t1(name,args)??({abortSignal:async()=>name==='f2_eval_truck_status'?{data:{canConfirm:true,trucks:[]},error:null,status:200}:name==='f2_eval_vehicles'?{data:[],error:null,status:200}:name==='f2_eval_session_load'?{data:{mode:'evaluation',day,revision,payload:saved},error:null,status:200}:name==='f2_eval_session_save'?(saved=args.p_payload,revision++,{data:{mode:'evaluation',revision,replayed:false},error:null,status:200}):name==='t1_ro_route_supply_v1'?{status:200,error:null,data:{routeId:route,purchaseOrderId:id(8),routeDate:day,routeStatus:'scheduled',routeVersion:2,destinationId:'9f014d6e-6291-42af-881d-5c583944a275',lines:[{routeLineId:id(9),purchaseOrderItemId:id(10),assignedCrates:0,actualCrates:null}],linesHasMore:false}}:{data:null,error:{code:'unexpected'},status:500}});
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:'ZONA-QA',status:'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:[{header_id:'1',sales_status:'confirmed'}]}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:'1',display_label:'PED-QA',customer_name:'CLIENTE-QA',sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:[{id:line,product_name:'PRODUCTO-QA',supplier_name:null,bird_type:null,unit:'JABAS',presale_quantity:null,...lineData}]}}}}});
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  let setView,physical=false,annulment=false;function Host(){const [view,v]=React.useState('weighing');setView=v;return React.createElement(SalesWorkspace,{actor,role:'net09_viewer',view,canPlan:true,onNavigate:v,physicalScale:physical,captureAnnulment:annulment})}
@@ -21,6 +21,7 @@ try{
  const openDay=async()=>{await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(40)})};
  const prepare=async()=>{await openDay();assert.match(text(),/PED-QA/);await b.addTruck('CAMION-QA');await b.selectTruck('CAMION-QA');await b.crate('JA')};
  const assign=values=>b.partial('CLIENTE-QA',values);
+ const confirmTruck=async()=>{await act(async()=>{await wait(500)});await b.press(b.text('Confirmar camión'),'confirmar');await b.press(b.text('Sí, confirmar'),'sí');await act(async()=>{await wait(300)});assert.match(text(),/Camión confirmado el/)};
  const recover=async()=>{if(find('Consultar y recuperar'))await click('Consultar y recuperar')};
  const pad=async digits=>{for(const d of digits)await click(d);await click('Confirmar')};
  const fresh=async data=>{saved=null;revision=0;lineData=data;await mount()};
@@ -31,7 +32,7 @@ try{
  for(const [name,data] of [['cantidad',{quantity:5,male_quantity:0,female_quantity:0}],['M/H con cantidad 0',{quantity:0,male_quantity:3,female_quantity:2}],['M/H con cantidad no informada',{quantity:null,male_quantity:3,female_quantity:2}]]){
   const sexed=data.male_quantity>0;
   await fresh(data);assert.match(text(),/Cree una asignación/);
-  await prepare();await assign(sexed?{M:3,H:2}:{'Cant.':5});assert.match(b.delivery('1').textContent,/5 jabas/,name);
+  await prepare();await assign(sexed?{M:3,H:2}:{'Cant.':5});assert.match(b.delivery('1').textContent,/5 jabas/,name);await confirmTruck();
   await act(async()=>setView('weighing'));
   assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.match(text(),/Pulse «Seleccionar»/);await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/Sin cliente marcado/);
   // Origen manual (destino Bambúes verificado por contrato de ruta)
@@ -63,7 +64,7 @@ try{
  // Balanza física (conector local simulado): evidencia, origen diferenciado, sin duplicado, guardado y recuperación
  let kg=120.4,up=true;const hardware=[[1,'COM5',5003],[2,'COM3',5005],[3,'COM13',5013]];
  globalThis.fetch=async url=>{assert.equal(url,'http://127.0.0.1:18768/api/pesos');if(!up)throw Error('down');return {ok:true,json:async()=>({ok:true,modo:'REAL_SOLO_LECTURA_LABORATORIO',balanzas:hardware.map(([balanza,com,tcp])=>({balanza,com,tcp,estabilidadVerificada:false,fresco:true,conexion:'conectado',estadoVisual:'recibiendo',pesoActualKg:kg,ultimaLectura:new Date().toISOString(),edadMs:10}))})}};
- await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':5});await act(async()=>setView('weighing'));await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/BALANZA FÍSICA/);
+ await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':5});await confirmTruck();await act(async()=>setView('weighing'));await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/BALANZA FÍSICA/);
  physical=true;await act(async()=>setView('dispatch'));await act(async()=>setView('weighing'));assert.match(text(),/BALANZA FÍSICA/);
  for(let i=0;i<14;i++)await act(async()=>{await wait(500)});assert.match(text(),/Lectura consistente/);assert.ok(find('Registrar pesada física').disabled);
  const check=document.querySelector('section[aria-label="Balanza física"] input[type="checkbox"]');await act(async()=>{check.click();await wait(20)});
@@ -93,16 +94,16 @@ try{
  const events=JSON.stringify(saved.trailerEvents);
  await setValue(dateInput(),'2026-12-02');await act(async()=>{await wait(60)});assert.doesNotMatch(text(),/Guía G-9/);assert.equal(JSON.stringify(saved.trailerEvents),events);
  await setValue(dateInput(),day);await act(async()=>{await wait(150)});assert.match(text(),/Guía G-9/);assert.match(text(),/Cerrado/);assert.equal(JSON.stringify(saved.trailerEvents),events);
- await act(async()=>setView('weighing'));assert.match(text(),/Salida 2 · tráiler CAMION-QA/);
+ await act(async()=>setView('weighing'));assert.doesNotMatch(text(),/Salida 2 · tráiler CAMION-QA/,'camión no confirmado fuera de la cola');
  // Zonas de entrega: agrupacion y asignacion del saldo de una zona completa
  await fresh({quantity:5,male_quantity:0,female_quantity:0});await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await wait(900)});
  await b.addTruck('CAMION-ZONA');await b.crate('JA');
  // Arrastre tactil de la zona completa hasta un camion: asigna su saldo.
  await b.drag(b.byLabel('Arrastrar zona ZONA-QA'),b.truckCard('CAMION-ZONA'));await b.selectTruck('CAMION-ZONA');assert.match(b.delivery('1').textContent,/5 jabas/);
  await b.drag(b.byLabel('Arrastrar zona ZONA-QA'),b.truckCard('CAMION-ZONA'));assert.match(text(),/No queda saldo/);
- await act(async()=>setView('weighing'));assert.match(text(),/ZONA-QA · Salida 1/);
+ await act(async()=>setView('weighing'));assert.doesNotMatch(text(),/ZONA-QA · Salida 1/,'camión no confirmado fuera de la cola');
  // Anulacion: la captura se conserva, deja de contar y queda registrada con motivo
- annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':2});await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await click('Seleccionar CLIENTE-QA');
+ annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':2});await confirmTruck();await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await click('Seleccionar CLIENTE-QA');
  await act(async()=>{await wait(1500)});await click('Editar Jabas');await pad('2');
  const takes=()=>[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-')&&!b.disabled);
  await act(async()=>takes().click());assert.match(text(),/1 registrada\(s\) · 0 anulada\(s\)/);

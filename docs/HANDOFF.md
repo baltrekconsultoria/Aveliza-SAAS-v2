@@ -39,7 +39,11 @@
 
 **Certificado definitivo:** `deb09d5`, CI 50394358565, cuatro trabajos conformes. SQL pendiente de aprobación: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `deb09d5`. Instalar y publicar en una misma ventana sin usuarios operando.
 
-#### Retomar aquí: AVZ-T2-11 INSTALADO Y PUBLICADO el 21/12; falta el QA autenticado (inicio de sesión del usuario)
+#### Retomar aquí: AVZ-T2-11 INSTALADO, PUBLICADO Y CON QA AUTENTICADO PARCIAL el 21/12
+
+**QA autenticado (21/12, cuenta de evaluación, jornada 01/12/2026, build `deb09d5`):** carga de 270 pedidos autorizados (266 completos, 4 no verificados, 0 errores; lenta, unos 5 minutos); las líneas de unidades con varias densidades de compra (7/9, 8/9) aparecen «no asignable» y los pedidos no confirmados no se asignan; asignación parcial de pollo REDONDOS (pedido 132286, línea 211367) a «Ficticio 1» con M 10 · H 3 = 13 jabas; ajuste posterior a M 8 · H 3 = 11 jabas, con historial «Creación» y «Ajuste», capacidad 11/160 y detalle coherentes; la sesión del servidor pasó a la revisión 14 con ese plan y 2 cambios de historial (se guarda sola), sin confirmaciones ni capturas. **No cubierto:** una línea de unidades asignable (ninguna lo era en esa jornada; el control de unidades en servidor se prueba en CI y `tests/f56a1/f2_truck_confirmation.sql`); recuperación tras recarga (la recarga cierra la sesión del navegador). **Residuo de QA:** la sesión conserva ese plan de evaluación; se quita desde la pantalla con «Quitar».
+
+#### Estado previo: instalado y publicado el 21/12; el QA se hizo después (ver arriba)
 
 **Ejecutado el 21/12 (autorizado):** SQL de `deb09d5` (SHA-256 `5c107a28…ddf9aa`) instalado sin líneas de comentario, en una transacción sin error. Verificado: las 14 funciones coinciden con el archivo (las cuatro con comentarios internos, contra la versión sin ellos), columnas `divisor` y `densities`, disparador `f2_eval_z_truck_confirmation`, propietarios y permisos según el candidato, instalador con `set` e `inherit` falsos, sin `create` en `public`, sesión de evaluación en revisión 12 con la misma huella. Frontend de `deb09d5` publicado: `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (alias `avelizafase2.vercel.app`), verificado contra el manifiesto, `VITE_F2_TRUCK_CONFIRM` apagado. `f2-order-limits` v2 sin cambios. **Versión anterior para recuperar:** `dpl_3prJjyMX7eJfUdkNRkUPGe6UKJnk` (`8589575`) más la reversión SQL.
 

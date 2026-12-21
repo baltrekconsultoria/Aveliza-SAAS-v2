@@ -1,6 +1,6 @@
 # AVZ-DES-02A — contrato técnico parcial, pendiente de integración
 
-Base `8dbf0ef`, rama `codex/avz-pes-01`. Este incremento **no implementa aún cierre definitivo ni salida autorizada**. No exponer el candidato SQL ni instalarlo en Supabase. No se modificaron componentes visuales compartidos; la coordinación con Claude está pendiente.
+La siguiente sección conserva el estado histórico de `d7daf7f`; el contrato de servidor actual y sus límites se describen al final. Los candidatos siguen sin estar autorizados para instalarse.
 
 ## Lo preparado
 
@@ -17,7 +17,7 @@ En PostgreSQL 17 UTF-8 sintético: ocho peticiones concurrentes con el mismo req
 - Cada cantidad de aves debe conservar su procedencia `registered`, `calculated` o `unknown`; nunca inferir valores ausentes. Precio/categoría debe ser una referencia acreditada con fuente y versión; VIVO y variantes no se convierten automáticamente ni la ruta de evaluación se convierte en lote.
 - El identificador se reserva de forma atómica con el cierre documental y su recibo, usando un request ID estable; no duplicar capturas. Una reserva privada aislada no demuestra cierre ni autoriza salida.
 
-## Trabajo crítico aún necesario
+## Trabajo crítico identificado en el checkpoint anterior
 
 1. Incorporar asociación versionada y validación transaccional de chofer y vehículo T2 activos/disponibles en la sede, con bloqueo de filas en el mismo orden que MAE, identidad del actor tomada de la sesión y registros históricos inmutables. No añadir chofer a la confirmación logística.
 2. Definir y controlar servidor el permiso individual del pesador y su vigencia/revocación. El permiso de confirmación actual no acredita por sí solo facultad de autorizar salida.
@@ -26,3 +26,18 @@ En PostgreSQL 17 UTF-8 sintético: ocho peticiones concurrentes con el mismo req
 5. Integrar el cliente visual solo tras coordinar el contrato con Claude. Probar todos los rechazos y las carreras de captura/cierre/salida/revocación, aplicación y rollback en PostgreSQL sintético y después el build completo. Los PASS de la primitiva y la proyección no certifican este flujo.
 
 Orden futuro propuesto: PES → sede → MAE → candidato DES completo y su cliente, solo cuando esté terminado y autorizado. El SQL de numeración WIP no contiene integración, API de cierre, roles de pesador ni configuración administrable de módulos; **no instalarlo como si cerrara DES-02A**. Su rollback rechaza contadores, tickets o recibos existentes y no borra evidencia.
+
+## Contrato de servidor preparado en DES-02A.1/.2/.3
+
+Todos los RPC siguientes son candidatos locales `SECURITY DEFINER`, reservados a `authenticated`, con `p_day` autorizado y revisión de evaluación. La mutación exige `p_expected` (`bigint`) y `p_request` (`uuid`) estable: la misma solicitud y argumentos retorna `replayed:true`; un cambio de argumentos o una revisión distinta se rechaza. El actor se toma del JWT, no de parámetros del cliente. La sede se verifica en servidor y las respuestas son de evaluación, no despacho productivo.
+
+- `f2_eval_t2_drivers(p_day date) -> jsonb`: lista `[{id: uuid, name: string}]` de choferes T2 activos y disponibles para la sede del actor. Exige acceso y ámbito vigentes; no consulta choferes T1.
+- `f2_eval_close_load(p_day date, p_expected bigint, p_request uuid, p_truck text, p_driver uuid, p_reasons jsonb) -> jsonb`: `p_reasons` es un objeto `{assignmentId: motivo}`. Requiere confirmación previamente persistida, vehículo T2 y chofer T2 disponibles en la sede. Devuelve `{mode, revision, replayed, closure}`. `closure` contiene `code`, `trailer`, `captureIds`, `at`, `association` (`version`, `driverId`, `driverName`, `vehicleId`, `plate`, `siteId`, `siteCode`, `actorId`, `associatedAt`) y `lines[]` (`assignmentId`, `orderId`, `lineId`, `assigned`, `loaded`, `difference`, `pending`, `reason`). El faltante queda como `pending`, sin registrar entrega. La sobrecarga previa de cinco parámetros exige cantidades iguales.
+- `f2_eval_emit_ticket(p_day date, p_expected bigint, p_request uuid, p_list text, p_module text) -> jsonb`: emite para una lista persistida de una sola carga. Devuelve `{mode, revision, replayed, ticket}`, con `ticketId`, `identifier`, `correlative`, `siteId`, `siteCode`, `moduleCode`, `listCode`, `trailer`, `captureIds`, `actorId`, `at`. El módulo debe estar configurado y habilitado para la sede, y la sede configurada debe coincidir con el maestro. Las capturas deben tener confirmación reconocida anterior y ninguna puede pertenecer a dos tickets de la misma sesión/jornada. La emisión no cierra la carga ni autoriza salida.
+- `f2_eval_authorize_departure(p_day date, p_expected bigint, p_request uuid, p_truck text) -> jsonb`: exige cierre persistido con asociación de chofer y autorización individual vigente en `f2_eval_private.des_exit_scope`. Devuelve `{mode, revision, replayed, authorization}` con `closureCode`, `trailer`, `siteId`, `actorId`, `at`. Es distinta de emitir el ticket y de cerrar. La tabla de habilitación se instala vacía y no existe todavía una interfaz administrada para concederla; no se han cambiado permisos reales.
+
+Los eventos guardados se recuperan de `f2_eval_session_load`: `loadClosures[]`, `issuedTickets[]` y `exitAuthorizations[]`; el parser local conserva sus campos históricos. El cliente debe guardar o conciliar cambios pendientes antes de invocar el RPC con la revisión reconocida, conservar el request ID ante respuesta incierta y recargar la revisión. Ningún RPC debe llamarse con una revisión optimista de pantalla. Nuevas capturas con `units` requieren `unitsSource` (`registered`, `calculated`, `unknown`); al superar lo asignado, la captura nueva debe incluir `excessReason` no vacío de hasta 500 caracteres.
+
+**Límites de integración:** el tope de origen sigue vigente y bloquea capturas vinculadas que excedan su asignación de origen: falta una fuente acreditada de disponibilidad adicional para ese caso. No se ha integrado la selección de motivo de exceso ni las llamadas RPC con el frontend `1ad99d1`; la entrada física tampoco recoge todavía el motivo. La categoría de precio/lote no se congela ni acredita en el ticket de servidor. Los candidatos y las pruebas sintéticas no certifican el flujo extremo a extremo, y las nuevas tablas de módulos y habilitación del pesador requieren un procedimiento autorizado de configuración. No instalar ni habilitar hasta cerrar estos puntos y coordinar el cliente con Claude.
+
+Orden técnico de prueba propuesto: PES → sitio → MAE → `20261222130000_f2_des_load_close.sql` → `20261222140000_f2_des_differences.sql` → `20261222120000_f2_des_ticket_identity.sql` → `20261222150000_f2_des_ticket_exit.sql`. Reversión en orden inverso: las guardas impiden borrar evidencia y dependencias; una reversión con datos requiere plan específico, no borrado de historia.

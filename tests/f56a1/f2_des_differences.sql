@@ -45,3 +45,14 @@ do $$declare l jsonb;begin
  if (select payload->'captures'->0->>'unitsSource' from f2_eval_private.session_current where actor='70000000-0000-4000-8000-000000000002' and day='2026-12-01')<>'calculated' then raise exception 'DES_UNITS_RELOAD';end if;
  raise notice 'DES_SHORTAGE_PASS';
 end$$;
+-- Preserved origin cap: justified excess must not fabricate T1 availability.
+set role f2_eval_executor;
+do $$declare p jsonb;begin
+ p:=jsonb_build_object('plans',jsonb_build_array(jsonb_build_object('id','a','crates',3,'male',null,'female',null)),
+  'origins',jsonb_build_array(jsonb_build_object('id','or1','assignmentId','a','rowId','r','routeId','q','supplier','s','product','p','crates',3,'male',null,'female',null)),
+  'captures',jsonb_build_array(jsonb_build_object('id','c','assignmentId','a','originId','or1','crates',4,'excessReason','motivo')));
+ begin perform f2_eval_private.validate_origins('{}'::jsonb,p);raise exception 'DES_ORIGIN_GUARD_MISSING';
+ exception when sqlstate '22023' then if sqlerrm<>'EVAL_ORIGIN_LIMIT' then raise;end if;end;
+ raise notice 'DES_ORIGIN_LIMIT_PRESERVED';
+end$$;
+reset role;

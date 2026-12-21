@@ -20,3 +20,7 @@ const {prepareLoadClosure}=await import('./loadReconciliation');
 assert.throws(()=>prepareLoadClosure('T',{...assoc,driverId:''},a,c,new Set(),{a:'faltante',b:'exceso'}),/ASSOCIATION_REQUIRED/);
 assert.throws(()=>prepareLoadClosure('T',{...assoc,vehicleId:'T1-PLATE'},a,c,new Set(),{a:'faltante',b:'exceso'}),/ASSOCIATION_REQUIRED/);
 assert.deepEqual(prepareLoadClosure('T',assoc,a,c,new Set(),{a:'faltante',b:'exceso'}).association,assoc);
+const {captureLimitsSatisfied}=await import('./loadReconciliation');
+assert.equal(captureLimitsSatisfied([{id:'a',crates:1}],[{assignmentId:'a',crates:1},{assignmentId:'a',crates:1,excessReason:'justificado'}]),true);
+assert.equal(captureLimitsSatisfied([{id:'a',crates:1}],[{assignmentId:'a',crates:1},{assignmentId:'a',crates:1}]),false);
+assert.equal(captureLimitsSatisfied([{id:'a',crates:1}],[{assignmentId:'a',crates:2,excessReason:'  '}]),false);

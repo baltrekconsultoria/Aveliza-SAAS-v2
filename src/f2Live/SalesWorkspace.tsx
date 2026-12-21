@@ -45,6 +45,7 @@ import {PlanOriginsEditor} from './PlanOriginsEditor';
 import {isCurrentEvaluationDay,setEnabledDays} from './authorizedDayScope';
 import {checkLineLimits,type SourceUnits} from './lineLimits';
 import {confirmedWeighingQueue} from './confirmedWeighingQueue';
+import {captureLimitsSatisfied} from './loadReconciliation';
 import {originLabel,originRemaining,parseOrigins,resolveCaptureOrigin,validateOrigins,type PlanOrigin} from './planOrigins';
 
 export type SalesView='sales'|'assignment'|'sheet'|'dispatch'|'weighing'|'stock'|'purchases'|'grid';
@@ -118,7 +119,7 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
   const restoredAnnulments=parseAnnulments(x.annulments,new Set(captures.map(c=>c.id)));if(!restoredAnnulments)return false;
    const restoredOperations=parseOperations(x);if(!restoredOperations)return false;
    const restoredLists=parseDispatchLists(x.lists,new Set(captures.map(c=>c.id)));if(!restoredLists)return false;
-   if(restored.some(plan=>activeCaptures(captures,restoredAnnulments).filter(c=>c.assignmentId===plan.id).reduce((sum,c)=>sum+c.crates,0)>plan.crates))return false;
+   if(!captureLimitsSatisfied(restored,activeCaptures(captures,restoredAnnulments)))return false;
   if(x.history.some((item,index)=>!item||typeof item!=='object'||Array.isArray(item)||item.sequence!==index+1||typeof item.action!=='string'||typeof item.at!=='string'||!(item.reason===null||typeof item.reason==='string')||!('before' in item)||!('after' in item)))return false;
   if(limitsOf(restored))return false;
   const restoredAdjustments=parseAdjustments(x.loadAdjustments);if(!restoredAdjustments)return false;const restoredTrailers=parseTrailerEvents(x.trailerEvents);if(!restoredTrailers)return false;const restoredGrid=parseGrid(x.gridDistribution);if(!restoredGrid)return false;const restoredOrigins=parseOrigins(x.origins);if(!restoredOrigins||validateOrigins(restored.map(p=>({id:p.id,crates:p.crates,male:p.male,female:p.female})),restoredOrigins)||captures.some(c=>c.originId!==undefined&&!restoredOrigins.some(o=>o.id===c.originId&&o.assignmentId===c.assignmentId)))return false;ordinals.current=new Map((x.plans as {id:string;position?:number}[]).map((p,i)=>[p.id,Number.isSafeInteger(p.position)?p.position as number:i+1]));setAdjustments(restoredAdjustments);setTrailerEvents(restoredTrailers);setGrid(restoredGrid);setAnnulments(restoredAnnulments);setLists(restoredLists);setCapacity(parseCapacity(x.trailerCapacity));setTruckVehicles(parseVehicles(x.trailerVehicles));setOperations(restoredOperations);setOrigins(restoredOrigins);setCaptureOriginId('');setPlans(restored);setEvaluationCaptures(captures);setConfirmRequest(null);setConfirmError(null);setHistory(x.history as SessionChange[]);setManualTrailers(x.trailers as string[]);setUndo(null);setLastAssignment(restored.at(-1)?.id??null);setAcknowledged({actor,day:operationalDate,payload:raw});return true;
@@ -145,8 +146,8 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
   if(crateCode==='SE'||crateTare===undefined||tare!==crateTare)return 'Seleccione el envase real y su tara de catálogo antes de registrar la pesada.';
   if(!weighingQueue.some(item=>item.planId===assignmentId))return 'La asignación no pertenece a un camión confirmado y reconocido para pesaje.';
   if(closedLoads.has(plan.trailer))return 'La carga de este tráiler está cerrada: no admite más pesadas.';
-  if((plan.male!==null&&plan.male>plan.crates)||(plan.female!==null&&plan.female>plan.crates)||(plan.male!==null&&plan.female!==null&&plan.male+plan.female!==plan.crates))return 'El desglose M/H no coincide con las jabas asignadas; corríjalo antes de capturar.';if(!Number.isSafeInteger(crates)||crates<1||crates>plan.crates)return 'Ingrese jabas positivas que no superen la asignación.';
-  if(validCaptures.filter(item=>item.assignmentId===plan.id).reduce((sum,item)=>sum+item.crates,0)+crates>plan.crates)return 'Las jabas pesadas acumuladas superarían esta asignación.';
+  if((plan.male!==null&&plan.male>plan.crates)||(plan.female!==null&&plan.female>plan.crates)||(plan.male!==null&&plan.female!==null&&plan.male+plan.female!==plan.crates))return 'El desglose M/H no coincide con las jabas asignadas; corríjalo antes de capturar.';if(!Number.isSafeInteger(crates)||crates<1)return 'Ingrese jabas positivas.';
+  const excess=validCaptures.filter(item=>item.assignmentId===plan.id).reduce((sum,item)=>sum+item.crates,0)+crates>plan.crates;if(excess&&(!extra?.excessReason?.trim()||extra.excessReason.trim().length>500))return 'Las jabas pesadas acumuladas superarían esta asignación: indique el motivo del exceso.';
   if(!Number.isFinite(tare)||tare<0||!Number.isFinite(reading.weightKg)||reading.weightKg<=crates*tare)return 'La tara debe ser válida y menor que el peso bruto.';
   const line=plan.order.lines.find(item=>item.id===plan.lineId);
   const pick=resolveCaptureOrigin(origins.filter(o=>o.assignmentId===plan.id),captureOriginId,crates,validCaptures);if(pick.ok===false)return pick.reason;

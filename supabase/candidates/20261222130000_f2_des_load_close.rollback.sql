@@ -1,5 +1,6 @@
 begin;
 do $$begin
+ if to_regprocedure('public.f2_eval_close_load(date,bigint,uuid,text,uuid,jsonb)') is not null or to_regprocedure('public.f2_eval_emit_ticket(date,bigint,uuid,text,text)') is not null then raise exception 'DES_CLOSE_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_close_requests) or exists(select 1 from f2_eval_private.des_close_intents) then raise exception 'DES_CLOSE_DATA_PRESENT';end if;
 end$$;
 drop function public.f2_eval_close_load(date,bigint,uuid,text,uuid);

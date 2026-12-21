@@ -32,3 +32,9 @@ export function prepareLoadClosure(truck:string,association:DriverAssociationDra
  if(!association||!uuid(association.driverId)||!uuid(association.siteId)||!uuid(association.actorId)||typeof association.vehicleId!=='string'||!association.vehicleId.startsWith('t2:')||!uuid(association.vehicleId.slice(3))||!whole(association.version)||association.version<1||!text(association.associatedAt)||!Number.isFinite(Date.parse(association.associatedAt)))throw Error('LOAD_DRIVER_ASSOCIATION_REQUIRED');
  return {truck,association:{...association},lines:reconcileLoad(truck,assignments,captures,annulled,reasons)};
 }
+/** Reload accepts reordered, previously server-validated captures without losing their reasons. */
+export function captureLimitsSatisfied(plans:readonly {id:string;crates:number}[],captures:readonly {assignmentId:string;crates:number;excessReason?:unknown}[]):boolean{
+ const totals=new Map<string,number>(),unjustified=new Map<string,number>();
+ for(const c of captures){const plan=plans.find(p=>p.id===c.assignmentId);if(!plan||!whole(c.crates)||c.crates<1)return false;const n=(totals.get(c.assignmentId)??0)+c.crates;if(!Number.isSafeInteger(n))return false;totals.set(c.assignmentId,n);const reason=text(c.excessReason)&&c.excessReason.trim().length<=500;if(c.excessReason!==undefined&&!reason)return false;if(!reason){const plain=(unjustified.get(c.assignmentId)??0)+c.crates;if(!Number.isSafeInteger(plain)||plain>plan.crates)return false;unjustified.set(c.assignmentId,plain);}}
+ return true;
+}

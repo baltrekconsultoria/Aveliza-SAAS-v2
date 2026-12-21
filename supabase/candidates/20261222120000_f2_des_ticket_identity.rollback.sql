@@ -1,7 +1,8 @@
 -- AVZ-DES-02A WIP: do not delete issued identifiers or their idempotency receipts.
 begin;
 do $$begin
- if exists(select 1 from f2_eval_private.des_tickets) or exists(select 1 from f2_eval_private.des_ticket_requests)
+ if to_regprocedure('public.f2_eval_emit_ticket(date,bigint,uuid,text,text)') is not null then raise exception 'DES_TICKET_DEPENDENCY';end if;
+ if exists(select 1 from f2_eval_private.des_ticket_modules) or exists(select 1 from f2_eval_private.des_tickets) or exists(select 1 from f2_eval_private.des_ticket_requests)
  or exists(select 1 from f2_eval_private.des_ticket_counters) then raise exception 'DES_TICKET_DATA_PRESENT';end if;
 end$$;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;

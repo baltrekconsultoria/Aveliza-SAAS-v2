@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-DES-02A.3 — servidor local, integración pendiente
+
+Ver [contrato de RPC, orden y límites](AVZ-DES-02A-contrato.md). Candidatos locales de emisión idempotente de ticket y autorización separada de salida con alcance individual vacío por defecto. PostgreSQL 17 sintético: emisión, rechazo de duplicados, confirmación previa, idempotencia, faltante, recarga, revocación concurrente y barreras de rollback aprobados. El parser conserva eventos e identidad histórica; el origen mantiene su límite y la pantalla de Claude 1ad99d1 aún no consume los RPC ni el motivo de exceso. No instalar: falta conectar cliente, resolver disponibilidad excedente acreditada y categoría histórica, y acordar configuración de módulo y pesador.
+
+
 ## AVZ-DES-02A.2 — candidato servidor parcial
 
 `20261222140000_f2_des_differences.sql` permite solo capturas cuyo exceso de asignación tenga `excessReason` en cada captura nueva que lo cause; no cambia límites comerciales ni retira el tope de origen. Si se informa `units`, exige `unitsSource` `registered`, `calculated` o `unknown`; capturas anteriores permanecen válidas. Sobrecarga de cierre `f2_eval_close_load(date,bigint,uuid,text,uuid,jsonb)` recibe motivos por `assignmentId` y conserva `assigned`, `loaded`, `difference`, `pending`, `reason` en cada línea; la forma de cinco argumentos sigue requiriendo cantidades iguales. SQL sintético: exceso, motivo ausente, procedencia, faltante y recarga aprobados; rollback rechaza historia con esos datos. Limitaciones: origen vinculado conserva su tope anterior y no puede superar la disponibilidad no acreditada; el cliente `SalesWorkspace` aún impide exceso y rechaza recarga con exceso, y Claude debe integrar el contrato. No está certificado de extremo a extremo ni listo para instalación.

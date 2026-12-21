@@ -8,7 +8,11 @@ export type Destination='temporal'|'fijo';
 export type Reception={id:string;rowId:string;routeId:string;route:string;supplier:string;product:string;destination:Destination;crates:number;crateType:string;birds:number;tarePerCrate:number;gross:number;net:number;deadBirds:number;deadKg:number;at:string;purchase?:string};
 export type ReceptionClosure={routeId:string;route:string;guideKg:number;receivedKg:number;at:string};
 export type StockCount={id:string;destination:Destination;supplier:string;product:string;kg:number;birds:number;crates:number;at:string};
-export type LoadClosure={code:string;trailer:string;captureIds:string[];at:string};
+export type LoadAssociation={version:number;driverId:string;driverName:string;vehicleId:string;plate:string;siteId:string;siteCode:string;actorId:string;associatedAt:string};
+export type ClosureLine={assignmentId:string;orderId:string;lineId:string;assigned:number;loaded:number;difference:number;pending:number;reason:string|null};
+export type LoadClosure={code:string;trailer:string;captureIds:string[];at:string;association?:LoadAssociation;lines?:ClosureLine[]};
+export type IssuedTicket={ticketId:string;identifier:string;correlative?:string;listCode:string;captureIds:string[];trailer:string;moduleCode:string;siteId:string;siteCode:string;actorId:string;at:string};
+export type ExitAuthorization={closureCode:string;trailer:string;siteId:string;actorId:string;at:string};
 export type ReturnRecord={id:string;captureId:string;customer:string;supplier:string;product:string;crates:number;crateType:string;birds:number;tarePerCrate:number;gross:number;net:number;reason:string;at:string};
 /** Plant arrival. Destination and gross weight are present from the 16/12/2026 definitions on. */
 export type ReturnArrival={returnId:string;at:string;destination?:Destination;gross?:number;net?:number;crates?:number;birds?:number};
@@ -17,8 +21,8 @@ export type Relocation={id:string;returnId:string;customer:string;crates:number;
 /** Temporary to fixed warehouse transfer. A temporary balance closes when it reaches zero. */
 export type Transfer={id:string;supplier:string;product:string;crates:number;birds:number;kg:number;at:string};
 export type Voided={captureId:string;reason:string;at:string};
-export type OperationRecords={receptions:Reception[];receptionAnnulments:Voided[];receptionClosures:ReceptionClosure[];stockCounts:StockCount[];loadClosures:LoadClosure[];returns:ReturnRecord[];returnArrivals:ReturnArrival[];relocations:Relocation[];transfers:Transfer[]};
-export const emptyOperations=():OperationRecords=>({receptions:[],receptionAnnulments:[],receptionClosures:[],stockCounts:[],loadClosures:[],returns:[],returnArrivals:[],relocations:[],transfers:[]});
+export type OperationRecords={receptions:Reception[];receptionAnnulments:Voided[];receptionClosures:ReceptionClosure[];stockCounts:StockCount[];loadClosures:LoadClosure[];issuedTickets:IssuedTicket[];exitAuthorizations:ExitAuthorization[];returns:ReturnRecord[];returnArrivals:ReturnArrival[];relocations:Relocation[];transfers:Transfer[]};
+export const emptyOperations=():OperationRecords=>({receptions:[],receptionAnnulments:[],receptionClosures:[],stockCounts:[],loadClosures:[],issuedTickets:[],exitAuthorizations:[],returns:[],returnArrivals:[],relocations:[],transfers:[]});
 
 const text=(v:unknown,max=200):v is string=>typeof v==='string'&&v.length>0&&v.length<=max;
 const uint=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -26,13 +30,20 @@ const count=(v:unknown):v is number=>uint(v)&&v>0;
 const kg=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const destination=(v:unknown)=>v==='temporal'||v==='fijo';
 const optional=(check:(v:unknown)=>boolean)=>(v:unknown)=>v===undefined||check(v);
+const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const captures=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>text(x))&&new Set(v).size===v.length;
+const association=(v:unknown)=>obj(v)&&v.version===1&&['driverId','driverName','vehicleId','plate','siteId','siteCode','actorId','associatedAt'].every(k=>text(v[k]))&&typeof v.vehicleId==='string'&&v.vehicleId.startsWith('t2:');
+const lines=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>obj(x)&&text(x.assignmentId)&&text(x.orderId)&&text(x.lineId)&&uint(x.assigned)&&uint(x.loaded)&&typeof x.difference==='number'&&Number.isSafeInteger(x.difference)&&x.difference===x.loaded-x.assigned&&uint(x.pending)&&x.pending===Math.max(0,-x.difference)&&(x.difference===0?x.reason===null:text(x.reason,500)));
+
 type Check=Record<string,(v:unknown)=>boolean>;
 const shapes:Record<keyof OperationRecords,Check>={
  receptions:{id:text,rowId:text,routeId:text,route:text,supplier:text,product:text,destination,crates:count,crateType:text,birds:count,tarePerCrate:kg,gross:kg,net:kg,deadBirds:uint,deadKg:kg,at:text,purchase:optional(text)},
  receptionAnnulments:{captureId:text,reason:text,at:text},
  receptionClosures:{routeId:text,route:text,guideKg:kg,receivedKg:kg,at:text},
  stockCounts:{id:text,destination,supplier:text,product:text,kg,birds:uint,crates:uint,at:text},
- loadClosures:{code:text,trailer:text,captureIds:v=>Array.isArray(v)&&v.length>0&&v.every(x=>text(x)),at:text},
+ loadClosures:{code:text,trailer:text,captureIds:captures,at:text,association:optional(association),lines:optional(lines)},
+ issuedTickets:{ticketId:text,identifier:text,correlative:optional(text),listCode:text,captureIds:captures,trailer:text,moduleCode:text,siteId:text,siteCode:text,actorId:text,at:text},
+ exitAuthorizations:{closureCode:text,trailer:text,siteId:text,actorId:text,at:text},
  returns:{id:text,captureId:text,customer:text,supplier:text,product:text,crates:count,crateType:text,birds:count,tarePerCrate:kg,gross:kg,net:kg,reason:text,at:text},
  returnArrivals:{returnId:text,at:text,destination:optional(destination),gross:optional(kg),net:optional(kg),crates:optional(count),birds:optional(uint)},
  relocations:{id:text,returnId:text,customer:text,crates:count,birds:uint,gross:kg,net:kg,at:text},

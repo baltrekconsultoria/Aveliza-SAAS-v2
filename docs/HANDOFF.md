@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+
+## Checkpoint local 21/12/2026 — AVZ-GUI-03A, adaptación visual del ticket (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+Parte de `cbc0c81`. `TicketSheet` (mismo componente en `src/f2Live/DispatchLists.tsx`) se adapta al formato real: cuadrícula y bordes, encabezado, bloques con «ENVASES n», columnas Ave/Tipo/Cant./P. Salida/Cont. Peso, filas de hora, balanza y mortalidad, FIRMA y resúmenes Envases y Tipo de jaba. Nueva prop opcional `zoneOf` (zona de entrega ya consultada en la app; no se imprime si no está informada). Tara y neto dejan de imprimirse en el ticket pero se conservan en pesadas, listas y hoja por camión. 76 mm, aviso de documento de evaluación y corrección de impresión individual intactos. No se inventó operador, «VENTA», `F2Q-`, `M1`, VIVO ni equivalencias de ave; ver `docs/evidence/avz-gui-03a/README.md`.
+Pruebas: `f2DispatchDocs` (ticket: tablas, columnas, filas de control, ENVASES, sin tara/neto ni datos sin confirmar, zona, resumen por ave), `f2IntegratedOrders`, `f2T2Board`, `f2WeighingFlow`, `f2Operations`, `f2EvaluationWorkspace`; tsc acotado y `build:f2-live` OK. Evidencia: `docs/evidence/avz-gui-03a/` (ficticia) y comparación con el formato real solo en la carpeta privada. Sin publicar; sin Supabase, Edge ni SharePoint; sin tocar a Codex. Pendiente: definiciones de Roberto (operador, tipo de documento, numeración, `M1`, VIVO, equivalencias de ave).
+
 ## Checkpoint local 21/12/2026 — AVZ-GUI-01 y AVZ-GUI-02 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 Parte de `62f0fb4` (código funcional `deb09d5`); worktree `Aveliza-AVZ-GUI-01-02`. Sin cambios en Supabase, Vercel, SharePoint, permisos, hardware ni inventario, y sin tocar los contratos de asignación, confirmación, capturas ni maestros de Codex. No se fusiona ni se publica.

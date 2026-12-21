@@ -31,11 +31,30 @@ const list={code:'TKT-20261201-01',customer:'CLIENTE B',captureIds:['c1','c3'],c
 await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(),returns:[],orderOf:c=>slots[c.assignmentId]?.order??null}));
 assert.match(text(),new RegExp(INTERNAL_NOTICE));assert.match(text(),/sin validez fiscal/);
 assert.match(text(),/PED-002/);assert.match(text(),/Datos pendientes de registrar: placa, chofer, aves, categoría de precio, origen\./);
-assert.match(text(),/Camión: Ficticio 1 · Chofer: __________/);assert.match(text(),/12 jabas/);assert.match(text(),/neto 54\.00/);
+assert.match(text(),/Camión: Ficticio 1 · Chofer: __________/);assert.match(text(),/ENVASES 12/);assert.match(text(),/Resumen Envases · Total 12/);
+// AVZ-GUI-03A: formato real: cuadrícula, columnas, filas de control y resúmenes; sin tara, neto ni datos sin confirmar.
+const ticket=document.querySelector('[data-f2-ticket]');
+assert.ok(ticket.querySelectorAll('table').length>=4,'tablas con borde');assert.ok(ticket.querySelector('.f2-ticket-table'));
+assert.deepEqual([...ticket.querySelectorAll('section thead tr:nth-child(2) th')].map(e=>e.textContent),['Ave','Tipo','Cant.','P. Salida','Cont. Peso']);
+for(const label of ['FECHA','HORA DE LLEGADA','HORA DE PESADO','HORA DE SALIDA','CONTROL DE BALANZA','MORTALIDAD REVISADO','FIRMA','AVE','CANT. E.','UND','TIPO J.','CANT.'])assert.ok(text().includes(label),label);
+assert.doesNotMatch(text(),/[Tt]ara|[Nn]eto/);assert.doesNotMatch(text(),/VIVO|VENTA|F2Q|M1\b/);
+assert.match(ticket.querySelector('.f2-ticket-block-envases').textContent,/ENVASES\s*12/);
+assert.deepEqual([...ticket.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['REDONDOS · POLLO|12|'],['C|12']]);
+
 assert.doesNotMatch(text(),/RUC|SUNAT|factura|S\/|precio total/i);
 await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(['c3']),returns:[],detail:()=>({plate:'ABC-123',driver:'Chofer Z',category:2})}));
 assert.match(text(),/Camión: ABC-123 · Chofer: Chofer Z/);assert.doesNotMatch(text(),/Pedido<|PED-002/);assert.match(text(),/Pesadas anuladas o repesadas: 12\.00 kg/);
 assert.match(text(),/Datos pendientes de registrar: aves, origen\./);
+
+// Zona del cliente: solo si el origen la informa; sin zona no se imprime una línea vacía.
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(),returns:[],zoneOf:()=> 'VENCEDORES'}));
+assert.equal(document.querySelector('.f2-ticket-zone').textContent,'VENCEDORES');
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(),returns:[],zoneOf:()=>null}));
+assert.equal(document.querySelector('.f2-ticket-zone'),null);
+// Pesada con ave y unidades: el resumen por ave muestra envases y unidades, sin neto.
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,customer:'CLIENTE A',captureIds:['c2']},captures,annulled:new Set(),returns:[]}));
+assert.deepEqual([...document.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['M7|4|28'],['C|4']]);
+assert.match(text(),/M7/);
 
 // G2 · truck sheet: delivery order, subtotals, totals, returns, vehicle fields, open vs closed load.
 const context={slot,vehicle:()=>({}),detail:undefined};

@@ -186,3 +186,23 @@
 @media print { body:has(> [data-f2-printing]) > :not([data-f2-printing]) { display: none !important; } [data-f2-printing] { display: block; width: 76mm; color: #000; background: #fff; } }
 /* La hoja por camion es de ancho completo (A4); el ticket por cliente conserva 76 mm. */
 @media print { [data-f2-printing][data-f2-print-wide] { width: auto; font-size: 11px; } }
+
+/* AVZ-GUI-03A: ticket por cliente con cuadricula y bordes de tabla, ancho termico de 76 mm. Sin tara ni neto impresos. */
+.f2-ticket { font-family: Arial, Helvetica, sans-serif; font-weight: 600; color: #000; background: #fff; max-width: 76mm; }
+.f2-ticket p { margin: 0; }
+.f2-ticket-title { text-align: center; font-size: 15px; font-weight: 800; }
+.f2-ticket-notice { border: 1px solid #000; text-align: center; font-size: 9px; font-weight: 800; text-transform: uppercase; margin: 2px 0; }
+.f2-ticket-code, .f2-ticket-customer, .f2-ticket-zone { text-align: center; font-weight: 800; }
+.f2-ticket-customer { font-size: 13px; }
+.f2-ticket-vehicle { font-size: 10px; margin: 3px 0; }
+.f2-ticket-table { width: 100%; border-collapse: collapse; table-layout: auto; margin-top: 3px; }
+.f2-ticket-table th, .f2-ticket-table td { border: 1px solid #000; padding: 2px 4px; text-align: center; font-size: 11px; font-weight: 700; height: 17px; }
+.f2-ticket-table th:first-child { text-align: left; }
+.f2-ticket-block-name { text-align: left; border-bottom: 0; }
+.f2-ticket-block-envases { text-align: right; }
+.f2-ticket-times th { text-align: left; width: 58%; }
+.f2-ticket-sign { text-align: center; font-weight: 800; margin-top: 18px; border-top: 1px solid #000; }
+.f2-ticket-summary { display: grid; grid-template-columns: 1.6fr 1fr; gap: 4px; margin-top: 3px; align-items: start; }
+.f2-ticket-summary-title { text-align: left; }
+.f2-ticket-note { font-size: 10px; margin-top: 3px; }
+@media print { .f2-ticket-table, .f2-ticket-table th, .f2-ticket-table td { border-color: #000; } .f2-ticket { padding: 0; } }

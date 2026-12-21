@@ -23,6 +23,19 @@ export function printDocument(key:string){
  window.print();
 }
 
+/** Módulo de despacho de aves vivas (confirmado por el funcional: «M1»). */
+export const DISPATCH_MODULE='M1';
+/** Correlativo de seis dígitos del ticket. Provisional: sale del número de la lista hasta definir el mecanismo definitivo. */
+export function provisionalCorrelative(code:string){const n=/(\d+)$/.exec(code);return n?String(Number(n[1])).padStart(6,'0'):'000000';}
+/**
+ * Categoría de precio (VIVO, VIVO 1, 2, 3), vinculada al proveedor y lote de origen. Solo se nombra lo verificado:
+ * un entero positivo se escribe «VIVO n»; 0 y otros valores quedan con su número y el nombre por confirmar; sin dato, pendiente.
+ */
+export function priceCategoryLabel(category:number|null|undefined):{label:string;known:boolean}{
+ if(category===undefined||category===null||!Number.isInteger(category)||category<0)return {label:'Categoría pendiente',known:false};
+ return category>=1?{label:'VIVO '+category,known:true}:{label:'Categoría '+category+' (nombre por confirmar)',known:true};
+}
+
 export const customerOf=(c:EvaluationCapture)=>c.customer?.trim()||c.assignmentLabel;
 
 /** What the app cannot tell yet. Listed on the document instead of guessing. */

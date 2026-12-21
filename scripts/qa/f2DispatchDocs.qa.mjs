@@ -37,7 +37,12 @@ const ticket=document.querySelector('[data-f2-ticket]');
 assert.ok(ticket.querySelectorAll('table').length>=4,'tablas con borde');assert.ok(ticket.querySelector('.f2-ticket-table'));
 assert.deepEqual([...ticket.querySelectorAll('section thead tr:nth-child(2) th')].map(e=>e.textContent),['Ave','Tipo','Cant.','P. Salida','Cont. Peso']);
 for(const label of ['FECHA','HORA DE LLEGADA','HORA DE PESADO','HORA DE SALIDA','CONTROL DE BALANZA','MORTALIDAD REVISADO','FIRMA','AVE','CANT. E.','UND','TIPO J.','CANT.'])assert.ok(text().includes(label),label);
-assert.doesNotMatch(text(),/[Tt]ara|[Nn]eto/);assert.doesNotMatch(text(),/VIVO|VENTA|F2Q|M1\b/);
+assert.doesNotMatch(text(),/[Tt]ara|[Nn]eto/);assert.doesNotMatch(text(),/VENTA|F2Q-/);
+// AVZ-GUI-03B: M1 es el módulo de aves vivas; el número de seis dígitos es el correlativo (provisional); la placa va en el encabezado.
+assert.match(ticket.querySelector('[data-f2-module]').textContent,/^M1000001$/);assert.match(text(),/correlativo provisional/);
+assert.equal(document.querySelector('[data-f2-plate]').textContent,'Placa pendiente');
+// Sin categoría verificada no se inventa VIVO: el bloque queda pendiente.
+assert.match(text(),/Categoría pendiente/);assert.doesNotMatch(text(),/VIVO/);assert.equal(ticket.querySelector('[data-f2-price-block]').getAttribute('data-f2-price-block'),'pending');
 assert.match(ticket.querySelector('.f2-ticket-block-envases').textContent,/ENVASES\s*12/);
 assert.deepEqual([...ticket.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['REDONDOS · POLLO|12|'],['C|12']]);
 
@@ -45,6 +50,49 @@ assert.doesNotMatch(text(),/RUC|SUNAT|factura|S\/|precio total/i);
 await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(['c3']),returns:[],detail:()=>({plate:'ABC-123',driver:'Chofer Z',category:2})}));
 assert.match(text(),/Camión: ABC-123 · Chofer: Chofer Z/);assert.doesNotMatch(text(),/Pedido<|PED-002/);assert.match(text(),/Pesadas anuladas o repesadas: 12\.00 kg/);
 assert.match(text(),/Datos pendientes de registrar: aves, origen\./);
+
+// Categorías de precio verificadas (vienen del origen): un bloque por categoría y origen; 0 no se nombra sin confirmar.
+const catOf=c=>({category:{c1:1,c2:2,c3:null,c9:0}[c.id]??null,plate:'F2Q-833',driver:'Chofer Z'});
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,captureIds:['c1','c2','c3']},captures:[...captures.slice(0,3)],annulled:new Set(),returns:[],detail:catOf}));
+{const blocks=[...document.querySelectorAll('[data-f2-price-block]')].map(b=>[b.getAttribute('data-f2-price-block'),b.querySelector('.f2-ticket-block-name').textContent.split('REDONDOS')[0].trim()]);
+ assert.deepEqual(blocks,[['known','VIVO 1'],['known','VIVO 2 · RT-1'],['pending','Categoría pendiente']]);
+ assert.equal(document.querySelector('[data-f2-plate]').textContent,'F2Q-833');assert.match(text(),/Datos pendientes de registrar: aves, categoría de precio, origen\./);}
+const {priceCategoryLabel,provisionalCorrelative,DISPATCH_MODULE}=await server.ssrLoadModule('/src/f2Live/dispatchDocs.ts');
+assert.deepEqual([1,2,3,0,null,undefined,-1,1.5].map(v=>priceCategoryLabel(v).label),['VIVO 1','VIVO 2','VIVO 3','Categoría 0 (nombre por confirmar)','Categoría pendiente','Categoría pendiente','Categoría pendiente','Categoría pendiente']);
+assert.equal(provisionalCorrelative('TKT-20261201-07'),'000007');assert.equal(DISPATCH_MODULE,'M1');
+
+// Varios tickets de un cliente con selección explícita; una pesada nunca queda en dos tickets.
+{
+ const many=[cap('s1','CLIENTE S','s1',{crates:3}),cap('s2','CLIENTE S','s2',{crates:4}),cap('s3','CLIENTE S','s3',{crates:5})];
+ let issued=[];
+ function Wrap(){const [ls,setLs]=React.useState([]);return React.createElement(DispatchLists,{day:'2026-12-01',captures:many,annulled:new Set(),lists:ls,returns:[],onClose:n=>{issued.push(n);setLs(cur=>[...cur,n]);}});}
+ await render(React.createElement(Wrap));
+ await act(async()=>document.querySelector('details').setAttribute('open',''));
+ const boxes=()=>[...document.querySelectorAll('[data-f2-open-list="CLIENTE S"] input[type=checkbox]')];
+ assert.equal(boxes().length,3);assert.ok(boxes().every(b=>b.checked));
+ assert.ok([...document.querySelectorAll('button')].some(b=>b.textContent==='Cerrar lista de CLIENTE S'));
+ await act(async()=>boxes()[2].click());
+ const emit=()=>[...document.querySelectorAll('button')].find(b=>/^Emitir ticket de CLIENTE S con/.test(b.textContent));
+ assert.match(emit().textContent,/con 2 pesada\(s\)/);
+ await act(async()=>emit().click());
+ assert.deepEqual(issued[0].captureIds,['s1','s2']);assert.equal(issued[0].code,'TKT-20261201-01');
+ assert.match(text(),/el cliente conserva 1 pesada\(s\) abiertas/);
+ assert.equal(boxes().length,1);assert.ok(boxes()[0].checked);
+ await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Cerrar lista de CLIENTE S').click());
+ assert.deepEqual(issued[1].captureIds,['s3']);assert.equal(issued[1].code,'TKT-20261201-02');
+ assert.equal(issued.flatMap(l=>l.captureIds).length,new Set(issued.flatMap(l=>l.captureIds)).size,'ninguna pesada en dos tickets');
+ // El lector rechaza un documento guardado con una pesada repetida.
+ const {parseDispatchLists}=await server.ssrLoadModule('/src/f2Live/DispatchLists.tsx');
+ const ids=new Set(['s1','s2','s3']);
+ assert.equal(parseDispatchLists([{...issued[0]},{...issued[1],captureIds:['s2','s3']}],ids),null);
+ assert.equal(parseDispatchLists(issued,ids).length,2);
+ // Con todas las pesadas desmarcadas no se emite nada.
+ const one=[cap('z1','CLIENTE Z','z1',{})];issued=[];
+ function Wrap2(){return React.createElement(DispatchLists,{day:'2026-12-01',captures:one,annulled:new Set(),lists:[],returns:[],onClose:n=>issued.push(n)});}
+ await render(React.createElement(Wrap2));await act(async()=>document.querySelector('details').setAttribute('open',''));
+ await act(async()=>document.querySelector('[data-f2-open-list="CLIENTE Z"] input').click());
+ const none=[...document.querySelectorAll('button')].find(b=>/^Emitir ticket de CLIENTE Z/.test(b.textContent));assert.ok(none.disabled);assert.equal(issued.length,0);
+}
 
 // Zona del cliente: solo si el origen la informa; sin zona no se imprime una línea vacía.
 await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(),returns:[],zoneOf:()=> 'VENCEDORES'}));

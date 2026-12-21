@@ -2,6 +2,12 @@
 
 
 
+
+## Checkpoint local 21/12/2026 — AVZ-GUI-03B, adaptación funcional del ticket y conciliación en la autorización (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+Sobre `2bd8f9d`, conservando GUI-03A y DES-01. Ticket: placa en el encabezado (F2Q-833 es la placa), fila `M1` (módulo de despacho de aves vivas) con el correlativo de seis dígitos **provisional** (de `TKT-fecha-NN`), bloques por categoría de precio y origen con sus productos («VIVO n» solo para enteros ≥ 1; 0 y sin dato quedan como «por confirmar»/«pendiente»); 76 mm e impresión individual intactos. Varios tickets por cliente: casillas por pesada en la lista abierta, «Emitir ticket de X con n pesada(s)», el cliente conserva el resto; una pesada no entra en dos tickets (solo se ofrecen las libres, se revalida al emitir, el lector rechaza duplicados). Autorización de salida (sigue deshabilitada; simulación en pantalla): camión y chofer, pedidos y asignaciones, asignado frente a cargado por asignación, pendientes de conciliación informativos (no bloquean), bloqueos propuestos por confirmar. Sin SQL, permisos, inventario ni servicios remotos; no se tocan los contratos de Codex ni se crean categorías, lotes o capturas propios: solo se leen `priceCategory` del origen y las asignaciones del plan.
+Pruebas: `f2DispatchDocs` (ampliada), `f2DepartureStatus` (ampliada), `f2WeighingFlow` y regresiones; tsc acotado y `build:f2-live`. Evidencia: `docs/evidence/avz-gui-03b/`, `docs/evidence/avz-des-01/`.
+
 ## Checkpoint local 21/12/2026 — AVZ-DES-01, preparación de la autorización de salida (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 Sobre `3bdb181` (ticket adaptado y evidencia conservados). Nueva vista de evaluación «Estado de despacho por camión» (`DepartureStatus.tsx` + modelo puro `departureModel.ts`), junto a «Cierre de carga y devoluciones»: por camión muestra clientes, tickets emitidos, pesadas sin ticket, jabas por pesar y cierre de carga; distingue cierre de lista por cliente, cierre de carga y autorización de salida. «Autorizar salida» está deshabilitada; «Ver simulación» solo aparece activa con las condiciones cumplidas y no guarda nada. La firma de la hoja por camión dice ahora «Pesador (autorización de salida pendiente)». Roles: se propone reutilizar `T2_PESADOR` (autoriza) y `CHOFER` (entregas), ya presentes en el control de acceso candidato; sin roles nuevos. Ocho preguntas para Roberto en `docs/evidence/avz-des-01/README.md`.

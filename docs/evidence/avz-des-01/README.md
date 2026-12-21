@@ -17,6 +17,9 @@ Propuesta visual para revisión funcional. Datos ficticios, generados con `scrip
 - Vista nueva `DepartureStatus.tsx`, montada junto a «Cierre de carga y devoluciones» en Pesadas. La hoja por camión pasa a decir «Pesador (autorización de salida pendiente)» en la firma, según lo confirmado por Roberto.
 - Etapas por camión: Sin pesadas → Pesando → Pesadas sin ticket → Lista para cerrar la carga → Carga cerrada. «En condiciones de pedir autorización» = carga cerrada, sin jabas pendientes y sin pesadas sin ticket.
 
+## Actualización AVZ-GUI-03B
+La vista ahora identifica camión y chofer (ruta T1 o flota; «pendiente» si falta), lista los pedidos y asignaciones de la carga y compara jabas **asignadas** con **cargadas** por asignación (Conciliado, Faltan n, Excede en n, Cargado sin asignación). Los «pendientes de conciliación» se informan pero **no bloquean**: las condiciones de bloqueo (carga cerrada, pesadas con ticket) son propuestas por confirmar. Las jabas por pesar ya no figuran como bloqueo automático.
+
 ## Roles y permisos (sin crear roles)
 - El control de acceso T2 candidato (`supabase/candidates/20261216260000_t2_operational_access.sql`) ya define las funciones `T2_PESADOR`, `T2_SUPERVISOR`, `T2_SUPERIOR`, y admite `CHOFER` y `AUXILIAR`. Propuesta: la autorización la da `T2_PESADOR`; las entregas y devoluciones, `CHOFER`.
 - Falta decidir qué operación concreta se le concede a cada función y dónde se registra. Esta etapa **no** toca SQL, permisos ni contratos de Codex.

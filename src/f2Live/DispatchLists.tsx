@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import './dispatchWorkspace.css';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {ReturnRecord} from './operationRecords';
-import {INTERNAL_NOTICE,pendingData,printDocument} from './dispatchDocs';
+import {DISPATCH_MODULE,INTERNAL_NOTICE,pendingData,printDocument,priceCategoryLabel,provisionalCorrelative} from './dispatchDocs';
 
 /** A list is the departure ticket of one customer. Closed lists are never split; a customer may have several. */
 export type DispatchList={code:string;customer:string;captureIds:string[];closedAt:string};
@@ -43,16 +43,18 @@ export function TicketSheet({day,list,captures,annulled,returns,detail,orderOf,z
  const issued=new Date(list.closedAt),stamp=Number.isNaN(issued.getTime())?null:issued;
  const orders=[...new Set(valid.map(c=>orderOf?.(c)).filter(Boolean))].join(', ');
  const zone=listOf(valid.map(c=>zoneOf?.(c)));
+ const plate=listOf(valid.map(c=>info(c).plate));
  return <article data-f2-ticket aria-label={'Ticket '+list.code} className="f2-ticket f2-light bg-white p-2 text-[11px] leading-tight text-black">
   <p className="f2-ticket-title">AVELIZA</p><p data-f2-internal-notice className="f2-ticket-notice">{INTERNAL_NOTICE}</p>
-  <p className="f2-ticket-code">{list.code}</p><p className="f2-ticket-customer">{list.customer}</p>{zone!==blank&&<p className="f2-ticket-zone">{zone}</p>}
+  <p data-f2-plate className="f2-ticket-plate">{plate===blank?'Placa pendiente':plate}</p><p className="f2-ticket-customer">{list.customer}</p>{zone!==blank&&<p className="f2-ticket-zone">{zone}</p>}
   <table className="f2-ticket-table"><tbody>
    <tr><th>FECHA</th><td>{stamp?stamp.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'}):'—'}</td><td>{stamp?stamp.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td></tr>
+   <tr data-f2-module><th>{DISPATCH_MODULE}</th><td colSpan={2}>{provisionalCorrelative(list.code)}</td></tr>
    <tr><th>JORNADA</th><td colSpan={2}>{day}{orders&&' · Pedido '+orders}</td></tr>
   </tbody></table>
-  <p className="f2-ticket-vehicle">Camión: {listOf(valid.map(c=>info(c).plate??c.trailer))} · Chofer: {listOf(valid.map(c=>info(c).driver))}</p>
-  {by(c=>(info(c).category!==undefined&&info(c).category!==null?'Cat. '+info(c).category+' · ':'')+product(c)+(c.originLabel?' · '+c.originLabel:'')).map(([name,items])=><section key={name} className="f2-ticket-block">
-   <table className="f2-ticket-table"><thead><tr><th colSpan={2} className="f2-ticket-block-name">{name}</th><th colSpan={3} className="f2-ticket-block-envases">ENVASES <b>{sum(items,c=>c.crates)}</b></th></tr><tr><th>Ave</th><th>Tipo</th><th>Cant.</th><th>P. Salida</th><th>Cont. Peso</th></tr></thead>
+  <p className="f2-ticket-vehicle">Camión: {listOf(valid.map(c=>info(c).plate??c.trailer))} · Chofer: {listOf(valid.map(c=>info(c).driver))}</p><p className="f2-ticket-note">{list.code} · correlativo provisional</p>
+  {by(c=>priceCategoryLabel(info(c).category).label+(c.originLabel?' · '+c.originLabel:'')).map(([name,items])=><section key={name} data-f2-price-block={priceCategoryLabel(info(items[0]).category).known?'known':'pending'} className="f2-ticket-block">
+   <table className="f2-ticket-table"><thead><tr><th colSpan={2} className="f2-ticket-block-name">{name}<small className="f2-ticket-products">{[...new Set(items.map(product))].join(' / ')}</small></th><th colSpan={3} className="f2-ticket-block-envases">ENVASES <b>{sum(items,c=>c.crates)}</b></th></tr><tr><th>Ave</th><th>Tipo</th><th>Cant.</th><th>P. Salida</th><th>Cont. Peso</th></tr></thead>
    <tbody>{items.map(c=><tr key={c.id}><td>{c.bird??'—'}</td><td>{c.crate||'—'}</td><td>{c.crates}</td><td>{c.gross.toFixed(1)}</td><td></td></tr>)}</tbody></table>
   </section>)}
   <table className="f2-ticket-table f2-ticket-times"><tbody>
@@ -78,18 +80,25 @@ function totals(items:readonly EvaluationCapture[]){
  return sum(c=>c.crates)+' jabas · bruto '+sum(c=>c.gross).toFixed(2)+' · tara '+sum(c=>c.tarePerCrate*c.crates).toFixed(2)+' · neto '+sum(c=>c.net).toFixed(2)+' kg';
 }
 export function DispatchLists({day,captures,annulled,lists,onClose,returns=[],detail,orderOf,zoneOf}:{zoneOf?:(c:EvaluationCapture)=>string|null;orderOf?:(c:EvaluationCapture)=>string|null;detail?:(c:EvaluationCapture)=>TicketDetail;returns?:readonly ReturnRecord[];day:string;captures:readonly EvaluationCapture[];annulled:ReadonlySet<string>;lists:readonly DispatchList[];onClose:(next:DispatchList)=>void}){
- const [notice,setNotice]=useState(''),[printing,setPrinting]=useState('');
+ const [notice,setNotice]=useState(''),[printing,setPrinting]=useState(''),[left,setLeft]=useState<ReadonlySet<string>>(new Set());
  if(!captures.length)return null;
  const listed=new Set(lists.flatMap(l=>l.captureIds)),open=new Map<string,EvaluationCapture[]>();
  captures.filter(c=>!listed.has(c.id)&&!annulled.has(c.id)).forEach(c=>open.set(name(c),[...(open.get(name(c))??[]),c]));
- function close(customer:string,items:EvaluationCapture[]){
+ /** Cada pesada va en un solo ticket: solo se ofrecen las que no están en ninguna lista y se revalida al emitir. */
+ const toggle=(id:string)=>setLeft(cur=>{const next=new Set(cur);if(next.has(id))next.delete(id);else next.add(id);return next;});
+ function close(customer:string,all:EvaluationCapture[]){
+  const items=all.filter(c=>!left.has(c.id)&&!listed.has(c.id)&&!annulled.has(c.id));
+  if(!items.length){setNotice('Seleccione al menos una pesada para emitir el ticket.');return;}
   const code='TKT-'+day.replaceAll('-','')+'-'+String(lists.length+1).padStart(2,'0');
-  onClose({code,customer,captureIds:items.map(c=>c.id),closedAt:new Date().toISOString()});setNotice('Lista '+code+' cerrada. Guarde la evaluación para conservarla.');
+  onClose({code,customer,captureIds:items.map(c=>c.id),closedAt:new Date().toISOString()});setLeft(cur=>{const next=new Set(cur);all.forEach(c=>next.delete(c.id));return next;});setNotice('Lista '+code+' cerrada con '+items.length+' pesada(s)'+(items.length<all.length?'; el cliente conserva '+(all.length-items.length)+' pesada(s) abiertas para otro ticket':'')+'. Guarde la evaluación para conservarla.');
  }
  const line=(c:EvaluationCapture)=><li key={c.id} className={annulled.has(c.id)?'line-through':''}>{c.assignmentLabel} · {c.crates} jabas · bruto {c.gross.toFixed(2)} · neto {c.net.toFixed(2)} kg{annulled.has(c.id)&&' (anulada)'}</li>;
  return <details aria-label="Listas de despacho" className="rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-950">
   <summary className="cursor-pointer font-semibold">Listas por cliente · {open.size} abierta(s) · {lists.length} cerrada(s)</summary>
-  {[...open].map(([customer,items])=><article key={customer} className="mt-2 rounded border border-cyan-700 p-2"><b>{customer} · abierta</b><ul>{items.map(line)}</ul><p>{totals(items)}</p><button type="button" className={button} onClick={()=>close(customer,items)}>Cerrar lista de {customer}</button></article>)}
+  {[...open].map(([customer,items])=>{const chosen=items.filter(c=>!left.has(c.id));return <article key={customer} data-f2-open-list={customer} className="mt-2 rounded border border-cyan-700 p-2"><b>{customer} · abierta</b>
+    <ul>{items.map(c=><li key={c.id}><label className="flex items-center gap-2"><input type="checkbox" aria-label={'Incluir en el ticket: '+c.assignmentLabel+' '+c.crates+' jabas'} checked={!left.has(c.id)} onChange={()=>toggle(c.id)}/><span>{c.assignmentLabel} · {c.crates} jabas · bruto {c.gross.toFixed(2)} · neto {c.net.toFixed(2)} kg</span></label></li>)}</ul>
+    <p>{chosen.length===items.length?totals(items):'Seleccionadas '+chosen.length+' de '+items.length+': '+totals(chosen)}</p>
+    <button type="button" className={button} disabled={!chosen.length} onClick={()=>close(customer,items)}>{chosen.length===items.length?'Cerrar lista de '+customer:'Emitir ticket de '+customer+' con '+chosen.length+' pesada(s)'}</button></article>;})}
   {lists.map(list=>{const items=captures.filter(c=>list.captureIds.includes(c.id));return <article key={list.code} className="mt-2 rounded border border-zinc-400 bg-zinc-50 p-2"><b>{list.code} · {list.customer} · cerrada {list.closedAt}</b><ul>{items.map(line)}</ul><p>{totals(items.filter(c=>!annulled.has(c.id)))}</p><button type="button" className={button} onClick={()=>setPrinting(printing===list.code?'':list.code)}>{printing===list.code?'Ocultar ticket':'Ver ticket '+list.code}</button>{printing===list.code&&<><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns} detail={detail} orderOf={orderOf} zoneOf={zoneOf}/>{createPortal(<div data-f2-print={list.code}><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns} detail={detail} orderOf={orderOf} zoneOf={zoneOf}/></div>,document.body)}<button type="button" className={button} onClick={()=>printDocument(list.code)}>Imprimir ticket</button></>}</article>;})}
   <p className="text-xs">Listas de evaluación: no acreditan despacho ni modifican el pedido.</p>
   {notice&&<p role="status">{notice}</p>}

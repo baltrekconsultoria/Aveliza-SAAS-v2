@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-PES-MAE-03 — preparación local
+
+Preparación sobre 80ebab5 en `codex/avz-pes-01`: ver [contrato, compatibilidad, orden de instalación, reversión y QA](AVZ-PES-MAE-03-integracion.md). La categoría y el lote no están garantizados históricamente; el ticket actual puede confundir chofer/placa T1 con reparto T2. MAE cambia el lookup de vehículos de T2-11 y puede rechazar nuevas referencias T1 del frontend publicado. Su rollback se bloquea si hay maestros o referencias T2 en sesión, historia o recibos. No se modificó código, SQL ni servicios; no se fijó el chofer. Pendientes: coordinar con Claude las fuentes y el contrato de ticket, decidir chofer y acordar ventana/QA autorizado.
+
+
 ## AVZ-PES-MAE-02 — cierre local de conciliación (21/12/2026)
 
 En el worktree Aveliza-AVZ-PES-01, rama codex/avz-pes-01, sobre 38d580e: la prueba integrada cubre preventa, asignación sin tipo, exclusión mientras confirma, reconocimiento persistido, selección de JA y tara, captura y recarga. El panel físico permite seleccionar el envase real y usa la tara del catálogo; pruebas con proveedor sintético, sin conectar hardware. Se ejercitaron F2_SITE_RETRY, 55P03 y 40P01 en maestros. La regresión de pesaje se adaptó a confirmación persistida. f2T2Board terminó correctamente al ejecutarse aislada y en el lote; no se reprodujo la detención anterior.

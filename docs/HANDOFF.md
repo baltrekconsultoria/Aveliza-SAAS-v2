@@ -1,5 +1,45 @@
 # Continuidad por frente
 
+## Checkpoint 21/12/2026 — AVZ-T2-12/13/14 publicado y con QA autenticado (`eca2964`)
+
+**Publicado (autorizado):** frontend `eca2964cd91f252abf079493dc146cc2f57eaff1` en https://avelizafase2.vercel.app, despliegue `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` (compilado con los mismos seis indicadores VITE que `deb09d5`; `VITE_F2_TRUCK_CONFIRM` sin definir, apagado). Paquete `F2-LIVE-VERCEL/publicacion-lectura-eca2964-20261221` (manifiesto en `dist/f2-live-eca2964-connected`; incluye `favicon.svg`, que el empaquetado anterior no copiaba). Verificación pública archivo por archivo contra el manifiesto: HTML, favicon (`image/svg+xml`), 4 activos y CSP conformes; `.env`, `.git/config` y `MANIFEST.json` no accesibles. **Reversión:** `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (`deb09d5`). Sin cambios en SQL, Edge, SharePoint, permisos, hardware ni inventario; `f2-order-limits` sigue en v2.
+
+**QA autenticado (una única carga natural, jornada 01/12/2026, usuario de QA):**
+1. Tiempos: pedidos ~161 s (266 completos, 4 no verificados); densidades ~37 s (una sola llamada a `f2-order-limits`, 200, sin reintentos). Total ~198 s.
+2. Llamadas: `p07-verified-order-read` desde el navegador 268 (200) + 4 (409); servidor a servidor 109 (200); `f2-order-limits` 1 en la carga (antes ~205) y 5 más durante la asignación, ajuste, retiro y guardado. Total p07 ≈ 381 (antes ≈ 530, −28%). Medido en los logs de Supabase.
+3. 503: ninguno en esta carga (ni navegador ni servidor), por lo que la recuperación por reintento no se ejerció en producción; queda cubierta por `f2PurchaseDensities`.
+4. Los cuatro pedidos no verificables: 4 respuestas 409 una sola vez, sin reintento; la carga cerró «266 completos · 4 no verificados».
+5. Favicon: `link rel=icon` → `/favicon.svg` servido con 200 y sin bloqueo de la CSP.
+6. Asignación sin tipo de jaba: pedido 132313 asignado a Ficticio 4 sin elegir tipo (9 jabas).
+7. Preventa: ese pedido estaba en «Pre-venta»; la jornada tiene 17 confirmados y 249 en preventa o pendientes, todos asignables, con su estado mostrado como referencia.
+8. Anulados/cancelados: no hay ninguno en la jornada; limitación registrada, no se modificó ningún dato de origen. Cubierto por `f2CommercialStatus` y `f2T2Board`.
+9. Edición, retiro y persistencia: ajuste M 4→2 (9→7 jabas), guardado aceptado (revisión 38), retiro y nuevo guardado (revisión 40). Historial conservado; las asignaciones previas de Ficticio 1 (115 jabas) y Ficticio 2 (105) no se tocaron. Solo se usó Ficticio 4.
+10. Controles: tecleo de 6 machos con saldo 4 queda en 4; capacidad 5 con 7 jabas muestra «Excede la capacidad… exceso 2» (capacidad restaurada a 90); 47 líneas sin equivalencia siguen bloqueadas («Varias densidades de compra: no se elige ninguna», «UND sin equivalencia»).
+
+**Pendiente de revisión (no modificado):** `src/f2Live/proposedSexedEvaluation.ts` aún exige `sales_status==='Confirmado'`; difiere del criterio actual de asignación pero no pertenece a este flujo.
+**No integrado:** incrementos de Codex ni GUI-01/02.
+
+## Checkpoint local 21/12/2026 — AVZ-T2-12, lectura única de densidades y favicon (rama `claude/avz-t2-12-densities-20261221`, sin publicar)
+
+### Candidato único AVZ-T2-12 / T2-13 / T2-14 (21/12/2026, sin publicar)
+
+- **T2-12 (cierre):** enlace discreto «Reintentar consultas fallidas» (`data-density-retry`) cuando quedan pedidos con densidad fallida; reutiliza `retryFailed()` y solo vuelve a consultar los fallidos, sin recargar pedidos.
+- **T2-13, tipo de jaba opcional:** se retiraron las dos guardas de `T2AssignmentBoard` que exigían elegir tipo de jaba antes de asignar (zona, pedido completo, cantidad parcial). El selector queda como referencia opcional («Sin definir»). No se inventa tipo ni tara: el plan guarda `crate:''`, y en Pesadas se exige elegir el envase al pesar («El tipo de jaba no tiene tara registrada»). Se mantienen cantidades, saldos, conversiones y capacidad. **Dependencia SQL: ninguna.** Revisión de solo lectura de `f2_eval_session_save`, `f2_eval_truck_status` y los validadores `f2_eval_private`: ninguno referencia el tipo de jaba del plan (solo `crates` y `tarePerCrate` de las capturas).
+- **T2-14 (sustituye la definición anterior): el estado Confirmado ya no es requisito.** Nuevo `src/f2Live/commercialStatus.ts`: se asigna todo pedido salvo anulado o cancelado; preventa, pendiente y otros estados se asignan y el estado original (`Estado_venta`) se muestra como referencia. Reemplaza `confirmed()` en `SalesWorkspace` (asignación, validación del lote, balance). No se modifican estados ni cantidades en SharePoint; sin confirmación masiva. Es independiente de la verificación técnica p07 y de la confirmación del camión.
+- **Servidor (solo lectura):** ningún SQL de f2_eval filtra por estado comercial; `p07_sales_candidates_read` solo lo devuelve como dato. **Sin dependencia SQL/Edge para esta regla.** Pendiente de decisión (no tocado): `proposedSexedEvaluation.ts` aún exige `Confirmado`; no está en el flujo de asignación T2, solo en su QA propio.
+- **Pruebas (PASS):** `f2CommercialStatus` (nueva), `f2PurchaseDensities`, `f2T2Board` (sin tipo de jaba, preventa, pendiente, anulado), `f2IntegratedOrders`, `f2SelectiveOrderTransport`, `f2LoaderThrottle`, `f2TrailerSync`, `f2WeighingFlow`, `f2Operations`, `f2DaySupply`, `f2LiveContinuity`, `f2EvaluationPersistence`, `f2EvaluationWorkspace`, `f2InventoryBalance`, `f2LiveWeighingLists`; tsc acotado sin errores; `npm run build:f2-live` OK. `VITE_F2_TRUCK_CONFIRM` sigue apagado. Sin cambios en Supabase, Edge, SharePoint, permisos ni hardware.
+
+Parte de `62f0fb4`. Sin cambios en funciones Edge, SQL, permisos, SharePoint ni en los contratos de Codex; sin cargas contra servicios reales. Origen del diagnóstico: logs del 21/12 (p07 v18 recibía ≈530 lecturas por carga, la mitad desde `f2-order-limits`, lanzada por cada pedido recibido).
+
+- **`usePurchaseDensities`** consulta una vez, cuando termina la carga de pedidos (`ordersBusy` en falso), y solo los pedidos aún no resueltos; un pedido tardío pide únicamente el nuevo. No hay solicitudes solapadas por jornada y pedido.
+- **`purchaseDensityLoader.ts`** (nuevo, sin React ni Supabase): lotes de 40, lee `failed` de `f2-order-limits` y reintenta una sola vez solo esos pedidos; espera `Retry-After` si llega (no insiste si pide más de 60 s) y 3 s si no. Los resueltos se aplican sin esperar el reintento de los demás.
+- **Estados por línea** (`status(orderId, línea)`): válida, ambigua, no disponible en origen, pendiente y fallida. Un fallo temporal no se toma por ausencia de densidad: la línea sigue sin `purchase_densities` y, por tanto, bloqueada. `retryFailed()` repite solo los fallidos (acción explícita; aún sin botón).
+- **Jornada:** el estado lleva la jornada y su generación; una respuesta tardía de otra jornada no se aplica ni se lee.
+- **Favicon:** `favicon.svg` se emite desde `vite.f2-live.config.ts` (el build usa `publicDir:false`) y se enlaza en `f2-live.html`; archivo del mismo origen, compatible con `default-src 'self'`.
+- **Pruebas:** `f2PurchaseDensities.qa.mjs` (nueva) y las regresiones `f2SelectiveOrderTransport`, `f2LoaderThrottle`, `f2TrailerSync`, `f2WeighingFlow`, `f2Operations`, `f2DaySupply` y `f2LiveContinuity` conformes; `tsc` acotado sin errores; `npm run build:f2-live` correcto con `favicon.svg` en `dist/f2-live`.
+- **Reducción estimada por carga de la jornada 01/12:** `f2-order-limits` de ≈205 a ≈3 invocaciones; lecturas servidor a servidor a p07 de ≈265 a ≈116 (−56 %); total a p07 de ≈530 a ≈385 (−27 %). Estimación desde los logs; falta medirla en una carga real tras publicar.
+- **Pendiente:** publicación (autorización aparte), medición real y, si se quiere, un botón o aviso visible para `retryFailed` y para el estado «fallida».
+
 ## Checkpoint 18/12/2026, grilla y asignación T2 (Lima) — estado vigente
 
 - **Estado:** implementado y validado con datos sintéticos en la rama `codex/f56a4-operational-boundary-20261212`. **No publicado**: producción de evaluación sigue en `8589575` con la función v18 (sección siguiente).
@@ -39,7 +79,19 @@
 
 **Certificado definitivo:** `deb09d5`, CI 50394358565, cuatro trabajos conformes. SQL pendiente de aprobación: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `deb09d5`. Instalar y publicar en una misma ventana sin usuarios operando.
 
-#### Retomar aquí: instalación coordinada preparada, sin ejecutar (aprobación pendiente)
+#### Retomar aquí: AVZ-T2-11 INSTALADO, PUBLICADO Y CON QA AUTENTICADO CERRADO el 21/12 (listo para revisión de Roberto)
+
+**Cierre del QA (21/12, `deb09d5`, jornada 01/12/2026):** tras iniciar sesión de nuevo, la app recuperó desde Supabase la revisión 14 (pedido 132286 a Ficticio 1, M 8 · H 3 = 11 jabas, capacidad 11/160, historial Creación → Ajuste coherente). Se quitó solo esa asignación con «Quitar»: revisión 15, 0 planes, historial con «Retiro»; tras recargar y volver a iniciar sesión se recupera la revisión 15 sin asignaciones y con todos los camiones en 0. Sin confirmaciones ni capturas. La sesión queda sin planes (solo conserva el historial de la prueba). `VITE_F2_TRUCK_CONFIRM` apagado; `f2-order-limits` v2; sin nuevos despliegues. **Pendiente de validación funcional:** una jornada con líneas de unidades asignables (la del 01/12 no tiene ninguna, por densidades múltiples o pedidos no confirmados); mientras tanto rige la evidencia de CI y `tests/f56a1/f2_truck_confirmation.sql`. No se crearon datos artificiales ni se modificaron pedidos. Los cambios de Codex (`codex/avz-pes-01`) y los maestros independientes de camiones y conductores (AVZ-MAE-01) siguen sin integrar.
+
+**Resultado intermedio del QA (superado por el cierre de arriba):**
+
+**QA autenticado (21/12, cuenta de evaluación, jornada 01/12/2026, build `deb09d5`):** carga de 270 pedidos autorizados (266 completos, 4 no verificados, 0 errores; lenta, unos 5 minutos); las líneas de unidades con varias densidades de compra (7/9, 8/9) aparecen «no asignable» y los pedidos no confirmados no se asignan; asignación parcial de pollo REDONDOS (pedido 132286, línea 211367) a «Ficticio 1» con M 10 · H 3 = 13 jabas; ajuste posterior a M 8 · H 3 = 11 jabas, con historial «Creación» y «Ajuste», capacidad 11/160 y detalle coherentes; la sesión del servidor pasó a la revisión 14 con ese plan y 2 cambios de historial (se guarda sola), sin confirmaciones ni capturas. **No cubierto:** una línea de unidades asignable (ninguna lo era en esa jornada; el control de unidades en servidor se prueba en CI y `tests/f56a1/f2_truck_confirmation.sql`); recuperación tras recarga (la recarga cierra la sesión del navegador). **Residuo de QA:** la sesión conserva ese plan de evaluación; se quita desde la pantalla con «Quitar».
+
+#### Estado previo: instalado y publicado el 21/12; el QA se hizo después (ver arriba)
+
+**Ejecutado el 21/12 (autorizado):** SQL de `deb09d5` (SHA-256 `5c107a28…ddf9aa`) instalado sin líneas de comentario, en una transacción sin error. Verificado: las 14 funciones coinciden con el archivo (las cuatro con comentarios internos, contra la versión sin ellos), columnas `divisor` y `densities`, disparador `f2_eval_z_truck_confirmation`, propietarios y permisos según el candidato, instalador con `set` e `inherit` falsos, sin `create` en `public`, sesión de evaluación en revisión 12 con la misma huella. Frontend de `deb09d5` publicado: `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (alias `avelizafase2.vercel.app`), verificado contra el manifiesto, `VITE_F2_TRUCK_CONFIRM` apagado. `f2-order-limits` v2 sin cambios. **Versión anterior para recuperar:** `dpl_3prJjyMX7eJfUdkNRkUPGe6UKJnk` (`8589575`) más la reversión SQL.
+
+**Histórico de la preparación (ya ejecutada):**
 
 **Huellas SHA-256 (copia local):** candidato `5c107a288867a4f882a3e0c70bbde8ead374840a217bc7eb7141be001cddf9aa`; reversión `dbbf31b755fb71f373c441d8922960ff827ff70d6809929a29d6095df14b8bcb`.
 

@@ -42,7 +42,7 @@ export function T2Masters(){
  useEffect(()=>{let live=true;void refresh().catch(e=>{if(live)setMessage(e.message)});return()=>{live=false}},[]);
  async function action(fn:()=>PromiseLike<{error:any}>){
   if(busy)return;setBusy(true);setMessage('');
-  try{const result=await fn();if(result.error)throw Error(result.error.message||'Operación rechazada.');await refresh();setMessage('Cambios guardados.');}
+  try{const result=await fn();if(result.error){const e=result.error;if(e.code==='40P01'||e.code==='55P03'||String(e.message??'').includes('F2_SITE_RETRY')){setMessage('La operación encontró un cambio concurrente. Actualice los datos y vuelva a intentar.');return;}throw Error(e.message||'Operación rechazada.');}await refresh();setMessage('Cambios guardados.');}
   catch(e){setMessage(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false)}
  }
  const activeSites=data.sites.filter(s=>s.is_active);

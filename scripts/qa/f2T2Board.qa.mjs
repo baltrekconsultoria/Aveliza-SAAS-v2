@@ -101,8 +101,10 @@ try{
   return {data:{mode:'evaluation',revision:stored.revision},error:null};
  };
  supabase.rpc=(name,params)=>{const reply=answer(name,params);reply.abortSignal=()=>reply;return reply;};
- const orders={'1':[line('l1',{male_quantity:3,female_quantity:2})],'2':[line('l2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'}),line('l3',{unit:'KG',quantity:40})],'3':[line('l4',{quantity:4})],'4':[line('l5',{unit:'KG',quantity:25})]};
- Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'?null:'ZONA-QA',status:id==='3'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
+ const orders={'1':[line('l1',{male_quantity:3,female_quantity:2})],'2':[line('l2',{unit:'UND',quantity:12,supplier_name:'GALLINA',bird_type:'Doble'}),line('l3',{unit:'KG',quantity:40})],'3':[line('l4',{quantity:4})],'4':[line('l5',{unit:'KG',quantity:25})],'5':[line('l6',{quantity:6})]};
+ // AVZ-T2-14: estado comercial original; solo el anulado queda fuera de la asignación.
+ const statuses={'2':'Pre-venta','3':'Pendiente','5':'Anulado'};
+ Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'||id==='5'?null:'ZONA-QA',status:id==='3'||id==='5'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:statuses[body.header_id]??'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
  root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:'dispatch',canPlan:true,onNavigate:()=>{}})));
  const b=boardDriver(act,15),body=()=>document.body.textContent;
  const view=async name=>act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:name,canPlan:true,onNavigate:()=>{}})));
@@ -114,9 +116,19 @@ try{
  const zones=document.querySelector('[aria-label="Zonas de despacho"]').textContent;assert.ok(zones.indexOf('ZONA-QA')<zones.indexOf('Zona no informada'),'pendientes al final');assert.match(zones,/Pendiente de clasificación/);
  assert.match(body(),/Las líneas en KG salen del stock de brasa/);assert.doesNotMatch(body(),/Unidad KG/);
  assert.ok(document.querySelector('[data-order-card="2"]'),'pedido mixto visible');assert.equal(document.querySelector('[data-order-card="4"]'),null,'pedido solo en KG fuera de la asignación');
- // Sin tipo de jaba no se inventa uno.
- await b.press(b.byLabel('Arrastrar zona ZONA-QA'),'zona');await b.selectTruck('Ficticio 1');assert.match(body(),/Elija primero el tipo de jaba/);
- await b.crate('JA');await b.drag(b.byLabel('Arrastrar zona ZONA-QA'),b.truckCard('Ficticio 1'));
+ // AVZ-T2-13: el tipo de jaba es una referencia opcional; se asigna sin elegirlo y no se inventa uno ni su tara.
+ await b.press(b.byLabel('Arrastrar zona ZONA-QA'),'zona');await b.selectTruck('Ficticio 1');assert.doesNotMatch(body(),/Elija primero el tipo de jaba/);
+ assert.match(b.delivery('1').textContent,/5 jabas/,'la selección por clic asigna sin tipo de jaba');
+ await b.press(b.text('Deshacer última asignación'),'deshacer');assert.equal(b.delivery('1'),null);
+ await b.drag(b.byLabel('Arrastrar zona ZONA-QA'),b.truckCard('Ficticio 1'));
+ await act(async()=>{await new Promise(r=>setTimeout(r,400));});
+  assert.match(b.delivery('2').textContent,/2 jabas/,'un pedido en preventa se asigna');
+ assert.match(document.querySelector('[data-order-card="3"]').textContent,/Estado comercial: Pendiente \(referencia; no impide asignar\)/);
+ assert.match(body(),/pedidos están en preventa o pendientes de confirmación comercial/);assert.match(body(),/1 anulado\(s\) o cancelado\(s\) no se pueden asignar/);
+ const voided=document.querySelector('[data-order-card="5"]');assert.match(voided.textContent,/Anulado.*no se puede asignar/);assert.equal(b.byLabel('Arrastrar pedido CLIENTE-5'),undefined,'el anulado no se puede arrastrar');assert.equal(b.delivery('5'),null);
+ await b.selectTruck('Ficticio 2');await b.partial('CLIENTE-3',{'Cant.':1});assert.match(b.delivery('3').textContent,/1 jabas/,'un pedido pendiente admite asignación parcial');
+ await b.press(b.text('Deshacer última asignación'),'deshacer');assert.equal(b.delivery('3'),null);await b.selectTruck('Ficticio 1');
+ assert.ok(stored.payload?.plans?.length>0&&stored.payload.plans.every(x=>x.crate===''),'persistida sin tipo de jaba ni tara inventados');
  assert.match(b.delivery('1').textContent,/5 jabas/);assert.match(b.delivery('2').textContent,/2 jabas/);
  assert.equal(document.querySelector('[data-order-card="1"]'),null,'lo asignado por completo se oculta');assert.equal(document.querySelector('[data-order-card="2"]'),null,'los kilos no dejan saldo pendiente');
  // Ajuste táctil: devolver al saldo y repartir gallinas entre camiones.

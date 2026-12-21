@@ -49,17 +49,17 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string,paused=
 const button='min-h-9 rounded border border-cyan-800 bg-white px-2 text-sm font-semibold text-cyan-950 disabled:opacity-50';
 export function ZonePanel({orders,zones,problem,onRetry,selected,onSelect,trailers,onAssign,dragProps,dropped}:{orders:readonly SalesOrder[];zones:Zones;problem:string;onRetry:()=>void;selected:string;onSelect:(zone:string)=>void;trailers:readonly string[];onAssign:(zone:string,trailer:string,crate:string)=>string;dragProps?:(zone:string)=>ButtonHTMLAttributes<HTMLButtonElement>;dropped?:{trailer:string;seq:number}|null}){
  const [trailer,setTrailer]=useState(''),[crate,setCrate]=useState(''),[notice,setNotice]=useState('');
- useEffect(()=>{if(dropped){setTrailer(dropped.trailer);setNotice('Zona sobre '+dropped.trailer+': elija el tipo de jaba y asigne.');}},[dropped]);
+ useEffect(()=>{if(dropped){setTrailer(dropped.trailer);setNotice('Zona sobre '+dropped.trailer+': asigne; el tipo de jaba es opcional.');}},[dropped]);
  const groups=new Map<string,number>();orders.forEach(o=>{const z=zoneLabel(zones,o.id);groups.set(z,(groups.get(z)??0)+1);});
  return <div className="space-y-2 p-3 text-sm">
   {problem&&<p role="alert">{problem} <button type="button" className={button} onClick={onRetry}>Reintentar zonas</button></p>}
-  {orders.length===0&&<p>Sin pedidos confirmados cargados.</p>}
+  {orders.length===0&&<p>Sin pedidos cargados.</p>}
   <ul>{[...groups].sort(([a],[b])=>a.localeCompare(b,'es')).map(([zone,count])=><li key={zone} className="flex gap-1">{dragProps&&<button type="button" className={button+' mb-1 min-h-11 min-w-11 touch-none'} aria-label={'Arrastrar zona '+zone} {...dragProps(zone)}>↕</button>}<button type="button" className={button+' mb-1 min-h-11 w-full text-left'} aria-pressed={selected===zone} onClick={()=>{onSelect(selected===zone?'':zone);setNotice('');}}>{zone} · {count} pedido(s)</button></li>)}</ul>
   {selected&&<div className="space-y-1 rounded border border-cyan-700 bg-cyan-50 p-2">
    <b>Asignar zona {selected}</b>
    <label className="block">Tráiler <select aria-label="Tráiler para la zona" className="block w-full rounded border p-1" value={trailer} onChange={e=>setTrailer(e.target.value)}><option value="">Seleccione</option>{trailers.map(t=><option key={t} value={t}>{t}</option>)}</select></label>
-   <label className="block">Tipo de jaba <select aria-label="Tipo de jaba para la zona" className="block w-full rounded border p-1" value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Seleccione</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
-   <button type="button" className={button} disabled={!trailer||!crate} onClick={()=>setNotice(onAssign(selected,trailer,crate))}>Asignar saldo de la zona</button>
+   <label className="block">Tipo de jaba (opcional) <select aria-label="Tipo de jaba para la zona" className="block w-full rounded border p-1" value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Sin definir</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
+   <button type="button" className={button} disabled={!trailer} onClick={()=>setNotice(onAssign(selected,trailer,crate))}>Asignar saldo de la zona</button>
   </div>}
   {notice&&<p role="status">{notice}</p>}
  </div>;

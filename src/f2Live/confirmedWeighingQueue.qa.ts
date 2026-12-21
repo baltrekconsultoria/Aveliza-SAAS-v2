@@ -14,5 +14,9 @@ assert.deepEqual(queue(saved,plans,'T2').map(x=>x.planId),['c'],'confirmación p
 assert.deepEqual(queue({...saved,history:[event('T1')]},plans).map(x=>x.planId),['c'],'rechazadas y no confirmadas excluidas');
 assert.deepEqual(queue(JSON.parse(JSON.stringify(saved)),plans),result,'recarga conserva cola e identidad');
 assert.deepEqual(queue(saved,plans.map(p=>p.id==='a'?{...p,units:{m:6,h:5,s:0}}:p)).map(x=>x.planId),['c','b'],'no usar una asignación local distinta de la guardada');
+const withoutCrate=plans.map(p=>({...p,crate:''}));
+const withoutCrateSaved={...saved,plans:withoutCrate};
+assert.deepEqual(queue(withoutCrateSaved,withoutCrate).map(x=>x.planId),['c','a','b'],'confirmación reconocida admite jaba sin tipo');
+assert.deepEqual(queue(JSON.parse(JSON.stringify(withoutCrateSaved)),withoutCrate).map(x=>x.planId),['c','a','b'],'la recarga conserva confirmaciones sin tipo');
 assert.deepEqual(queue({...saved,plans:null},plans),[],'estado incompleto cierra la cola');
 console.log('AVZ-PES-01 proyección: PASS');

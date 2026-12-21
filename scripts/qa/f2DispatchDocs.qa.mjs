@@ -66,7 +66,7 @@ assert.ok(body.indexOf('1ª entrega · CLIENTE A')>=0&&body.indexOf('1ª entrega
 assert.match(body,/Pedido PED-001/);assert.match(body,/Total camión: 2 cliente\(s\) · 16 jabas · bruto 102\.00 · tara 24\.00 · neto 78\.00 kg · aves 28/);
 assert.doesNotMatch(body,/CLIENTE C/);assert.match(body,/Devolución de CLIENTE A: 1 jabas · neto 7\.50 kg · Rechazo/);
 assert.match(body,/Placa: __________ · Chofer: __________/);assert.match(body,/Datos pendientes de registrar: placa, chofer, aves, categoría de precio, origen\./);
-assert.match(body,/Supervisor Logístico \(autorización de salida pendiente\)/);
+assert.match(body,/Pesador \(autorización de salida pendiente\)/);
 // Vehicle and driver from a master fill the same fields without touching the document.
 await render(React.createElement(TruckDispatchSheet,{day:'2026-12-01',trailer:'Ficticio 1',captures,annulled:new Set(['c3']),load:{code:'CARGA-20261201-01',trailer:'Ficticio 1',captureIds:['c1','c2','c3'],at:'2026-12-01T14:30:00.000Z'},returns:[],context:{...context,vehicle:()=>({plate:'ABC-123',driver:'Chofer Z',vehicleId:'v1'})}}));
 assert.match(text(),/Placa: ABC-123 · Chofer: Chofer Z/);assert.match(text(),/Carga CARGA-20261201-01 cerrada/);assert.match(text(),/pendiente de confirmación por el Supervisor Logístico/);

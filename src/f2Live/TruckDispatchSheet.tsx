@@ -45,7 +45,7 @@ export function TruckDispatchSheet({day,trailer,captures,annulled,load,returns,c
   {own.length>valid.length&&<p>Pesadas anuladas o repesadas: {own.filter(c=>annulled.has(c.id)).map(c=>kg(c.gross)+' kg').join(', ')}</p>}
   {back.map(r=><p key={r.id}>Devolución de {r.customer}: {r.crates} jabas · neto {kg(r.net)} kg · {r.reason}</p>)}
   {pending.length>0&&<p data-f2-pending className="mt-1 border-t border-black">Datos pendientes de registrar: {pending.join(', ')}.</p>}
-  <div className="mt-8 grid grid-cols-3 gap-4 text-center"><p className="border-t border-black">Despachador</p><p className="border-t border-black">Chofer</p><p className="border-t border-black">Supervisor Logístico (autorización de salida pendiente)</p></div>
+  <div className="mt-8 grid grid-cols-3 gap-4 text-center"><p className="border-t border-black">Despachador</p><p className="border-t border-black">Chofer</p><p className="border-t border-black">Pesador (autorización de salida pendiente)</p></div>
  </article>;
 }
 

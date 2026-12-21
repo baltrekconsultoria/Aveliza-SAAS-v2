@@ -1,6 +1,12 @@
 # Continuidad por frente
 
 
+
+## Checkpoint local 21/12/2026 — AVZ-DES-01, preparación de la autorización de salida (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+Sobre `3bdb181` (ticket adaptado y evidencia conservados). Nueva vista de evaluación «Estado de despacho por camión» (`DepartureStatus.tsx` + modelo puro `departureModel.ts`), junto a «Cierre de carga y devoluciones»: por camión muestra clientes, tickets emitidos, pesadas sin ticket, jabas por pesar y cierre de carga; distingue cierre de lista por cliente, cierre de carga y autorización de salida. «Autorizar salida» está deshabilitada; «Ver simulación» solo aparece activa con las condiciones cumplidas y no guarda nada. La firma de la hoja por camión dice ahora «Pesador (autorización de salida pendiente)». Roles: se propone reutilizar `T2_PESADOR` (autoriza) y `CHOFER` (entregas), ya presentes en el control de acceso candidato; sin roles nuevos. Ocho preguntas para Roberto en `docs/evidence/avz-des-01/README.md`.
+Pruebas: `f2DepartureStatus` (nueva), `f2DispatchDocs`, `f2IntegratedOrders`, `f2WeighingFlow`, `f2Operations`, `f2T2Board`; tsc acotado y `build:f2-live` OK. Sin SQL, permisos, inventario ni contratos de Codex; sin publicar.
+
 ## Checkpoint local 21/12/2026 — AVZ-GUI-03A, adaptación visual del ticket (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 Parte de `cbc0c81`. `TicketSheet` (mismo componente en `src/f2Live/DispatchLists.tsx`) se adapta al formato real: cuadrícula y bordes, encabezado, bloques con «ENVASES n», columnas Ave/Tipo/Cant./P. Salida/Cont. Peso, filas de hora, balanza y mortalidad, FIRMA y resúmenes Envases y Tipo de jaba. Nueva prop opcional `zoneOf` (zona de entrega ya consultada en la app; no se imprime si no está informada). Tara y neto dejan de imprimirse en el ticket pero se conservan en pesadas, listas y hoja por camión. 76 mm, aviso de documento de evaluación y corrección de impresión individual intactos. No se inventó operador, «VENTA», `F2Q-`, `M1`, VIVO ni equivalencias de ave; ver `docs/evidence/avz-gui-03a/README.md`.

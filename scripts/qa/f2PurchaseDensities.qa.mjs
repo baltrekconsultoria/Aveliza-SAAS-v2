@@ -80,11 +80,11 @@ try{
  script=(body)=>({data:{recorded:[],failed:body.header_ids.filter(x=>x==='o2')},error:null});
  loading=false;await paint();await wait(3300);
  assert.equal(invokes.length,2);assert.deepEqual(invokes[1].ids,['o2']);
- assert.equal(status(2),'failed','fallo temporal, no ausencia de densidad');assert.equal(api.line('o2',orders[1].lines[0]).purchase_densities,undefined,'sigue bloqueada');
+ assert.equal(status(2),'failed','fallo temporal, no ausencia de densidad');assert.equal(api.failedCount,1,'la opción de reintento ve un pedido fallido');assert.equal(api.line('o2',orders[1].lines[0]).purchase_densities,undefined,'sigue bloqueada');
  assert.equal(status(1),'valid');
  await wait(3300);assert.equal(invokes.length,2,'no hay un tercer intento');
  script=()=>({data:{recorded:[],failed:[]},error:null});await act(async()=>api.retryFailed());await wait(50);
- assert.equal(invokes.length,3);assert.deepEqual(invokes[2].ids,['o2'],'reintento manual solo de los fallidos');assert.equal(status(2),'valid');
+ assert.equal(invokes.length,3);assert.deepEqual(invokes[2].ids,['o2'],'reintento manual solo de los fallidos');assert.equal(status(2),'valid');assert.equal(api.failedCount,0);assert.equal(rpcs.at(-1).ids.length,1,'sin volver a leer los demás pedidos');
 
  // 4) Error HTTP con Retry-After (1 s) respetado.
  reset();orders=[];loading=true;day='2026-12-02';await paint();

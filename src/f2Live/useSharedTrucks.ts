@@ -108,6 +108,8 @@ export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly 
  const order=(o:SalesOrder):SalesOrder=>{const lines=o.lines.map(l=>enrich(o.id,l));return lines.every((l,i)=>l===o.lines[i])?o:{...o,lines};};
  const status=(orderId:string,line:SalesLine):DensityStatus|null=>needsDensity(line)?densityStatus(current?state.map.get(JSON.stringify([orderId,line.id])):undefined,current&&state.failed.has(orderId)):null;
  /** Vuelve a pedir solo los pedidos que fallaron tras el reintento (acción explícita del usuario). */
- const retryFailed=()=>{book.current.failed.clear();setRound(n=>n+1);};
- return {line:enrich,order,status,retryFailed};
+ const retryFailed=()=>{if(!book.current.failed.size)return;book.current.failed.clear();setState(prev=>prev.gen===book.current.gen?{...prev,failed:new Set()}:prev);setRound(n=>n+1);};
+ /** Pedidos cuya consulta de densidad falló tras el reintento y siguen pendientes. */
+ const failedCount=current?state.failed.size:0;
+ return {line:enrich,order,status,retryFailed,failedCount};
 }

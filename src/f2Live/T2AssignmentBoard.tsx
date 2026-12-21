@@ -9,6 +9,7 @@ import {lineCells,type GridState} from './SalesDemandGrid';
 import {zoneLabel,zonePending,type Zones} from './zoneModel';
 import {PARTS,assignedLoad,balanceOf,cratesOf,deliveryOrder,demandOf,loadTotal,noLoad,splitExtra,type ConfirmRequest,type Demand,type LoadChange,type SharedTruck,type TruckPlan} from './t2Assignment';
 import {isKilos} from './crateEquivalence';
+import {isUnconfirmedStatus,statusLabel} from './commercialStatus';
 
 type Props={orders:readonly SalesOrder[];zones:Zones;zoneProblem:string;onRetryZones:()=>void;grid:GridState;plans:readonly TruckPlan[];
  trucks:readonly string[];fictitious:readonly string[];capacity:(truck:string)=>number|undefined;confirmed:ReadonlyMap<string,string>;confirmationEnabled:boolean;readOnly:boolean;
@@ -63,7 +64,6 @@ export function T2AssignmentBoard(p:Props){
  function assign(targets:Target[],to:string){
   if(p.readOnly)return;
   if(closedTo(to)){setNotice(closedTo(to));return;}
-  if(!p.crate){setNotice('Elija primero el tipo de jaba (referencial) para las nuevas asignaciones.');return;}
   const changes=targets.flatMap(t=>{const rest=balanceOf(t.demand,p.plans,t.order.id,t.line.id);if(!loadTotal(rest))return[];const own=assignedLoad(p.plans,t.order.id,t.line.id,t.demand,to);
    return [{trailer:to,orderId:t.order.id,line:t.line,load:{m:own.m+rest.m,h:own.h+rest.h,s:own.s+rest.s}}];});
   if(!changes.length){setNotice('No queda saldo por asignar.');return;}
@@ -94,7 +94,6 @@ export function T2AssignmentBoard(p:Props){
  function openSheet(targets:Target[],to:string){
   if(!targets.length)return;
   if(closedTo(to)){setNotice(closedTo(to));return;}
-  if(!p.crate){setNotice('Elija primero el tipo de jaba (referencial) para las nuevas asignaciones.');return;}
   setNotice('');setSheet({truck:to,targets,values:targets.map(t=>assignedLoad(p.plans,t.order.id,t.line.id,t.demand,to)),focus:null});
  }
  const maxOf=(s:Sheet,row:number,part:keyof SourceUnits)=>{const t=s.targets[row];return assignedLoad(p.plans,t.order.id,t.line.id,t.demand,s.truck)[part]+balanceOf(t.demand,p.plans,t.order.id,t.line.id)[part];};
@@ -113,7 +112,7 @@ export function T2AssignmentBoard(p:Props){
 
  return <section aria-label="Asignación de pedidos a camiones" className="f2-t2-board f2-light space-y-1 text-zinc-950">
   <div className="flex flex-wrap items-center gap-2 text-sm">
-   <label>Tipo de jaba (referencial) <select aria-label="Tipo de jaba para nuevas asignaciones" className="min-h-11 rounded border border-zinc-500 bg-white px-1" value={p.crate} onChange={e=>p.onCrate(e.target.value)}><option value="">Elija</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
+   <label>Tipo de jaba (opcional, referencial) <select aria-label="Tipo de jaba para nuevas asignaciones" className="min-h-11 rounded border border-zinc-500 bg-white px-1" value={p.crate} onChange={e=>p.onCrate(e.target.value)}><option value="">Sin definir</option>{selectableCrateTypes.filter(x=>x.code!=='SE').map(x=><option key={x.code} value={x.code}>{x.code}</option>)}</select></label>
    <button type="button" className={button} disabled={!p.canUndo||p.readOnly} onClick={p.onUndo}>Deshacer última asignación</button>
    {armed&&<span role="status" className="rounded bg-amber-200 px-2 py-1 font-semibold">Seleccionado para asignar: toque un camión. <button type="button" className={button} onClick={()=>setArmed(null)}>Cancelar</button></span>}
   </div>
@@ -125,10 +124,12 @@ export function T2AssignmentBoard(p:Props){
     {zoneNames.map(name=>{const list=orders.filter(o=>zoneOf(o)===name),waiting=list.some(o=>zonePending(p.zones,o.id));return <div key={name} className="mb-1 flex gap-1"><button type="button" className={handle} aria-label={'Arrastrar zona '+name} {...dragProps({kind:'zone',id:name})}>⠿</button><button type="button" className={button+' flex-1 py-1 text-left'} aria-pressed={zone===name} onClick={()=>setZone(zone===name?'':name)}><b className="block">{name}</b><span className="block text-xs">{waiting&&'Pendiente de clasificación · '}{list.length} pedido(s) · saldo {list.reduce((n,o)=>n+orderBalance(o),0)} de {list.reduce((n,o)=>n+orderCrates(o),0)} jabas</span></button></div>;})}
    </div>
    <div className="f2-t2-column" aria-label="Pedidos de clientes"><h3 className="flex items-center justify-between gap-2"><span>Pedidos de clientes</span><label className="text-xs font-normal"><input type="checkbox" checked={hide} onChange={e=>setHide(e.target.checked)}/> Ocultar asignados</label></h3>
+    {(()=>{const open=p.orders.filter(o=>isUnconfirmedStatus(o.sales_status)).length,voided=p.orders.filter(o=>!p.eligible(o)).length;return (open>0||voided>0)&&<p data-commercial-note className="rounded border border-amber-400 bg-amber-50 p-1 text-xs">{open>0&&<>{open} de {p.orders.length} pedidos están en preventa o pendientes de confirmación comercial: se pueden asignar y su estado original se muestra como referencia. </>}{voided>0&&<>{voided} anulado(s) o cancelado(s) no se pueden asignar. </>}El estado comercial no es la verificación técnica del pedido ni la confirmación del camión.</p>;})()}
     {!visible.length&&<p className="p-2 text-sm">{p.orders.length?'No quedan pedidos por asignar en esta selección.':'No hay pedidos verificados de esta jornada.'}</p>}
     {visible.map(o=>{const lines=loadable(o).sort(hensLast),name=text(o.customer_name,'Cliente no disponible');return <article key={o.id} data-order-card={o.id} className="mb-1 rounded border border-zinc-400 bg-white p-1">
      <div className="flex items-center gap-1">{lines.length>0&&<button type="button" className={handle} aria-label={'Arrastrar pedido '+name} {...dragProps({kind:'order',id:o.id})}>⠿</button>}<span className="mr-auto"><b className="block uppercase">{name}</b><span className="block text-xs">{!zone&&zoneOf(o)+' · '}{text(o.display_label,'Sin referencia')}</span></span><span className="rounded bg-zinc-900 px-2 text-center text-white"><b className="block text-lg leading-tight">{orderBalance(o)}</b><span className="block text-[10px]">de {orderCrates(o)} jabas</span></span></div>
      {!p.eligible(o)&&<p className="text-xs font-semibold text-amber-900">{p.ineligible(o)}</p>}
+     {p.eligible(o)&&isUnconfirmedStatus(o.sales_status)&&<p data-commercial-status className="text-xs text-zinc-600">Estado comercial: {statusLabel(o.sales_status)} (referencia; no impide asignar)</p>}
      {lines.map(t=>{const rest=balanceOf(t.demand,p.plans,o.id,t.line.id);return <div key={t.line.id} className={'flex items-center gap-1 border-t border-zinc-300 text-sm'+(loadTotal(rest)?'':' opacity-60')}><button type="button" className={handle} aria-label={'Arrastrar línea '+supplierText(t)+' de '+name} {...dragProps({kind:'line',id:o.id,lineId:t.line.id})}>⠿</button><span className="mr-auto"><span className="block text-xs uppercase">{supplierText(t)}</span><span className="flex flex-wrap gap-2">{amounts(rest,t.demand,t.line,t.demand.load)}</span></span><button type="button" className={button} aria-label={'Asignar parcial '+supplierText(t)+' de '+name} disabled={p.readOnly||!selected||!loadTotal(rest)} onClick={()=>openSheet([t],selected)}>Parcial</button></div>;})}
      {extraNote(lines.reduce((n,t)=>n+splitExtra(p.plans,o.id,t.line.id,t.demand),0))}
      {o.lines.some(l=>isKilos(l.unit))&&<p className="border-t border-zinc-300 text-xs">Las líneas en KG salen del stock de brasa: no se asignan a camiones.</p>}

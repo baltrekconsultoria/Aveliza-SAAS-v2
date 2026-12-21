@@ -1,5 +1,24 @@
 # Continuidad por frente
 
+## Checkpoint 21/12/2026 — AVZ-T2-12/13/14 publicado y con QA autenticado (`eca2964`)
+
+**Publicado (autorizado):** frontend `eca2964cd91f252abf079493dc146cc2f57eaff1` en https://avelizafase2.vercel.app, despliegue `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` (compilado con los mismos seis indicadores VITE que `deb09d5`; `VITE_F2_TRUCK_CONFIRM` sin definir, apagado). Paquete `F2-LIVE-VERCEL/publicacion-lectura-eca2964-20261221` (manifiesto en `dist/f2-live-eca2964-connected`; incluye `favicon.svg`, que el empaquetado anterior no copiaba). Verificación pública archivo por archivo contra el manifiesto: HTML, favicon (`image/svg+xml`), 4 activos y CSP conformes; `.env`, `.git/config` y `MANIFEST.json` no accesibles. **Reversión:** `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (`deb09d5`). Sin cambios en SQL, Edge, SharePoint, permisos, hardware ni inventario; `f2-order-limits` sigue en v2.
+
+**QA autenticado (una única carga natural, jornada 01/12/2026, usuario de QA):**
+1. Tiempos: pedidos ~161 s (266 completos, 4 no verificados); densidades ~37 s (una sola llamada a `f2-order-limits`, 200, sin reintentos). Total ~198 s.
+2. Llamadas: `p07-verified-order-read` desde el navegador 268 (200) + 4 (409); servidor a servidor 109 (200); `f2-order-limits` 1 en la carga (antes ~205) y 5 más durante la asignación, ajuste, retiro y guardado. Total p07 ≈ 381 (antes ≈ 530, −28%). Medido en los logs de Supabase.
+3. 503: ninguno en esta carga (ni navegador ni servidor), por lo que la recuperación por reintento no se ejerció en producción; queda cubierta por `f2PurchaseDensities`.
+4. Los cuatro pedidos no verificables: 4 respuestas 409 una sola vez, sin reintento; la carga cerró «266 completos · 4 no verificados».
+5. Favicon: `link rel=icon` → `/favicon.svg` servido con 200 y sin bloqueo de la CSP.
+6. Asignación sin tipo de jaba: pedido 132313 asignado a Ficticio 4 sin elegir tipo (9 jabas).
+7. Preventa: ese pedido estaba en «Pre-venta»; la jornada tiene 17 confirmados y 249 en preventa o pendientes, todos asignables, con su estado mostrado como referencia.
+8. Anulados/cancelados: no hay ninguno en la jornada; limitación registrada, no se modificó ningún dato de origen. Cubierto por `f2CommercialStatus` y `f2T2Board`.
+9. Edición, retiro y persistencia: ajuste M 4→2 (9→7 jabas), guardado aceptado (revisión 38), retiro y nuevo guardado (revisión 40). Historial conservado; las asignaciones previas de Ficticio 1 (115 jabas) y Ficticio 2 (105) no se tocaron. Solo se usó Ficticio 4.
+10. Controles: tecleo de 6 machos con saldo 4 queda en 4; capacidad 5 con 7 jabas muestra «Excede la capacidad… exceso 2» (capacidad restaurada a 90); 47 líneas sin equivalencia siguen bloqueadas («Varias densidades de compra: no se elige ninguna», «UND sin equivalencia»).
+
+**Pendiente de revisión (no modificado):** `src/f2Live/proposedSexedEvaluation.ts` aún exige `sales_status==='Confirmado'`; difiere del criterio actual de asignación pero no pertenece a este flujo.
+**No integrado:** incrementos de Codex ni GUI-01/02.
+
 ## Checkpoint local 21/12/2026 — AVZ-T2-12, lectura única de densidades y favicon (rama `claude/avz-t2-12-densities-20261221`, sin publicar)
 
 ### Candidato único AVZ-T2-12 / T2-13 / T2-14 (21/12/2026, sin publicar)

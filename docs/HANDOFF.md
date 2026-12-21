@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-DES-02A.2 — candidato servidor parcial
+
+`20261222140000_f2_des_differences.sql` permite solo capturas cuyo exceso de asignación tenga `excessReason` en cada captura nueva que lo cause; no cambia límites comerciales ni retira el tope de origen. Si se informa `units`, exige `unitsSource` `registered`, `calculated` o `unknown`; capturas anteriores permanecen válidas. Sobrecarga de cierre `f2_eval_close_load(date,bigint,uuid,text,uuid,jsonb)` recibe motivos por `assignmentId` y conserva `assigned`, `loaded`, `difference`, `pending`, `reason` en cada línea; la forma de cinco argumentos sigue requiriendo cantidades iguales. SQL sintético: exceso, motivo ausente, procedencia, faltante y recarga aprobados; rollback rechaza historia con esos datos. Limitaciones: origen vinculado conserva su tope anterior y no puede superar la disponibilidad no acreditada; el cliente `SalesWorkspace` aún impide exceso y rechaza recarga con exceso, y Claude debe integrar el contrato. No está certificado de extremo a extremo ni listo para instalación.
+
+
 ## AVZ-DES-02A.1 — candidato local
 
 Servidor: `f2_eval_t2_drivers(p_day date) -> jsonb[]` devuelve `{id,name}` de choferes T2 activos y disponibles en la sede del actor autorizado. `f2_eval_close_load(p_day date,p_expected bigint,p_request uuid,p_truck text,p_driver uuid) -> jsonb` cierra una carga confirmada de evaluación con chofer/vehículo T2 vigentes en sede; devuelve revisión, `closure.association` histórica y `replayed`. Request idéntico se reejecuta de forma idempotente, cambios de argumentos fallan; nuevos cierres directos por `f2_eval_session_save` se rechazan. La asociación se guarda en la carga, no en la confirmación. La versión 02A.1 exige cantidades iguales y al menos una captura: faltantes/excesos justificados se implementan en 02A.2. No emite ticket ni autoriza salida. PostgreSQL 17 sintético: pruebas de alcance, rechazo, recarga histórica, reintento, carrera de cierres y revocación de chofer aprobadas. Candidato y reversión locales, no instalados remotamente.

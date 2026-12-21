@@ -1,0 +1,13 @@
+begin;
+drop trigger f2_eval_site_user_barrier on public.site_users;
+drop trigger f2_eval_site_set_barrier on public.sites;
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
+set role f2_eval_executor;
+drop trigger f2_eval_x_site_capture on f2_eval_private.session_current;
+drop function f2_eval_private.capture_site_barrier();
+drop function f2_eval_private.site_user_writer_barrier();
+drop function f2_eval_private.site_set_writer_barrier();
+reset role;
+drop function f2_eval_private.capture_site_current(uuid);
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
+commit;

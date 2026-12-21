@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-DES-02A.1 — candidato local
+
+Servidor: `f2_eval_t2_drivers(p_day date) -> jsonb[]` devuelve `{id,name}` de choferes T2 activos y disponibles en la sede del actor autorizado. `f2_eval_close_load(p_day date,p_expected bigint,p_request uuid,p_truck text,p_driver uuid) -> jsonb` cierra una carga confirmada de evaluación con chofer/vehículo T2 vigentes en sede; devuelve revisión, `closure.association` histórica y `replayed`. Request idéntico se reejecuta de forma idempotente, cambios de argumentos fallan; nuevos cierres directos por `f2_eval_session_save` se rechazan. La asociación se guarda en la carga, no en la confirmación. La versión 02A.1 exige cantidades iguales y al menos una captura: faltantes/excesos justificados se implementan en 02A.2. No emite ticket ni autoriza salida. PostgreSQL 17 sintético: pruebas de alcance, rechazo, recarga histórica, reintento, carrera de cierres y revocación de chofer aprobadas. Candidato y reversión locales, no instalados remotamente.
+
+
 ## AVZ-DES-02A — avance parcial local
 
 Ver [contrato parcial y pendientes](AVZ-DES-02A-contrato.md). Se preparó una proyección pura de diferencias y asociación de chofer en borrador, y una primitiva SQL privada WIP de identificadores de ticket con pruebas concurrentes sintéticas. No hay cierre transaccional, autorización de salida, API pública, integración visual ni validación de chofer en servidor. Los límites actuales siguen rechazando excesos. No instalar el candidato WIP; coordinar el contrato visual con Claude y completar las protecciones descritas antes de su uso.

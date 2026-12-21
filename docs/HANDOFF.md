@@ -1,5 +1,18 @@
 # Continuidad por frente
 
+## Checkpoint local 21/12/2026 — AVZ-T2-12, lectura única de densidades y favicon (rama `claude/avz-t2-12-densities-20261221`, sin publicar)
+
+Parte de `62f0fb4`. Sin cambios en funciones Edge, SQL, permisos, SharePoint ni en los contratos de Codex; sin cargas contra servicios reales. Origen del diagnóstico: logs del 21/12 (p07 v18 recibía ≈530 lecturas por carga, la mitad desde `f2-order-limits`, lanzada por cada pedido recibido).
+
+- **`usePurchaseDensities`** consulta una vez, cuando termina la carga de pedidos (`ordersBusy` en falso), y solo los pedidos aún no resueltos; un pedido tardío pide únicamente el nuevo. No hay solicitudes solapadas por jornada y pedido.
+- **`purchaseDensityLoader.ts`** (nuevo, sin React ni Supabase): lotes de 40, lee `failed` de `f2-order-limits` y reintenta una sola vez solo esos pedidos; espera `Retry-After` si llega (no insiste si pide más de 60 s) y 3 s si no. Los resueltos se aplican sin esperar el reintento de los demás.
+- **Estados por línea** (`status(orderId, línea)`): válida, ambigua, no disponible en origen, pendiente y fallida. Un fallo temporal no se toma por ausencia de densidad: la línea sigue sin `purchase_densities` y, por tanto, bloqueada. `retryFailed()` repite solo los fallidos (acción explícita; aún sin botón).
+- **Jornada:** el estado lleva la jornada y su generación; una respuesta tardía de otra jornada no se aplica ni se lee.
+- **Favicon:** `favicon.svg` se emite desde `vite.f2-live.config.ts` (el build usa `publicDir:false`) y se enlaza en `f2-live.html`; archivo del mismo origen, compatible con `default-src 'self'`.
+- **Pruebas:** `f2PurchaseDensities.qa.mjs` (nueva) y las regresiones `f2SelectiveOrderTransport`, `f2LoaderThrottle`, `f2TrailerSync`, `f2WeighingFlow`, `f2Operations`, `f2DaySupply` y `f2LiveContinuity` conformes; `tsc` acotado sin errores; `npm run build:f2-live` correcto con `favicon.svg` en `dist/f2-live`.
+- **Reducción estimada por carga de la jornada 01/12:** `f2-order-limits` de ≈205 a ≈3 invocaciones; lecturas servidor a servidor a p07 de ≈265 a ≈116 (−56 %); total a p07 de ≈530 a ≈385 (−27 %). Estimación desde los logs; falta medirla en una carga real tras publicar.
+- **Pendiente:** publicación (autorización aparte), medición real y, si se quiere, un botón o aviso visible para `retryFailed` y para el estado «fallida».
+
 ## Checkpoint 18/12/2026, grilla y asignación T2 (Lima) — estado vigente
 
 - **Estado:** implementado y validado con datos sintéticos en la rama `codex/f56a4-operational-boundary-20261212`. **No publicado**: producción de evaluación sigue en `8589575` con la función v18 (sección siguiente).

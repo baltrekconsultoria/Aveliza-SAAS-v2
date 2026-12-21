@@ -6,7 +6,8 @@ import type {TicketDetail} from './DispatchLists';
  * Nothing here is stored: every document is rebuilt from captures, lists, load closures and returns.
  */
 export const INTERNAL_NOTICE='Documento interno de evaluación · sin validez fiscal · no autoriza la salida';
-export type DocCapture=EvaluationCapture&{bird?:string;units?:number};
+/** `unitsSource` solo existe si la pantalla de pesaje lo informa; hoy no se persiste y las aves quedan «sin proc.». */
+export type DocCapture=EvaluationCapture&{bird?:string;units?:number;unitsSource?:'registered'|'calculated'};
 /** Vehicle and driver as known today. The T2 masters (future) fill the same shape without changing the documents. */
 export type VehicleInfo={plate?:string|null;driver?:string|null;vehicleId?:string|null};
 export type DeliverySlot={position:number;order:string};
@@ -28,23 +29,38 @@ export const DISPATCH_MODULE='M1';
 /** Correlativo de seis dígitos del ticket. Provisional: sale del número de la lista hasta definir el mecanismo definitivo. */
 export function provisionalCorrelative(code:string){const n=/(\d+)$/.exec(code);return n?String(Number(n[1])).padStart(6,'0'):'000000';}
 /**
- * Categoría de precio (VIVO, VIVO 1, 2, 3), vinculada al proveedor y lote de origen. Solo se nombra lo verificado:
- * un entero positivo se escribe «VIVO n»; 0 y otros valores quedan con su número y el nombre por confirmar; sin dato, pendiente.
+ * Categoría de precio, tal como llega del origen: se muestra el código original. No se interpreta como «VIVO n» mientras
+ * no exista una homologación verificada (VIVO, VIVO 1, 2 y 3 son categorías ligadas a proveedor y lote).
  */
-export function priceCategoryLabel(category:number|null|undefined):{label:string;known:boolean}{
+export function categoryCode(category:number|null|undefined):{label:string;known:boolean}{
  if(category===undefined||category===null||!Number.isInteger(category)||category<0)return {label:'Categoría pendiente',known:false};
- return category>=1?{label:'VIVO '+category,known:true}:{label:'Categoría '+category+' (nombre por confirmar)',known:true};
+ return {label:'Categoría '+category,known:true};
+}
+
+/** Procedencia de las aves de una pesada: registradas, calculadas o desconocidas (sin dato o sin fuente acreditada). */
+export type UnitsState='registrada'|'calculada'|'desconocida';
+export function unitsState(c:DocCapture):UnitsState{
+ if(!c.units)return 'desconocida';
+ return c.unitsSource==='registered'?'registrada':c.unitsSource==='calculated'?'calculada':'desconocida';
+}
+/** Texto de aves de un grupo: lo registrado, lo calculado («calc.») y lo de procedencia desconocida («sin proc.», «?» si no hay dato). */
+export function unitsSummary(items:readonly DocCapture[]):string{
+ const total=(state:UnitsState,only?:boolean)=>items.filter(c=>unitsState(c)===state&&(only===undefined||!!c.units===only)).reduce((n,c)=>n+(c.units??0),0);
+ const parts:string[]=[],reg=total('registrada'),calc=total('calculada'),unk=total('desconocida',true);
+ if(reg)parts.push(String(reg));if(calc)parts.push(calc+' calc.');if(unk)parts.push(unk+' sin proc.');
+ if(items.some(c=>!c.units))parts.push('?');
+ return parts.join(' + ');
 }
 
 export const customerOf=(c:EvaluationCapture)=>c.customer?.trim()||c.assignmentLabel;
 
-/** What the app cannot tell yet. Listed on the document instead of guessing. */
+/** Lo que la aplicación todavía no puede acreditar. Se lista en el documento en lugar de suponerlo. */
 export function pendingData(items:readonly DocCapture[],info:(c:EvaluationCapture)=>TicketDetail,vehicle?:VehicleInfo):string[]{
- const some=(f:(c:DocCapture)=>unknown)=>items.some(c=>f(c));
  const out:string[]=[];
- if(!vehicle?.plate&&!some(c=>info(c).plate))out.push('placa');
- if(!vehicle?.driver&&!some(c=>info(c).driver))out.push('chofer');
- if(items.length&&!items.every(c=>c.units))out.push('aves');
+ if(!vehicle?.plate)out.push('placa');
+ if(!vehicle?.driver)out.push('chofer');
+ if(items.length&&items.some(c=>!c.units))out.push('aves');
+ else if(items.length&&items.some(c=>unitsState(c)==='desconocida'))out.push('procedencia de aves');
  if(items.length&&!items.every(c=>info(c).category!==undefined&&info(c).category!==null))out.push('categoría de precio');
  if(items.length&&!items.every(c=>c.originLabel))out.push('origen');
  return out;

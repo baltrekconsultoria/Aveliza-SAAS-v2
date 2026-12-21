@@ -23,7 +23,9 @@ assert.deepEqual(groups.map(g=>[g.customer,g.position,g.orders.join(',')]),[['CL
 assert.equal(groups[1].items.length,2);
 assert.deepEqual(deliveryGroups([captures[0],captures[3]],slot).map(g=>g.customer),['CLIENTE B','CLIENTE C']);
 assert.deepEqual(pendingData(captures.slice(0,3),()=>({})),['placa','chofer','aves','categoría de precio','origen']);
-assert.deepEqual(pendingData([captures[1]],()=>({category:2,driver:'D',plate:'P'})),[]);
+assert.deepEqual(pendingData([{...captures[1],unitsSource:'registered'}],()=>({category:2}),{plate:'P',driver:'D'}),[]);
+assert.deepEqual(pendingData([captures[1]],()=>({category:2}),{plate:'P',driver:'D'}),['procedencia de aves'],'aves sin fuente acreditada');
+assert.deepEqual(pendingData([{...captures[1],unitsSource:'registered'}],()=>({category:2,plate:'T1',driver:'T1'})),['placa','chofer'],'la placa y el chofer de la ruta T1 no cuentan');
 assert.deepEqual(pendingData(captures.slice(0,1),()=>({}),{plate:'ABC-123',driver:'Chofer Z'}).slice(0,2),['aves','categoría de precio']);
 
 // G1 · client document: internal notice, order column, pending data; nothing invented.
@@ -39,26 +41,34 @@ assert.deepEqual([...ticket.querySelectorAll('section thead tr:nth-child(2) th')
 for(const label of ['FECHA','HORA DE LLEGADA','HORA DE PESADO','HORA DE SALIDA','CONTROL DE BALANZA','MORTALIDAD REVISADO','FIRMA','AVE','CANT. E.','UND','TIPO J.','CANT.'])assert.ok(text().includes(label),label);
 assert.doesNotMatch(text(),/[Tt]ara|[Nn]eto/);assert.doesNotMatch(text(),/VENTA|F2Q-/);
 // AVZ-GUI-03B: M1 es el módulo de aves vivas; el número de seis dígitos es el correlativo (provisional); la placa va en el encabezado.
-assert.match(ticket.querySelector('[data-f2-module]').textContent,/^M1000001$/);assert.match(text(),/correlativo provisional/);
+assert.equal(ticket.querySelector('[data-f2-module]').textContent,'M1');assert.equal(ticket.querySelector('[data-f2-correlative]').textContent,'000001');assert.equal(ticket.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'provisional');assert.match(ticket.querySelector('[data-f2-ticket-id] th').textContent,/SEDE PEND\./);assert.match(text(),/sin identificador definitivo/);
 assert.equal(document.querySelector('[data-f2-plate]').textContent,'Placa pendiente');
 // Sin categoría verificada no se inventa VIVO: el bloque queda pendiente.
-assert.match(text(),/Categoría pendiente/);assert.doesNotMatch(text(),/VIVO/);assert.equal(ticket.querySelector('[data-f2-price-block]').getAttribute('data-f2-price-block'),'pending');
+assert.match(text(),/Categoría pendiente/);assert.doesNotMatch(text(),/VIVO \d/);assert.equal(ticket.querySelector('[data-f2-price-block]').getAttribute('data-f2-price-block'),'pending');
 assert.match(ticket.querySelector('.f2-ticket-block-envases').textContent,/ENVASES\s*12/);
-assert.deepEqual([...ticket.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['REDONDOS · POLLO|12|'],['C|12']]);
+assert.deepEqual([...ticket.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['REDONDOS · POLLO|12|?'],['C|12']]);
 
 assert.doesNotMatch(text(),/RUC|SUNAT|factura|S\/|precio total/i);
-await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(['c3']),returns:[],detail:()=>({plate:'ABC-123',driver:'Chofer Z',category:2})}));
-assert.match(text(),/Camión: ABC-123 · Chofer: Chofer Z/);assert.doesNotMatch(text(),/Pedido<|PED-002/);assert.match(text(),/Pesadas anuladas o repesadas: 12\.00 kg/);
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,annulled:new Set(['c3']),returns:[],vehicle:()=>({plate:'ABC-123',driver:'Chofer Z'}),detail:()=>({category:2,plate:'RUTA-T1',driver:'CHOFER-T1'})}));assert.doesNotMatch(text(),/RUTA-T1|CHOFER-T1/,'placa y chofer de la ruta T1 nunca se muestran');
+assert.equal(document.querySelector('[data-f2-plate]').textContent,'ABC-123');assert.match(text(),/Camión: .* · Chofer: Chofer Z/);assert.doesNotMatch(text(),/Pedido<|PED-002/);assert.match(text(),/Pesadas anuladas o repesadas: 12\.00 kg/);
 assert.match(text(),/Datos pendientes de registrar: aves, origen\./);
 
 // Categorías de precio verificadas (vienen del origen): un bloque por categoría y origen; 0 no se nombra sin confirmar.
-const catOf=c=>({category:{c1:1,c2:2,c3:null,c9:0}[c.id]??null,plate:'F2Q-833',driver:'Chofer Z'});
-await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,captureIds:['c1','c2','c3']},captures:[...captures.slice(0,3)],annulled:new Set(),returns:[],detail:catOf}));
+const catOf=c=>({category:{c1:1,c2:2,c3:null,c9:0}[c.id]??null});
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,captureIds:['c1','c2','c3']},captures:[...captures.slice(0,3)],annulled:new Set(),returns:[],detail:catOf,vehicle:()=>({plate:'F2Q-833',driver:'Chofer Z'})}));
 {const blocks=[...document.querySelectorAll('[data-f2-price-block]')].map(b=>[b.getAttribute('data-f2-price-block'),b.querySelector('.f2-ticket-block-name').textContent.split('REDONDOS')[0].trim()]);
- assert.deepEqual(blocks,[['known','VIVO 1'],['known','VIVO 2 · RT-1'],['pending','Categoría pendiente']]);
+ assert.deepEqual(blocks,[['code','Categoría 1'],['code','Categoría 2 · Ref. origen: RT-1'],['pending','Categoría pendiente']]);assert.doesNotMatch(text(),/VIVO \d/,'el código no se interpreta como VIVO n');assert.match(text(),/código original, sin homologar a VIVO/);assert.match(text(),/no lote acreditado/);
  assert.equal(document.querySelector('[data-f2-plate]').textContent,'F2Q-833');assert.match(text(),/Datos pendientes de registrar: aves, categoría de precio, origen\./);}
-const {priceCategoryLabel,provisionalCorrelative,DISPATCH_MODULE}=await server.ssrLoadModule('/src/f2Live/dispatchDocs.ts');
-assert.deepEqual([1,2,3,0,null,undefined,-1,1.5].map(v=>priceCategoryLabel(v).label),['VIVO 1','VIVO 2','VIVO 3','Categoría 0 (nombre por confirmar)','Categoría pendiente','Categoría pendiente','Categoría pendiente','Categoría pendiente']);
+const {categoryCode,unitsState,unitsSummary,provisionalCorrelative,DISPATCH_MODULE}=await server.ssrLoadModule('/src/f2Live/dispatchDocs.ts');
+assert.deepEqual([1,2,3,0,null,undefined,-1,1.5].map(v=>categoryCode(v).label),['Categoría 1','Categoría 2','Categoría 3','Categoría 0','Categoría pendiente','Categoría pendiente','Categoría pendiente','Categoría pendiente']);
+// Aves: registradas, calculadas y desconocidas se distinguen; lo desconocido no se suma como registrado.
+{const u=(id,units,unitsSource)=>({...captures[0],id,units,unitsSource});
+ assert.deepEqual([u('a',10,'registered'),u('b',5,'calculated'),u('c',3),u('d',undefined)].map(unitsState),['registrada','calculada','desconocida','desconocida']);
+ assert.equal(unitsSummary([u('a',10,'registered'),u('b',5,'calculated'),u('c',3),u('d',undefined)]),'10 + 5 calc. + 3 sin proc. + ?');
+ assert.equal(unitsSummary([u('a',10,'registered')]),'10');assert.equal(unitsSummary([]),'');}
+// Identificador compuesto entregado por el servidor: se muestra tal cual y el frontend no genera correlativos.
+await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,captureIds:['c1','c3']},captures,annulled:new Set(),returns:[],identifier:{site:'LIM',module:'M1',correlative:'000123'}}));
+{const row=document.querySelector('[data-f2-ticket-id]');assert.equal(row.getAttribute('data-f2-ticket-id'),'servidor');assert.deepEqual([...row.children].map(c=>c.textContent),['LIM','M1','000123']);assert.doesNotMatch(text(),/provisionales/);assert.match(text(),/identificador del servidor/);}
 assert.equal(provisionalCorrelative('TKT-20261201-07'),'000007');assert.equal(DISPATCH_MODULE,'M1');
 
 // Varios tickets de un cliente con selección explícita; una pesada nunca queda en dos tickets.
@@ -101,7 +111,7 @@ await render(React.createElement(TicketSheet,{day:'2026-12-01',list,captures,ann
 assert.equal(document.querySelector('.f2-ticket-zone'),null);
 // Pesada con ave y unidades: el resumen por ave muestra envases y unidades, sin neto.
 await render(React.createElement(TicketSheet,{day:'2026-12-01',list:{...list,customer:'CLIENTE A',captureIds:['c2']},captures,annulled:new Set(),returns:[]}));
-assert.deepEqual([...document.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['M7|4|28'],['C|4']]);
+assert.deepEqual([...document.querySelectorAll('.f2-ticket-summary table')].map(t=>[...t.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))),[['M7|4|28 sin proc.'],['C|4']]);
 assert.match(text(),/M7/);
 
 // G2 · truck sheet: delivery order, subtotals, totals, returns, vehicle fields, open vs closed load.
@@ -111,7 +121,7 @@ await render(React.createElement(TruckDispatchSheet,{day:'2026-12-01',trailer:'F
 const body=text();
 assert.match(body,/HOJA DE DESPACHO POR CAMIÓN/);assert.match(body,new RegExp(INTERNAL_NOTICE));assert.match(body,/Carga abierta · vista previa sin cerrar/);
 assert.ok(body.indexOf('1ª entrega · CLIENTE A')>=0&&body.indexOf('1ª entrega · CLIENTE A')<body.indexOf('2ª entrega · CLIENTE B'));
-assert.match(body,/Pedido PED-001/);assert.match(body,/Total camión: 2 cliente\(s\) · 16 jabas · bruto 102\.00 · tara 24\.00 · neto 78\.00 kg · aves 28/);
+assert.match(body,/Pedido PED-001/);assert.match(body,/Total camión: 2 cliente\(s\) · 16 jabas · bruto 102\.00 · tara 24\.00 · neto 78\.00 kg · aves 28 sin proc\. \+ \?/);
 assert.doesNotMatch(body,/CLIENTE C/);assert.match(body,/Devolución de CLIENTE A: 1 jabas · neto 7\.50 kg · Rechazo/);
 assert.match(body,/Placa: __________ · Chofer: __________/);assert.match(body,/Datos pendientes de registrar: placa, chofer, aves, categoría de precio, origen\./);
 assert.match(body,/Pesador \(autorización de salida pendiente\)/);

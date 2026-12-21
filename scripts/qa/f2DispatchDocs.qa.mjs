@@ -6,7 +6,7 @@ for(const key of ['window','document','navigator','HTMLElement','Element','Node'
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const React=await import('react'),{createRoot}=await import('react-dom/client');
 const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
-const {TicketSheet}=await server.ssrLoadModule('/src/f2Live/DispatchLists.tsx');
+const {TicketSheet,DispatchLists}=await server.ssrLoadModule('/src/f2Live/DispatchLists.tsx');
 const {TruckDispatchSheet,TruckSheetPanel}=await server.ssrLoadModule('/src/f2Live/TruckDispatchSheet.tsx');
 const {deliveryGroups,pendingData,INTERNAL_NOTICE}=await server.ssrLoadModule('/src/f2Live/dispatchDocs.ts');
 const {act}=React,root=createRoot(document.getElementById('root'));
@@ -58,4 +58,18 @@ assert.equal(document.querySelector('[data-f2-truck-sheet]'),null);
 await act(async()=>[...document.querySelectorAll('button')].find(b=>/Ver hoja de despacho de Ficticio 1/.test(b.textContent)).click());
 assert.equal(document.querySelectorAll('[data-f2-truck-sheet]').length,2);assert.ok(document.querySelector('body > [data-f2-print][data-f2-print-wide]'));
 assert.ok([...document.querySelectorAll('button')].some(b=>/Imprimir hoja de Ficticio 1/.test(b.textContent)));
+
+// Printing: with a ticket and a truck sheet open together, each Imprimir marks only its own copy.
+let printed=[];dom.window.print=()=>{printed.push([...document.querySelectorAll('[data-f2-printing]')].map(e=>e.getAttribute('data-f2-print')));};
+await render(React.createElement('div',null,
+ React.createElement(DispatchLists,{day:'2026-12-01',captures:truckCaptures,annulled:new Set(),lists:[list],onClose:()=>{},returns:[]}),
+ React.createElement(TruckSheetPanel,{day:'2026-12-01',trailer:'Ficticio 1',captures,annulled:new Set(),returns:[],context})));
+document.querySelectorAll('details').forEach(d=>{d.open=true;});
+const press=async re=>act(async()=>[...document.querySelectorAll('button')].find(b=>re.test(b.textContent)).click());
+await press(/^Ver ticket TKT-20261201-01/);await press(/Ver hoja de despacho de Ficticio 1/);
+assert.deepEqual([...document.querySelectorAll('body > [data-f2-print]')].map(e=>e.getAttribute('data-f2-print')).sort(),['TKT-20261201-01','camion:Ficticio 1']);
+await press(/^Imprimir ticket/);assert.deepEqual(printed.at(-1),['TKT-20261201-01']);
+await press(/^Imprimir hoja de Ficticio 1/);assert.deepEqual(printed.at(-1),['camion:Ficticio 1']);
+assert.equal(document.querySelectorAll('[data-f2-printing]').length,1);
+dom.window.dispatchEvent(new dom.window.Event('afterprint'));assert.equal(document.querySelectorAll('[data-f2-printing]').length,0);
 await act(async()=>root.unmount());await server.close();dom.window.close();console.log('F2_DISPATCH_DOCS_PASS: client document and truck sheet derive from existing records, keep delivery order and mark missing data');

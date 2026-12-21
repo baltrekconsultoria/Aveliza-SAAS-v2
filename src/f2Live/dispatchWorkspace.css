@@ -181,8 +181,8 @@
 .warehouse-t2-qa .f2-sales-demand-grid button.f2-grid-save:enabled { color: #fff; background: #1d4ed8; }
 .warehouse-t2-qa .f2-sales-demand-grid button.f2-grid-save:disabled { color: #475569; background: #e2e8f0; }
 
-/* Al imprimir sale unicamente la copia del ticket abierto. */
+/* Al imprimir sale unicamente el documento marcado con data-f2-printing (ver printDocument). */
 [data-f2-print] { display: none; }
-@media print { body:has(> [data-f2-print]) > :not([data-f2-print]) { display: none !important; } [data-f2-print] { display: block; width: 76mm; color: #000; background: #fff; } }
+@media print { body:has(> [data-f2-printing]) > :not([data-f2-printing]) { display: none !important; } [data-f2-printing] { display: block; width: 76mm; color: #000; background: #fff; } }
 /* La hoja por camion es de ancho completo (A4); el ticket por cliente conserva 76 mm. */
-@media print { [data-f2-print][data-f2-print-wide] { width: auto; font-size: 11px; } }
+@media print { [data-f2-printing][data-f2-print-wide] { width: auto; font-size: 11px; } }

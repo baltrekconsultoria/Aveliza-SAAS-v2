@@ -12,6 +12,17 @@ export type VehicleInfo={plate?:string|null;driver?:string|null;vehicleId?:strin
 export type DeliverySlot={position:number;order:string};
 export type DeliveryGroup={position:number|null;customer:string;orders:string[];items:DocCapture[]};
 
+/**
+ * Prints one document only. Every printable copy lives in <body> under [data-f2-print=key]; the print CSS shows the one marked here.
+ * The mark is removed when printing ends, so a later Ctrl+P prints the page normally.
+ */
+export function printDocument(key:string){
+ const copies=[...document.querySelectorAll('[data-f2-print]')];
+ copies.forEach(e=>e.toggleAttribute('data-f2-printing',e.getAttribute('data-f2-print')===key));
+ window.addEventListener('afterprint',()=>copies.forEach(e=>e.removeAttribute('data-f2-printing')),{once:true});
+ window.print();
+}
+
 export const customerOf=(c:EvaluationCapture)=>c.customer?.trim()||c.assignmentLabel;
 
 /** What the app cannot tell yet. Listed on the document instead of guessing. */

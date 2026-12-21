@@ -4,7 +4,7 @@ import './dispatchWorkspace.css';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {TicketDetail} from './DispatchLists';
 import type {LoadClosure,ReturnRecord} from './operationRecords';
-import {INTERNAL_NOTICE,deliveryGroups,pendingData,productOf,sumOf,tareOf,type DeliverySlot,type DocCapture,type VehicleInfo} from './dispatchDocs';
+import {INTERNAL_NOTICE,deliveryGroups,pendingData,printDocument,productOf,sumOf,tareOf,type DeliverySlot,type DocCapture,type VehicleInfo} from './dispatchDocs';
 
 const blank='__________';
 const kg=(n:number)=>n.toFixed(2);
@@ -54,6 +54,6 @@ export function TruckSheetPanel(p:{day:string;trailer:string;captures:readonly E
  const [open,setOpen]=useState(false);
  return <span className="inline-flex flex-wrap items-center gap-2">
   <button type="button" className={button} aria-expanded={open} onClick={()=>setOpen(x=>!x)}>{open?'Ocultar hoja de despacho de ':'Ver hoja de despacho de '}{p.trailer}</button>
-  {open&&<><button type="button" className={button} onClick={()=>window.print()}>Imprimir hoja de {p.trailer}</button><span className="basis-full"><TruckDispatchSheet {...p}/></span>{createPortal(<div data-f2-print data-f2-print-wide><TruckDispatchSheet {...p}/></div>,document.body)}</>}
+  {open&&<><button type="button" className={button} onClick={()=>printDocument('camion:'+p.trailer)}>Imprimir hoja de {p.trailer}</button><span className="basis-full"><TruckDispatchSheet {...p}/></span>{createPortal(<div data-f2-print={'camion:'+p.trailer} data-f2-print-wide><TruckDispatchSheet {...p}/></div>,document.body)}</>}
  </span>;
 }

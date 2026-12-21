@@ -184,3 +184,5 @@
 /* Al imprimir sale unicamente la copia del ticket abierto. */
 [data-f2-print] { display: none; }
 @media print { body:has(> [data-f2-print]) > :not([data-f2-print]) { display: none !important; } [data-f2-print] { display: block; width: 76mm; color: #000; background: #fff; } }
+/* La hoja por camion es de ancho completo (A4); el ticket por cliente conserva 76 mm. */
+@media print { [data-f2-print][data-f2-print-wide] { width: auto; font-size: 11px; } }

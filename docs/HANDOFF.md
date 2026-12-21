@@ -1,5 +1,17 @@
 # Continuidad por frente
 
+## Checkpoint local 21/12/2026 — AVZ-GUI-01 y AVZ-GUI-02 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+Parte de `62f0fb4` (código funcional `deb09d5`); worktree `Aveliza-AVZ-GUI-01-02`. Sin cambios en Supabase, Vercel, SharePoint, permisos, hardware ni inventario, y sin tocar los contratos de asignación, confirmación, capturas ni maestros de Codex. No se fusiona ni se publica.
+
+- **GUI-01, documento por cliente:** `TicketSheet` conserva su formato e impresión de 76 mm y añade el aviso «Documento interno de evaluación · sin validez fiscal · no autoriza la salida», la columna Pedido (referencia del pedido de la asignación) y «Datos pendientes de registrar» con lo que falta (placa, chofer, aves, categoría de precio, origen).
+- **GUI-02, hoja por camión:** nuevo `TruckDispatchSheet` (en el panel «Cierre de carga y devoluciones», vista previa antes del cierre y hoja de la carga cerrada después). Clientes en el orden de entrega del tablero, pedido, producto, envase, jabas, aves, bruto, tara y neto con subtotales, resúmenes, total del camión, devoluciones, datos pendientes y firmas (la autorización de salida del Supervisor Logístico queda como pendiente). Impresión de ancho completo.
+- **Reutilizado:** `TicketSheet`/`DispatchLists`, `LoadClosurePanel` y sus registros (`loadClosures`, `returns`), `detail` de la ruta T1, flota compartida (`useFleetVehicles`) y el mecanismo de impresión `data-f2-print`. `WarehouseT2DispatchSheet` es una malla QA de redistribución por proveedor M/H y no sirve como hoja imprimible; no se tocó. Nada se persiste: los documentos se derivan de lo guardado.
+- **Vehículo y chofer:** forma `VehicleInfo {plate, driver, vehicleId}` en `dispatchDocs.ts`; hoy la placa sale de la flota compartida o de la ruta T1 y el chofer de la ruta. Los maestros T2 solo tienen que rellenar `vehicle(trailer)` de `TruckSheetContext`.
+- **Pruebas (21/12):** `tsc` acotado sin errores; `f2DispatchDocs.qa.mjs` (nuevo), `f2Operations`, `f2WeighingFlow`, `f2LiveWeighingLists` y `f2InventoryBalance` conformes. Evidencia visual con datos ficticios en `docs/evidence/avz-gui-01-02/`.
+- **Límites:** no se validó con datos reales de una jornada con pesadas (la 01/12 no tiene); no hay compilación ni publicación; la hoja no muestra anuladas porque el panel recibe solo las pesadas válidas; si se abren a la vez un ticket y una hoja, imprimir saca ambos.
+- **Pendiente de integración:** adaptador al contrato de Pesadas (PES-02C) y a los maestros de camión y chofer (MAE-01A) cuando Codex los cierre; definiciones funcionales de Roberto antes de G3 y G4 (campos, numeración, quién autoriza la salida).
+
 ## Checkpoint 18/12/2026, grilla y asignación T2 (Lima) — estado vigente
 
 - **Estado:** implementado y validado con datos sintéticos en la rama `codex/f56a4-operational-boundary-20261212`. **No publicado**: producción de evaluación sigue en `8589575` con la función v18 (sección siguiente).

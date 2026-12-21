@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-DES-02A — avance parcial local
+
+Ver [contrato parcial y pendientes](AVZ-DES-02A-contrato.md). Se preparó una proyección pura de diferencias y asociación de chofer en borrador, y una primitiva SQL privada WIP de identificadores de ticket con pruebas concurrentes sintéticas. No hay cierre transaccional, autorización de salida, API pública, integración visual ni validación de chofer en servidor. Los límites actuales siguen rechazando excesos. No instalar el candidato WIP; coordinar el contrato visual con Claude y completar las protecciones descritas antes de su uso.
+
+
 ## AVZ-PES-MAE-03 — preparación local
 
 Preparación sobre 80ebab5 en `codex/avz-pes-01`: ver [contrato, compatibilidad, orden de instalación, reversión y QA](AVZ-PES-MAE-03-integracion.md). La categoría y el lote no están garantizados históricamente; el ticket actual puede confundir chofer/placa T1 con reparto T2. MAE cambia el lookup de vehículos de T2-11 y puede rechazar nuevas referencias T1 del frontend publicado. Su rollback se bloquea si hay maestros o referencias T2 en sesión, historia o recibos. No se modificó código, SQL ni servicios; no se fijó el chofer. Pendientes: coordinar con Claude las fuentes y el contrato de ticket, decidir chofer y acordar ventana/QA autorizado.

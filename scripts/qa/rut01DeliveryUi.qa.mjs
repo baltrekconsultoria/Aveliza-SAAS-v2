@@ -1,0 +1,96 @@
+// AVZ-RUT-01: interfaz móvil (JSDOM) sobre el almacén en memoria: registro sin conexión, fotografías, recarga, conexión recuperada y rechazo.
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {createServer} from 'vite';
+const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost/'});
+for(const key of ['window','document','navigator','HTMLElement','Element','Node','Event','MouseEvent','HTMLInputElement','HTMLSelectElement','File','FileReader','Blob'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React;
+const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
+try{
+ const {DeliveryMobileApp}=await server.ssrLoadModule('/src/features/driverRepartoT2/mobile/DeliveryMobileApp.tsx'),{openMemoryStore}=await server.ssrLoadModule('/src/features/driverRepartoT2/mobile/store.ts'),{SimulatedDeliveryReceiver}=await server.ssrLoadModule('/src/features/driverRepartoT2/mobile/receiver.ts');
+ const A={id:'qa-driver-t2-001',name:'Chofer QA T2'},B={id:'qa-driver-t2-002',name:'Chofer QA B'},backing=new Map(),openStore=id=>Promise.resolve(openMemoryStore(id,backing)),receiver=new SimulatedDeliveryReceiver();
+ let root=createRoot(document.getElementById('root'));
+ const text=()=>document.body.textContent,tick=()=>act(async()=>{await new Promise(r=>setTimeout(r,20));});
+ const mount=async(owner,online)=>{await act(async()=>root.render(React.createElement(DeliveryMobileApp,{owner,openStore,transport:receiver.transportFor(owner.id),online})));await tick();};
+ const button=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===t);
+ const click=async el=>{assert.ok(el,'elemento no encontrado');await act(async()=>el.click());await tick();};
+ const setInput=async(label,value)=>{const el=document.querySelector('[aria-label="'+label+'"]');assert.ok(el,label);const proto=el.tagName==='SELECT'?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
+ const attach=async n=>{const input=document.querySelector('[aria-label="Tomar fotografía"]'),files=Array.from({length:n},(_,i)=>new dom.window.File([new Uint8Array([255,216,255,i,1,2,3,4])],'foto'+i+'.jpg',{type:'image/jpeg'}));Object.defineProperty(input,'files',{value:files,configurable:true});await act(async()=>{input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});await tick();};
+ const save=()=>click(document.querySelector('[data-f2-save]'));
+ const stop=id=>click(document.querySelector('[data-f2-stop="'+id+'"]'));
+
+ // Sin conexión: la ruta y los clientes se ven, el estado lo dice y no se puede sincronizar.
+ await mount(A,false);
+ assert.match(text(),/Mi reparto · Chofer QA T2/);assert.equal(document.querySelector('[data-f2-connectivity]').getAttribute('data-f2-connectivity'),'offline');assert.match(text(),/Sin conexión/);
+ assert.equal(document.querySelectorAll('[data-f2-stop]').length,3);assert.match(text(),/Cliente QA Centro/);assert.match(text(),/Sin registrar/);
+ assert.equal(document.querySelector('[data-f2-sync]').disabled,true);
+
+ // Entrega completa (cantidad programada, solo lectura).
+ await stop('qa-stop-t2-002');await click(button('Entrega'));
+ await save();assert.match(document.querySelector('[data-f2-error]').textContent,/Elija la operación y el producto/);
+ await setInput('Producto','qa-sales-line-t2-002');
+ assert.equal(document.querySelector('[aria-label="Cantidad"]').value,'24');assert.equal(document.querySelector('[aria-label="Cantidad"]').readOnly,true);
+ await setInput('Kg','61,5');await setInput('Aves','48');await setInput('Jabas','8');
+ await save();assert.match(text(),/Guardado en el dispositivo sin conexión; quedó pendiente de sincronizar/);
+ assert.match(text(),/entregado 24/);assert.match(text(),/en el camión 0/);
+
+ // Rechazo: sin fotografía no se guarda; con fotografía queda pendiente.
+ await click(button('Entrega'));await setInput('Producto','qa-sales-line-t2-003');await click(button('Rechazo'));
+ assert.equal(document.querySelector('[aria-label="Cantidad"]'),null,'un rechazo no entrega nada');
+ await setInput('Motivo','Producto fuera de especificación');await save();assert.match(document.querySelector('[data-f2-error]').textContent,/rechazo requiere al menos una fotografía/);
+ await attach(2);assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,2);
+ await click(document.querySelector('[aria-label="Quitar fotografía 2"]'));assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,1);
+ await save();assert.match(text(),/quedó pendiente/);
+
+ // Devolución con fotografía y motivo, y recolocación.
+ await click(button('Devolución'));await setInput('Producto','qa-sales-line-t2-002');
+ await setInput('Cantidad','4');await setInput('Motivo','Jaba mojada');await save();assert.match(document.querySelector('[data-f2-error]').textContent,/devolución requiere al menos una fotografía/);
+ const source=[...document.querySelectorAll('[aria-label="Entrega de origen"] option')].find(o=>o.value);await setInput('Entrega de origen',source.value);await attach(1);await save();assert.match(text(),/quedó pendiente/);
+ await click(button('Recolocación'));await setInput('Producto','qa-sales-line-t2-002');await setInput('Cantidad','2');await setInput('Cliente receptor','qa-customer-t2-003');await setInput('Motivo','Pedido adicional del cliente sur');await save();assert.match(text(),/quedó pendiente/);
+ assert.match(text(),/devuelto 4/);assert.match(text(),/recolocado 2/);assert.match(text(),/en el camión 2/);
+ await click(button('← Ruta'));assert.match(document.querySelector('[data-f2-stop="qa-stop-t2-002"]').textContent,/Entregado · con devolución/);
+ assert.match(document.querySelector('[data-f2-pending-count]').textContent,/4 pendiente\(s\)/);
+
+ // Operaciones: estados, hora del dispositivo, fotografías visibles.
+ await click(button('Operaciones (4)'));
+ const cards=[...document.querySelectorAll('[data-f2-op]')];assert.equal(cards.length,4);assert.ok(cards.every(c=>c.getAttribute('data-f2-state')==='pending'));assert.ok(cards.every(c=>/Hora del dispositivo/.test(c.textContent)));
+ assert.equal(document.querySelectorAll('[data-f2-photos] img').length,2,'las fotografías pendientes se ven');
+ const ids=cards.map(c=>c.getAttribute('data-f2-op'));assert.equal(new Set(ids).size,4);
+
+ // Cerrar y volver a abrir: se desmonta toda la aplicación y se monta de nuevo sobre el mismo almacén.
+ await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
+ await mount(A,false);await click(button('Operaciones (4)'));
+ assert.deepEqual([...document.querySelectorAll('[data-f2-op]')].map(c=>c.getAttribute('data-f2-op')).sort(),[...ids].sort(),'las operaciones sobreviven');
+ assert.equal(document.querySelectorAll('[data-f2-photos] img').length,2,'las fotografías sobreviven');
+
+ // Otro usuario: ni ve ni mezcla.
+ await mount(B,false);assert.match(text(),/Mi reparto · Chofer QA B/);assert.match(text(),/Operaciones \(0\)/);assert.match(text(),/0 pendiente\(s\)/);
+ await mount(A,false);assert.match(text(),/Operaciones \(4\)/);
+
+ // Recupera la conexión: sincroniza solo; la fotografía local se libera; los estados cambian.
+ receiver.rejectIf=e=>e.kind==='RELOCATION'?'Cliente receptor sin crédito (simulado)':null;
+ await mount(A,true);
+ await tick();await tick(); // al recuperar la conexión se sincroniza solo
+ assert.match(text(),/Sincronizadas 3 · rechazadas 1/);
+ await click(button('Operaciones (4)'));
+ const states=Object.fromEntries([...document.querySelectorAll('[data-f2-op]')].map(c=>[c.textContent.split(' ')[0].replace(/\W/g,''),c.getAttribute('data-f2-state')]));
+ assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,3);assert.equal(document.querySelectorAll('[data-f2-state="rejected"]').length,1);
+ assert.match(document.querySelector('[data-f2-rejection]').textContent,/sin crédito/);assert.equal(document.querySelectorAll('[data-f2-photos] img').length,0);assert.match(text(),/ya no se guardan en el dispositivo/);
+ assert.equal(receiver.receivedFor(A.id).length,3);assert.match(document.querySelector('[data-f2-pending-count]').textContent,/0 pendiente\(s\) · 1 rechazada\(s\)/);
+ void states;
+
+ // Rechazo: el saldo local ya no cuenta la recolocación; reintento con el motivo resuelto.
+ await click(button('Ruta'));await stop('qa-stop-t2-002');assert.match(text(),/recolocado 0/);
+ receiver.rejectIf=null;await click(button('Operaciones (4)'));await click(document.querySelector('[data-f2-retry]'));
+ assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);await click(button('Sincronizar (1)'));
+ assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,4);assert.equal(receiver.receivedFor(A.id).length,4);
+
+ // Conexión que se pierde a mitad: queda pendiente con el motivo y se reintenta sin duplicar.
+ await click(button('Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await setInput('Cantidad','10');await click(button('Parcial'));await setInput('Cantidad','10');await setInput('Motivo','Cliente recibió menos');
+ receiver.loseResponses=1;await save();await tick();
+ await click(button('Operaciones (5)'));assert.match(text(),/Último intento: Se perdió la respuesta del servidor/);assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);
+ await click(button('Sincronizar (1)'));assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,5);assert.equal(receiver.receivedFor(A.id).length,5,'sin duplicados');
+ await act(async()=>root.unmount());
+ console.log('F2_RUT01_DELIVERY_UI_PASS: mobile route, offline registration with photos, reopen, per-user view, reconnect sync, rejection and retry');
+}finally{await server.close();}

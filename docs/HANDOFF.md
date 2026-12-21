@@ -39,7 +39,11 @@
 
 **Certificado definitivo:** `deb09d5`, CI 50394358565, cuatro trabajos conformes. SQL pendiente de aprobación: `supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.sql` en `deb09d5`. Instalar y publicar en una misma ventana sin usuarios operando.
 
-#### Retomar aquí: instalación coordinada preparada, sin ejecutar (aprobación pendiente)
+#### Retomar aquí: AVZ-T2-11 INSTALADO Y PUBLICADO el 21/12; falta el QA autenticado (inicio de sesión del usuario)
+
+**Ejecutado el 21/12 (autorizado):** SQL de `deb09d5` (SHA-256 `5c107a28…ddf9aa`) instalado sin líneas de comentario, en una transacción sin error. Verificado: las 14 funciones coinciden con el archivo (las cuatro con comentarios internos, contra la versión sin ellos), columnas `divisor` y `densities`, disparador `f2_eval_z_truck_confirmation`, propietarios y permisos según el candidato, instalador con `set` e `inherit` falsos, sin `create` en `public`, sesión de evaluación en revisión 12 con la misma huella. Frontend de `deb09d5` publicado: `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (alias `avelizafase2.vercel.app`), verificado contra el manifiesto, `VITE_F2_TRUCK_CONFIRM` apagado. `f2-order-limits` v2 sin cambios. **Versión anterior para recuperar:** `dpl_3prJjyMX7eJfUdkNRkUPGe6UKJnk` (`8589575`) más la reversión SQL.
+
+**Histórico de la preparación (ya ejecutada):**
 
 **Huellas SHA-256 (copia local):** candidato `5c107a288867a4f882a3e0c70bbde8ead374840a217bc7eb7141be001cddf9aa`; reversión `dbbf31b755fb71f373c441d8922960ff827ff70d6809929a29d6095df14b8bcb`.
 

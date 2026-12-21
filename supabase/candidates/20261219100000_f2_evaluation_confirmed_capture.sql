@@ -2,6 +2,12 @@
 -- Additive evaluation guard. Requires 20261216250000 and 20261218100000.
 -- Existing historical captures are retained; no grants, productive movements or remote changes.
 begin;
+do $$begin
+ if to_regprocedure('f2_eval_private.confirmed_trucks(jsonb)') is null
+  or not exists(select 1 from pg_catalog.pg_trigger where tgrelid='f2_eval_private.session_current'::regclass and tgname='f2_eval_z_truck_confirmation' and not tgisinternal and tgenabled in ('O','A')) then
+  raise exception 'F2_CAPTURE_PREREQUISITE';
+ end if;
+end$$;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 set role f2_eval_executor;
 create function f2_eval_private.confirmed_capture_guard() returns trigger

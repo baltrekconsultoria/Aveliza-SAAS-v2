@@ -17,6 +17,7 @@ async function writerFirst(name,sql,fallback=false){
  assert.match(result,/EVAL_CAPTURE_DENIED/,name);console.log(name+': '+result);
 }
 await writerFirst('SITE_EXPLICIT_UPDATE',"update public.site_users set site_id='"+sb+"' where profile_id='"+a+"'");
+await writerFirst('SITE_EXPLICIT_DEACTIVATE',"update public.sites set is_active=false where id='"+sa+"'");
 await writerFirst('SITE_FALLBACK_TO_EXPLICIT',"insert into public.site_users(profile_id,site_id) values('"+a+"','"+sb+"')",true);
 await writerFirst('SITE_FALLBACK_ACTIVE_SET',"update public.sites set is_active=true where id='"+sb+"'",true);
 await prepare();
@@ -27,7 +28,21 @@ console.log('SITE_UNRELATED_ACTOR: captura no esperó');
 await prepare();
 const first=run('begin;'+capture+';select pg_sleep(3);commit');
 await new Promise(r=>setTimeout(r,700));let changed=false;
-const second=run("update public.site_users set site_id='"+sb+"' where profile_id='"+a+"' returning 'UPDATED'").then(x=>{changed=true;return x});
-await new Promise(r=>setTimeout(r,500));assert.equal(changed,false,'cambio de sede espera la captura');assert.match(await first,/OK/);assert.match(await second,/UPDATED/);
-console.log('SITE_CAPTURE_FIRST: captura completó y actualización esperó');
+const second=run("update public.site_users set site_id='"+sb+"' where profile_id='"+a+"' returning 'UPDATED'").then(x=>{changed=true;return x},e=>{changed=true;return e.message});
+await new Promise(r=>setTimeout(r,500));assert.equal(changed,true,'el cambio debe pedir reintento sin esperar');assert.match(await second,/F2_SITE_RETRY/);assert.match(await first,/OK/);
+console.log('SITE_CAPTURE_FIRST: captura completó y cambio pide reintento');
+// Two administrative batches acquire the administrative mutex before any tuple locks.
+await prepare();let batch2Done=false;
+const batch1=run("begin;update public.site_users set site_id='"+sb+"' where profile_id='"+a+"';select pg_sleep(2);update public.site_users set site_id='"+sa+"' where profile_id='70000000-0000-4000-8000-000000000005';commit");
+await new Promise(r=>setTimeout(r,500));
+const batch2=run("begin;update public.site_users set site_id='"+sb+"' where profile_id='70000000-0000-4000-8000-000000000005';select pg_sleep(1);update public.site_users set site_id='"+sa+"' where profile_id='"+a+"';commit").then(x=>{batch2Done=true;return x});
+await new Promise(r=>setTimeout(r,500));assert.equal(batch2Done,false,'el segundo lote administrativo espera');
+await batch1;await batch2;console.log('SITE_ADMIN_BATCH_ORDER_PASS: lotes opuestos serializados');
+// A mixed site_users -> sites transaction cannot wait for a capture while holding its actor lock.
+await prepare();
+const mixed=run("begin;update public.site_users set site_id='"+sb+"' where profile_id='"+a+"';select pg_sleep(2);update public.sites set is_active=false where id='"+sb+"';commit").then(x=>x,e=>e.message);
+await new Promise(r=>setTimeout(r,500));const mixedCapture=run(capture);
+assert.match(await mixed,/F2_SITE_RETRY/);assert.match(await mixedCapture,/OK/);
+const unchanged=await run("select case when (select site_id from public.site_users where profile_id='"+a+"')='"+sa+"'::uuid and (select is_active from public.sites where id='"+sb+"') then 'UNCHANGED' else 'CHANGED' end");assert.equal(unchanged,'UNCHANGED','el lote rechazado no deja cambios parciales');
+console.log('SITE_MIXED_ORDER_PASS: cambio administrativo abortado de forma reintentable');
 await run("update public.site_users set site_id='"+sb+"' where profile_id='70000000-0000-4000-8000-000000000005';update public.sites set is_active=true; insert into public.site_users(profile_id,site_id) values('"+a+"','"+sa+"') on conflict(profile_id) do update set site_id=excluded.site_id");

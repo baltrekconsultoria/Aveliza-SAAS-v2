@@ -1,7 +1,9 @@
 -- Existing disposable T2 fixture; no real records.
 \set ON_ERROR_STOP on
-grant select on public.sites to authenticated; -- matches the site-candidate read grant
+grant select,update on public.sites to authenticated; -- matches the site-candidate read grant
 create function public.is_admin() returns boolean language sql stable as $$select auth.uid()='70000000-0000-4000-8000-000000000001'::uuid$$;
+\ir ../../supabase/candidates/20261219100000_f2_evaluation_confirmed_capture.sql
+\ir ../../supabase/candidates/20261221100000_f2_site_capture_lock.sql
 \ir ../../supabase/candidates/20261221110000_f2_independent_masters.sql
 insert into public.f2_vehicles(id,plate,capacity_crates,status) values
  ('90000000-0000-4000-8000-000000000001','T2-A',100,'active'),

@@ -16,6 +16,9 @@ begin
  loop
   -- The same authenticated actor and shared-session owner are revalidated inside the save transaction.
   me:=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid;
+  -- Lock existing authorization rows before rechecking; ordinary revocations then serialize.
+  perform 1 from f2_eval_private.day_members m where m.actor=me and m.day=new.day for share;
+  perform 1 from f2_eval_private.supervisor_scope s where s.actor=me and s.day=new.day for share;
   site:=public.f2_eval_actor_site(new.actor);
   if f2_eval_private.require_scope(new.day) is distinct from new.actor
      or not f2_eval_private.confirm_allowed(me,new.day)

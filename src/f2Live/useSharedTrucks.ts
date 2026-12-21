@@ -1,8 +1,9 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {listFleetUnits} from '../features/fleetUnits/fleetUnitsRepository';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 import {crateDivisor,isUnitCount} from './crateEquivalence';
+import {densityStatus,loadDensities,type DensityPorts,type DensityProgress,type DensityRow,type DensityStatus} from './purchaseDensityLoader';
 import type {SalesLine,SalesOrder} from './SalesRead';
 import type {SharedTruck} from './t2Assignment';
 
@@ -59,26 +60,54 @@ export function useFleetVehicles(day:string,enabled:boolean,restricted:boolean):
 
 /** Solo el pollo en unidades con macho o hembra necesita la densidad de la compra; gallina y pavo tienen regla fija. */
 const needsDensity=(l:SalesLine)=>isUnitCount(l.unit)&&!!l.supplier_name&&l.bird_type?.trim().toUpperCase()==='POLLO'&&((l.male_quantity??0)>0||(l.female_quantity??0)>0)&&!crateDivisor(l.product_name,l.bird_type,l.supplier_name)&&!/gall|pavo/i.test([l.product_name,l.supplier_name].join(' '));
-/** Agrega a cada línea las aves por jaba de las compras de la jornada. Sin respuesta del servidor la línea queda sin equivalencia. */
-export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly SalesOrder[]){
- const [state,setState]=useState<{day:string;map:ReadonlyMap<string,readonly number[]>}>({day:'',map:new Map()});
+/** Agrega a cada línea las aves por jaba de las compras de la jornada. Sin respuesta del servidor la línea queda bloqueada, sin equivalencia verificada.
+ *  La consulta se hace una vez, cuando termina la carga de pedidos (`loading` en false), y solo para los pedidos que aún no se resolvieron. */
+const retryAfterOf=(error:unknown):number|null=>{const raw=(error as {context?:{headers?:{get?:(name:string)=>string|null}}}|null)?.context?.headers?.get?.('Retry-After');const n=raw==null?NaN:Number(raw);return Number.isFinite(n)&&n>0?n:null;};
+const densityPorts=(current:()=>boolean):DensityPorts=>({
+ current,
+ sleep:ms=>new Promise<void>(resolve=>{setTimeout(resolve,ms);}),
  // El proveedor no se envía: el servidor lee cada pedido (f2-order-limits) y responde por sus líneas.
+ record:async(day,ids)=>{
+  const reply=await supabase.functions.invoke('f2-order-limits',{body:{delivery_date:day,header_ids:ids}});
+  const failed=(reply.data as {failed?:unknown}|null)?.failed;
+  if(reply.error||!Array.isArray(failed))return {failed:ids,retryAfterS:retryAfterOf(reply.error)};
+  return {failed:failed.filter((id):id is string=>typeof id==='string')};
+ },
+ read:async(day,ids)=>{
+  const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_orders:ids} as never);
+  return reply.error||!Array.isArray(reply.data)?null:reply.data as DensityRow[];
+ },
+});
+export function usePurchaseDensities(day:string,enabled:boolean,orders:readonly SalesOrder[],loading=false){
+ const [state,setState]=useState<{day:string;gen:number;map:ReadonlyMap<string,readonly number[]>;failed:ReadonlySet<string>}>({day:'',gen:0,map:new Map(),failed:new Set()}),[round,setRound]=useState(0);
  const wanted=JSON.stringify(orders.filter(o=>o.lines.some(needsDensity)).map(o=>o.id).sort());
+ // Por jornada: pedidos ya resueltos (no se vuelven a pedir), con fallo tras el reintento y la carga en curso.
+ const book=useRef({day:'',resolved:new Set<string>(),failed:new Set<string>(),running:false,gen:0});
+ if(book.current.day!==day){book.current={day,resolved:new Set(),failed:new Set(),running:false,gen:book.current.gen+1};}
  useEffect(()=>{
-  const ids=JSON.parse(wanted) as string[];
-  if(!enabled||!ids.length||!isCurrentEvaluationDay(day))return;
-  let live=true;
-  void (async()=>{try{
-   for(let i=0;i<ids.length;i+=40)await supabase.functions.invoke('f2-order-limits',{body:{delivery_date:day,header_ids:ids.slice(i,i+40)}});
-   const reply=await supabase.rpc('f2_eval_line_densities' as never,{p_day:day,p_orders:ids} as never);
-   const rows=reply.data as unknown;
-   if(!live||reply.error||!Array.isArray(rows))return;
-   setState({day,map:new Map((rows as {orderId:string;lineId:string;densities:number[]}[]).map(r=>[JSON.stringify([r.orderId,r.lineId]),r.densities]))});
-  }catch{/* sin densidad la línea no se asigna */}})();
-  return()=>{live=false;};
- },[day,enabled,wanted]);
- // Una lista vacía significa "se consultó y no hay compra"; sin consulta la línea queda como está.
- const enrich=(orderId:string,line:SalesLine):SalesLine=>{const found=state.day===day&&needsDensity(line)?state.map.get(JSON.stringify([orderId,line.id])):undefined;return found?{...line,purchase_densities:found}:line;};
+  const mine=book.current,gen=mine.gen;
+  const todo=(JSON.parse(wanted) as string[]).filter(id=>!mine.resolved.has(id)&&!mine.failed.has(id));
+  if(!enabled||loading||mine.running||!todo.length||!isCurrentEvaluationDay(day))return;
+  mine.running=true;
+  void (async()=>{
+   try{
+    const apply=(p:DensityProgress)=>{
+     if(book.current.gen!==gen)return;
+     p.resolved.forEach(id=>mine.resolved.add(id));
+     p.failed.forEach(id=>mine.failed.add(id));
+     setState(prev=>{const map=new Map(prev.gen===gen?prev.map:new Map<string,readonly number[]>());p.rows.forEach(r=>map.set(JSON.stringify([r.orderId,r.lineId]),r.densities));return {day,gen,map,failed:new Set(mine.failed)};});
+    };
+    await loadDensities(densityPorts(()=>book.current.gen===gen),day,todo,apply);
+   }catch{/* sin densidad la línea no se asigna */}
+   finally{if(book.current.gen===gen){mine.running=false;setRound(n=>n+1);}}
+  })();
+ },[day,enabled,loading,wanted,round]);
+ // Lista vacía = "se consultó y la compra no informa densidad"; sin consulta o con fallo la línea queda bloqueada y su estado lo dice.
+ const current=state.day===day&&state.gen===book.current.gen;
+ const enrich=(orderId:string,line:SalesLine):SalesLine=>{const found=current&&needsDensity(line)?state.map.get(JSON.stringify([orderId,line.id])):undefined;return found?{...line,purchase_densities:found}:line;};
  const order=(o:SalesOrder):SalesOrder=>{const lines=o.lines.map(l=>enrich(o.id,l));return lines.every((l,i)=>l===o.lines[i])?o:{...o,lines};};
- return {line:enrich,order};
+ const status=(orderId:string,line:SalesLine):DensityStatus|null=>needsDensity(line)?densityStatus(current?state.map.get(JSON.stringify([orderId,line.id])):undefined,current&&state.failed.has(orderId)):null;
+ /** Vuelve a pedir solo los pedidos que fallaron tras el reintento (acción explícita del usuario). */
+ const retryFailed=()=>{book.current.failed.clear();setRound(n=>n+1);};
+ return {line:enrich,order,status,retryFailed};
 }

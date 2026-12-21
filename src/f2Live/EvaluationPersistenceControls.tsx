@@ -3,7 +3,7 @@ import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
 
 type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>;trailerVehicles?:Record<string,string>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number};
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void};
 /** Estado de la grilla frente a lo confirmado por el servidor. */
 export type GridSync={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string};
 /** Cuántos registros de tráiler confirmó el servidor y si el último guardado de los demás falló. */
@@ -23,7 +23,7 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0}:Props){
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot}:Props){
  // Una sola petición a la vez; la confirmación en curso conserva exactamente lo que se envió.
  const inFlight=useRef<AbortController|null>(null),held=useRef<{payload:Snapshot;entry:ConfirmEntry;trailers:string[]}|null>(null),confirmSent=useRef(0),confirmLoaded=useRef(0),receiptTried=useRef(0),onConfirmRef=useRef(onConfirm);
  onConfirmRef.current=onConfirm;
@@ -73,7 +73,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
     if(data.found===false){sessionStorage.removeItem(storageKey);setPending(null);setNotice('No hay recibo confirmado; consulte la revisión antes de volver a guardar.');setRevision(null);settle('rejected','El servidor no registró la confirmación. Las asignaciones siguen editables; puede volver a confirmar.');return;}
     if(data.found!==true||!Number.isSafeInteger(data.revision)){setNotice('Recibo no verificable.');return;}
     baseRef.current=data.revision as number;sessionStorage.removeItem(storageKey);setPending(null);
-    if(held.current){savedRef.current=held.current.payload;setRevision(data.revision as number);setNotice('Guardado confirmado.');settle('confirmed');return;}
+    if(held.current){savedRef.current=held.current.payload;onConfirmedSnapshot?.(held.current.payload);setRevision(data.revision as number);setNotice('Guardado confirmado.');settle('confirmed');return;}
     setRevision(null);setNotice('Guardado confirmado. Consulte la revisión para recuperar el estado.');return;
    }
    if(typeof data.revision!=='number'||!Number.isSafeInteger(data.revision)||data.revision<0){setNotice('Revisión no verificable.');return;}
@@ -103,7 +103,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    if(kind==='load'&&(!pristineRef.current||snapshotRef.current.version!==snapshotVersion)){setNotice('La sesión cambió durante la consulta; no se sustituyeron sus datos.');return;}
    if(kind==='load'&&data.payload!==null&&!restoreRef.current(data.payload)){waiting.current={payload:data.payload,revision:data.revision};setNotice('No se recuperó: verifique que los pedidos y líneas sigan disponibles en esta jornada. Se reintentará al terminar de cargarlos.');return;}
    if(kind==='load')accept();
-   setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){confirmed=true;storedTrailers.current=trailers;savedRef.current=outgoing;sessionStorage.removeItem(storageKey);setPending(null);if(confirming)settle('confirmed');}else setFailed('');
+   setRevision(data.revision);baseRef.current=data.revision;if(kind==='save'){confirmed=true;storedTrailers.current=trailers;savedRef.current=outgoing;sessionStorage.removeItem(storageKey);setPending(null);if(confirming){onConfirmedSnapshot?.(outgoing);settle('confirmed');}}else setFailed('');
    setNotice(kind==='save'?'Copia de evaluación guardada; los cambios posteriores permanecen en sesión.':'Revisión de evaluación consultada.');
   }catch{if(epoch.current===generation)setNotice(kind==='save'&&sent?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');}
   finally{if(inFlight.current===controller)inFlight.current=null;if(epoch.current===generation){if(confirming)settle(sent?'uncertain':'rejected','No se envió la confirmación. Las asignaciones siguen editables.');setBusy(false);if(kind==='save'&&!confirmed)setFailed(rejected?'rejected':'uncertain');}}

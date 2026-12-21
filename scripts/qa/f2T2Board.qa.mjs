@@ -105,6 +105,8 @@ try{
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:id==='3'?null:'ZONA-QA',status:id==='3'?'empty':'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:Object.keys(orders).map(header_id=>({header_id,sales_status:'confirmed'}))}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:body.header_id,display_label:'PED-'+body.header_id,customer_name:'CLIENTE-'+body.header_id,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:orders[body.header_id]}}}}});
  root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:'dispatch',canPlan:true,onNavigate:()=>{}})));
  const b=boardDriver(act,15),body=()=>document.body.textContent;
+ const view=async name=>act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:name,canPlan:true,onNavigate:()=>{}})));
+ const weighingClients=()=>document.querySelector('[aria-label="Estación de pesaje"]').textContent;
  await b.setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await new Promise(r=>setTimeout(r,900));});
  const columns=['Zonas de despacho','Pedidos de clientes','Camiones T2','Detalle del camión'];
  columns.forEach(name=>assert.ok(document.querySelector('[aria-label="'+name+'"]'),name));
@@ -140,14 +142,17 @@ try{
  supabase.auth.getSession=session;
  // Rechazo del servidor: nada queda confirmado, sigue editable y se explica el motivo.
  mode='reject';await confirm();editable();assert.match(body(),/otro operador ya confirmó/);
+ await view('weighing');assert.doesNotMatch(weighingClients(),/CLIENTE-1/,'rechazo fuera de pesaje');await view('dispatch');
  // Sin respuesta y sin recibo: se consulta lo guardado antes de permitir otra confirmación.
  mode='lost';await confirm();await settle();editable();assert.match(body(),/no registró la confirmación/);
  // Mientras responde: «Confirmando», sin segunda confirmación ni cambios.
  const sent=confirmSaves.length;mode='hold';await confirm();
  assert.match(body(),/Confirmando Ficticio 1/);assert.doesNotMatch(body(),/Camión confirmado el/);assert.equal(b.text('Confirmar camión'),undefined);
  assert.ok(b.byLabel('Ajustar pedido de CLIENTE-1').disabled);assert.equal(confirmSaves.length,sent+1,'una sola solicitud');
+ await view('weighing');assert.doesNotMatch(weighingClients(),/CLIENTE-1/,'solicitud pendiente fuera de pesaje');await view('dispatch');
  mode='ok';await act(async()=>{release();await new Promise(r=>setTimeout(r,150));});
  assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),1);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1'),undefined);assert.equal(b.byLabel('Quitar pedido de CLIENTE-1'),undefined);
+ await view('weighing');assert.match(weighingClients(),/CLIENTE-1/,'confirmación reconocida alimenta la estación');await view('dispatch');
  await b.selectTruck('Ficticio 2');await b.selectTruck('Ficticio 1');assert.ok(b.text('Deshacer última asignación').disabled);
  await b.drag(b.byLabel('Cambiar orden de entrega de CLIENTE-1'),b.truckCard('Ficticio 2'));assert.ok(b.delivery('1'),'un camión confirmado no cede entregas');assert.match(body(),/confirmado/);
  await b.press(b.byLabel('Arrastrar pedido CLIENTE-2'),'pedido');await b.selectTruck('Ficticio 1');assert.match(body(),/Ficticio 1 está confirmado y no admite cambios/);
@@ -180,5 +185,8 @@ try{
  await b.setValue(pick,'vehicle-qa');await settle();
  assert.match(b.truckCard('QA-001').textContent,/0 jabas · Capacidad no configurada/);
  assert.equal(stored.payload.trailerVehicles?.['QA-001'],'vehicle-qa');
+ await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await view('dispatch');
+ await b.setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await new Promise(r=>setTimeout(r,1200));});
+ await view('weighing');assert.match(weighingClients(),/CLIENTE-1/,'recarga recupera el camión confirmado');assert.match(weighingClients(),/CLIENTE-2/,'recarga recupera el recibo confirmado');
  console.log('F2_T2_BOARD_PASS: conversions, source-unit balance, four columns, KG excluded, capacity alert, shared trucks, per-truck confirmation, weighing contract');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close();}

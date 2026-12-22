@@ -753,3 +753,7 @@ La candidata local incorpora dos rutas sintéticas explícitas y mantiene la atr
 ## AVZ-DES-02A.4 — consumo de evaluación sintética
 
 Candidato local en `codex/avz-pes-01`: autorización y consumo sintético atómicos para capturas ordinarias con fuente privada explícita y excesos previamente reservados; conserva saldos y trazabilidad y rechaza la salida sin cobertura. Sin inventario productivo. PostgreSQL 17: salida, fallo/rollback, replay, cierre inmutable, recarga, carreras de misma solicitud y de dos cargas por saldo, y reversiones/guardas PASS. Compilaciones integral y F2, y regresiones de orígenes/conciliación PASS. Orden, límites y requisitos de QA en [contrato DES](AVZ-DES-02A-contrato.md). Falta integración visual coordinada con Claude y fuente real acreditada; no instalar ni publicar.
+
+## AVZ-DES-02A.5 — preparación de QA conectado
+
+En `codex/avz-pes-01` se preparan lectura autorizada de módulos, provisión privada de fuentes de recepción sintéticas y reserva ordinaria por captura. La cobertura de tickets es un candidato separado y opcional, pendiente de confirmación funcional. PostgreSQL 17: provisión y permisos, revocación, saldo, replay, anulación, captura mixta, carrera por saldo y salida con tickets inexistentes/parciales/completos PASS. Orden, firmas, huellas y guardas en [contrato DES](AVZ-DES-02A-contrato.md). Falta coordinar la conexión del frontend de Claude y disponer de jornada, recepción y destino sintéticos autorizados; no se instaló SQL remoto ni se activó inventario.

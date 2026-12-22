@@ -37,11 +37,11 @@ try{
 
  // Rechazo: sin fotografía no se guarda; con fotografía queda pendiente.
  await click(button('Entrega'));await setInput('Producto','qa-sales-line-t2-003');await click(button('Rechazo'));
- assert.equal(document.querySelector('[aria-label="Cantidad"]'),null,'un rechazo no entrega nada');
+ assert.equal(document.querySelector('[aria-label="Cantidad"]'),null,'un rechazo no entrega nada');assert.equal(document.querySelector('[aria-label="Cantidad rechazada"]').value,'12');assert.equal(document.querySelector('[aria-label="Cantidad rechazada"]').readOnly,true);
  await setInput('Motivo','Producto fuera de especificación');await save();assert.match(document.querySelector('[data-f2-error]').textContent,/rechazo requiere al menos una fotografía/);
  await attach(2);assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,2);
  await click(document.querySelector('[aria-label="Quitar fotografía 2"]'));assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,1);
- await save();assert.match(text(),/quedó pendiente/);
+ await save();assert.match(text(),/el rechazo queda en espera/);assert.match(text(),/rechazado 12/);assert.match(text(),/en el camión 12/);
 
  // Devolución con fotografía y motivo, y recolocación.
  await click(button('Devolución'));await setInput('Producto','qa-sales-line-t2-002');
@@ -50,47 +50,48 @@ try{
  await click(button('Recolocación'));await setInput('Producto','qa-sales-line-t2-002');await setInput('Cantidad','2');await setInput('Cliente receptor','qa-customer-t2-003');await setInput('Motivo','Pedido adicional del cliente sur');await save();assert.match(text(),/quedó pendiente/);
  assert.match(text(),/devuelto 4/);assert.match(text(),/recolocado 2/);assert.match(text(),/en el camión 2/);
  await click(button('← Ruta'));assert.match(document.querySelector('[data-f2-stop="qa-stop-t2-002"]').textContent,/Entregado · con devolución/);
- assert.match(document.querySelector('[data-f2-pending-count]').textContent,/4 pendiente\(s\)/);
+ assert.match(document.querySelector('[data-f2-pending-count]').textContent,/3 pendiente\(s\) · 2 en espera/);
 
  // Operaciones: estados, hora del dispositivo, fotografías visibles.
- await click(button('Operaciones (4)'));
- const cards=[...document.querySelectorAll('[data-f2-op]')];assert.equal(cards.length,4);assert.ok(cards.every(c=>c.getAttribute('data-f2-state')==='pending'));assert.ok(cards.every(c=>/Hora del dispositivo/.test(c.textContent)));
+ await click(button('Operaciones (5)'));
+ const cards=[...document.querySelectorAll('[data-f2-op]')];assert.equal(cards.length,5);assert.ok(cards.every(c=>c.getAttribute('data-f2-state')==='pending'));assert.ok(cards.every(c=>/Hora del dispositivo/.test(c.textContent)));
  assert.equal(document.querySelectorAll('[data-f2-photos] img').length,2,'las fotografías pendientes se ven');
- const ids=cards.map(c=>c.getAttribute('data-f2-op'));assert.equal(new Set(ids).size,4);
+ const ids=cards.map(c=>c.getAttribute('data-f2-op'));assert.equal(new Set(ids).size,5);
+ assert.equal(cards.filter(c=>/espera contrato/.test(c.textContent)).length,2);assert.match(text(),/Devolución · por rechazo/);assert.match(text(),/el producto sigue en el camión/);
 
  // Cerrar y volver a abrir: se desmonta toda la aplicación y se monta de nuevo sobre el mismo almacén.
  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
- await mount(A,false);await click(button('Operaciones (4)'));
+ await mount(A,false);await click(button('Operaciones (5)'));
  assert.deepEqual([...document.querySelectorAll('[data-f2-op]')].map(c=>c.getAttribute('data-f2-op')).sort(),[...ids].sort(),'las operaciones sobreviven');
  assert.equal(document.querySelectorAll('[data-f2-photos] img').length,2,'las fotografías sobreviven');
 
  // Otro usuario: ni ve ni mezcla.
  await mount(B,false);assert.match(text(),/Mi reparto · Chofer QA B/);assert.match(text(),/Operaciones \(0\)/);assert.match(text(),/0 pendiente\(s\)/);
- await mount(A,false);assert.match(text(),/Operaciones \(4\)/);
+ await mount(A,false);assert.match(text(),/Operaciones \(5\)/);
 
  // Recupera la conexión: sincroniza solo; la fotografía local se libera; los estados cambian.
  receiver.rejectIf=e=>e.kind==='RELOCATION'?'Cliente receptor sin crédito (simulado)':null;
  await mount(A,true);
  await tick();await tick(); // al recuperar la conexión se sincroniza solo
- assert.match(text(),/Sincronizadas 3 · rechazadas 1/);
- await click(button('Operaciones (4)'));
+ assert.match(text(),/Sincronizadas 2 · rechazadas 1/);
+ await click(button('Operaciones (5)'));
  const states=Object.fromEntries([...document.querySelectorAll('[data-f2-op]')].map(c=>[c.textContent.split(' ')[0].replace(/\W/g,''),c.getAttribute('data-f2-state')]));
- assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,3);assert.equal(document.querySelectorAll('[data-f2-state="rejected"]').length,1);
- assert.match(document.querySelector('[data-f2-rejection]').textContent,/sin crédito/);assert.equal(document.querySelectorAll('[data-f2-photos] img').length,0);assert.match(text(),/ya no se guardan en el dispositivo/);
- assert.equal(receiver.receivedFor(A.id).length,3);assert.match(document.querySelector('[data-f2-pending-count]').textContent,/0 pendiente\(s\) · 1 rechazada\(s\)/);
+ assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,2);assert.equal(document.querySelectorAll('[data-f2-state="rejected"]').length,1);
+ assert.match(document.querySelector('[data-f2-rejection]').textContent,/sin crédito/);assert.equal(document.querySelectorAll('[data-f2-photos] img').length,1,'la fotografía del rechazo retenido sigue en el dispositivo');assert.match(text(),/ya no se guardan en el dispositivo/);
+ assert.equal(receiver.receivedFor(A.id).length,2);assert.match(document.querySelector('[data-f2-pending-count]').textContent,/0 pendiente\(s\) · 2 en espera · 1 rechazada\(s\)/);
  void states;
 
  // Rechazo: el saldo local ya no cuenta la recolocación; reintento con el motivo resuelto.
  await click(button('Ruta'));await stop('qa-stop-t2-002');assert.match(text(),/recolocado 0/);
- receiver.rejectIf=null;await click(button('Operaciones (4)'));await click(document.querySelector('[data-f2-retry]'));
- assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);await click(button('Sincronizar (1)'));
- assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,4);assert.equal(receiver.receivedFor(A.id).length,4);
+ receiver.rejectIf=null;await click(button('Operaciones (5)'));await click(document.querySelector('[data-f2-retry]'));
+ assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,3);await click(button('Sincronizar (1)'));
+ assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,3);assert.equal(receiver.receivedFor(A.id).length,3);
 
  // Conexión que se pierde a mitad: queda pendiente con el motivo y se reintenta sin duplicar.
- await click(button('Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await setInput('Cantidad','10');await click(button('Parcial'));await setInput('Cantidad','10');await setInput('Motivo','Cliente recibió menos');
+ await click(button('Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));
  receiver.loseResponses=1;await save();await tick();
- await click(button('Operaciones (5)'));assert.match(text(),/Último intento: Se perdió la respuesta del servidor/);assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);
- await click(button('Sincronizar (1)'));assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,5);assert.equal(receiver.receivedFor(A.id).length,5,'sin duplicados');
+ await click(button('Operaciones (6)'));assert.match(text(),/Último intento: Se perdió la respuesta del servidor/);assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,3);
+ await click(button('Sincronizar (1)'));assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,4);assert.equal(receiver.receivedFor(A.id).length,4,'sin duplicados');
  await act(async()=>root.unmount());
  console.log('F2_RUT01_DELIVERY_UI_PASS: mobile route, offline registration with photos, reopen, per-user view, reconnect sync, rejection and retry');
 }finally{await server.close();}

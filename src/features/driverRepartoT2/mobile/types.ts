@@ -19,6 +19,10 @@ export interface StoredOperation{
  /** Hora de la operación tomada del reloj del dispositivo, ISO 8601. No la corrige el servidor. */
  deviceTime:string;
  event:DriverRepartoT2QaOperation;
+ /** Devolución generada por un rechazo: el producto nunca bajó del camión, así que no mueve el saldo. */
+ returnOrigin?:'RECHAZO';
+ /** El protocolo 1 no puede expresarla: se retiene en el dispositivo, con sus fotografías, hasta acordar el esquema. */
+ awaitsContract?:true;
  photoIds:readonly string[];
  state:SyncState;
  attempts:number;
@@ -34,8 +38,8 @@ export interface StoredOperation{
 /** Almacén local por usuario. Implementaciones: IndexedDB (dispositivo) y memoria (pruebas). */
 export interface MobileStore{
  readonly ownerId:string;
- /** Alta atómica de la operación y sus fotografías. Devuelve false si el id ya existía (reenvío del formulario). */
- add(op:StoredOperation,photos:readonly StoredPhoto[]):Promise<boolean>;
+ /** Alta atómica de la operación, sus registros vinculados y las fotografías. Devuelve false si el id ya existía (reenvío del formulario). */
+ add(op:StoredOperation,photos:readonly StoredPhoto[],linked?:readonly StoredOperation[]):Promise<boolean>;
  list():Promise<StoredOperation[]>;
  get(id:string):Promise<StoredOperation|null>;
  update(id:string,patch:Partial<Omit<StoredOperation,'id'|'ownerId'|'seq'|'event'|'photoIds'|'deviceTime'>>):Promise<StoredOperation|null>;

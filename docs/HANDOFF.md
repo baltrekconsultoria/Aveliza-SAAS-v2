@@ -4,6 +4,19 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-RUT-02, contrato de reparto (rama `claude/avz-rut-02-contrato-20261222`, sin publicar)
+
+- Solo documentación: `docs/AVZ-RUT-01-solicitud-esquema.md` pasa a ser el contrato de reparto sobre cierre, ticket y autorización de DES. Parte de `c6a8a2d`; sin SQL ni cambios de cliente.
+- Pendiente: revisión de Codex y las preguntas funcionales del final del documento.
+
+## Checkpoint local 22/12/2026 — AVZ-RUT-01, parcial con rechazo y devolución vinculada (rama `claude/avz-rut-01-02-20261222`, sin publicar)
+
+- Rama independiente desde `8e047ff` más la corrección de `rut01Idb` (`9bb4cc4`); no incluye los cambios de despacho (`7a097d2`).
+- Parcial: aceptado y rechazado por producto. Todo rechazo crea una devolución vinculada con motivo y fotografía, que no mueve el saldo.
+- El protocolo 1 no se modificó; lo que no puede expresar queda retenido en el dispositivo. Solicitud a Codex en `docs/AVZ-RUT-01-solicitud-esquema.md`.
+- Validación: `rut01Delivery`, `rut01DeliveryUi` y `rut01Idb` en PASS; tipos del módulo móvil y build local correctos. Despacho sin cambios: no se repitieron sus pruebas.
+- Evidencia: `docs/evidence/avz-rut-01b/`.
+
 ## Checkpoint local 22/12/2026 — AVZ-INT-04B, cierre integrado (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 - Código y SQL en `fef4cd6`. No instalado; sin cambios remotos; sesión del 01/12 sin intervenir.

@@ -23,11 +23,11 @@ export async function openIdbStore(ownerId:string):Promise<MobileStore>{
  const all=async()=>(await wrap(db.transaction('operations').objectStore('operations').index('bySeq').getAll()) as StoredOperation[]).filter(o=>o.ownerId===ownerId);
  return {
   ownerId,
-  async add(op,photos){
-   if(op.ownerId!==ownerId)throw new Error('La operación pertenece a otro usuario.');
+  async add(op,photos,linked=[]){
+   if([op,...linked].some(o=>o.ownerId!==ownerId))throw new Error('La operación pertenece a otro usuario.');
    const tx=db.transaction(['operations','photos'],'readwrite'),done=finished(tx),ops=tx.objectStore('operations');
    if(await wrap(ops.get(op.id))){tx.abort();await done.catch(()=>undefined);return false;}
-   ops.add(op);photos.forEach(p=>tx.objectStore('photos').add(p));await done;return true;
+   ops.add(op);linked.forEach(o=>ops.add(o));photos.forEach(p=>tx.objectStore('photos').add(p));await done;return true;
   },
   list:all,
   async get(id){return mine(await wrap(db.transaction('operations').objectStore('operations').get(id)) as StoredOperation|undefined);},
@@ -53,7 +53,7 @@ export function openMemoryStore(ownerId:string,backing:MemoryBacking):MobileStor
  const data=backing.get(name)!,clone=<T,>(v:T):T=>structuredClone(v);
  return {
   ownerId,
-  async add(op,photos){if(op.ownerId!==ownerId)throw new Error('La operación pertenece a otro usuario.');if(data.operations.has(op.id))return false;data.operations.set(op.id,clone(op));photos.forEach(p=>data.photos.set(p.id,clone(p)));return true;},
+  async add(op,photos,linked=[]){if([op,...linked].some(o=>o.ownerId!==ownerId))throw new Error('La operación pertenece a otro usuario.');if(data.operations.has(op.id))return false;for(const o of [op,...linked])data.operations.set(o.id,clone(o));photos.forEach(p=>data.photos.set(p.id,clone(p)));return true;},
   async list(){return [...data.operations.values()].sort((a,b)=>a.seq-b.seq).map(clone);},
   async get(id){const o=data.operations.get(id);return o?clone(o):null;},
   async update(id,patch){const o=data.operations.get(id);if(!o)return null;const next={...o,...patch};data.operations.set(id,clone(next));return clone(next);},

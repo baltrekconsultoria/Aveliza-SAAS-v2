@@ -123,3 +123,49 @@ La identidad **no** aísla las reglas: instalar cambia los triggers de todas las
 **Pendiente para un GO conectado:** decidir destino (compartido o separado); autorizar instalación; identidad QA con membresía, tarea T2, alcance de salida y límites de línea vigentes; maestros T2; módulo, fuentes y compromisos sintéticos.
 
 No ejecutadas en la pila completa: `f2_des_ticket_exit`, `f2_des_excess_departure` y `f2_des_synthetic_consumption` (anteriores a las guardas nuevas, sus datos ya no son válidos con ellas), ni las pruebas de concurrencia `*.mjs`.
+
+## AVZ-INT-04B — cierre en la versión del destino y activación, 22/12/2026
+
+Destino leído (solo metadatos): PostgreSQL 17.6, PostgREST 14.5, `sites` con `created_at` y RLS en `sites`/`site_users`. Nada instalado ni modificado.
+
+### Resultado
+
+- `f2_des_hosted_topology.mjs` en `supabase/postgres:17.6.1.147`: acceso, carreras (cierre, disponibilidad, vinculación, consumo, emisión, salida, compromisos), las tres pruebas antiguas adaptadas solo en datos y la de ticket ordinario sin desactivar guardas, ventana y reversión en PASS.
+- Corregido: dos compromisos simultáneos sobre el mismo saldo se aceptaban ambos (ahora se serializan sobre el `bucket`).
+- Ventana: `20261222140000` deja `CREATE` sobre `public` al ejecutor hasta `20261222240000`. El instalador revierte lo aplicado y el cierre lo revoca; probado fallando en cada candidato.
+- Sedes y maestros: el permiso para bloquear filas está en `created_at`; el ejecutor no tiene `UPDATE` sobre identificadores, códigos, nombres ni estado, y la política `with check(false)` rechaza toda escritura.
+- `scripts/qa/desEvalStack.qa.mjs`: recorrido con Auth y PostgREST locales en PASS. Es por API; la interfaz no se probó contra ese entorno.
+
+### Defectos del destino que no dependen de instalar DES
+
+1. `f2_eval_session_save` (instalada) lanza `40001` ante una revisión antigua. PostgREST 14.5 lo reintenta sin fin: la petición no responde y una conexión queda en bucle (11 540 intentos en 15 s en local). `20261222236000` lo corrige devolviendo 409; la app publicada ya trata ese estado. Aplicarlo cambia el destino y requiere autorización.
+2. La imagen 17.6.1.147 se cae (señal 11) con un `GRANT <rol> TO current_user` literal ejecutado por `postgres`. No volver a ejecutar en el destino `20261215231000` ni `20261215240000` (ni su reversión). Los candidatos DES usan el nombre del rol.
+
+### Qué cambia para las sesiones existentes aun con los indicadores apagados
+
+| Candidato | Efecto sobre la app publicada |
+|---|---|
+| `20261222140000` | **Rompe**: rechaza pesadas nuevas con `units` sin `unitsSource`, que es lo que envía hoy. |
+| `20261219100000` | La pesada exige una confirmación de camión ya guardada. |
+| `20261221100000` | La pesada exige sede del operador; cambios de sedes y miembros se serializan. |
+| `20261222160000`, `20261222220000` | Exceso y listas nuevas validados; la app publicada ya envía listas cerradas. |
+| `20261222236000` | 409 inmediato en lugar de petición colgada. |
+| Resto | Sin efecto mientras no existan cierres, tickets ni datos `SYNTHETIC_QA`. |
+
+Las guardas actúan sobre toda jornada, incluida la del 01/12: con lo preparado hoy, instalar cambia su comportamiento aunque no cambie sus datos.
+
+### Activación coordinada mínima (no preparada ni autorizada)
+
+1. Publicar la app de la rama con indicadores apagados: ya envía `unitsSource` y reconoce el 409; el servidor actual admite el campo adicional. Recargar las pestañas abiertas.
+2. Para conservar el 01/12, limitar los disparadores sobre `session_current` a jornadas desde la fecha de activación (`when (new.day >= …)`), o instalar cuando esa evaluación se dé por terminada. Es decisión del responsable; no requiere otra arquitectura ni tablas.
+3. Respaldo, comprobación de huellas y `node scripts/ops/f2DesInstall.mjs --apply --host <PGHOST>` con las variables `PG*` del rol `postgres`, sin usuarios activos.
+4. Activar indicadores solo para las personas de QA.
+
+Recuperación: si la instalación falla, el instalador deja el punto de partida. Después de instalada, ejecutar las reversiones en orden inverso (`20261222240000` reabre la ventana y `20261219000000` la cierra al final) y republicar la versión anterior de la app. Las reversiones se detienen si ya hay datos que protegen; no forzarlas.
+
+### QA conectado
+
+Disponible ya, sin costo ni servicios remotos: `node scripts/qa/desEvalStack.qa.mjs` (Docker). No hay infraestructura alojada aislada reutilizable: existe un solo proyecto y sin ramas.
+
+Para una demostración funcional alojada haría falta, con autorización previa: un proyecto Supabase independiente (PostgreSQL 17; su costo no se consultó); registro cerrado y usuarios sintéticos; base sintética como la del guion local, candidatos DES con el instalador; una vista previa de la app apuntando a ese proyecto con los indicadores DES activos; sin secretos de T1 ni de SharePoint.
+

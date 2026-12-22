@@ -4,6 +4,15 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-INT-04B, cierre integrado (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+- Código y SQL en `fef4cd6`. No instalado; sin cambios remotos; sesión del 01/12 sin intervenir.
+- Validación: topología en PostgreSQL 17.6 con carreras, recorrido local con Auth y PostgREST, `f2Int01Des`, regresiones de persistencia y operaciones, tipos acotados y `build:f2-live`.
+- Atención: defecto vigente en el destino con revisiones antiguas (`40001` en PostgREST 14.5) y ruptura de la app publicada si se instala `20261222140000` antes de publicar la compatible.
+- Resultado, procedimiento, recuperación, QA y decisiones pendientes: sección AVZ-INT-04B de `docs/AVZ-DES-02A-contrato.md`; huellas en `docs/AVZ-INT-PREFLIGHT-manifiesto.md`.
+- Para Codex: cambian el código SQL del conflicto de revisión, el permiso de bloqueo y el disparador de compromisos.
+- Siguiente: contrato de reparto. Sin autorizaciones remotas vigentes para este frente.
+
 ## Checkpoint local 22/12/2026 — AVZ-INT-04, consolidación y preflight (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 - Base `7a097d2` + merge local `1b781b9` de `b0b173b`; código y SQL en `010104a`. Rama y worktree de Codex sin modificar; RUT-01 independiente en `c6a8a2d`.

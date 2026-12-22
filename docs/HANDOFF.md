@@ -4,6 +4,11 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-RUT-02, contrato de reparto (rama `claude/avz-rut-02-contrato-20261222`, sin publicar)
+
+- Solo documentación: `docs/AVZ-RUT-01-solicitud-esquema.md` pasa a ser el contrato de reparto sobre cierre, ticket y autorización de DES. Parte de `c6a8a2d`; sin SQL ni cambios de cliente.
+- Pendiente: revisión de Codex y las preguntas funcionales del final del documento.
+
 ## Checkpoint local 22/12/2026 — AVZ-RUT-01, parcial con rechazo y devolución vinculada (rama `claude/avz-rut-01-02-20261222`, sin publicar)
 
 - Rama independiente desde `8e047ff` más la corrección de `rut01Idb` (`9bb4cc4`); no incluye los cambios de despacho (`7a097d2`).

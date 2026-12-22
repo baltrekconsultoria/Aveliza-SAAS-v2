@@ -1,5 +1,6 @@
 begin;
 do $$begin
+ if to_regprocedure('f2_eval_private.des_synthetic_departure()') is not null then raise exception 'DES_CONSUMPTION_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_action_requests) or exists(select 1 from f2_eval_private.des_ticket_captures) or exists(select 1 from f2_eval_private.des_action_intents) or exists(select 1 from f2_eval_private.des_exit_scope) then raise exception 'DES_ACTION_DATA_PRESENT';end if;
 end$$;
 drop function public.f2_eval_authorize_departure(date,bigint,uuid,text);

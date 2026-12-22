@@ -3,6 +3,7 @@
 // Needs Docker with the images below. Everything it creates is removed at the end.
 // node scripts/qa/desEvalStack.qa.mjs
 // --installed: only what the hosted project runs today plus the conflict-status candidate.
+// --serve: keeps the stack up with the application screens (see desStack/serve.mjs); DES_DEMO_MINUTES limits it.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHmac,randomBytes,randomUUID} from 'node:crypto';
@@ -194,8 +195,8 @@ async function walkthrough(){
 
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
- await platform();schema();await services();await(installedOnly?conflict():walkthrough());
- console.log('DES_EVAL_STACK_PASS');
+ await platform();schema();await services();if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET});
+ else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
 }finally{
  for(const name of [rest,auth,db])docker(['rm','-f',name],{expect:false});
  docker(['network','rm',net],{expect:false});

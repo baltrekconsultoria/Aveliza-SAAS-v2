@@ -259,6 +259,8 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
   const other=trucks.shared.get(truck);
   if(!confirmationEnabled||trucks.canConfirm===false||confirmRequest||confirmedMap.has(truck)||!plans.some(p=>p.trailer===truck)||other?.confirmed||other?.crates)return;
   if(gridSync.dirty){setConfirmError({truck,reason:'Guarde primero los cambios de la grilla.'});return;}
+  // Sin vehículo T2 el servidor rechaza el cierre de carga, y un camión confirmado ya no admite cambios.
+  if(desOn&&!truckVehicles[truck]?.startsWith('t2:')){setConfirmError({truck,reason:'Este camión no tiene un vehículo del maestro. Agregue uno en «Otra referencia de camión» y pase la carga antes de confirmar.'});return;}
   setConfirmError(null);setConfirmRequest({id:++confirmIds.current,truck,trailers:boardTrucks,status:'sending'});
  }
  function confirmResult(result:ConfirmResult){

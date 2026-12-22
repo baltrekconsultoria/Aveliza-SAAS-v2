@@ -15,7 +15,7 @@ export function provisionScript({day,receipt,product,owner,lines,originRef,trans
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day??'')||!receipt||!product)throw new Error('--day, --receipt and --product are required.');
  const args=JSON.stringify({day,receipt,product,owner,lines,originRef,transientRole});
  // `\set` keeps the value out of the SQL text: psql quotes it where it is used.
- return `\\set args '${args.replaceAll('\\','\\\\').replaceAll("'","\\'")}'\n\\set apply ${apply?'true':'false'}\n${readFileSync(SQL,'utf8')}`;
+ return `\\set args '${args.replaceAll('\\','\\\\').replaceAll("'","\\'")}'\n\\set apply ${apply?'true':'false'}\n${readFileSync(SQL,'utf8').replaceAll('\r\n','\n')}`;
 }
 export function parseReport(out){
  const line=out.split('\n').find(l=>l.startsWith('{"'));

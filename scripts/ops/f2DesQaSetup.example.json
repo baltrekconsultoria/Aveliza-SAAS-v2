@@ -1,0 +1,13 @@
+{
+ "day": "2026-12-01",
+ "expiresAt": "AAAA-MM-DDTHH:MM:00-05:00",
+ "siteId": "<uuid de la sede>",
+ "operator": "<correo o uuid>",
+ "supervisor": "<correo o uuid>",
+ "admin": "<correo o uuid del administrador que autoriza el vínculo>",
+ "driverAccount": "<correo o uuid de la cuenta del chofer>",
+ "ticket": { "siteCode": "A", "moduleCode": "M1" },
+ "vehicle": { "id": "90000000-0000-4000-8000-0000000000e3", "plate": "QA-T2-E3", "capacity": 100 },
+ "driver": { "id": "91000000-0000-4000-8000-0000000000e3", "name": "Chofer QA" },
+ "receipt": { "key": "QA-DEMO-E3", "product": "PRODUCT-QA", "crates": 200 }
+}

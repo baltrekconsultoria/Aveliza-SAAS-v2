@@ -9,7 +9,7 @@ const PORT=Number(process.env.DES_DEMO_PORT??5190);
 const line=(id,product,bird,quantity,male,female)=>({id,product_name:product,unit:'JABAS',quantity,male_quantity:male,female_quantity:female,presale_quantity:null,supplier_name:null,bird_type:bird});
 const order=(id,customer,zone,lines,day)=>({id,display_label:'QA-'+id,customer_name:customer,zone,customer_phone:null,sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines});
 
-export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SITE,BUCKET,delivery=false}){
+export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SITE,BUCKET,delivery=false,receipt='eval-receipt'}){
  const orders=[order('101','Cliente QA Norte','ATE',[line('1011','Pollo Brasa','Pollo',6,4,2)],day),
   order('102','Cliente QA Centro','ATE',[line('1021','Pollo Carne','Pollo',4,2,2)],day),
   order('103','Cliente QA Sur','ATE',[line('1031','Pollo Brasa','Pollo',3,2,1)],day)];
@@ -70,7 +70,7 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  writeFileSync(credentials,`${email(2)}\n${password}\n${delivery?email(3)+'\n':''}`);
  console.log(`DES_DEMO_READY http://127.0.0.1:${PORT}/scripts/qa/desStack/app.html · day ${day}`);
  if(delivery)console.log(`driver screen: http://127.0.0.1:${PORT}/scripts/qa/desStack/rut.html?day=${day} (third line of the sign-in file, same password)`);
- console.log(`sign-in: ${credentials}\nstop: create ${stop}\nafter confirming a truck: node scripts/ops/f2DesQaProvision.mjs --local --day ${day} --receipt eval-receipt --product PRODUCT-QA`);
+ console.log(`sign-in: ${credentials}\nstop: create ${stop}\nafter confirming a truck: node scripts/ops/f2DesQaProvision.mjs --local --day ${day} --receipt ${receipt} --product PRODUCT-QA --category QA-CAT`);
  // Both timers are cleared on the way out: a pending one would keep the process alive after its containers are gone.
  let limit,watch;
  await new Promise(done=>{limit=setTimeout(done,Number(process.env.DES_DEMO_MINUTES??60)*60000);watch=setInterval(()=>{if(existsSync(stop))done();},2000);process.once('SIGINT',done);process.once('SIGTERM',done);});

@@ -123,8 +123,6 @@ export async function registerOperation(store:MobileStore,projection:DriverRepar
  if(existing)return {ok:true,operation:existing,duplicate:true};
  const route=await store.route();
  if(route.finish)return {ok:false,error:'La ruta tiene una finalización registrada; reanúdela para registrar algo más.'};
- const marked=(stopId?:string)=>route.unattended.some(u=>u.stopId===stopId&&u.state!=='rejected');
- if(input.kind==='DELIVERY'&&marked(input.stopId)||input.kind==='RELOCATION'&&marked(input.receiverCustomerId))return {ok:false,error:'Esa parada está registrada como no atendida.'};
  const id=opts.id??crypto.randomUUID(),deviceTime=(opts.now?.()??new Date()).toISOString();
  if(input.kind==='DELIVERY')return registerAttention(store,projection,input,photos,id,deviceTime);
  const history=await store.list(),events=activeEvents(history);

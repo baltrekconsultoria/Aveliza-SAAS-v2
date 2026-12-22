@@ -24,23 +24,29 @@ export function parseReport(out){
  return JSON.parse(line);
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const args=process.argv.slice(2),value=name=>{const i=args.indexOf('--'+name);return i<0?undefined:args[i+1];},has=name=>args.includes('--'+name);
- const script=provisionScript({day:value('day'),receipt:value('receipt'),product:value('product'),owner:value('owner'),
-  lines:value('lines')?.split(',').filter(Boolean),originRef:value('origin-ref'),category:value('category'),transientRole:has('transient-role'),apply:!has('dry-run')});
+/** Runs a script with `psql` against the local QA stack, or against PGHOST when `host` repeats it. Exits on failure. */
+export function runSql(script,{local,host}){
  const psql=['-X','-q','-A','-t','-v','ON_ERROR_STOP=1'];
  let run;
- if(has('local')){
+ if(local){
   const found=spawnSync('docker',['ps','--filter','name=des-eval-','--format','{{.Names}}'],{encoding:'utf8'}).stdout.split('\n').filter(n=>n.endsWith('-db'));
   if(found.length!==1)throw new Error(`--local needs exactly one running QA stack; found ${found.length}.`);
   // The administrator of the throwaway database; its password stays inside the container.
   run=spawnSync('docker',['exec','-i',found[0],'sh','-c',`PGPASSWORD="$POSTGRES_PASSWORD" exec psql ${psql.join(' ')} -h 127.0.0.1 -U supabase_admin -d postgres`],{input:script,encoding:'utf8',timeout:120_000});
  }else{
-  if(!process.env.PGHOST||value('host')!==process.env.PGHOST)throw new Error('Refused: use --local, or --host repeating PGHOST.');
+  if(!process.env.PGHOST||host!==process.env.PGHOST)throw new Error('Refused: use --local, or --host repeating PGHOST.');
   run=spawnSync(process.env.PES_PSQL||'psql',psql,{input:script,encoding:'utf8',timeout:120_000});
  }
  if(run.status!==0){console.error((run.stderr||run.stdout||String(run.error)).slice(-800));process.exit(1);}
- const report=parseReport(run.stdout);
+ return run.stdout;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const args=process.argv.slice(2),value=name=>{const i=args.indexOf('--'+name);return i<0?undefined:args[i+1];},has=name=>args.includes('--'+name);
+ const script=provisionScript({day:value('day'),receipt:value('receipt'),product:value('product'),owner:value('owner'),
+  lines:value('lines')?.split(',').filter(Boolean),originRef:value('origin-ref'),category:value('category'),transientRole:has('transient-role'),apply:!has('dry-run')});
+ const out=runSql(script,{local:has('local'),host:value('host')});
+ const report=parseReport(out);
  console.table(report.sources);
  console.log(`${has('dry-run')?'DRY RUN, nothing kept':'DES_QA_PROVISION_DONE'} · day ${report.day} · receipt ${report.receipt} · crates required ${report.required} of ${report.available} available`
   +`${report.transientRole?' · transient role used and restored':''} · new ${report.sources.filter(s=>!s.replayed).length}, already there ${report.sources.filter(s=>s.replayed).length}`);

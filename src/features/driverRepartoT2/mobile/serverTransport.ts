@@ -18,7 +18,7 @@ export interface ServerRoute{
  closure:{trailer:string;association:{driverName:string;vehicleId:string;plate:string};lines:{orderId:string;lineId:string;assigned?:number;loaded?:number;reason?:string}[]};
  stops:ServerStop[];balances:ServerBalance[];operations:{operationId:string;receiptId:string}[];
  routeClosure:{closedAt:string;pendingWarehouseReceipt:boolean;inventoryApplied:boolean}|null;
- unattended?:{stopId:string;reason:string;receiptId:string}[];
+ unattended?:{stopId:string;reason:string;receiptId:string;deviceTime:string}[];
 }
 export interface ServerDay{day:string;ownerId:string;routes:ServerRoute[];integrationReady:boolean}
 
@@ -131,7 +131,7 @@ export async function closeRoute(rpc:Rpc,day:string,store:MobileStore,projection
 async function sendUnattended(rpc:Rpc,day:string,routeId:string,store:MobileStore,mark:UnattendedStop){
  const patch=async(change:Partial<UnattendedStop>)=>{await store.saveRoute(s=>({...s,unattended:s.unattended.map(u=>u.requestId===mark.requestId?{...u,...change}:u)}));};
  try{
-  const reply=await call(rpc,'f2_rut_mark_unattended',{p_day:day,p_route:routeId,p_stop:mark.stopId,p_request:mark.requestId,p_reason:mark.reason}) as {receiptId?:string};
+  const reply=await call(rpc,'f2_rut_mark_unattended',{p_day:day,p_route:routeId,p_stop:mark.stopId,p_request:mark.requestId,p_reason:mark.reason,p_time:mark.deviceTime}) as {receiptId?:string};
   if(!reply?.receiptId)throw new Error('respuesta sin acuse de recepción');
   await patch({state:'synced',receiptId:reply.receiptId,error:null});
  }catch(error){

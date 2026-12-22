@@ -64,9 +64,11 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
  const detail=stops.find(s=>s.stop.id===stopId)??null;
  const statusOf=(id:string)=>{
   const own=ops.filter(o=>o.state!=='rejected'&&o.event.stopId===id),delivered=own.filter(o=>o.event.kind==='DELIVERY'),mark=unattendedOf(route,id);
-  if(mark)return mark.state==='rejected'?{text:'No atendida: rechazada por el servidor',cls:'bg-red-100 text-red-950'}:{text:'No atendida'+(mark.state==='pending'?' · por sincronizar':''),cls:'bg-violet-100 text-violet-950'};
+  // La atención posterior resuelve la parada; la visita fallida queda como antecedente.
+  if(mark&&!delivered.length)return mark.state==='rejected'?{text:'No atendida: rechazada por el servidor',cls:'bg-red-100 text-red-950'}:{text:'No atendida'+(mark.state==='pending'?' · por sincronizar':''),cls:'bg-violet-100 text-violet-950'};
+  const visit=mark?' · 2.ª visita':'';
   if(!delivered.length)return {text:'Sin atender',cls:'bg-slate-100 text-slate-800'};
-  const extra=own.some(o=>o.event.kind==='RETURN'&&!o.returnOrigin)?' · con devolución':'';
+  const extra=(own.some(o=>o.event.kind==='RETURN'&&!o.returnOrigin)?' · con devolución':'')+visit;
   if(!own.some(o=>o.returnOrigin==='RECHAZO'))return {text:'Atendido'+extra,cls:'bg-emerald-100 text-emerald-950'};
   return delivered.some(o=>o.event.quantity.quantity>0)?{text:'Atendido con rechazo'+extra,cls:'bg-amber-100 text-amber-950'}:{text:'Rechazado'+extra,cls:'bg-red-100 text-red-950'};
  };
@@ -135,7 +137,7 @@ function RouteClose({projection,stops,ops,route,closed,connected,syncing,onFinis
  return <section className="space-y-2 p-3" aria-label="Cierre de ruta">
   <ul data-f2-close-pending className="rounded border border-slate-400 bg-white p-3 text-sm">
    <li>Paradas sin resultado: <b>{open.length}</b>{open.length>0&&' · '+open.map(s=>name(s.id)).join(', ')}</li>
-   <li>No atendidas: <b>{route.unattended.length}</b>{route.unattended.map(u=><span key={u.stopId} className="block text-xs">{name(u.stopId)}: {u.reason}{u.state==='pending'?' · por sincronizar':u.state==='rejected'?' · rechazada: '+u.error:''}</span>)}</li>
+   <li>Visitas no atendidas: <b>{route.unattended.length}</b>{route.unattended.map(u=><span key={u.stopId} className="block text-xs">{name(u.stopId)} · {clock(u.deviceTime)}: {u.reason}{ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===u.stopId)?' · atendida en una visita posterior':''}{u.state==='pending'?' · por sincronizar':u.state==='rejected'?' · rechazada: '+u.error:''}</span>)}</li>
    <li>Envíos pendientes: <b>{pendingCount(ops)}</b> · operaciones rechazadas: <b>{rejected}</b></li>
    <li>Solicitudes de corrección abiertas: <b>{corrections}</b></li>
    <li>Productos con saldo en el camión: <b>{lines.filter(l=>l.summary.onTruck>0).length}</b></li>
@@ -184,7 +186,7 @@ function StopPanel({store,projection,detail,ops,route,now,online,onBack,onSaved,
  const delivered=ops.filter(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===detail.stop.id&&o.event.originLineId===lineId&&o.event.quantity.quantity>0);
  // En la ruta conectada solo recibe otro pedido de la ruta que lleve el mismo producto.
  const receives=(customerId:string)=>projection.orders.filter(o=>o.customerId===customerId&&(!projection.connected||o.lines.some(l=>l.productCode===line?.productCode)));
- const others=projection.customers.filter(c=>c.id!==detail.customer?.id&&!route.unattended.some(u=>u.stopId===c.id&&u.state!=='rejected')&&(!projection.connected||receives(c.id).length>0));
+ const others=projection.customers.filter(c=>c.id!==detail.customer?.id&&(!projection.connected||receives(c.id).length>0));
  // La diferencia se mira por producto (puede tener varias pesadas) y se pide una sola vez.
  const openDifference=(l:(typeof lines)[number])=>{const group=lines.filter(x=>groupOf(x)===groupOf(l));
   return group[0].id!==l.id?0:unexplainedDifference(group,group.reduce((n,x)=>n+(num(drafts[x.id]?.accepted??'')??0),0),group.reduce((n,x)=>n+(num(drafts[x.id]?.rejected??'')??0),0));};
@@ -239,8 +241,8 @@ function StopPanel({store,projection,detail,ops,route,now,online,onBack,onSaved,
   <p className="text-sm text-slate-700">{detail.customer?.destination} · {detail.order?.reference} · ventana {detail.stop.scheduledWindow}</p>
   <ul className="space-y-1" aria-label="Productos del pedido">{lines.map(l=>{const returns=returnHistory(ops,l.id);return <li key={l.id} data-f2-summary={l.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><p><b>{l.productName}</b> ({l.productCode}) · {l.unit}</p><Quantities s={lineSummary(projection,ops,l.id)}/>
    {returns.length>0&&<ul aria-label={'Devoluciones de '+l.productName} className="mt-1 text-xs text-slate-700">{returns.map(({operation:o,moves,remaining})=><li key={o.id} data-f2-return={o.id}>{o.returnOrigin?'Rechazo':'Devolución'} {o.id.slice(0,8)}: {o.event.quantity.quantity} · {moves.map(m=>'recolocado '+m.event.quantity.quantity+' a '+(projection.customers.find(c=>m.event.kind==='RELOCATION'&&c.id===m.event.receiverCustomerId)?.displayName??'otro cliente')+' · ').join('')}quedan {remaining}</li>)}</ul>}</li>;})}</ul>
-  <div role="group" aria-label="Operación" className="grid grid-cols-3 gap-1 text-sm">{(['DELIVERY','RETURN','RELOCATION'] as Kind[]).map(k=><button key={k} type="button" aria-pressed={kind===k} disabled={finishing||k==='DELIVERY'&&(attended||!!mark&&mark.state!=='rejected')} className={btn+' px-1'+(kind===k?' bg-cyan-100':'')} onClick={()=>choose(k)}>{kindLabel[k]}</button>)}</div>
-  {mark&&<p role="status" data-f2-unattended={mark.state} className="rounded border border-violet-500 bg-violet-50 p-2 text-sm"><b>Parada no atendida:</b> {mark.reason} · {mark.state==='pending'?'pendiente de sincronizar':mark.state==='synced'?'recibida por el servidor':'rechazada: '+mark.error}. El pedido conserva su cantidad pendiente.</p>}
+  <div role="group" aria-label="Operación" className="grid grid-cols-3 gap-1 text-sm">{(['DELIVERY','RETURN','RELOCATION'] as Kind[]).map(k=><button key={k} type="button" aria-pressed={kind===k} disabled={finishing||k==='DELIVERY'&&attended} className={btn+' px-1'+(kind===k?' bg-cyan-100':'')} onClick={()=>choose(k)}>{kindLabel[k]}</button>)}</div>
+  {mark&&<p role="status" data-f2-unattended={mark.state} className="rounded border border-violet-500 bg-violet-50 p-2 text-sm"><b>Visita no atendida</b> ({clock(mark.deviceTime)}): {mark.reason} · {mark.state==='pending'?'pendiente de sincronizar':mark.state==='synced'?'recibida por el servidor':'rechazada: '+mark.error}. {attended?'Atendida en una visita posterior.':finishing?'El pedido conserva su cantidad pendiente.':'El pedido conserva su cantidad pendiente; puede registrar la entrega mientras la ruta siga abierta.'}</p>}
   {projection.connected&&!finishing&&!attended&&(!mark||mark.state==='rejected')&&(skipping
    ?<form className="space-y-2 rounded border border-violet-700 bg-white p-3" onSubmit={async e=>{e.preventDefault();setError('');const problem=await onMark(skipReason);if(problem)setError(problem);else{setSkipping(false);setSkipReason('');reset();}}}>
      <label className="block text-sm">Motivo por el que no se atendió (obligatorio)<input aria-label="Motivo de la no atención" className={field} value={skipReason} onChange={e=>setSkipReason(e.target.value)}/></label>

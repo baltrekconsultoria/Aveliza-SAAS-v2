@@ -4,12 +4,13 @@
 // PGHOST=127.0.0.1 PGPORT=... PGUSER=supabase_admin PGDATABASE=f56_synthetic PES_ALLOW_DESTRUCTIVE_SYNTHETIC_TEST=1
 // PES_PSQL=<psql> node tests/f56a1/f2_des_hosted_topology.mjs
 // Also runs against a disposable supabase/postgres:17.6 container, which already has the platform roles.
+// --destination: only what tomorrow's installation adds over the certified chain (236000 already there, delivery chain).
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 import {join,resolve} from 'node:path';
-import {DES_ORDER,desCandidate,installDes} from '../../scripts/ops/f2DesInstall.mjs';
+import {DES_ORDER,RUT_ORDER,desCandidate,installDes,installRut} from '../../scripts/ops/f2DesInstall.mjs';
 
 const {PGHOST,PGDATABASE:db='',PGUSER:admin,PES_PSQL:psql='psql',PES_ALLOW_DESTRUCTIVE_SYNTHETIC_TEST:allow}=process.env;
 if(PGHOST!=='127.0.0.1'||!/^[a-z0-9_]*synthetic[a-z0-9_]*$/.test(db)||allow!=='1'||!admin||admin==='postgres')throw new Error('Refused: needs a disposable local synthetic cluster (see header).');
@@ -64,6 +65,8 @@ function fresh({installed=true}={}){
   create policy site_users_write on public.site_users for all to authenticated using(public.is_admin()) with check(public.is_admin());
   create policy sites_read on public.sites for select to authenticated using(public.is_admin() or id=(select u.site_id from public.site_users u where u.profile_id=auth.uid()));
   create policy sites_write on public.sites for all to authenticated using(public.is_admin()) with check(public.is_admin())`);
+ // The destination already has the session_save conflict fix.
+ run(['-f',candidate('20261222236000')],{user:'postgres'});
  if(installed){install();
   assert.equal(run(['-A','-t','-c',"select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','f2_eval_private') and p.prosrc like '%40001%'"]).trim(),'0','a conflict would still be retried by PostgREST');}
 }
@@ -78,7 +81,56 @@ const chain=()=>{fresh();['f2_confirmed_capture','f2_independent_masters','f2_de
 const helpers=()=>file(read(tests+'f2_des_ordinary_binding.sql').split('\n').filter(l=>/^create or replace function public\.des_test_(bind|module)\(/.test(l)).join('\n')
  +'\ngrant execute on function public.des_test_bind(int,text,uuid),public.des_test_module(int) to authenticated;');
 
+// Everything that grants: memberships that can do something, roles, and schema, relation and function ACLs.
+const snapshot=()=>run(['-A','-t','-c',`select 'member '||r.rolname||'>'||u.rolname||' '||m.admin_option||m.inherit_option||m.set_option from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where m.admin_option or m.inherit_option or m.set_option
+ union all select 'role '||rolname||' '||rolsuper||rolcreaterole||rolbypassrls||rolcanlogin from pg_roles
+ union all select 'schema '||nspname||' '||coalesce(nspacl::text,'') from pg_namespace where nspname not like 'pg%'
+ union all select 'relation '||n.nspname||'.'||c.relname||' '||pg_get_userbyid(c.relowner)||' '||coalesce(c.relacl::text,'') from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','t2','f2_eval_private','auth')
+ union all select 'function '||p.oid::regprocedure||' '||pg_get_userbyid(p.proowner)||' '||coalesce(p.proacl::text,'')||' '||md5(p.prosrc) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','f2_eval_private')
+ union all select 'policy '||schemaname||'.'||tablename||' '||policyname from pg_policies
+ union all select 'trigger '||tgrelid::regclass||' '||tgname from pg_trigger where not tgisinternal order by 1`]);
+const residue=()=>run(['-A','-t','-c',`select concat_ws(' ',to_regrole('f2_des_install_window')::text,pg_has_role('postgres','f2_eval_executor','USAGE'),pg_has_role('postgres','f2_eval_executor','SET'),has_schema_privilege('f2_eval_executor','public','CREATE'))`]).trim();
+const apply=failAt=>path=>{
+ if(failAt&&path===candidate(failAt)){const copy=join(work,'fail.sql'),text=read(path),at=text.lastIndexOf('commit;');assert.ok(at>0);writeFileSync(copy,text.slice(0,at)+'select 1/0;\n'+text.slice(at));path=copy;}
+ run(['-f',path],{user:'postgres'});};
+function destination(){
+ const saveMd5=()=>run(['-A','-t','-c',"select md5(pg_get_functiondef('public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure))"]).trim();
+ // Functions the currently published application calls: they must survive with the same signature and grant.
+ const published=()=>run(['-A','-t','-c',`select p.oid::regprocedure||' '||has_function_privilege('authenticated',p.oid,'execute') from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in
+  ('f2_eval_days','f2_eval_day_shared','f2_eval_session_load','f2_eval_session_receipt','f2_eval_session_save','f2_eval_truck_status','f2_inventory_balance','f2_inventory_post') order by 1`]).trim().split(/\r?\n/);
+ fresh({installed:false});
+ const start=snapshot(),before=published();
+ for(const version of DES_ORDER){
+  assert.throws(()=>installDes(apply(version)),new RegExp(`DES_INSTALL_FAILED at ${version}\\. Everything applied`));
+  assert.equal(snapshot(),start,'residue after failing at '+version);assert.equal(residue(),'f f f');
+ }
+ console.log('  ok failure at each of the',DES_ORDER.length,'DES candidates restores the 236000-only state and permissions');
+ installDes(apply());assert.equal(residue(),'f f f');const des=snapshot();assert.notEqual(des,start);
+ // 20261222140000 patches session_save on purpose (accredited excess); the 236000 conflict status has to survive it.
+ const save=run(['-A','-t','-c',"select prosrc from pg_proc where oid='public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure"]);
+ assert.ok(!save.includes("errcode='40001'")&&save.includes("errcode='PT409'")&&save.includes('des_capture_excess_valid'),'save function lost the conflict fix');
+ const saved=saveMd5();console.log('  ok DES chain over 236000: conflict fix preserved in session_save, window closed');
+ for(const version of RUT_ORDER){
+  assert.throws(()=>installRut(apply(version)),new RegExp(`RUT_INSTALL_FAILED at ${version}\\. Everything applied`));
+  const now=snapshot();
+  if(now!==des){const a=new Set(des.split(/\r?\n/)),b=new Set(now.split(/\r?\n/));
+   assert.fail('residue after failing at '+version+'\nmissing: '+[...a].filter(x=>!b.has(x)).join(' | ')+'\nextra: '+[...b].filter(x=>!a.has(x)).join(' | '));}
+  assert.equal(residue(),'f f f');
+ }
+ console.log('  ok failure at each of the',RUT_ORDER.length,'delivery candidates restores the DES-only state and permissions');
+ installRut(apply());assert.equal(residue(),'f f f');assert.equal(saveMd5(),saved);
+ const after=published();for(const line of before)assert.ok(after.includes(line),'published function changed: '+line);
+ assert.equal(run(['-A','-t','-c',"select to_regprocedure('public.f2_rut_mark_unattended(date,text,text,uuid,text,timestamptz)') is not null"]).trim(),'t');
+ console.log('  ok delivery chain with the unattended stop installed;',before.length,'functions of the published application keep signature and grant; no transient permission left');
+ const full=snapshot();
+ for(const v of [...RUT_ORDER].reverse())run(['-f',candidate(v,true)],{user:'postgres'});
+ assert.equal(snapshot(),des);installRut(apply());assert.equal(snapshot(),full);
+ console.log('  ok empty delivery chain reverts to the DES-only state and installs again');
+ console.log('DES_DESTINATION_PASS server '+sql('show server_version').match(/\d+\.\d+/)?.[0]);
+}
+
 try{
+ if(!process.argv.includes('--destination')){
  console.log('access matrix, availability, ordinary coverage, bindings read');chain();
  for(const n of ['f2_des_hosted_access','f2_des_synthetic_availability','f2_des_ordinary_binding','f2_des_ordinary_split','f2_des_synthetic_bindings_read'])test(n);
  console.log('ticket guard and consumption at departure');chain();test('f2_des_synthetic_availability');helpers();test('f2_des_ticket_source_guard');test('f2_des_coverage_consumed');
@@ -104,19 +156,7 @@ try{
  sql(`grant execute on all functions in schema public to authenticated; insert into f2_eval_private.des_ticket_modules values('5a000000-0000-4000-8000-000000000001','A','M1',true) on conflict(site_id,module_code) do update set active=true`);
  test('f2_des_ordinary_ticket_departure');
  console.log('install window: nothing left behind on success or on any failure');fresh({installed:false});
- // Everything that grants: memberships that can do something, roles, and schema, relation and function ACLs.
- const snapshot=()=>run(['-A','-t','-c',`select 'member '||r.rolname||'>'||u.rolname||' '||m.admin_option||m.inherit_option||m.set_option from pg_auth_members m join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member where m.admin_option or m.inherit_option or m.set_option
-  union all select 'role '||rolname||' '||rolsuper||rolcreaterole||rolbypassrls||rolcanlogin from pg_roles
-  union all select 'schema '||nspname||' '||coalesce(nspacl::text,'') from pg_namespace where nspname not like 'pg%'
-  union all select 'relation '||n.nspname||'.'||c.relname||' '||pg_get_userbyid(c.relowner)||' '||coalesce(c.relacl::text,'') from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','t2','f2_eval_private','auth')
-  union all select 'function '||p.oid::regprocedure||' '||pg_get_userbyid(p.proowner)||' '||coalesce(p.proacl::text,'')||' '||md5(p.prosrc) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','f2_eval_private')
-  union all select 'policy '||schemaname||'.'||tablename||' '||policyname from pg_policies
-  union all select 'trigger '||tgrelid::regclass||' '||tgname from pg_trigger where not tgisinternal order by 1`]);
- const residue=()=>run(['-A','-t','-c',`select concat_ws(' ',to_regrole('f2_des_install_window')::text,pg_has_role('postgres','f2_eval_executor','USAGE'),pg_has_role('postgres','f2_eval_executor','SET'),has_schema_privilege('f2_eval_executor','public','CREATE'))`]).trim();
  const baseline=snapshot();assert.equal(residue(),'f f f');
- const apply=failAt=>path=>{
-  if(failAt&&path===candidate(failAt)){const copy=join(work,'fail.sql'),text=read(path),at=text.lastIndexOf('commit;');assert.ok(at>0);writeFileSync(copy,text.slice(0,at)+'select 1/0;\n'+text.slice(at));path=copy;}
-  run(['-f',path],{user:'postgres'});};
  for(const version of order){
   assert.throws(()=>installDes(apply(version)),new RegExp(`DES_INSTALL_FAILED at ${version}\\. Everything applied`));
   assert.equal(snapshot(),baseline,'residue after failing at '+version);
@@ -131,4 +171,6 @@ try{
  for(const v of [...order].reverse())run(['-f',candidate(v,true)],{user:'postgres'});
  install();
  console.log('DES_HOSTED_TOPOLOGY_PASS server '+sql('show server_version').match(/\d+\.\d+/)?.[0]);
+ }
+ destination();
 }finally{rmSync(work,{recursive:true,force:true});}

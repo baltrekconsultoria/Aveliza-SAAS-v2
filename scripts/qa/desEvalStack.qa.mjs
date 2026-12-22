@@ -4,6 +4,7 @@
 // node scripts/qa/desEvalStack.qa.mjs
 // --installed: only what the hosted project runs today plus the conflict-status candidate.
 // --rut: dispatch fixture up to the authorised departure, then the driver's client through delivery and route close.
+// --setup: the delivery flow configured only by f2DesQaSetup; --serve --demo: screens on a day configured by it.
 // --rut-unattended: unattended stop, finish requested offline and sent after a reload.
 // --serve --rut: the same fixture with the driver screen (desStack/rut.html).
 // --serve: keeps the stack up with the application screens (see desStack/serve.mjs); DES_DEMO_MINUTES limits it.
@@ -14,8 +15,9 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {parseReport,provisionScript} from '../ops/f2DesQaProvision.mjs';
-import {desCandidate,installDes} from '../ops/f2DesInstall.mjs';
-import {rutFixture,rutUnattended,rutWalkthrough} from './desStack/rut.mjs';
+import {desCandidate,installDes,installRut} from '../ops/f2DesInstall.mjs';
+import {setupScript,statusScript} from '../ops/f2DesQaSetup.mjs';
+import {rutFixture,rutInsufficient,rutUnattended,rutWalkthrough} from './desStack/rut.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
 const run=`des-eval-${randomBytes(4).toString('hex')}`,net=`${run}-net`,db=`${run}-db`,auth=`${run}-auth`,rest=`${run}-rest`;
@@ -419,13 +421,38 @@ async function walkthrough(){
  assert.equal(conflicts(),0);assert.equal(saveMd5(),saved236);step('the DES conflict change reverts and installs again without touching session_save');
 }
 
+// Removes what the fixture seeds for the day and configures it only with the administrative command, as `postgres`.
+async function configure(context){
+ installRut(file=>psql(read(resolve(root,file)),'postgres'));
+ psql(`delete from f2_eval_private.day_members where day='${day}';delete from f2_eval_private.actor_scope where day='${day}';delete from f2_eval_private.supervisor_scope where day='${day}';
+  delete from f2_eval_private.des_ticket_modules;delete from public.f2_vehicle_sites;delete from public.f2_driver_sites;delete from public.f2_vehicles;delete from public.f2_drivers;
+  update public.site_users set site_id='${SITE}' where profile_id='${uid(5)}';update public.profiles set role='driver',is_active=false where id='${uid(3)}';
+  update public.profiles set role='net09_viewer' where id in ('${uid(2)}','${uid(5)}') and role is null;`);
+ const config={...JSON.parse(read('scripts/ops/f2DesQaSetup.example.json')),expiresAt:new Date(Date.now()+12*3600_000).toISOString(),siteId:SITE,
+  operator:email(2),supervisor:email(5),admin:uid(1),driverAccount:email(3)};
+ const run=(options,user='postgres')=>parseReport(psql(setupScript({config,transientRole:true,...options}),user));
+ const state=()=>psql(`select (select count(*) from f2_eval_private.actor_scope)||':'||(select count(*) from public.f2_vehicles)||':'||(select count(*) from t2.inventory_receipts)||':'||(select count(*) from public.f2_rut_driver_links)
+  ||':'||(select md5(coalesce(string_agg(m::text,',' order by m.roleid,m.member,m.grantor),'')) from pg_auth_members m);`);
+ const before=state();run({});assert.equal(state(),before);step('the setup dry run checks everything and keeps nothing');
+ const first=run({apply:true});run({apply:true});const item=first.items.find(x=>x.item==='receipt');assert.equal(item.status,'created');
+ assert.equal(state().split(':')[4],before.split(':')[4],'memberships changed');
+ assert.throws(()=>run({apply:true,config:{...config,receipt:{...config.receipt,product:'OTHER'}}}),/QA_SETUP_RECEIPT_CONFLICT/);
+ step('one command configures the day, repeats without duplicates and leaves memberships as found');
+ return Object.assign(context,{configured:true,receipt:config.receipt.key,TRUCK:config.vehicle.id,DRIVER:config.driver.id,BUCKET:item.bucketId,config,run});
+}
+
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
  await platform();schema();await services();
-  const proposal=process.argv.includes('--rut-unattended'),delivery=proposal||process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
-  if(delivery)Object.assign(context,await rutFixture(context));
-  if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET,delivery});
-  else if(proposal){await rutUnattended(context);
+  const proposal=process.argv.includes('--rut-unattended'),setup=process.argv.includes('--setup'),demo=process.argv.includes('--demo'),delivery=setup||proposal||process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
+  if(setup||demo)await configure(context);
+  if(delivery&&!demo)Object.assign(context,await rutFixture(context));
+  if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET:context.BUCKET,delivery:delivery||demo,receipt:context.receipt});
+  else if(setup){await rutWalkthrough(context);
+   const status=parseReport(psql(statusScript(day),'supabase_admin'));assert.equal(status.routeClosures,1);assert.equal(status.deliveryOperations.DELIVERY,2);step('the read-only status reports the closed route');
+   context.run({close:true,apply:true});const token=await login(2);await refused(rpc('f2_eval_session_load',{p_day:day},token));await refused(rpc('f2_rut_route',{p_day:day},await login(3)),'RUT_ROUTE_DENIED');
+   step('closing revokes operator and driver access without deleting history');console.log('QA_SETUP_PASS');}
+  else if(proposal){if(process.argv.includes('--insufficient'))await rutInsufficient(context);else await rutUnattended(context);
    const file='supabase/candidates/20261223090000_f2_rut_unattended';assert.throws(()=>psql(read(file+'.rollback.sql'),'postgres'),/RUT_ROLLBACK_HAS_HISTORY/);step('its rollback refuses to erase a recorded stop');
    console.log('RUT_UNATTENDED_PASS');}
   else if(delivery){await rutWalkthrough(context);

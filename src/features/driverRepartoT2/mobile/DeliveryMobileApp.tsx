@@ -3,8 +3,9 @@ import {driverRepartoT2QaStopDetails,type DriverRepartoT2QaProjection} from '../
 import {FROM_LOAD,groupOf,unexplainedDifference,lineBalance,lineSummary,projectionFor,registerOperation,requestCorrection,returnHistory,returnSources,type LineAttention,type NewPhoto,type OperationInput} from './operations';
 import {photoUrl,preparePhoto} from './photo';
 import type {SyncTransport} from './receiver';
+import {markUnattended,requestFinish,resumeRoute,stopsWithoutResult,unattendedOf} from './routeOutcome';
 import {pendingCount,recoverInterrupted,retryRejected,syncPending} from './sync';
-import {syncStateLabels,type MobileStore,type StoredOperation,type StoredPhoto} from './types';
+import {emptyRouteState,syncStateLabels,type MobileStore,type RouteState,type StoredOperation,type StoredPhoto,type UnattendedStop} from './types';
 
 /**
  * AVZ-RUT-01 · reparto móvil con registro sin conexión. Ruta y clientes ficticios del modelo QA (DRT2-04).
@@ -29,35 +30,41 @@ function Thumbs({store,op}:{store:MobileStore;op:StoredOperation}){
 }
 
 /** Ruta conectada: cierre real y aviso tras sincronizar. Sin esto la pantalla es la demostración local. */
-export interface RouteServer{closed:boolean;close:(store:MobileStore)=>Promise<string[]|string>;synced:()=>void|Promise<void>}
+export interface RouteServer{closed:boolean;settle:(store:MobileStore)=>Promise<void>;synced:()=>void|Promise<void>}
 export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline,now,projection:given,server}:{owner:Owner;openStore:(ownerId:string)=>Promise<MobileStore>;transport:SyncTransport;online?:boolean;now?:()=>Date;projection?:DriverRepartoT2QaProjection;server?:RouteServer}){
  const projection=useMemo(()=>given??projectionFor(owner),[owner,given]),stops=useMemo(()=>driverRepartoT2QaStopDetails(projection),[projection]);
  const [store,setStore]=useState<MobileStore|null>(null),[ops,setOps]=useState<StoredOperation[]>([]),[screen,setScreen]=useState<'route'|'stop'|'ops'|'close'>('route'),[stopId,setStopId]=useState(''),[notice,setNotice]=useState(''),[syncing,setSyncing]=useState(false);
  const [browserOnline,setBrowserOnline]=useState(typeof navigator==='undefined'?true:navigator.onLine),online=forcedOnline??browserOnline;
  const transportRef=useRef(transport);transportRef.current=transport;
  const serverRef=useRef(server);serverRef.current=server;
+ const [route,setRoute]=useState<RouteState>(emptyRouteState);
  // Una base por usuario: al cambiar de usuario se cierra la anterior y se abre la suya.
  useEffect(()=>{
-  let live=true,opened:MobileStore|null=null;setStore(null);setOps([]);setScreen('route');
-  void openStore(owner.id).then(async s=>{opened=s;await recoverInterrupted(s);const list=await s.list();if(!live){s.close();return;}setStore(s);setOps(list);});
+  let live=true,opened:MobileStore|null=null;setStore(null);setOps([]);setRoute(emptyRouteState());setScreen('route');
+  void openStore(owner.id).then(async s=>{opened=s;await recoverInterrupted(s);const list=await s.list(),state=await s.route();if(!live){s.close();return;}setStore(s);setOps(list);setRoute(state);});
   return()=>{live=false;opened?.close();};
  },[owner.id,openStore]);
  useEffect(()=>{const on=()=>setBrowserOnline(true),off=()=>setBrowserOnline(false);window.addEventListener('online',on);window.addEventListener('offline',off);return()=>{window.removeEventListener('online',on);window.removeEventListener('offline',off);};},[]);
- const refresh=useCallback(async(s:MobileStore)=>setOps(await s.list()),[]);
+ const refresh=useCallback(async(s:MobileStore)=>{setOps(await s.list());setRoute(await s.route());},[]);
  const runSync=useCallback(async(s:MobileStore)=>{
   setSyncing(true);
   try{const r=await syncPending(s,transportRef.current,now);await refresh(s);if(r.synced)await serverRef.current?.synced();
+   if(!r.stopped&&serverRef.current){await serverRef.current.settle(s);await refresh(s);}
    setNotice(r.attempted===0?'No hay operaciones pendientes.':r.stopped?'Sincronización detenida ('+r.stopped+'). Quedan pendientes; se reintentará.':'Sincronizadas '+r.synced+(r.rejected?' · rechazadas '+r.rejected:'')+(r.held?' · retenidas por el servidor '+r.held:'')+'.');}
   finally{setSyncing(false);}
  },[now,refresh]);
  // Al recuperar la conexión se sincroniza una vez; también tras guardar si hay conexión.
  const wasOnline=useRef(online);
- useEffect(()=>{if(store&&online&&!wasOnline.current&&pendingCount(ops)>0)void runSync(store);wasOnline.current=online;},[online,store,ops,runSync]);
+ useEffect(()=>{if(store&&online&&!wasOnline.current&&pendingCount(ops)+route.unattended.filter(u=>u.state==='pending').length+(route.finish?.state==='pending'?1:0)>0)void runSync(store);wasOnline.current=online;},[online,store,ops,route,runSync]);
+ // Tras reabrir con conexión, lo que quedó por confirmar se envía sin esperar otra desconexión.
+ const resumed=useRef<MobileStore|null>(null);
+ useEffect(()=>{if(store&&online&&serverRef.current&&resumed.current!==store){resumed.current=store;void store.route().then(x=>{if(x.finish?.state==='pending'||x.unattended.some(u=>u.state==='pending'))void runSync(store);});}},[store,online,runSync]);
 
- const pending=pendingCount(ops),rejected=ops.filter(o=>o.state==='rejected').length;
+ const pending=pendingCount(ops)+route.unattended.filter(u=>u.state==='pending').length+(route.finish?.state==='pending'?1:0),rejected=ops.filter(o=>o.state==='rejected').length;
  const detail=stops.find(s=>s.stop.id===stopId)??null;
  const statusOf=(id:string)=>{
-  const own=ops.filter(o=>o.state!=='rejected'&&o.event.stopId===id),delivered=own.filter(o=>o.event.kind==='DELIVERY');
+  const own=ops.filter(o=>o.state!=='rejected'&&o.event.stopId===id),delivered=own.filter(o=>o.event.kind==='DELIVERY'),mark=unattendedOf(route,id);
+  if(mark)return mark.state==='rejected'?{text:'No atendida: rechazada por el servidor',cls:'bg-red-100 text-red-950'}:{text:'No atendida'+(mark.state==='pending'?' · por sincronizar':''),cls:'bg-violet-100 text-violet-950'};
   if(!delivered.length)return {text:'Sin atender',cls:'bg-slate-100 text-slate-800'};
   const extra=own.some(o=>o.event.kind==='RETURN'&&!o.returnOrigin)?' · con devolución':'';
   if(!own.some(o=>o.returnOrigin==='RECHAZO'))return {text:'Atendido'+extra,cls:'bg-emerald-100 text-emerald-950'};
@@ -77,7 +84,8 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
   {store&&screen==='route'&&<ol className="space-y-2 p-3" aria-label="Paradas de la ruta">{stops.map(d=>{const st=statusOf(d.stop.id);return <li key={d.stop.id}><button type="button" data-f2-stop={d.stop.id} className="w-full rounded border border-slate-400 bg-white p-3 text-left" onClick={()=>{setStopId(d.stop.id);setScreen('stop');setNotice('');}}>
    <span className="flex items-center justify-between"><b>{d.stop.plannedSequence}. {d.customer?.displayName}</b><span className={'rounded px-2 py-0.5 text-xs font-bold '+st.cls}>{st.text}</span></span>
    <span className="block text-sm text-slate-700">{d.customer?.destination} · ventana {d.stop.scheduledWindow} · {d.order?.reference}</span></button></li>;})}</ol>}
-  {store&&screen==='stop'&&detail&&<Fragment key={detail.stop.id}><StopPanel store={store} projection={projection} detail={detail} ops={ops} now={now} online={online}
+  {store&&screen==='stop'&&detail&&<Fragment key={detail.stop.id}><StopPanel store={store} projection={projection} detail={detail} ops={ops} route={route} now={now} online={online}
+   onMark={async reason=>{const r=await markUnattended(store,projection,detail.stop.id,reason,now);if(r.ok===false)return r.error;await refresh(store);setNotice(online?'Parada registrada como no atendida; sincronizando.':'Parada registrada como no atendida en el dispositivo; pendiente de sincronizar.');if(online)void runSync(store);return '';}}
    onBack={()=>setScreen('route')} onSaved={async message=>{setNotice(message);await refresh(store);if(online)void runSync(store);}}/></Fragment>}
   {store&&screen==='ops'&&<section className="space-y-2 p-3" aria-label="Operaciones registradas">{ops.length===0&&<p className="text-sm">Todavía no hay operaciones en este dispositivo.</p>}
    {[...ops].reverse().map(o=><article key={o.id} data-f2-op={o.id} data-f2-state={o.state} className="rounded border border-slate-400 bg-white p-3 text-sm">
@@ -96,7 +104,9 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
     {o.state==='synced'&&!o.correction&&o.id===(o.attentionId??o.id)&&<CorrectionRequest onSend={async text=>{const r=await requestCorrection(store,o.id,text,now);if('error' in r)return r.error;await refresh(store);setNotice('Solicitud de corrección anotada en el dispositivo; no cambia cantidades.');return '';}}/>}
     {o.state==='rejected'&&<button type="button" data-f2-retry className={btn+' mt-2'} onClick={async()=>{await retryRejected(store,o.id);await refresh(store);setNotice('La operación volvió a pendientes.');}}>Reintentar</button>}
    </article>)}</section>}
-  {store&&screen==='close'&&<RouteClose projection={projection} stops={stops} ops={ops} closed={!!server?.closed} close={server&&online?()=>server.close(store):undefined} offline={!!server&&!online}/>}
+  {store&&screen==='close'&&<RouteClose projection={projection} stops={stops} ops={ops} route={route} closed={!!server?.closed} connected={!!server} syncing={syncing}
+   onFinish={async()=>{const r=await requestFinish(store,projection,now);if(r.ok===false)return r.error;await refresh(store);if(online)void runSync(store);return '';}}
+   onResume={async()=>{await resumeRoute(store);await refresh(store);}}/>}
  </div>;
 }
 
@@ -115,24 +125,30 @@ function Quantities({s}:{s:ReturnType<typeof lineSummary>}){
   <dl className="mt-1 grid grid-cols-2 gap-x-3 rounded bg-slate-100 px-1">{item('En el camión',s.onTruck,true)}{item('Aún asignado',s.assigned)}{item('Devoluciones recolocables',s.returns)}{item('Sin asignar',s.unassigned)}{s.returnedLater>0&&item('Devuelto después',s.returnedLater)}{s.relocated>0&&item('Recolocado',s.relocated)}</dl></>;
 }
 
-/** Cierre de ruta mínimo: solo muestra cantidades y lo que falta. Cerrar de verdad espera el contrato del servidor. */
-function RouteClose({projection,stops,ops,closed,close,offline}:{projection:DriverRepartoT2QaProjection;stops:ReturnType<typeof driverRepartoT2QaStopDetails>;ops:StoredOperation[];closed:boolean;close?:()=>Promise<string[]|string>;offline:boolean}){
- const [result,setResult]=useState<string[]|string>(''),[busy,setBusy]=useState(false);
+/** Finalización de la ruta: distingue lo registrado en el dispositivo del cierre confirmado por el servidor. */
+function RouteClose({projection,stops,ops,route,closed,connected,syncing,onFinish,onResume}:{projection:DriverRepartoT2QaProjection;stops:ReturnType<typeof driverRepartoT2QaStopDetails>;ops:StoredOperation[];route:RouteState;closed:boolean;connected:boolean;syncing:boolean;onFinish:()=>Promise<string>;onResume:()=>Promise<void>}){
+ const [error,setError]=useState('');
  const lines=stops.flatMap(d=>(d.order?.lines??[]).map(l=>({customer:d.customer?.displayName,summary:lineSummary(projection,ops,l.id)})));
- const unattended=stops.filter(d=>!ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===d.stop.id));
+ const open=stopsWithoutResult(projection,ops,route),name=(id:string)=>stops.find(d=>d.stop.id===id)?.customer?.displayName??id;
  const rejected=ops.filter(o=>o.state==='rejected').length,corrections=new Set(ops.filter(o=>o.correction).map(o=>o.attentionId??o.id)).size;
+ const confirmed=closed||route.finish?.state==='confirmed',waiting=!confirmed&&route.finish?.state==='pending';
  return <section className="space-y-2 p-3" aria-label="Cierre de ruta">
   <ul data-f2-close-pending className="rounded border border-slate-400 bg-white p-3 text-sm">
-   <li>Paradas sin atender: <b>{unattended.length}</b>{unattended.length>0&&' · '+unattended.map(d=>d.customer?.displayName).join(', ')}</li>
+   <li>Paradas sin resultado: <b>{open.length}</b>{open.length>0&&' · '+open.map(s=>name(s.id)).join(', ')}</li>
+   <li>No atendidas: <b>{route.unattended.length}</b>{route.unattended.map(u=><span key={u.stopId} className="block text-xs">{name(u.stopId)}: {u.reason}{u.state==='pending'?' · por sincronizar':u.state==='rejected'?' · rechazada: '+u.error:''}</span>)}</li>
    <li>Envíos pendientes: <b>{pendingCount(ops)}</b> · operaciones rechazadas: <b>{rejected}</b></li>
    <li>Solicitudes de corrección abiertas: <b>{corrections}</b></li>
    <li>Productos con saldo en el camión: <b>{lines.filter(l=>l.summary.onTruck>0).length}</b></li>
   </ul>
   {lines.map(({customer,summary:s})=><article key={s.line.id} data-f2-close-line={s.line.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><p><b>{s.line.productName}</b> ({s.line.unit}) · {customer}</p><Quantities s={s}/></article>)}
-  <button type="button" data-f2-close className={primary+' w-full'} disabled={!close||closed||busy} onClick={async()=>{setBusy(true);setResult('');try{setResult(await close!());}catch(error){setResult(['No se pudo confirmar el cierre ('+(error instanceof Error?error.message:'error')+'). Reintente: no se duplica.']);}finally{setBusy(false);}}}>{closed?'Ruta cerrada':'Cerrar ruta'}</button>
-  {Array.isArray(result)&&result.length>0&&<ul role="alert" data-f2-close-blockers className="rounded border border-red-700 bg-red-50 p-2 text-sm text-red-900">{result.map(x=><li key={x}>{x}</li>)}</ul>}
-  {typeof result==='string'&&result&&<p role="status" data-f2-close-result className="rounded border border-emerald-700 bg-emerald-50 p-2 text-sm">{result}</p>}
-  <p className="text-xs text-slate-600">{closed?'El retorno queda pendiente de recepción en almacén; no se registró ningún ingreso.':close?'Un solo dispositivo por ruta: el servidor no conoce lo que otro equipo tenga sin enviar.':offline?'Sin conexión no se puede cerrar.':'El cierre no está habilitado: falta el contrato del servidor. Esta vista no modifica saldos ni registros.'}</p>
+  {!waiting&&<button type="button" data-f2-close className={primary+' w-full'} disabled={!connected||confirmed} onClick={async()=>{setError('');setError(await onFinish());}}>{confirmed?'Ruta cerrada':connected?'Finalizar ruta':'Cerrar ruta'}</button>}
+  {error&&<p role="alert" data-f2-close-error className="rounded border border-red-700 bg-red-50 p-2 text-sm text-red-900">{error}</p>}
+  {waiting&&<div role="status" data-f2-finish="pending" className="space-y-2 rounded border border-amber-500 bg-amber-50 p-2 text-sm">
+   <p><b>Finalización registrada en este dispositivo · pendiente de sincronizar.</b> El servidor todavía no ha confirmado el cierre.</p>
+   {route.finish!.problems.length>0&&<ul data-f2-close-blockers className="text-red-900">{route.finish!.problems.map(x=><li key={x}>{x}</li>)}</ul>}
+   <button type="button" className={btn} disabled={syncing} onClick={()=>void onResume()}>Reanudar ruta</button></div>}
+  {confirmed&&<p role="status" data-f2-finish="confirmed" className="rounded border border-emerald-700 bg-emerald-50 p-2 text-sm"><b>Cierre confirmado por el servidor.</b> El retorno queda pendiente de recepción en almacén; no se registró ningún ingreso ni se liquidó la carga.</p>}
+  <p className="text-xs text-slate-600">{connected?'Un solo dispositivo por ruta: el servidor no conoce lo que otro equipo tenga sin enviar.':'El cierre no está habilitado: falta el contrato del servidor. Esta vista no modifica saldos ni registros.'}</p>
  </section>;
 }
 
@@ -154,19 +170,21 @@ function PhotoPicker({label,caption,photos,onAdd,onRemove}:{label:string;caption
   <div className="mt-1 flex flex-wrap gap-1" data-f2-draft-photos>{photos.map((p,i)=><span key={i} className="relative"><img alt={label+' '+(i+1)} src={p.url} className="h-16 w-16 rounded border object-cover"/><button type="button" aria-label={'Quitar '+label.toLowerCase()+' '+(i+1)} className="absolute right-0 top-0 rounded bg-white px-1 text-xs" onClick={()=>onRemove(i)}>×</button></span>)}</div></div>;
 }
 
-function StopPanel({store,projection,detail,ops,now,online,onBack,onSaved}:{store:MobileStore;projection:DriverRepartoT2QaProjection;detail:ReturnType<typeof driverRepartoT2QaStopDetails>[number];ops:StoredOperation[];now?:()=>Date;online:boolean;onBack:()=>void;onSaved:(message:string)=>Promise<void>}){
+function StopPanel({store,projection,detail,ops,route,now,online,onBack,onSaved,onMark}:{route:RouteState;onMark:(reason:string)=>Promise<string>;store:MobileStore;projection:DriverRepartoT2QaProjection;detail:ReturnType<typeof driverRepartoT2QaStopDetails>[number];ops:StoredOperation[];now?:()=>Date;online:boolean;onBack:()=>void;onSaved:(message:string)=>Promise<void>}){
  const lines=detail.order?.lines??[];
  const [kind,setKind]=useState<Kind|''>(''),[lineId,setLineId]=useState(lines.length===1?lines[0].id:'');
  const [drafts,setDrafts]=useState<Record<string,LineDraft>>({});
  const [qty,setQty]=useState(''),[kg,setKg]=useState(''),[birds,setBirds]=useState(''),[crates,setCrates]=useState(''),[reason,setReason]=useState(''),[source,setSource]=useState(''),[from,setFrom]=useState(''),[receiver,setReceiver]=useState(''),[receiverOrder,setReceiverOrder]=useState('');
  // «general»: fotografías de la operación; por producto: evidencia de su rechazo.
  const [photos,setPhotos]=useState<Record<string,DraftPhoto[]>>({}),[error,setError]=useState(''),[saving,setSaving]=useState(false),draft=useRef(crypto.randomUUID());
+ const mark:UnattendedStop|undefined=unattendedOf(route,detail.stop.id),finishing=!!route.finish;
+ const [skipping,setSkipping]=useState(false),[skipReason,setSkipReason]=useState('');
  const line=lines.find(l=>l.id===lineId)??null,balance=line?lineBalance(projection,ops,line.id):null;
  const attended=ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===detail.stop.id);
  const delivered=ops.filter(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===detail.stop.id&&o.event.originLineId===lineId&&o.event.quantity.quantity>0);
  // En la ruta conectada solo recibe otro pedido de la ruta que lleve el mismo producto.
  const receives=(customerId:string)=>projection.orders.filter(o=>o.customerId===customerId&&(!projection.connected||o.lines.some(l=>l.productCode===line?.productCode)));
- const others=projection.customers.filter(c=>c.id!==detail.customer?.id&&(!projection.connected||receives(c.id).length>0));
+ const others=projection.customers.filter(c=>c.id!==detail.customer?.id&&!route.unattended.some(u=>u.stopId===c.id&&u.state!=='rejected')&&(!projection.connected||receives(c.id).length>0));
  // La diferencia se mira por producto (puede tener varias pesadas) y se pide una sola vez.
  const openDifference=(l:(typeof lines)[number])=>{const group=lines.filter(x=>groupOf(x)===groupOf(l));
   return group[0].id!==l.id?0:unexplainedDifference(group,group.reduce((n,x)=>n+(num(drafts[x.id]?.accepted??'')??0),0),group.reduce((n,x)=>n+(num(drafts[x.id]?.rejected??'')??0),0));};
@@ -221,8 +239,16 @@ function StopPanel({store,projection,detail,ops,now,online,onBack,onSaved}:{stor
   <p className="text-sm text-slate-700">{detail.customer?.destination} · {detail.order?.reference} · ventana {detail.stop.scheduledWindow}</p>
   <ul className="space-y-1" aria-label="Productos del pedido">{lines.map(l=>{const returns=returnHistory(ops,l.id);return <li key={l.id} data-f2-summary={l.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><p><b>{l.productName}</b> ({l.productCode}) · {l.unit}</p><Quantities s={lineSummary(projection,ops,l.id)}/>
    {returns.length>0&&<ul aria-label={'Devoluciones de '+l.productName} className="mt-1 text-xs text-slate-700">{returns.map(({operation:o,moves,remaining})=><li key={o.id} data-f2-return={o.id}>{o.returnOrigin?'Rechazo':'Devolución'} {o.id.slice(0,8)}: {o.event.quantity.quantity} · {moves.map(m=>'recolocado '+m.event.quantity.quantity+' a '+(projection.customers.find(c=>m.event.kind==='RELOCATION'&&c.id===m.event.receiverCustomerId)?.displayName??'otro cliente')+' · ').join('')}quedan {remaining}</li>)}</ul>}</li>;})}</ul>
-  <div role="group" aria-label="Operación" className="grid grid-cols-3 gap-1 text-sm">{(['DELIVERY','RETURN','RELOCATION'] as Kind[]).map(k=><button key={k} type="button" aria-pressed={kind===k} disabled={k==='DELIVERY'&&attended} className={btn+' px-1'+(kind===k?' bg-cyan-100':'')} onClick={()=>choose(k)}>{kindLabel[k]}</button>)}</div>
-  {kind&&<form className="space-y-2 rounded border border-cyan-800 bg-white p-3" onSubmit={e=>{e.preventDefault();void save();}}>
+  <div role="group" aria-label="Operación" className="grid grid-cols-3 gap-1 text-sm">{(['DELIVERY','RETURN','RELOCATION'] as Kind[]).map(k=><button key={k} type="button" aria-pressed={kind===k} disabled={finishing||k==='DELIVERY'&&(attended||!!mark&&mark.state!=='rejected')} className={btn+' px-1'+(kind===k?' bg-cyan-100':'')} onClick={()=>choose(k)}>{kindLabel[k]}</button>)}</div>
+  {mark&&<p role="status" data-f2-unattended={mark.state} className="rounded border border-violet-500 bg-violet-50 p-2 text-sm"><b>Parada no atendida:</b> {mark.reason} · {mark.state==='pending'?'pendiente de sincronizar':mark.state==='synced'?'recibida por el servidor':'rechazada: '+mark.error}. El pedido conserva su cantidad pendiente.</p>}
+  {projection.connected&&!finishing&&!attended&&(!mark||mark.state==='rejected')&&(skipping
+   ?<form className="space-y-2 rounded border border-violet-700 bg-white p-3" onSubmit={async e=>{e.preventDefault();setError('');const problem=await onMark(skipReason);if(problem)setError(problem);else{setSkipping(false);setSkipReason('');reset();}}}>
+     <label className="block text-sm">Motivo por el que no se atendió (obligatorio)<input aria-label="Motivo de la no atención" className={field} value={skipReason} onChange={e=>setSkipReason(e.target.value)}/></label>
+     <p className="text-xs text-slate-600">No registra entrega, rechazo ni devolución: el producto sigue en el camión y asignado al pedido.</p>
+     <div className="flex gap-2"><button type="submit" className={primary+' flex-1'}>Registrar como no atendida</button><button type="button" className={btn} onClick={()=>{setSkipping(false);setError('');}}>Cancelar</button></div>
+     {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}</form>
+   :<button type="button" data-f2-skip className={btn+' w-full'} onClick={()=>{reset();setSkipping(true);}}>No atendida…</button>)}
+  {kind&&!finishing&&<form className="space-y-2 rounded border border-cyan-800 bg-white p-3" onSubmit={e=>{e.preventDefault();void save();}}>
    {kind!=='DELIVERY'&&lines.length>1&&<label className="block text-sm">Producto<select aria-label="Producto" className={field} value={lineId} onChange={e=>{setLineId(e.target.value);setSource('');setFrom('');}}><option value="">Seleccione</option>{lines.map(l=><option key={l.id} value={l.id}>{l.productName}</option>)}</select></label>}
    {kind==='DELIVERY'&&lines.map(l=>drafts[l.id]&&<fieldset key={l.id} data-f2-line={l.id} className="space-y-2 rounded border border-slate-300 p-2"><legend className="px-1 text-sm font-semibold">{l.productName} ({l.unit})</legend>
     <div className="grid grid-cols-2 gap-2">{small(l.id,'Aceptado','accepted',l.productName)}{small(l.id,'Rechazado','rejected',l.productName)}</div>

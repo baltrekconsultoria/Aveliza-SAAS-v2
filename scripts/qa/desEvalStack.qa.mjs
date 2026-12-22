@@ -4,6 +4,7 @@
 // node scripts/qa/desEvalStack.qa.mjs
 // --installed: only what the hosted project runs today plus the conflict-status candidate.
 // --rut: dispatch fixture up to the authorised departure, then the driver's client through delivery and route close.
+// --rut-unattended: unattended stop, finish requested offline and sent after a reload.
 // --serve --rut: the same fixture with the driver screen (desStack/rut.html).
 // --serve: keeps the stack up with the application screens (see desStack/serve.mjs); DES_DEMO_MINUTES limits it.
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {parseReport,provisionScript} from '../ops/f2DesQaProvision.mjs';
 import {desCandidate,installDes} from '../ops/f2DesInstall.mjs';
-import {rutFixture,rutUnattendedProposal,rutWalkthrough} from './desStack/rut.mjs';
+import {rutFixture,rutUnattended,rutWalkthrough} from './desStack/rut.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
 const run=`des-eval-${randomBytes(4).toString('hex')}`,net=`${run}-net`,db=`${run}-db`,auth=`${run}-auth`,rest=`${run}-rest`;
@@ -424,9 +425,11 @@ try{
   const proposal=process.argv.includes('--rut-unattended'),delivery=proposal||process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
   if(delivery)Object.assign(context,await rutFixture(context));
   if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET,delivery});
-  else if(proposal){await rutUnattendedProposal(context);console.log('RUT_UNATTENDED_PROPOSAL_PASS');}
+  else if(proposal){await rutUnattended(context);
+   const file='supabase/candidates/20261223090000_f2_rut_unattended';assert.throws(()=>psql(read(file+'.rollback.sql'),'postgres'),/RUT_ROLLBACK_HAS_HISTORY/);step('its rollback refuses to erase a recorded stop');
+   console.log('RUT_UNATTENDED_PASS');}
   else if(delivery){await rutWalkthrough(context);
-   const files=['20261223070000_f2_rut_qa_availability','20261223080000_f2_rut_close_guard'].map(f=>'supabase/candidates/'+f);for(const f of [...files].reverse())psql(read(f+'.rollback.sql'),'postgres');for(const f of files)psql(read(f+'.sql'),'postgres');step('the integration changes revert and install again as postgres');
+   const files=['20261223070000_f2_rut_qa_availability','20261223080000_f2_rut_close_guard','20261223090000_f2_rut_unattended'].map(f=>'supabase/candidates/'+f);for(const f of [...files].reverse())psql(read(f+'.rollback.sql'),'postgres');for(const f of files)psql(read(f+'.sql'),'postgres');step('the integration changes revert and install again as postgres');
    console.log('RUT_INTEGRATED_PASS');}
  else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
 }finally{

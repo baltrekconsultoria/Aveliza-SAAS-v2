@@ -1,4 +1,4 @@
-import type {MobileStore,StoredOperation,StoredPhoto} from './types';
+import {emptyRouteState,type MobileStore,type RouteState,type StoredOperation,type StoredPhoto} from './types';
 
 /** Una base por usuario: los datos de un usuario nunca comparten almacén con los de otro. */
 export const dbNameFor=(ownerId:string)=>'aveliza-f2-delivery::'+encodeURIComponent(ownerId);
@@ -9,10 +9,12 @@ const finished=(tx:IDBTransaction):Promise<void>=>new Promise((resolve,reject)=>
 
 function openDatabase(name:string):Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
-  const req=indexedDB.open(name,1);
+  // Versión 2: añade el estado de la ruta sin tocar lo ya guardado.
+  const req=indexedDB.open(name,2);
   req.onupgradeneeded=()=>{const d=req.result;
-   d.createObjectStore('operations',{keyPath:'id'}).createIndex('bySeq','seq');
-   d.createObjectStore('photos',{keyPath:'id'}).createIndex('byOperation','operationId');};
+   if(!d.objectStoreNames.contains('operations'))d.createObjectStore('operations',{keyPath:'id'}).createIndex('bySeq','seq');
+   if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id'}).createIndex('byOperation','operationId');
+   if(!d.objectStoreNames.contains('route'))d.createObjectStore('route');};
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
  });
 }
@@ -42,12 +44,17 @@ export async function openIdbStore(ownerId:string):Promise<MobileStore>{
    keys.forEach(k=>tx.objectStore('photos').delete(k));await done;
   },
   async nextSeq(){return (await all()).reduce((n,o)=>Math.max(n,o.seq),0)+1;},
+  async route(){return await wrap(db.transaction('route').objectStore('route').get('state')) as RouteState|undefined??emptyRouteState();},
+  async saveRoute(change){
+   const tx=db.transaction('route','readwrite'),done=finished(tx),store=tx.objectStore('route');
+   const next=change(await wrap(store.get('state')) as RouteState|undefined??emptyRouteState());store.put(next,'state');await done;return next;
+  },
   close(){db.close();},
  };
 }
 
 /** Memoria con respaldo compartido: abrir de nuevo el mismo dueño recupera lo guardado (simula cerrar y reabrir). */
-export type MemoryBacking=Map<string,{operations:Map<string,StoredOperation>;photos:Map<string,StoredPhoto>}>;
+export type MemoryBacking=Map<string,{operations:Map<string,StoredOperation>;photos:Map<string,StoredPhoto>;route?:RouteState}>;
 export function openMemoryStore(ownerId:string,backing:MemoryBacking):MobileStore{
  const name=dbNameFor(ownerId);if(!backing.has(name))backing.set(name,{operations:new Map(),photos:new Map()});
  const data=backing.get(name)!,clone=<T,>(v:T):T=>structuredClone(v);
@@ -60,6 +67,8 @@ export function openMemoryStore(ownerId:string,backing:MemoryBacking):MobileStor
   async photos(operationId){return [...data.photos.values()].filter(p=>p.operationId===operationId).map(clone);},
   async deletePhotos(operationId){for(const [k,p] of data.photos)if(p.operationId===operationId)data.photos.delete(k);},
   async nextSeq(){return [...data.operations.values()].reduce((n,o)=>Math.max(n,o.seq),0)+1;},
+  async route(){return clone(data.route??emptyRouteState());},
+  async saveRoute(change){data.route=clone(change(clone(data.route??emptyRouteState())));return clone(data.route);},
   close(){},
  };
 }

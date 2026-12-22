@@ -2,7 +2,7 @@ import type {DriverRepartoT2QaProjection} from '../driverRepartoT2QaModel';
 import {decodes,UNREADABLE_PHOTO} from './photo';
 import {lineSummary} from './operations';
 import {NetworkUnavailable,RetainedByServer,type SyncEnvelope,type SyncPhoto,type SyncReply,type SyncTransport} from './receiver';
-import type {MobileStore,StoredOperation} from './types';
+import type {FinishIntent,MobileStore,RouteState,StoredOperation,UnattendedStop} from './types';
 
 /**
  * AVZ-INT-05 · transporte autenticado contra f2_rut_route, f2_rut_photo, f2_rut_submit y f2_rut_close_route
@@ -18,6 +18,7 @@ export interface ServerRoute{
  closure:{trailer:string;association:{driverName:string;vehicleId:string;plate:string};lines:{orderId:string;lineId:string;assigned?:number;loaded?:number;reason?:string}[]};
  stops:ServerStop[];balances:ServerBalance[];operations:{operationId:string;receiptId:string}[];
  routeClosure:{closedAt:string;pendingWarehouseReceipt:boolean;inventoryApplied:boolean}|null;
+ unattended?:{stopId:string;reason:string;receiptId:string}[];
 }
 export interface ServerDay{day:string;ownerId:string;routes:ServerRoute[];integrationReady:boolean}
 
@@ -85,14 +86,6 @@ export function serverTransport(rpc:Rpc,day:string,projection:DriverRepartoT2QaP
  }};
 }
 
-/** UUID estable para la misma ruta y los mismos acuses: repetir el cierre tras una respuesta perdida no crea otro. */
-async function requestId(parts:readonly string[]){
- const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(parts.join('|'))));
- h[6]=h[6]&0x0f|0x40;h[8]=h[8]&0x3f|0x80;
- const x=[...h.slice(0,16)].map(b=>b.toString(16).padStart(2,'0')).join('');
- return [x.slice(0,8),x.slice(8,12),x.slice(12,16),x.slice(16,20),x.slice(20)].join('-');
-}
-
 /** Motivos que impiden cerrar, con lo que este dispositivo y el servidor saben. No ve operaciones de otros dispositivos sin enviar. */
 export async function closeBlockers(store:MobileStore,projection:DriverRepartoT2QaProjection,route:ServerRoute):Promise<string[]>{
  const ops=await store.list(),out:string[]=[];
@@ -100,9 +93,16 @@ export async function closeBlockers(store:MobileStore,projection:DriverRepartoT2
  const waiting=count(o=>o.state==='pending'||o.state==='syncing'),refused=count(o=>o.state==='rejected');
  if(waiting)out.push(waiting+' operación(es) pendientes o retenidas en este dispositivo.');
  if(refused)out.push(refused+' operación(es) rechazadas sin resolver.');
- // Regla conservadora pendiente de confirmación: ninguna parada puede quedar sin atención (un rechazo total sí la atiende).
- const open=projection.route.stops.filter(s=>!ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===s.id)).length;
- if(open)out.push(open+' parada(s) sin atender.');
+ // Cada parada necesita un resultado: una entrega (o rechazo total) o «no atendida» con motivo, ya acusado por el servidor.
+ const state=await store.route(),marked=(id:string)=>state.unattended.some(u=>u.stopId===id&&u.state!=='rejected');
+ const unsent=state.unattended.filter(u=>u.state==='pending').length,denied=state.unattended.filter(u=>u.state==='rejected').length;
+ if(unsent)out.push(unsent+' parada(s) no atendida(s) sin enviar.');
+ if(denied)out.push(denied+' parada(s) no atendida(s) rechazada(s) por el servidor.');
+ const open=projection.route.stops.filter(s=>!marked(s.id)&&!ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===s.id)).length;
+ if(open)out.push(open+' parada(s) sin resultado.');
+ const acked=new Set(state.unattended.filter(u=>u.state==='synced').map(u=>u.receiptId)),served=route.unattended??[];
+ if(served.some(u=>!acked.has(u.receiptId))&&!unsent)out.push('El servidor tiene paradas no atendidas que no salieron de este dispositivo.');
+ if([...acked].some(r=>!served.some(u=>u.receiptId===r)))out.push('El servidor no reconoce una parada no atendida de este dispositivo.');
  let photos=0;for(const o of ops)photos+=(await store.photos(o.id)).length;
  if(photos)out.push(photos+' fotografía(s) sin acuse del servidor.');
  // Para el QA, un solo dispositivo por ruta: los acuses del servidor y los locales deben ser los mismos.
@@ -118,12 +118,49 @@ export async function closeBlockers(store:MobileStore,projection:DriverRepartoT2
  return out;
 }
 
-export async function closeRoute(rpc:Rpc,day:string,store:MobileStore,projection:DriverRepartoT2QaProjection):Promise<{ok:true;pendingWarehouseReceipt:boolean;replayed:boolean}|{ok:false;blockers:string[]}>{
+export async function closeRoute(rpc:Rpc,day:string,store:MobileStore,projection:DriverRepartoT2QaProjection,requestId:string):Promise<{ok:true;pendingWarehouseReceipt:boolean;replayed:boolean}|{ok:false;blockers:string[]}>{
  const route=(await fetchRoutes(rpc,day)).routes.find(r=>r.routeId===projection.route.id);
  if(!route)return {ok:false,blockers:['El servidor ya no reconoce la ruta para este usuario.']};
  const blockers=await closeBlockers(store,projection,route);
  if(blockers.length)return {ok:false,blockers};
  const receipts=route.operations.map(o=>o.receiptId).sort();
- const done=await call(rpc,'f2_rut_close_route',{p_day:day,p_route:route.routeId,p_request:await requestId([store.ownerId,day,route.routeId,...receipts]),p_expected_receipts:receipts}) as {pendingWarehouseReceipt:boolean;replayed:boolean};
+ const done=await call(rpc,'f2_rut_close_route',{p_day:day,p_route:route.routeId,p_request:requestId,p_expected_receipts:receipts}) as {pendingWarehouseReceipt:boolean;replayed:boolean};
  return {ok:true,pendingWarehouseReceipt:done.pendingWarehouseReceipt,replayed:done.replayed};
+}
+
+async function sendUnattended(rpc:Rpc,day:string,routeId:string,store:MobileStore,mark:UnattendedStop){
+ const patch=async(change:Partial<UnattendedStop>)=>{await store.saveRoute(s=>({...s,unattended:s.unattended.map(u=>u.requestId===mark.requestId?{...u,...change}:u)}));};
+ try{
+  const reply=await call(rpc,'f2_rut_mark_unattended',{p_day:day,p_route:routeId,p_stop:mark.stopId,p_request:mark.requestId,p_reason:mark.reason}) as {receiptId?:string};
+  if(!reply?.receiptId)throw new Error('respuesta sin acuse de recepción');
+  await patch({state:'synced',receiptId:reply.receiptId,error:null});
+ }catch(error){
+  const status=(error as {status?:number}).status;
+  // La misma solicitud se reenvía; solo un dato que el servidor no admite deja de reintentarse.
+  await patch({state:status===400||status===409?'rejected':'pending',error:(error as Error).message});
+ }
+}
+
+/**
+ * Envía las paradas no atendidas pendientes y, si el chofer pidió finalizar, intenta el cierre definitivo: solo con todo
+ * sincronizado y conciliado, y siempre con la misma identidad de solicitud. Se llama después de `syncPending`.
+ */
+export function settleRoute(rpc:Rpc,day:string,store:MobileStore,projection:DriverRepartoT2QaProjection,now:()=>Date=()=>new Date()):Promise<RouteState>{
+ // Una sola a la vez por almacén: reconectar y finalizar pueden coincidir.
+ const active=settling.get(store);if(active)return active;
+ const run=settle(rpc,day,store,projection,now).finally(()=>settling.delete(store));
+ settling.set(store,run);return run;
+}
+const settling=new WeakMap<MobileStore,Promise<RouteState>>();
+async function settle(rpc:Rpc,day:string,store:MobileStore,projection:DriverRepartoT2QaProjection,now:()=>Date):Promise<RouteState>{
+ for(const mark of (await store.route()).unattended)if(mark.state==='pending')await sendUnattended(rpc,day,projection.route.id,store,mark);
+ const {finish}=await store.route();
+ if(!finish||finish.state==='confirmed')return store.route();
+ let next:FinishIntent;
+ try{
+  const done=await closeRoute(rpc,day,store,projection,finish.requestId);
+  next=done.ok===true?{...finish,state:'confirmed',problems:[],confirmedAt:now().toISOString()}:{...finish,problems:done.blockers};
+ }catch(error){next={...finish,problems:['No se pudo confirmar el cierre ('+(error as Error).message+'). Se reintentará sin duplicar.']};}
+ // Si el chofer reanudó la ruta mientras tanto, no se resucita la finalización, salvo que el servidor ya la haya cerrado.
+ return store.saveRoute(s=>s.finish?.requestId===finish.requestId||next.state==='confirmed'?{...s,finish:next}:s);
 }

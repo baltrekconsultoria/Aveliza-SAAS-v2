@@ -108,7 +108,7 @@ try{
  // Cierre de ruta: mismas cantidades, pendientes a la vista y sin cerrar nada.
  await click(button('Cierre'));
  assert.equal(document.querySelectorAll('[data-f2-close-line]').length,4);
- assert.match(document.querySelector('[data-f2-close-pending]').textContent,/Paradas sin atender: 1 · Cliente QA Norte.*Envíos pendientes: 0.*corrección abiertas: 1/);
+ assert.match(document.querySelector('[data-f2-close-pending]').textContent,/Paradas sin resultado: 1 · Cliente QA Norte.*Envíos pendientes: 0.*corrección abiertas: 1/);
  assert.match(document.querySelector('[data-f2-close-line="qa-sales-line-t2-001"]').textContent,/Presentado0.*No presentado—.*En el camión40Aún asignado40/);
  assert.equal(document.querySelector('[data-f2-close]').disabled,true);
  await act(async()=>root.unmount());

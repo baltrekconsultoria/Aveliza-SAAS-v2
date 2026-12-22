@@ -1,6 +1,6 @@
 import {Fragment,useCallback,useEffect,useMemo,useState} from 'react';
 import {DeliveryMobileApp,type RouteServer} from './DeliveryMobileApp';
-import {closeRoute,fetchRoutes,projectionFromRoute,serverTransport,type Rpc,type ServerDay} from './serverTransport';
+import {fetchRoutes,settleRoute,projectionFromRoute,serverTransport,type Rpc,type ServerDay} from './serverTransport';
 import type {MobileStore} from './types';
 
 /**
@@ -28,7 +28,7 @@ export function ConnectedDeliveryApp({userId,day,rpc,openStore,online:forcedOnli
  if(!route||!projection||!transport||!owner)return <p role="status" data-f2-route-state className="m-3 rounded border border-slate-400 bg-white p-3 text-sm">{problem?'No hay ruta disponible: '+problem:online?'Buscando su ruta…':'Sin conexión y sin una ruta guardada en este dispositivo.'}</p>;
  if(!route.qaReady)return <p role="status" data-f2-route-state className="m-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm">La ruta {route.closure.trailer} no está disponible: la disponibilidad operativa no está habilitada y su carga no está acreditada como QA sintético.</p>;
  const server:RouteServer={closed:!!route.routeClosure,synced:load,
-  close:async store=>{const r=await closeRoute(rpc,day,store,projection);if('blockers' in r)return r.blockers;await load();return 'Ruta cerrada'+(r.replayed?' (ya estaba confirmada)':'')+'. Retorno pendiente de recepción en almacén.';}};
+  settle:async store=>{const state=await settleRoute(rpc,day,store,projection);if(state.finish?.state==='confirmed')await load();}};
  return <div className="space-y-2">
   <p data-f2-availability className="rounded border border-amber-400 bg-amber-50 p-2 text-xs">QA sintético autorizado · disponibilidad operativa: no habilitada{problem&&' · última lectura fallida: '+problem}</p>
   {data!.routes.length>1&&<label className="block text-sm">Ruta <select aria-label="Ruta" value={route.routeId} onChange={e=>setSelected(e.target.value)}>{data!.routes.map(r=><option key={r.routeId} value={r.routeId}>Tráiler {r.closure.trailer} · {r.routeId}</option>)}</select></label>}

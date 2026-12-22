@@ -47,6 +47,13 @@ export interface StoredOperation{
 
 export interface RejectionReason{text:string;quantity:number}
 
+/** Parada no atendida: resultado propio de la parada. No es una entrega, un rechazo ni una devolución y no mueve cantidades. */
+export interface UnattendedStop{stopId:string;reason:string;requestId:string;deviceTime:string;state:'pending'|'synced'|'rejected';receiptId:string|null;error:string|null}
+/** Finalización pedida por el chofer. «pending»: solo en el dispositivo; «confirmed»: cierre confirmado por el servidor. */
+export interface FinishIntent{requestId:string;requestedAt:string;state:'pending'|'confirmed';problems:readonly string[];confirmedAt:string|null}
+export interface RouteState{unattended:UnattendedStop[];finish:FinishIntent|null}
+export const emptyRouteState=():RouteState=>({unattended:[],finish:null});
+
 /** Almacén local por usuario. Implementaciones: IndexedDB (dispositivo) y memoria (pruebas). */
 export interface MobileStore{
  readonly ownerId:string;
@@ -58,5 +65,8 @@ export interface MobileStore{
  photos(operationId:string):Promise<StoredPhoto[]>;
  deletePhotos(operationId:string):Promise<void>;
  nextSeq():Promise<number>;
+ /** Resultado de paradas sin entrega y finalización de la ruta. `saveRoute` es atómico. */
+ route():Promise<RouteState>;
+ saveRoute(change:(state:RouteState)=>RouteState):Promise<RouteState>;
  close():void;
 }

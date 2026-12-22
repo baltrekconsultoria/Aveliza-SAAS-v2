@@ -82,7 +82,7 @@ export async function rutWalkthrough({rpc,login,uid,day,step,psql,BUCKET,stock})
   const short=await ops.registerOperation(queue,projection,{kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(2)}]},[]);
   assert.match(short.error,/diferencia/);
   const half=(await server.fetchRoutes(driverRpc,day)).routes[0];
-  assert.match((await server.closeBlockers(queue,projection,half)).join(' '),/1 parada\(s\) sin atender/);
+  assert.match((await server.closeBlockers(queue,projection,half)).join(' '),/1 parada\(s\) sin resultado/);
   // The server refuses on its own, even with the exact receipts and no screen in between.
   const forced=await rpc('f2_rut_close_route',{p_day:day,p_route:half.routeId,p_request:randomUUID(),p_expected_receipts:half.operations.map(o=>o.receiptId)},token);
   assert.equal(forced.status,409,JSON.stringify(forced));assert.equal(forced.data.message,'RUT_STOPS_PENDING');
@@ -90,8 +90,8 @@ export async function rutWalkthrough({rpc,login,uid,day,step,psql,BUCKET,stock})
   await register({kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(0),rejected:q(2),reasons:[{text:'Cliente no conforme',quantity:2}],differenceReason:'El cliente pidió una jaba menos',photos}]});
   result=await send();assert.equal(result.synced,1,JSON.stringify([result,(await queue.list()).map(o=>[o.state,o.rejection,o.lastError])]));
   step('a short, fully rejected delivery needs its reason and resolves the stop');
-  const closed=await server.closeRoute(driverRpc,day,queue,projection);assert.ok(closed.ok,JSON.stringify(closed));assert.equal(closed.pendingWarehouseReceipt,true);
-  const again=await server.closeRoute(driverRpc,day,queue,projection);assert.equal(again.ok&&again.replayed,true,JSON.stringify(again));
+  const request=randomUUID(),closed=await server.closeRoute(driverRpc,day,queue,projection,request);assert.ok(closed.ok,JSON.stringify(closed));assert.equal(closed.pendingWarehouseReceipt,true);
+  const again=await server.closeRoute(driverRpc,day,queue,projection,request);assert.equal(again.ok&&again.replayed,true,JSON.stringify(again));
   const after=(await server.fetchRoutes(driverRpc,day)).routes[0];
   assert.equal(after.routeClosure.inventoryApplied,false);assert.equal(after.operations.length,3);
   assert.deepEqual(after.balances.map(b=>[b.captureId,b.loaded,b.accepted,b.rejected,b.relocated,b.physicalRemaining]),[['c1',3,2,1,1,0],['c2',3,0,2,0,3]]);
@@ -101,18 +101,58 @@ export async function rutWalkthrough({rpc,login,uid,day,step,psql,BUCKET,stock})
  }finally{await vite.close();}
 }
 
-/** The unconfirmed proposal: a stop marked as not attended, with its reason, lets the route close without moving goods. */
-export async function rutUnattendedProposal({psql,read,rpc,ok,login,uid,day,step}){
- psql(read('supabase/proposals/avz_rut_parada_no_atendida.sql'),'postgres');await sleep(1500);
- const token=await login(3),route=(await ok(rpc('f2_rut_route',{p_day:day},token))).routes[0];
- const close={p_day:day,p_route:route.routeId,p_request:randomUUID(),p_expected_receipts:[]};
- const pending=await rpc('f2_rut_close_route',close,token);assert.equal(pending.data.message,'RUT_STOPS_PENDING',JSON.stringify(pending));
- const mark=stop=>({p_day:day,p_route:route.routeId,p_stop:stop,p_request:randomUUID(),p_reason:'Local cerrado'});
- const first=mark('order:o');await ok(rpc('f2_rut_mark_unattended',first,token));
- assert.equal((await ok(rpc('f2_rut_mark_unattended',first,token))).replayed,true);
- await ok(rpc('f2_rut_mark_unattended',mark('order:p'),token));
- const closed=await ok(rpc('f2_rut_close_route',close,token));
- assert.deepEqual(closed.balances.map(b=>[b.loaded,b.unpresented,b.pendingWarehouseReceipt]),[[3,3,3],[3,3,3]]);
- assert.equal(psql('select count(*) from f2_eval_private.rut_operations;'),'0');
- step('proposal: unattended stops close with their reason, no invented delivery and every crate still pending reception');
+/** AVZ-ENTREGA-02B: a stop not attended, the finish requested offline, and both sent after a reload. */
+export async function rutUnattended({rpc,login,uid,day,step,psql,BUCKET,stock}){
+ const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'silent',optimizeDeps:{noDiscovery:true,include:[]}});
+ try{
+  const load=name=>vite.ssrLoadModule('/src/features/driverRepartoT2/mobile/'+name+'.ts');
+  const ops=await load('operations'),store=await load('store'),sync=await load('sync'),server=await load('serverTransport'),outcome=await load('routeOutcome');
+  const token=await login(3);let offline=false,lose='';
+  const driverRpc=async(name,args)=>{
+   if(offline)throw new Error('offline');
+   const r=await rpc(name,args,token);
+   if(lose===name){lose='';throw new Error('reply lost');}
+   return r.status===200?{data:r.data,error:null,status:200}:{data:null,error:r.data,status:r.status};
+  };
+  const route=(await server.fetchRoutes(driverRpc,day)).routes[0];
+  const projection=server.projectionFromRoute(day,[uid(3),day,route.routeId].join('::'),route),backing=new Map(),open=()=>store.openMemoryStore(projection.driver.id,backing);
+  let queue=open();const transport=server.serverTransport(driverRpc,day,projection);
+  const settle=async()=>{await sync.recoverInterrupted(queue);const r=await sync.syncPending(queue,transport);return r.stopped?queue.route():server.settleRoute(driverRpc,day,queue,projection);};
+  const session=()=>psql(`select md5(payload::text) from f2_eval_private.session_current where day='${day}';`),order=session();
+  const close=(receipts=[])=>rpc('f2_rut_close_route',{p_day:day,p_route:route.routeId,p_request:randomUUID(),p_expected_receipts:receipts},token);
+  const mark=(stop,reason)=>rpc('f2_rut_mark_unattended',{p_day:day,p_route:route.routeId,p_stop:stop,p_request:randomUUID(),p_reason:reason},token);
+
+  const blank=await mark('order:p','   ');assert.equal(blank.data.message,'RUT_UNATTENDED_INVALID',JSON.stringify(blank));
+  assert.equal((await outcome.markUnattended(queue,projection,'order:p','  ')).ok,false);
+  step('a stop without attention needs a reason, on the device and on the server');
+  offline=true;
+  const q=n=>({quantity:n,unit:'jabas',kg:null,birds:null,crates:null});
+  const delivery=await ops.registerOperation(queue,projection,{kind:'DELIVERY',stopId:'order:o',lines:[{lineId:'c1',accepted:q(3)}]},[]);assert.ok(delivery.ok,delivery.error);
+  assert.match((await outcome.requestFinish(queue,projection)).error,/sin resultado/);
+  assert.ok((await outcome.markUnattended(queue,projection,'order:p','Local cerrado')).ok);
+  assert.equal((await ops.registerOperation(queue,projection,{kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(3)}]},[])).ok,false);
+  const intent=(await outcome.requestFinish(queue,projection)).state.finish;assert.equal(intent.state,'pending');
+  await settle();
+  queue.close();queue=open();
+  const kept=await queue.route();assert.equal(kept.finish.requestId,intent.requestId);assert.equal(kept.finish.state,'pending');assert.equal(kept.unattended[0].state,'pending');
+  step('offline, the delivery, the unattended stop and the finish request survive a reload and are not a closure');
+  offline=false;
+  const early=await close();assert.equal(early.status,409,JSON.stringify(early));assert.equal(early.data.message,'RUT_STOPS_PENDING');
+  lose='f2_rut_mark_unattended';let state=await settle();
+  assert.equal(state.unattended[0].state,'pending');assert.equal(state.finish.state,'pending');assert.match(state.finish.problems.join(' '),/sin enviar/);
+  const half=(await server.fetchRoutes(driverRpc,day)).routes[0];
+  assert.deepEqual(half.unattended.map(u=>[u.stopId,u.reason]),[['order:p','Local cerrado']]);
+  lose='f2_rut_close_route';state=await settle();
+  assert.equal(state.unattended[0].state,'synced');assert.equal(state.finish.state,'pending');
+  queue.close();queue=open();state=await settle();
+  assert.equal(state.finish.state,'confirmed',JSON.stringify(state.finish));assert.equal(state.finish.requestId,intent.requestId);
+  assert.equal(psql('select (select count(*) from f2_eval_private.rut_operations)||\':\'||(select count(*) from f2_eval_private.rut_unattended_stops)||\':\'||(select count(*) from f2_eval_private.rut_route_closures);'),'1:1:1');
+  step('after lost replies and reloads the same requests are resent: one delivery, one unattended stop, one closure');
+  const after=(await server.fetchRoutes(driverRpc,day)).routes[0];
+  assert.deepEqual(after.balances.map(b=>[b.captureId,b.loaded,b.accepted,b.rejected,b.returned,b.unpresented,b.pendingWarehouseReceipt]),[['c1',3,3,0,0,0,0],['c2',3,0,0,0,3,3]]);
+  assert.equal(after.routeClosure.inventoryApplied,false);assert.equal(after.routeClosure.pendingWarehouseReceipt,true);
+  assert.equal(session(),order);assert.equal(psql(`select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='${BUCKET}';`),stock);
+  step('the unattended order keeps its quantity and assignment, the crates stay on the truck and warehouse stock is untouched');
+  queue.close();
+ }finally{await vite.close();}
 }

@@ -4,6 +4,14 @@
 
 
 
+## 22/12/2026 — AVZ-ENTREGA-04: instalado y publicado en evaluación; jornada QA sin configurar
+
+- **Instalado** en el proyecto compartido (autorizado): cadenas DES y reparto de `766ee8c`, `DES_INSTALL_DONE` y `RUT_INSTALL_DONE`. Conexión por el pooler `aws-1-us-west-2`, rol `postgres`; contraseña escrita por el responsable.
+- **Comprobado:** sesión del 01/12 (revisión 40), historial y recibos con las mismas huellas; sin roles temporales; `anon` sin ejecución en `f2_des*`/`f2_rut*`. Queda una sola membresía de `f2_eval_executor` en `postgres` (la de administración de la plataforma); desapareció otra previa que no daba herencia, `SET` ni administración.
+- **Publicado:** `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` en https://avelizafase2.vercel.app; archivos idénticos al paquete `entrega03-766ee8c/evaluacion`.
+- **Recuperación:** `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`; conservar el SQL.
+- **Pendiente:** concesiones de 10 pedidos del 02/12 (operador y supervisor, solo lectura, hasta 25/12 16:00), configuración de la jornada (`AVELIZA_PRIVATE/entrega04`, chofer «Sheldon chofer») y prueba autenticada. Sin esto no hay jornada nueva para evaluar. Las concesiones del 01/12 vencen el 23/12 23:59 (Lima).
+
 ## 22/12/2026 — AVZ-ENTREGA-03: checkpoint vigente (sin instalar, publicar ni subir)
 
 **Código `766ee8c`** (rama `claude/avz-rut-02-integrado-20261222`). Paquete local `F2-LIVE-VERCEL/entrega03-766ee8c` (`compatible/`, `evaluacion/`, `sql/`; `MANIFEST.sha256` = `3398709e133f398680b0cb0532940b023f760aec080577c7b554bf7c61f5b9fb`). Sustituye a `16a202b`, a los paquetes `entrega02-*` y a los procedimientos de las secciones siguientes.

@@ -117,13 +117,30 @@ function schema(){
 
 async function services(){
  const admin=sign({role:'service_role',aud:'authenticated',exp:Math.floor(Date.now()/1000)+600});
- for(const n of [2,3,5]){const r=await http(`${authUrl}/admin/users`,{token:admin,body:{id:uid(n),email:email(n),password:userPassword,email_confirm:true}});assert.equal(r.status,200,JSON.stringify(r.data));}
+ for(const n of (process.argv.includes('--rut-identity')?[1,2,3,5]:[2,3,5])){const r=await http(`${authUrl}/admin/users`,{token:admin,body:{id:uid(n),email:email(n),password:userPassword,email_confirm:true}});assert.equal(r.status,200,JSON.stringify(r.data));}
  docker(['run','-d','--rm','--name',rest,'--network',net,'-p','127.0.0.1::3000','-e',`PGRST_DB_URI=postgres://authenticator:${password}@${db}:5432/postgres`,
   '-e','PGRST_DB_SCHEMAS=public','-e','PGRST_DB_ANON_ROLE=anon','-e',`PGRST_JWT_SECRET=${secret}`,'-e','PGRST_JWT_AUD=authenticated',images.rest]);
  restUrl=`http://127.0.0.1:${port(rest,3000)}`;
  await until('rest',async()=>(await rpc('f2_eval_session_load',{p_day:day})).status<500);
 }
 
+async function rutIdentity(){
+ psql(`${read('supabase/candidates/20261223000000_f2_rut_driver_links.sql')}\nnotify pgrst,'reload schema';`, 'postgres');
+ await sleep(1000);
+ const admin=await login(1),driver=await login(2),outsider=await login(3);
+ const endpoint=`${restUrl}/f2_rut_driver_links`;
+ const create=token=>http(endpoint,{body:{profile_id:uid(2),driver_id:DRIVER},token});
+ let r=await create(outsider);assert.ok(r.status>=400,JSON.stringify(r));
+ r=await create(admin);assert.equal(r.status,201,JSON.stringify(r));
+ r=await create(admin);assert.equal(r.status,409,JSON.stringify(r));
+ r=await http(endpoint,{method:'GET',token:driver});assert.equal(r.status,200);assert.deepEqual(r.data,[]);
+ r=await http(endpoint,{method:'GET',token:admin});assert.equal(r.data.length,1);assert.equal(r.data[0].created_by,uid(1));
+ r=await http(`${endpoint}?profile_id=eq.${uid(2)}`,{method:'PATCH',body:{revoked_at:new Date().toISOString(),revoked_by:uid(1)},token:admin});assert.equal(r.status,204,JSON.stringify(r));
+ const concurrent=await Promise.all([create(admin),create(admin)]);
+ assert.deepEqual(concurrent.map(x=>x.status).sort(),[201,409]);
+ r=await http(endpoint,{method:'GET',token:admin});assert.equal(r.data.length,2);assert.ok(r.data.some(x=>x.revoked_at));
+ step('T2 driver link: administrator only, one active link, revocation preserves history');
+}
 async function conflict(){
  const token=await login(2);
  const document={plans:[{id:'a',orderId:'o',lineId:'j',trailer:'T2-A',crates:3,male:2,female:1}],captures:[],origins:[],trailers:['T2-A'],history:[]};
@@ -198,7 +215,7 @@ async function walkthrough(){
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
  await platform();schema();await services();if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET});
- else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
+ else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
 }finally{
  for(const name of [rest,auth,db])docker(['rm','-f',name],{expect:false});
  docker(['network','rm',net],{expect:false});

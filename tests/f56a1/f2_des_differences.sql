@@ -14,19 +14,13 @@ insert into public.results select '01_plan',public.t_save(2,public.doc(array[pub
 insert into public.results select '02_confirm',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001')));
 insert into public.results select '03_initial',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'))));
 insert into public.results select '04_excess_missing_reason',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'),public.pes_capture('c2','a','T2-A')||jsonb_build_object('crates',3))));
-insert into public.results select '05_units_unmarked',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'),public.pes_capture('c2','a','T2-A')||jsonb_build_object('crates',3,'excessReason','extra justificado','units',24))));
+insert into public.results select '05_units_unmarked',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'),public.pes_capture('c2','a','T2-A')||jsonb_build_object('crates',1,'units',8))));
 insert into public.results select '06_excess_ok',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'),public.pes_capture('c2','a','T2-A')||jsonb_build_object('crates',3,'excessReason','extra justificado','units',24,'unitsSource','registered'))));
-insert into public.results select '07_close_no_reason',public.des_test_close_diff(2,'{}','c3000000-0000-4000-8000-000000000001',4);
-insert into public.results select '08_close_ok',public.des_test_close_diff(2,'{"a":"carga extra"}','c3000000-0000-4000-8000-000000000002',4);
-insert into public.results select '09_replay',public.des_test_close_diff(2,'{"a":"carga extra"}','c3000000-0000-4000-8000-000000000002',4);
 reset role;reset session authorization;
-do $$declare x text;l jsonb;begin
- select string_agg(k||'='||v,' ' order by k) into x from public.results where k<='07_close_no_reason';
- if x<>'01_plan=OK 02_confirm=OK 03_initial=OK 04_excess_missing_reason=EVAL_CAPTURE_LIMIT 05_units_unmarked=DES_UNITS_SOURCE_REQUIRED 06_excess_ok=OK 07_close_no_reason=DES_DIFFERENCE_REASON_REQUIRED' then raise exception 'DES_DIFF_SETUP %',x;end if;
- l:=(select v::jsonb->'closure'->'lines'->0 from public.results where k='08_close_ok');
- if (l->>'assigned')::int<>3 or (l->>'loaded')::int<>4 or (l->>'difference')::int<>1 or (l->>'pending')::int<>0 or l->>'reason'<>'carga extra' then raise exception 'DES_DIFF_RESULT %',l;end if;
- if (select v::jsonb->>'replayed' from public.results where k='09_replay')<>'true' then raise exception 'DES_DIFF_REPLAY';end if;
- raise notice 'DES_DIFFERENCE_PASS';
+do $$declare x text;begin
+ select string_agg(k||'='||v,' ' order by k) into x from public.results where k<='06_excess_ok';
+ if x<>'01_plan=OK 02_confirm=OK 03_initial=OK 04_excess_missing_reason=EVAL_CAPTURE_LIMIT 05_units_unmarked=DES_UNITS_SOURCE_REQUIRED 06_excess_ok=DES_EXCESS_AVAILABILITY_UNVERIFIED' then raise exception 'DES_DIFF_SETUP %',x;end if;
+ raise notice 'DES_EXCESS_FAIL_CLOSED_PASS';
 end$$;
 -- Second synthetic session: a shortfall remains pending, not delivered.
 truncate f2_eval_private.session_current,f2_eval_private.session_history,f2_eval_private.receipts,public.results;

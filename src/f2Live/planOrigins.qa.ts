@@ -26,6 +26,7 @@ assert.deepEqual(resolveCaptureOrigin([],'',2,[]),{ok:true,origin:null});
 const one=o('a',3,null,null);
 assert.deepEqual(resolveCaptureOrigin([one],'',2,[]),{ok:true,origin:one});
 assert.equal(resolveCaptureOrigin([one],'',4,[]).ok,false);
+assert.deepEqual(resolveCaptureOrigin([one],'',4,[],true),{ok:true,origin:one},'el exceso exige validación de disponibilidad en servidor');
 assert.equal(resolveCaptureOrigin([one],'',2,[{originId:'a',crates:2}]).ok,false);
 assert.equal(originRemaining(one,[{originId:'a',crates:1},{originId:'x',crates:5},{crates:9}]),2);
 const two=[o('a',3,null,null),o('b',2,null,null,'r2')];

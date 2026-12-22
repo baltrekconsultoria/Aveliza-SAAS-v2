@@ -1,5 +1,10 @@
 # Continuidad por frente
 
+## AVZ-DES-02A — disponibilidad sintética
+
+El criterio funcional exige recepción T2 acreditada y descuento de reservas/consumos. El candidato de diferencias queda cerrado sin puente; el candidato opcional `20261222160000` reutiliza buckets y recepciones T2 exclusivamente `SYNTHETIC_QA` y reserva bajo bloqueo por fuente. Pasaron pruebas de saldo, origen vinculado/alternativo, rechazo de productivo, anulación y carrera de dos actores. Véase el [contrato actualizado](AVZ-DES-02A-contrato.md). Pendientes: fuente productiva y homologación validadas, configuración, conexión UI/RPC con Claude, pruebas integradas y categoría histórica. No se activó inventario ni se modificaron servicios remotos.
+
+
 ## AVZ-DES-02A.3 — servidor local, integración pendiente
 
 Ver [contrato de RPC, orden y límites](AVZ-DES-02A-contrato.md). Candidatos locales de emisión idempotente de ticket y autorización separada de salida con alcance individual vacío por defecto. PostgreSQL 17 sintético: emisión, rechazo de duplicados, confirmación previa, idempotencia, faltante, recarga, revocación concurrente y barreras de rollback aprobados. El parser conserva eventos e identidad histórica; el origen mantiene su límite y la pantalla de Claude 1ad99d1 aún no consume los RPC ni el motivo de exceso. No instalar: falta conectar cliente, resolver disponibilidad excedente acreditada y categoría histórica, y acordar configuración de módulo y pesador.

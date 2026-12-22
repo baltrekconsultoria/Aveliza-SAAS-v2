@@ -7,16 +7,22 @@ end$$;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 grant create on schema public to f2_eval_executor;
 set role f2_eval_executor;
-create function f2_eval_private.des_capture_excess_valid(p jsonb,p_old jsonb,p_field text,p_value text,p_limit numeric) returns boolean
-language plpgsql stable set search_path='' as $$
-declare c jsonb; running numeric:=0;
+-- The default bridge is deliberately closed until an accredited availability source is installed.
+create function f2_eval_private.des_reserve_available_excess(p_owner uuid,p_day date,p_capture jsonb,p_quantity numeric,p_payload jsonb) returns boolean
+language sql volatile set search_path='' as $$ select false $$;
+create function f2_eval_private.des_capture_excess_valid(p jsonb,p_old jsonb,p_field text,p_value text,p_limit numeric,p_owner uuid,p_day date) returns boolean
+language plpgsql volatile set search_path='' as $$
+declare c jsonb; running numeric:=0; before_excess numeric; extra numeric;
 begin
  if p_field not in ('assignmentId','originId') or p_value is null or p_limit is null then return false;end if;
  select coalesce(sum((x->>'crates')::numeric),0) into running from jsonb_array_elements(coalesce(p_old->'captures','[]'::jsonb)) x where x->>p_field=p_value and not f2_eval_private.annulled(p,x->>'id');
  for c in select x from jsonb_array_elements(coalesce(p->'captures','[]'::jsonb)) with ordinality e(x,ord)
    where x->>p_field=p_value and not f2_eval_private.annulled(p,x->>'id') and not exists(select 1 from jsonb_array_elements(coalesce(p_old->'captures','[]'::jsonb)) old where old=x) order by ord loop
-  running:=running+(c->>'crates')::numeric;
-  if running>p_limit and (jsonb_typeof(c->'excessReason') is distinct from 'string' or length(btrim(c->>'excessReason')) not between 1 and 500) then return false;end if;
+  before_excess:=greatest(running-p_limit,0);running:=running+(c->>'crates')::numeric;extra:=greatest(running-p_limit,0)-before_excess;
+  if extra>0 then
+   if jsonb_typeof(c->'excessReason') is distinct from 'string' or length(btrim(c->>'excessReason')) not between 1 and 500 then return false;end if;
+   if not f2_eval_private.des_reserve_available_excess(p_owner,p_day,c,extra,p) then raise exception 'DES_EXCESS_AVAILABILITY_UNVERIFIED' using errcode='23514';end if;
+  end if;
  end loop;
  return true;
 end$$;
@@ -31,12 +37,12 @@ begin
   if c ? 'excessReason' and (jsonb_typeof(c->'excessReason') is distinct from 'string' or length(btrim(c->>'excessReason')) not between 1 and 500) then raise exception 'DES_EXCESS_REASON_INVALID' using errcode='22023';end if;
  end loop;return new;
 end$$;
-revoke all on function f2_eval_private.des_capture_excess_valid(jsonb,jsonb,text,text,numeric),f2_eval_private.des_capture_metadata_guard() from public,anon,authenticated,service_role;
+revoke all on function f2_eval_private.des_capture_excess_valid(jsonb,jsonb,text,text,numeric,uuid,date),f2_eval_private.des_reserve_available_excess(uuid,date,jsonb,numeric,jsonb),f2_eval_private.des_capture_metadata_guard() from public,anon,authenticated,service_role;
 create trigger f2_eval_v_des_capture_metadata before insert or update on f2_eval_private.session_current for each row execute function f2_eval_private.des_capture_metadata_guard();
 -- Exact-match patch fails closed if the certified predecessor differs.
 do $patch$ declare d text;n text;begin
  d:=pg_get_functiondef('public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure);
- n:=replace(d,'if total>(current_plan->>''crates'')::numeric then raise exception ''EVAL_CAPTURE_LIMIT''', 'if total>(current_plan->>''crates'')::numeric and not f2_eval_private.des_capture_excess_valid(p_payload,old_row.payload,''assignmentId'',c->>''assignmentId'',(current_plan->>''crates'')::numeric) then raise exception ''EVAL_CAPTURE_LIMIT''');
+ n:=replace(d,'if total>(current_plan->>''crates'')::numeric then raise exception ''EVAL_CAPTURE_LIMIT''', 'if total>(current_plan->>''crates'')::numeric and not f2_eval_private.des_capture_excess_valid(p_payload,old_row.payload,''assignmentId'',c->>''assignmentId'',(current_plan->>''crates'')::numeric,a,p_day) then raise exception ''EVAL_CAPTURE_LIMIT''');
  if n=d then raise exception 'DES_DIFF_SAVE_PATCH_FAILED';end if;execute n;
  -- Origin allocation limits remain unchanged until independently accredited availability exists.
 end $patch$;

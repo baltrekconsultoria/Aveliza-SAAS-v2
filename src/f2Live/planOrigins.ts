@@ -60,10 +60,10 @@ export function originRemaining(origin:PlanOrigin,captures:readonly {originId?:s
 }
 
 /** Picks the origin a capture binds to. Requires an explicit choice when several exist. */
-export function resolveCaptureOrigin(origins:readonly PlanOrigin[],chosenId:string,crates:number,captures:readonly {originId?:string;crates:number}[]):{ok:true;origin:PlanOrigin|null}|{ok:false;reason:string}{
+export function resolveCaptureOrigin(origins:readonly PlanOrigin[],chosenId:string,crates:number,captures:readonly {originId?:string;crates:number}[],pendingExcess=false):{ok:true;origin:PlanOrigin|null}|{ok:false;reason:string}{
  if(origins.length===0)return {ok:true,origin:null};
  const origin=origins.length===1?origins[0]:origins.find(o=>o.id===chosenId);
  if(!origin)return {ok:false,reason:'Seleccione el origen de esta pesada.'};
- if(originRemaining(origin,captures)<crates)return {ok:false,reason:'Las jabas superan lo pendiente de este origen.'};
+ if(!pendingExcess&&originRemaining(origin,captures)<crates)return {ok:false,reason:'Las jabas superan lo pendiente de este origen.'};
  return {ok:true,origin};
 }

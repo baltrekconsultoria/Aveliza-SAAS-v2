@@ -9,7 +9,7 @@ import {describeMix,effectiveAdjustments,shortProduct,type LoadAdjustment} from 
 
 /** One-screen weighing position, laid out like the client's current station. It only drives the existing capture, annulment and list logic. */
 export type BoardPlan={id:string;customer:string;order:string;product:string;crates:number;male:number|null;female:number|null;crate:string;trailer:string};
-export type BoardExtra={crate:string;bird?:string;units?:number;unitsSource?:'registered'|'calculated'|'unknown';excessReason?:string};
+export type BoardExtra={crate:string;bird?:string;units?:number;unitsSource?:'registered'|'calculated'|'unknown';excessReason?:string;excessSourceId?:string;excessSourceOriginId?:string|null};
 type Capture=EvaluationCapture&{bird?:string;units?:number};
 type Props={day:string;plans:readonly BoardPlan[];captures:readonly EvaluationCapture[];annulled:ReadonlySet<string>;listed:ReadonlySet<string>;lists:readonly DispatchList[];
  readings:readonly ScaleReading[];simulatorOn:boolean;onToggleSimulator:()=>void;onCapture:(planId:string,reading:ScaleReading,crates:number,tare:number,extra:BoardExtra)=>string|null;

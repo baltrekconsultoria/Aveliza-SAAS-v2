@@ -1,6 +1,6 @@
 # AVZ-ENTREGA-02 · manifiesto SQL canónico
 
-Estado: **preparado, no instalado**. SHA de código `ac98dcb` (rama `claude/avz-rut-02-integrado-20261222`). Huellas de los blobs Git; el paquete `F2-LIVE-VERCEL/entrega02-ac98dcb/sql` contiene esos mismos bytes y el instalador.
+Estado: **preparado, no instalado**. SHA de código `16a202b` (rama `claude/avz-rut-02-integrado-20261222`). Huellas de los blobs Git; el paquete `F2-LIVE-VERCEL/entrega02-16a202b/sql` contiene esos mismos bytes y el instalador.
 
 **Solo se aplica lo que figura aquí**, en este orden y con el rol `postgres`; cualquier otro archivo de `supabase/candidates` queda excluido. `20261222236000` **no** está en la cadena (ya está aplicado en el destino): lo sustituye `20261222236100`, que corrige solo las funciones DES nuevas y aborta si el guardado de sesión cambiara. `supabase/proposals/` no se instala. Dos cadenas: DES (`f2DesInstall.mjs`) y reparto (`--rut`), cada una revierte lo que aplicó si falla. El instalador abre y cierra la ventana DES (`20261219000000` / `20261222240000`).
 
@@ -34,5 +34,8 @@ Estado: **preparado, no instalado**. SHA de código `ac98dcb` (rama `claude/avz-
 | 20261223060000_f2_rut_cancellation.closed | 240078b59ffe0d629810c935f15c6815dc9517f1776248c20a87c76bc67570fc | bc218415b65b275f9f1d03b152efb9a689055e151de2a85a7fca33e3dfc0660b |
 | 20261223070000_f2_rut_qa_availability | 46a6c2e1f928fdd042ab0e399b1bdd4fb6b8c88a52e94ebdc93e21dc6c63fcfd | 7638861f8d499500c4890fb94bcb29b641e53b8c91918395fba1aed3fc16dd99 |
 | 20261223080000_f2_rut_close_guard | 4133a973418bce220b3605858b88e8096546f49fa97e7bdb5a29602b9929b2c2 | e78769c125e08b98d9813533fc749a81a7dcc868e5fb3a124f46ec7653d4fdc6 |
+| 20261223090000_f2_rut_unattended | 0a9ef2d5a4d9b623b2c0b83ec379d28403a8fa99d57d50b01b63cb8cdf4d0438 | a5ba85cfa3285528176487506f1fd5df161991f36cc89eff3a6d8b0600c894b9 |
 
-Ensayado en `supabase/postgres:17.6.1.147` local con datos sintéticos, incluida la reversión y reinstalación de `236100`, `070000` y `080000`. El destino real no se ha ensayado: revalidar propietarios, RLS de `sites`/`site_users` y huellas en la ventana. Las huellas del manifiesto anterior (AVZ-INT-PREFLIGHT) quedan sustituidas; está en el historial de Git.
+Ensayado en `supabase/postgres:17.6.1.147` local con datos sintéticos, incluida la reversión y reinstalación de `236100`, `070000`, `080000` y `090000` (su reversión se niega si ya hay paradas registradas). El destino real no se ha ensayado: revalidar propietarios, RLS de `sites`/`site_users` y huellas en la ventana. Las huellas del manifiesto anterior (AVZ-INT-PREFLIGHT) quedan sustituidas; está en el historial de Git.
+
+`MANIFEST.sha256` del paquete: `6a0d8ed4f8a64c22539b7c80f717d7b4a09c75363ae76413353e7a5a4e0a4b44`. El paquete `entrega02-ac98dcb` queda sustituido: no instalarlo ni publicarlo.

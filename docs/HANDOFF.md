@@ -4,6 +4,28 @@
 
 
 
+## 22/12/2026 — AVZ-ENTREGA-02B: parada no atendida y finalización sin conexión (sin instalar ni publicar)
+
+**SHA de código definitivo `16a202b`** (rama `claude/avz-rut-02-integrado-20261222`). Paquete local `F2-LIVE-VERCEL/entrega02-16a202b` (`compatible/`, `evaluacion/`, `sql/`, `MANIFEST.sha256` = `6a0d8ed4f8a64c22539b7c80f717d7b4a09c75363ae76413353e7a5a4e0a4b44`). Manifiesto: `docs/AVZ-INT-PREFLIGHT-manifiesto.md`. Sustituye a `entrega02-ac98dcb` y a la sección AVZ-ENTREGA-02 siguiente en lo que difieran.
+
+**Reglas confirmadas e incorporadas** (cierre confirmado por Roberto): «No atendida» con motivo obligatorio (candidato `20261223090000`); no es entrega, rechazo ni devolución; conserva saldo, origen, asignación y pedido pendiente; el servidor impide cerrar con paradas sin resultado; sin conexión se guarda la intención de finalizar (distinta del cierre confirmado) y el cierre se envía solo tras sincronizar y conciliar, con la misma identidad de solicitud; el cierre no liquida ni ingresa retornos.
+
+**Criterio aplicado que conviene revisar:** cada parada tiene un solo resultado. Una parada marcada no admite después entrega ni recolocación hacia ella, y la marca no se puede anular (correcciones deshabilitadas). «Reanudar ruta» solo retira la finalización pendiente.
+
+**Comprobado.** `--rut-unattended` (`RUT_UNATTENDED_PASS`: sin motivo, pendiente, justificada, sin conexión, recarga, respuestas perdidas, sin duplicados, pedido, saldo y almacén sin cambios, reversión protegida), `--rut` (`RUT_INTEGRATED_PASS`), pruebas de reparto (memoria, pantalla, IndexedDB, modelo), `tsc`, compilación de ambos paquetes y pantalla del chofer a 375 px (página local `rut.html`). `compatible/` no contiene `f2_rut_*`. No repetidos: recorrido DES (sin cambios DES) y `f2_des_hosted_topology.mjs`.
+
+**Límite de recarga en la aplicación publicada.** La sesión no se conserva al recargar: tras recargar hay que ingresar de nuevo (con conexión) y elegir la misma jornada; entonces se recupera lo guardado y se envía. La recarga sin reingreso se probó en la página local, no en la aplicación integrada.
+
+**Instalación: no autorizada.** Requiere: situación de la jornada 01/12 confirmada, manifiesto definitivo aceptado y ventana sin usuarios operando. Procedimiento (no reinstalar `236000`; `236100` se conserva):
+1. En `F2-LIVE-VERCEL/entrega02-16a202b`: comprobar `sha256sum -c MANIFEST.sha256`; en `sql/`, ensayo sin escritura `node scripts/ops/f2DesInstall.mjs` y `node scripts/ops/f2DesInstall.mjs --rut`.
+2. Con `PGHOST`, `PGUSER=postgres`, `PGDATABASE` y la contraseña puesta por el responsable: `node scripts/ops/f2DesInstall.mjs --apply --host $env:PGHOST` y después `node scripts/ops/f2DesInstall.mjs --rut --apply --host $env:PGHOST`. Si falla la segunda, la primera queda instalada y es compatible con la aplicación publicada.
+3. Datos, cuenta y vínculo del chofer y fuentes sintéticas: pasos 4 y 5 de la sección AVZ-ENTREGA-02.
+4. Desde `entrega02-16a202b/evaluacion`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`.
+
+**Recuperación.** Sin cambios: `rollback` a `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` o publicar `compatible/`; conservar el SQL instalado.
+
+**Límites abiertos.** `integrationReady:false`; solo QA sintético; un dispositivo por ruta; corrección y anulación cerradas; sin pedido rápido; reprogramación, cancelación y recepción de retornos fuera de alcance.
+
 ## 22/12/2026 — AVZ-ENTREGA-02: candidato de evaluación cerrado (sin instalar ni publicar)
 
 Código `ac98dcb`. Paquete local `F2-LIVE-VERCEL/entrega02-ac98dcb` (`MANIFEST.sha256`): `compatible/`, `evaluacion/`, `sql/`. Manifiesto: `docs/AVZ-INT-PREFLIGHT-manifiesto.md`. Sustituye los paquetes y la ventana descritos en AVZ-ENTREGA-01.

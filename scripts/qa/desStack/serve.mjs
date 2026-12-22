@@ -16,6 +16,7 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  psql(`create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','101','102','103')$$;
   alter table public.profiles add column if not exists display_name text;
   update public.profiles set role='net09_viewer',display_name='Operador QA';
+  update public.profiles set role='driver',display_name='Chofer QA' where ${delivery} and id='${uid(3)}';
   grant select on public.profiles to authenticated;
   update f2_eval_private.actor_scope set expires_at=now()+interval '12 hours';
   update f2_eval_private.day_members set expires_at=now()+interval '12 hours';
@@ -56,7 +57,7 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
 
  Object.assign(process.env,{VITE_AUTH_MODE:'supabase',VITE_SUPABASE_URL:`http://127.0.0.1:${PORT}`,VITE_SUPABASE_PUBLISHABLE_KEY:anon,
   VITE_ENABLE_F2_EVAL_PERSISTENCE:'true',VITE_F2_DES_ACTIONS:'true',VITE_F2_T2_MASTERS:'true',VITE_F2_TRUCK_CONFIRM:'true',VITE_F2_ORDER_LIMITS:'true',
-  VITE_F2_SEX_REDISTRIBUTION:'true',VITE_F2_CLOSE_WITHOUT_RECEPTION:'true',VITE_F2_CAPTURE_ANNULMENT:'1'});
+  VITE_F2_SEX_REDISTRIBUTION:'true',VITE_F2_CLOSE_WITHOUT_RECEPTION:'true',VITE_F2_CAPTURE_ANNULMENT:'1',VITE_F2_DELIVERY:delivery?'true':''});
  // DES_DEMO_FLAGS=published: only the six flags of the published build, to check that new contracts are never called.
  if(process.env.DES_DEMO_FLAGS==='published'){for(const name of ['VITE_F2_DES_ACTIONS','VITE_F2_T2_MASTERS','VITE_F2_TRUCK_CONFIRM'])delete process.env[name];process.env.VITE_ENABLE_P07_SELECTIVE_READ='true';}
  const proxy=target=>({target,changeOrigin:true,rewrite:p=>p.replace(/^\/(auth|rest)\/v1/,'')});

@@ -100,6 +100,9 @@ export async function closeBlockers(store:MobileStore,projection:DriverRepartoT2
  const waiting=count(o=>o.state==='pending'||o.state==='syncing'),refused=count(o=>o.state==='rejected');
  if(waiting)out.push(waiting+' operación(es) pendientes o retenidas en este dispositivo.');
  if(refused)out.push(refused+' operación(es) rechazadas sin resolver.');
+ // Regla conservadora pendiente de confirmación: ninguna parada puede quedar sin atención (un rechazo total sí la atiende).
+ const open=projection.route.stops.filter(s=>!ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===s.id)).length;
+ if(open)out.push(open+' parada(s) sin atender.');
  let photos=0;for(const o of ops)photos+=(await store.photos(o.id)).length;
  if(photos)out.push(photos+' fotografía(s) sin acuse del servidor.');
  // Para el QA, un solo dispositivo por ruta: los acuses del servidor y los locales deben ser los mismos.

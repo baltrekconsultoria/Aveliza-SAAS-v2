@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {lazy,Suspense,useState} from 'react';
 import {BrowserRouter, Route, Routes} from 'react-router-dom';
 import {AuthProvider,useAuth} from '../features/auth';
 import {ForgotPasswordPage,LoginPage,PasswordResetRoute} from '../features/routing/pages';
@@ -7,6 +7,9 @@ import {SalesWorkspace} from './SalesWorkspace';
 import {T2Masters} from './T2Masters';
 import {visibilityFor,type View} from './navigationVisibility';
 import './dispatchWorkspace.css';
+
+// AVZ-ENTREGA-02: apagado por defecto. Sin el indicador, el reparto ni se incluye en el paquete.
+const DeliveryAccess=import.meta.env.VITE_F2_DELIVERY==='true'?lazy(()=>import('./DeliveryAccess')):null;
 
 function AuthorizedWorkspace({actor,name,role}:{actor:string;name:string;role:string}){
  const {signOut}=useAuth();const [showMasters,setShowMasters]=useState(false);const [view,setView]=useState<View|null>('dispatch'),[routeRows,setRouteRows]=useState<PurchaseRow[]>([]),[logoutError,setLogoutError]=useState(false);
@@ -19,6 +22,7 @@ export function Session(){const {loading,status,user,role,signOut,error}=useAuth
  if(loading)return <main role="status" className="p-6">Cargando sesión…</main>;
  if(status==='anonymous')return <LoginPage/>;
  if(status!=='authenticated'||!user||!role)return <main className="p-6" role="alert"><p>La sesión o el perfil no están habilitados para esta aplicación. {error?.message}</p><button type="button" onClick={()=>void signOut().catch(()=>setLogoutError(true))}>Cerrar sesión</button>{logoutError&&<p>No se pudo confirmar el cierre de sesión. Contacte a soporte.</p>}</main>;
+ if(DeliveryAccess&&role==='driver')return <Suspense fallback={<p role="status" className="p-6">Cargando reparto…</p>}><DeliveryAccess key={user.id} userId={user.id} name={user.name} onSignOut={signOut}/></Suspense>;
  return <div key={user.id+role}><AuthorizedWorkspace actor={user.id} name={user.name} role={role}/></div>;
 }
 export default function LiveApp(){return <BrowserRouter><AuthProvider><Routes><Route path="/forgot-password" element={<ForgotPasswordPage/>}/><Route path="/reset-password" element={<PasswordResetRoute/>}/><Route path="*" element={<Session/>}/></Routes></AuthProvider></BrowserRouter>;}

@@ -14,7 +14,7 @@ import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {parseReport,provisionScript} from '../ops/f2DesQaProvision.mjs';
 import {desCandidate,installDes} from '../ops/f2DesInstall.mjs';
-import {rutFixture,rutWalkthrough} from './desStack/rut.mjs';
+import {rutFixture,rutUnattendedProposal,rutWalkthrough} from './desStack/rut.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
 const run=`des-eval-${randomBytes(4).toString('hex')}`,net=`${run}-net`,db=`${run}-db`,auth=`${run}-auth`,rest=`${run}-rest`;
@@ -411,16 +411,22 @@ async function walkthrough(){
  const saved=(await load(await login(2))).payload;
  assert.equal(saved.issuedTickets.length,1);assert.equal(saved.loadClosures.length,1);assert.equal(saved.exitAuthorizations.length,1);
  step('ticket, closure and departure survive a service restart');
+
+ const saved236=saveMd5(),conflicts=()=>Number(psql(`select count(*) from pg_proc where prosrc like '%errcode=''40001''%';`));
+ assert.equal(conflicts(),0);psql(`\\c - postgres\n${read('supabase/candidates/20261222236100_f2_des_new_conflict_status.rollback.sql')}`);
+ assert.ok(conflicts()>0);assert.equal(saveMd5(),saved236);psql(`\\c - postgres\n${read('supabase/candidates/20261222236100_f2_des_new_conflict_status.sql')}`);
+ assert.equal(conflicts(),0);assert.equal(saveMd5(),saved236);step('the DES conflict change reverts and installs again without touching session_save');
 }
 
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
  await platform();schema();await services();
-  const delivery=process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
+  const proposal=process.argv.includes('--rut-unattended'),delivery=proposal||process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
   if(delivery)Object.assign(context,await rutFixture(context));
   if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET,delivery});
+  else if(proposal){await rutUnattendedProposal(context);console.log('RUT_UNATTENDED_PROPOSAL_PASS');}
   else if(delivery){await rutWalkthrough(context);
-   const file='supabase/candidates/20261223070000_f2_rut_qa_availability';psql(read(file+'.rollback.sql'),'postgres');psql(read(file+'.sql'),'postgres');step('the integration change reverts and installs again as postgres');
+   const files=['20261223070000_f2_rut_qa_availability','20261223080000_f2_rut_close_guard'].map(f=>'supabase/candidates/'+f);for(const f of [...files].reverse())psql(read(f+'.rollback.sql'),'postgres');for(const f of files)psql(read(f+'.sql'),'postgres');step('the integration changes revert and install again as postgres');
    console.log('RUT_INTEGRATED_PASS');}
  else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
 }finally{

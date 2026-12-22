@@ -2,15 +2,14 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {resolve} from 'node:path';
 import {createServer} from 'vite';
+import {installRut} from '../../ops/f2DesInstall.mjs';
 import {parseReport,provisionScript} from '../../ops/f2DesQaProvision.mjs';
-
-const CHAIN=['20261223000000_f2_rut_driver_links','20261223010000_f2_rut_route.preliminary','20261223020000_f2_rut_order_stops','20261223030000_f2_rut_photos',
- '20261223040000_f2_rut_delivery.partial','20261223050000_f2_rut_closure.partial','20261223060000_f2_rut_cancellation.closed','20261223070000_f2_rut_qa_availability'];
 
 /** Installs the delivery chain and drives the dispatch up to the authorised departure of one truck with two orders. */
 export async function rutFixture({psql,read,rpc,ok,login,uid,day,TRUCK,DRIVER,BUCKET}){
- for(const file of CHAIN)psql(read(`supabase/candidates/${file}.sql`),'postgres');
+ installRut(file=>psql(read(resolve(file)),'postgres'));
  psql(`create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','p','101','102','103')$$;
   notify pgrst,'reload schema';`);
  await sleep(1500);
@@ -82,17 +81,38 @@ export async function rutWalkthrough({rpc,login,uid,day,step,psql,BUCKET,stock})
   step('the rejected crate is relocated to another order from its original return');
   const short=await ops.registerOperation(queue,projection,{kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(2)}]},[]);
   assert.match(short.error,/diferencia/);
-  assert.match((await server.closeBlockers(queue,projection,(await server.fetchRoutes(driverRpc,day)).routes[0])).join(''),/^$/);
-  await register({kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(2),differenceReason:'El cliente pidió una jaba menos'}]});
+  const half=(await server.fetchRoutes(driverRpc,day)).routes[0];
+  assert.match((await server.closeBlockers(queue,projection,half)).join(' '),/1 parada\(s\) sin atender/);
+  // The server refuses on its own, even with the exact receipts and no screen in between.
+  const forced=await rpc('f2_rut_close_route',{p_day:day,p_route:half.routeId,p_request:randomUUID(),p_expected_receipts:half.operations.map(o=>o.receiptId)},token);
+  assert.equal(forced.status,409,JSON.stringify(forced));assert.equal(forced.data.message,'RUT_STOPS_PENDING');
+  step('a route with a pending stop cannot be closed, not even by calling the server directly');
+  await register({kind:'DELIVERY',stopId:'order:p',lines:[{lineId:'c2',accepted:q(0),rejected:q(2),reasons:[{text:'Cliente no conforme',quantity:2}],differenceReason:'El cliente pidió una jaba menos',photos}]});
   result=await send();assert.equal(result.synced,1,JSON.stringify([result,(await queue.list()).map(o=>[o.state,o.rejection,o.lastError])]));
-  step('a short delivery needs its reason, which the server stores with the attention');
+  step('a short, fully rejected delivery needs its reason and resolves the stop');
   const closed=await server.closeRoute(driverRpc,day,queue,projection);assert.ok(closed.ok,JSON.stringify(closed));assert.equal(closed.pendingWarehouseReceipt,true);
   const again=await server.closeRoute(driverRpc,day,queue,projection);assert.equal(again.ok&&again.replayed,true,JSON.stringify(again));
   const after=(await server.fetchRoutes(driverRpc,day)).routes[0];
   assert.equal(after.routeClosure.inventoryApplied,false);assert.equal(after.operations.length,3);
-  assert.deepEqual(after.balances.map(b=>[b.captureId,b.loaded,b.accepted,b.rejected,b.relocated,b.physicalRemaining]),[['c1',3,2,1,1,0],['c2',3,2,0,0,1]]);
+  assert.deepEqual(after.balances.map(b=>[b.captureId,b.loaded,b.accepted,b.rejected,b.relocated,b.physicalRemaining]),[['c1',3,2,1,1,0],['c2',3,0,2,0,3]]);
   assert.equal(psql(`select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='${BUCKET}';`),stock);
-  step('route closed once on reconciled receipts and balances; one crate awaits warehouse reception and stock is untouched');
+  step('route closed once on reconciled receipts and balances; the returns await warehouse reception and stock is untouched');
   queue.close();
  }finally{await vite.close();}
+}
+
+/** The unconfirmed proposal: a stop marked as not attended, with its reason, lets the route close without moving goods. */
+export async function rutUnattendedProposal({psql,read,rpc,ok,login,uid,day,step}){
+ psql(read('supabase/proposals/avz_rut_parada_no_atendida.sql'),'postgres');await sleep(1500);
+ const token=await login(3),route=(await ok(rpc('f2_rut_route',{p_day:day},token))).routes[0];
+ const close={p_day:day,p_route:route.routeId,p_request:randomUUID(),p_expected_receipts:[]};
+ const pending=await rpc('f2_rut_close_route',close,token);assert.equal(pending.data.message,'RUT_STOPS_PENDING',JSON.stringify(pending));
+ const mark=stop=>({p_day:day,p_route:route.routeId,p_stop:stop,p_request:randomUUID(),p_reason:'Local cerrado'});
+ const first=mark('order:o');await ok(rpc('f2_rut_mark_unattended',first,token));
+ assert.equal((await ok(rpc('f2_rut_mark_unattended',first,token))).replayed,true);
+ await ok(rpc('f2_rut_mark_unattended',mark('order:p'),token));
+ const closed=await ok(rpc('f2_rut_close_route',close,token));
+ assert.deepEqual(closed.balances.map(b=>[b.loaded,b.unpresented,b.pendingWarehouseReceipt]),[[3,3,3],[3,3,3]]);
+ assert.equal(psql('select count(*) from f2_eval_private.rut_operations;'),'0');
+ step('proposal: unattended stops close with their reason, no invented delivery and every crate still pending reception');
 }

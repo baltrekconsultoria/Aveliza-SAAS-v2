@@ -12,8 +12,8 @@
 - Motivos de diferencia: borrador en `localStorage` por usuario, sede, jornada y camión, con la revisión en que se escribió; se advierte si difiere y se elimina solo cuando el servidor devuelve el cierre aceptado. No hay regla de retención definida.
 - Módulos: selector preparado, hoy ingreso manual; solicitud a Codex en `docs/AVZ-INT-02-solicitud-modulos.md`.
 - Pesadas: se distinguen pendientes de cargar, cargadas sin ticket y documentadas. Bloquear la salida por pesadas sin ticket queda pendiente de confirmación funcional; el servidor no lo hace.
-- Validación: `f2Int01Des`, pruebas focalizadas F2, `rut01Delivery` y `rut01DeliveryUi` en PASS; tipos acotados a `src/f2Live/main.tsx` sin errores; `build:f2-live` correcto. No se ejecutaron las pruebas SQL de Codex (`tests/f56a1`).
-- Abierto: `rut01Idb.qa.mjs` falla en esta sesión porque la página de prueba se recarga a mitad de la fase 1 y encuentra sus propios registros (`nav=reload`, 3 previas). Ni el código de reparto ni esa prueba cambiaron desde `d8a91a8`.
+- Validación: `f2Int01Des`, pruebas focalizadas F2, `rut01Delivery`, `rut01DeliveryUi` y `rut01Idb` en PASS; tipos acotados a `src/f2Live/main.tsx` sin errores; `build:f2-live` correcto. No se ejecutaron las pruebas SQL de Codex (`tests/f56a1`).
+- `rut01Idb.qa.mjs` fallaba porque dejaba abiertos sus navegadores headless y las páginas antiguas se recargaban contra la ejecución siguiente. Se corrigió solo la prueba (cierra los procesos de su propio perfil temporal); PASS dos veces seguidas, sin procesos residuales. El código de reparto no cambió.
 - Instalación coordinada (no ejecutada): orden SQL del contrato DES; luego habilitación sintética (jornada, pesador, `des_exit_scope`, `des_ticket_modules`, vínculos de disponibilidad); `VITE_F2_DES_ACTIONS` se enciende al final. Balanzas físicas deshabilitadas.
 - Dependencias: instalar y certificar el SQL; RPC de módulos; interfaz o procedimiento para vincular disponibilidad ordinaria (sin vínculo la salida se rechaza); administración de `des_exit_scope`; fuente real acreditada; categoría y lote acreditados.
 

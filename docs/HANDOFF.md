@@ -4,14 +4,19 @@
 
 
 
-## 22/12/2026 — AVZ-ENTREGA-04: instalado, publicado y con jornada QA 02/12 configurada
+## 22/12/2026 — AVZ-ENTREGA-04: instalado, publicado y recorrido conectado validado
 
 - **Instalado** en el proyecto compartido (autorizado): cadenas DES y reparto de `766ee8c`, `DES_INSTALL_DONE` y `RUT_INSTALL_DONE`. Conexión por el pooler `aws-1-us-west-2`, rol `postgres`; contraseña escrita por el responsable.
 - **Comprobado:** sesión del 01/12 (revisión 40), historial y recibos con las mismas huellas; sin roles temporales; `anon` sin ejecución en `f2_des*`/`f2_rut*`. Queda una sola membresía de `f2_eval_executor` en `postgres` (la de administración de la plataforma); desapareció otra previa que no daba herencia, `SET` ni administración.
 - **Publicado:** `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` en https://avelizafase2.vercel.app; archivos idénticos al paquete `entrega03-766ee8c/evaluacion`.
 - **Recuperación:** `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`; conservar el SQL.
 - **Jornada QA 02/12:** 10 pedidos concedidos a operador (`net09_viewer`) y supervisor (Roberto), hasta 25/12 16:00 (Lima); `QA_SETUP_DONE` con elevación temporal en una transacción, restaurada; chofer «Sheldon chofer», camión `QA-T2-E3`, módulo A-M1, recepción `QA-DEMO-E3` (200 jabas sintéticas). Configuración y reversión de concesiones en `AVELIZA_PRIVATE/entrega04`.
-- **Pendiente:** prueba autenticada del recorrido; tras confirmar el camión, `f2DesQaProvision.mjs` (fuentes); al cerrar, `--close` y borrar `.aveliza-pgpass`. Las concesiones del 01/12 vencen el 23/12 23:59 (Lima).
+- **Validado en la web publicada (02/12):** 45 jabas en `QA-T2-E3` (pesadas simuladas), 6 fuentes sintéticas, tickets `bambues-M2-1` y `-2`, carga cerrada, salida autorizada; el operador reingresó y recuperó lo guardado. Chofer: visita no atendida y segunda visita, entrega con rechazos y 2 fotos (imágenes generadas), recolocación de 2 jabas, entrega y cierre encolados sin conexión (simulada en el navegador, sin recarga) y sincronizados; cierre confirmado y entregas deshabilitadas.
+- **Saldo final:** 42 aceptadas, 3 rechazadas, 2 recolocadas, 1 pendiente de recepción en almacén; fuente sintética en 155 de 200; sesión del 01/12 sin cambios.
+- **Módulo de ticket:** la sede es `bambues` (no `A`); se habilitó `bambues-M2`.
+- **Observaciones:** módulos autorizados con la pantalla abierta solo aparecen al volver a ingresar (fuentes: al cambiar de vista); sin ruta, el chofer ve «Buscando su ruta…»; un pedido del 02/12 quedó «no verificado» (409); errores 409/400 en consola sin origen identificado.
+- **La ruta del 02/12 quedó cerrada.** Un recorrido completo nuevo requiere preparar otra jornada QA. Acceso QA hasta 25/12 16:00 (Lima); concesiones del 01/12 hasta 23/12 23:59.
+- **Al terminar la evaluación:** `f2DesQaSetup.mjs --close` (requiere reconectar con `entrega04/conectar.ps1`) y borrar `.aveliza-pgpass`. El archivo ya fue borrado al cierre de esta validación.
 
 ## 22/12/2026 — AVZ-ENTREGA-03: checkpoint vigente (sin instalar, publicar ni subir)
 

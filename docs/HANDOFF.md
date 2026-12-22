@@ -4,6 +4,50 @@
 
 
 
+## 22/12/2026 — AVZ-ENTREGA-01: candidato integrado listo para validación funcional (sin publicar)
+
+Rama `claude/avz-rut-02-integrado-20261222` (sobre `94830ae` y `79b4511`). Sin push, publicación, permisos ni SQL remoto en este incremento. Funcionalidad congelada salvo un defecto bloqueante corregido.
+
+### QA integrado local (pantallas reales)
+
+`node scripts/qa/desEvalStack.qa.mjs --serve` (requiere Docker; `DES_DEMO_CREDENTIALS=<archivo>` escribe el acceso sintético, `DES_DEMO_MINUTES` limita la duración, `DES_DEMO_STOP=<archivo>` lo detiene al crearlo; `DES_DEMO_FLAGS=published` usa solo los seis indicadores publicados). Abre `http://127.0.0.1:5190/scripts/qa/desStack/app.html`. Auth, PostgREST y SQL son reales; son sintéticos el lector de pedidos (SharePoint), las rutas T1 (`scripts/qa/desStack/t1.sql`) y la disponibilidad. El servidor acredita la fuente sintética de cada asignación después de confirmar el camión.
+
+Recorrido hecho a mano en el navegador el 22/12: recepción (20 jabas, guardada en servidor) → programación T1 visible → asignación de 3 pedidos / 13 jabas → confirmación → 6 pesadas simuladas → 6 fuentes vinculadas → tickets A-M1-1 a A-M1-3 → cierre de carga con chofer → salida autorizada. No está automatizado como prueba de navegador. Orden para repetirlo: **agregar el vehículo desde «Vehículo del maestro» antes de asignar** (no usar los camiones ficticios).
+
+### Defecto corregido
+
+Con las acciones DES encendidas se podía confirmar un camión sin vehículo T2; el cierre fallaba después con `DES_VEHICLE_REQUIRED` y la confirmación no admite cambios. La pantalla ahora impide confirmar y explica qué hacer. Un camión ya confirmado sin vehículo no puede cerrar su carga: usar otra jornada.
+
+### Paquetes (carpetas locales en `F2-LIVE-VERCEL`, con manifiesto SHA-256)
+
+| Paquete | Indicadores | Uso |
+|---|---|---|
+| `publicacion-entrega01-compatible-20261222` | los seis publicados | SQL instalado hoy |
+| `publicacion-entrega01-des-20261222` | los seis más `VITE_F2_T2_MASTERS`, `VITE_F2_TRUCK_CONFIRM`, `VITE_F2_DES_ACTIONS` | solo tras instalar la cadena |
+
+Con los indicadores apagados, el recorrido por las vistas no llamó a ninguna función T2/DES nueva (comprobado en el servidor local; el paquete solo añade al texto compilado tres nombres de función protegidos por `VITE_F2_DES_ACTIONS`). Recuperación: despliegue publicado `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` (`eca2964`), intacto.
+
+### Ventana única de instalación (requiere autorización expresa)
+
+1. Conformidad sobre la evaluación del 01/12 y ningún usuario operando.
+2. `node scripts/ops/f2DesInstall.mjs` (ensayo, no aplica).
+3. Con `PGHOST`, `PGUSER` (rol `postgres`), `PGDATABASE` y la contraseña puesta por el responsable: `node scripts/ops/f2DesInstall.mjs --apply --host $env:PGHOST`. Ante un fallo revierte lo aplicado. Incluye `20261222236000`, ya aplicado: la cadena se ensayó encima de él (`DES_EVAL_STACK_PASS`).
+4. Habilitar datos (ver bloqueos) y verificar.
+5. Desde `publicacion-entrega01-des-20261222`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`.
+6. Recuperación del frontend: `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`.
+
+### Bloqueos reales
+
+- Conformidad del 01/12 y autorización de la ventana y de la publicación.
+- Datos de habilitación, a definir con sus valores: jornada, operador y supervisor vigentes, permiso de salida (`des_exit_scope`), módulo de ticket (`des_ticket_modules`), vehículo y chofer en los maestros T2 vinculados a la sede, e ingreso sintético con saldo.
+- **Tickets:** exigen una fuente sintética acreditada por asignación y hoy solo la crea el administrador de la base (`des_qa_provision_source`), después de confirmar el camión. Para la validación funcional alguien con ese rol debe ejecutarla, o decidir otra vía (no implementada).
+
+### Limitaciones pendientes
+
+Reparto y cierre de ruta esperan los contratos de servidor de Codex (protocolo 2). El rechazo de revisión antigua en el proyecto compartido no se probó con un usuario real. Menores, pospuestas: hora en formato técnico al confirmar camión; la lista dice «maestro (T1)» aunque muestre vehículos T2.
+
+Pruebas de este incremento: `tsc` acotado, `f2EvaluationWorkspace`, `f2Int01Des`, `f2T2Board` y la cadena de instalación completa, todas conformes.
+
 ## 22/12/2026 — corrección `20261222236000` aplicada en el proyecto compartido (autorizada)
 
 - Aplicado solo ese candidato (SHA-256 `dcc184ae…01fa9`, reversión `a3021304…1039c44`), sobre la función instalada, sin guardados activos (último: 21/12 12:52 Lima).

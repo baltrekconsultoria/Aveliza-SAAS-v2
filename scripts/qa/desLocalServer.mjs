@@ -3,7 +3,7 @@
 const clone=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
 const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modules=['M1'],vehicles=[]}){
- const state={revision:0,payload:null,history:[null],requests:new Map(),exitAllowed:true,sources:[],plates:new Map(vehicles.map(v=>[v.id,v.plate])),tickets:0,loseReply:new Set(),calls:[]};
+ const state={revision:0,payload:null,history:[null],requests:new Map(),exitAllowed:true,sources:[],consumption:false,ordinary:{},consumed:[],plates:new Map(vehicles.map(v=>[v.id,v.plate])),tickets:0,loseReply:new Set(),calls:[]};
  const ok=data=>({data:clone(data),error:null,status:200});
  const fail=(message,code='23514')=>({data:null,error:{code,message},status:code==='42501'?403:400});
  const annulled=(p,id)=>(p.annulments??[]).some(a=>a.captureId===id);
@@ -23,6 +23,8 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
    if(before.some(x=>!after.includes(x)))return 'DES_ACTION_IMMUTABLE';
    if(after.some(x=>!before.includes(x)&&x!==allowed))return code;
   }
+  // DES-02A.4: tras el cierre, el conjunto de pesadas vigentes del camión no cambia.
+  for(const closure of prior.loadClosures??[]){const of=p=>live(p).filter(c=>c.trailer===closure.trailer).map(stable).sort().join();if(of(prior)!==of(next))return 'DES_CLOSED_LOAD_IMMUTABLE';}
   const old=new Set((prior.captures??[]).map(stable));
   const running=new Map(),limit=new Map((next.plans??[]).map(x=>[x.id,x.crates]));
   for(const c of prior.captures??[])if(!annulled(next,c.id))running.set(c.assignmentId,(running.get(c.assignmentId)??0)+c.crates);
@@ -54,7 +56,7 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   if(p_expected!==state.revision||!state.payload)return fail('EVAL_REVISION_CONFLICT','40001');
   const built=build(clone(state.payload));if(built.error)return fail(...built.error);
   const problem=guard(built.payload,stable(built.event));if(problem)return fail(problem);
-  commit(built.payload);const reply={mode:'evaluation',revision:state.revision,replayed:false,[built.name]:built.event};
+  commit(built.payload);built.after?.();const reply={mode:'evaluation',revision:state.revision,replayed:false,[built.name]:built.event};
   state.requests.set(p_request,{signature,reply});return ok(reply);
  }
  const rpc={
@@ -107,7 +109,16 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
    if(!closure?.association?.driverId)return {error:['DES_EXIT_CLOSURE_REQUIRED']};
    if((payload.exitAuthorizations??[]).some(x=>x.trailer===args.p_truck))return {error:['DES_EXIT_ALREADY_AUTHORIZED']};
    const event={closureCode:closure.code,trailer:args.p_truck,siteId,actorId:actor,at:new Date().toISOString()};
-   payload.exitAuthorizations=[...(payload.exitAuthorizations??[]),event];return {payload,event,name:'authorization'};
+   payload.exitAuthorizations=[...(payload.exitAuthorizations??[]),event];
+   // DES-02A.4 (opcional): la cantidad ordinaria exige vinculación y saldo; se consume una sola vez con la salida.
+   const taken=[];
+   if(state.consumption){const running=new Map(),top=new Map(payload.plans.map(x=>[x.id,x.crates]));
+    for(const c of live(payload)){const before=running.get(c.assignmentId)??0,now=before+c.crates,limit=top.get(c.assignmentId)??0;running.set(c.assignmentId,now);
+     if(!closure.captureIds.includes(c.id))continue;const ordinary=c.crates-(Math.max(now-limit,0)-Math.max(before-limit,0));if(ordinary<=0)continue;
+     const source=state.sources.find(x=>x.id===state.ordinary[c.id]&&x.assignmentId===c.assignmentId);if(!source)return {error:['DES_CONSUMPTION_SOURCE_REQUIRED']};
+     if(availability(source,payload)-taken.filter(t=>t.source===source).reduce((n,t)=>n+t.quantity,0)<ordinary)return {error:['DES_CONSUMPTION_UNAVAILABLE']};
+     taken.push({source,quantity:ordinary,captureId:c.id});}}
+   return {payload,event,name:'authorization',after:()=>{for(const t of taken){t.source.used=(t.source.used??0)+t.quantity;state.consumed.push({captureId:t.captureId,quantity:t.quantity});}}};
   }),
  };
  return {

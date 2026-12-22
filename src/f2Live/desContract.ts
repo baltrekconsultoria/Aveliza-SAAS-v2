@@ -44,6 +44,13 @@ const reasons:Record<string,string>={
  DES_EXIT_DENIED:'Su usuario no tiene habilitación vigente para autorizar salidas.',
  DES_EXIT_CLOSURE_REQUIRED:'La salida exige la carga cerrada con chofer T2 en esta sede.',
  DES_EXIT_ALREADY_AUTHORIZED:'La salida de este camión ya está autorizada.',
+ DES_CONSUMPTION_SOURCE_REQUIRED:'Salida no autorizada: hay cantidad ordinaria sin fuente de disponibilidad vinculada.',
+ DES_CONSUMPTION_UNAVAILABLE:'Salida no autorizada: la disponibilidad ordinaria no alcanza.',
+ DES_CONSUMPTION_BALANCE_INVALID:'Salida no autorizada: el saldo reservado del excedente no alcanza.',
+ DES_CONSUMPTION_CLAIM_INVALID:'Salida no autorizada: la reserva del excedente no coincide con la pesada.',
+ DES_CONSUMPTION_SOURCE_INVALID:'Salida no autorizada: la fuente de disponibilidad no es válida.',
+ DES_CONSUMPTION_CAPTURE_INVALID:'Salida no autorizada: una pesada de la carga no es válida.',
+ DES_CONSUMPTION_CLOSURE_INVALID:'Salida no autorizada: el cierre de la carga no es válido.',
 };
 /** El código del servidor se muestra siempre: si no está en la lista, no se interpreta. */
 export const desRejection=(code:string)=>(reasons[code]??'El servidor rechazó la acción.')+(code?' ['+code+']':'');
@@ -52,6 +59,8 @@ export const desRejection=(code:string)=>(reasons[code]??'El servidor rechazó l
 export const desSaveRejection:Record<string,string>={
  DES_EXCESS_AVAILABILITY_UNVERIFIED:'No se guardó: la fuente del exceso no tiene disponibilidad suficiente. Sus pesadas siguen en pantalla; anule la pesada en exceso o elija otra fuente. [DES_EXCESS_AVAILABILITY_UNVERIFIED]',
  DES_EXCESS_REASON_INVALID:'No se guardó: el motivo del exceso no es válido. [DES_EXCESS_REASON_INVALID]',
+ DES_CLOSED_LOAD_IMMUTABLE:'No se guardó: una carga cerrada no admite cambios en sus pesadas. [DES_CLOSED_LOAD_IMMUTABLE]',
+ DES_CONSUMED_CAPTURE_IMMUTABLE:'No se guardó: una pesada ya consumida por una salida no se puede anular ni quitar. [DES_CONSUMED_CAPTURE_IMMUTABLE]',
  DES_UNITS_SOURCE_REQUIRED:'No se guardó: falta la procedencia de las aves de una pesada. [DES_UNITS_SOURCE_REQUIRED]',
  DES_CLOSE_RPC_REQUIRED:'No se guardó: el cierre de carga solo lo registra el servidor. [DES_CLOSE_RPC_REQUIRED]',
  DES_ACTION_RPC_REQUIRED:'No se guardó: tickets y autorizaciones solo los registra el servidor. [DES_ACTION_RPC_REQUIRED]',

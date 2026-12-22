@@ -4,7 +4,7 @@ import {isCurrentEvaluationDay} from './authorizedDayScope';
 import {desRejection,desSaveRejection,desSuccess,type DesCommand,type DesResult} from './desContract';
 
 type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>;trailerVehicles?:Record<string,string>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void;command?:DesCommand|null;onCommand?:(result:DesResult)=>void};
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void;command?:DesCommand|null;onCommand?:(result:DesResult)=>void;onRevision?:(revision:number|null)=>void};
 /** Estado de la grilla frente a lo confirmado por el servidor. */
 export type GridSync={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string};
 /** Cuántos registros de tráiler confirmó el servidor y si el último guardado de los demás falló. */
@@ -24,7 +24,7 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot,command=null,onCommand}:Props){
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot,command=null,onCommand,onRevision}:Props){
  // Una sola petición a la vez; la confirmación en curso conserva exactamente lo que se envió.
  const inFlight=useRef<AbortController|null>(null),held=useRef<{payload:Snapshot;entry:ConfirmEntry;trailers:string[]}|null>(null),confirmSent=useRef(0),confirmLoaded=useRef(0),receiptTried=useRef(0),onConfirmRef=useRef(onConfirm);
  onConfirmRef.current=onConfirm;
@@ -190,6 +190,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   if(revision===null){if(commandLoaded.current===command.id)return refuse('No se pudo consultar la revisión guardada.');commandLoaded.current=command.id;void call('load');return;}
   commandSent.current=command.id;void runCommand(command);
  },[command,busy,pending,revision,enabled]);
+ useEffect(()=>{onRevision?.(revision);},[revision]);
  if(!enabled)return null;
  return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending} onClick={()=>void call('load')}>{pristine?'Consultar y recuperar':'Consultar revisión'}</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||!!confirm||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{auto&&trailers>storedTrailers.current&&revision===null&&!busy&&<p role="alert">Hay registros de tráileres sin guardar. Consulte la revisión y guarde.</p>}{notice&&<p role="status">{notice}</p>}</section>;
 }

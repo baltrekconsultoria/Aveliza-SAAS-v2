@@ -4,6 +4,19 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-INT-02, consolidación de despacho T2 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+- Base `4b3ee91` + merge local `875a948` del checkpoint de Codex `8b26d24905635168c982781c92050de1492b1300` (DES-02A.4), sin modificar su SQL ni su worktree. RUT-01 sin cambios de código.
+- Contratos: DES-02A.4 mantiene las firmas y respuestas. Se traducen los rechazos nuevos de consumo ordinario/excedente y de inmutabilidad. La disponibilidad ordinaria solo se comprueba al autorizar la salida.
+- Correlativo a seis dígitos solo en el documento; identificador, recibos y claves de idempotencia sin cambios.
+- Motivos de diferencia: borrador en `localStorage` por usuario, sede, jornada y camión, con la revisión en que se escribió; se advierte si difiere y se elimina solo cuando el servidor devuelve el cierre aceptado. No hay regla de retención definida.
+- Módulos: selector preparado, hoy ingreso manual; solicitud a Codex en `docs/AVZ-INT-02-solicitud-modulos.md`.
+- Pesadas: se distinguen pendientes de cargar, cargadas sin ticket y documentadas. Bloquear la salida por pesadas sin ticket queda pendiente de confirmación funcional; el servidor no lo hace.
+- Validación: `f2Int01Des`, pruebas focalizadas F2, `rut01Delivery` y `rut01DeliveryUi` en PASS; tipos acotados a `src/f2Live/main.tsx` sin errores; `build:f2-live` correcto. No se ejecutaron las pruebas SQL de Codex (`tests/f56a1`).
+- Abierto: `rut01Idb.qa.mjs` falla en esta sesión porque la página de prueba se recarga a mitad de la fase 1 y encuentra sus propios registros (`nav=reload`, 3 previas). Ni el código de reparto ni esa prueba cambiaron desde `d8a91a8`.
+- Instalación coordinada (no ejecutada): orden SQL del contrato DES; luego habilitación sintética (jornada, pesador, `des_exit_scope`, `des_ticket_modules`, vínculos de disponibilidad); `VITE_F2_DES_ACTIONS` se enciende al final. Balanzas físicas deshabilitadas.
+- Dependencias: instalar y certificar el SQL; RPC de módulos; interfaz o procedimiento para vincular disponibilidad ordinaria (sin vínculo la salida se rechaza); administración de `des_exit_scope`; fuente real acreditada; categoría y lote acreditados.
+
 ## Checkpoint local 22/12/2026 — AVZ-INT-01, pantallas de despacho conectadas a los contratos candidatos DES-02A (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 - Base: `8e047ff` + candidato de Codex `005e99977b0a0ba1f325ebf5f96625503d995c35` incorporado por merge local `ac4d915` (rama y worktree de Codex sin cambios). Contrato: `docs/AVZ-DES-02A-contrato.md`.

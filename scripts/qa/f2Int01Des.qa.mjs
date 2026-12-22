@@ -1,7 +1,7 @@
 // AVZ-INT-01: pantallas DES-02B conectadas a los contratos candidatos DES-02A mediante el adaptador local de pruebas.
 import assert from 'node:assert/strict';import {JSDOM} from 'jsdom';import {createServer} from 'vite';import {boardDriver} from './f2T2BoardDriver.mjs';import {createDesServer} from './desLocalServer.mjs';
 Object.assign(process.env,{VITE_F2_TRUCK_CONFIRM:'true',VITE_F2_T2_MASTERS:'true',VITE_F2_DES_ACTIONS:'true',VITE_AUTH_MODE:'supabase',VITE_QA_MODE:'false',VITE_ENABLE_F2_EVAL_PERSISTENCE:'true',VITE_SUPABASE_URL:'https://synthetic.example.invalid',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_test'});
-const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});for(const name of ['window','document','navigator','HTMLElement','Element','Node','Event','HTMLInputElement','HTMLSelectElement','sessionStorage'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.requestAnimationFrame=f=>{f();return 1};globalThis.fetch=async()=>{throw Error('unexpected network')};
+const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});for(const name of ['window','document','navigator','HTMLElement','Element','Node','Event','HTMLInputElement','HTMLSelectElement','sessionStorage','localStorage'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.requestAnimationFrame=f=>{f();return 1};globalThis.fetch=async()=>{throw Error('unexpected network')};
 const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client');const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});let root,client;
 try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;const {SalesWorkspace}=await server.ssrLoadModule('/src/f2Live/SalesWorkspace.tsx');
@@ -62,6 +62,15 @@ try{
  assert.equal(des.state.payload.loadClosures,undefined);
  assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana','el motivo no se pierde');
 
+ // Borrador local: se recupera tras recargar, aislado por usuario y jornada, y advierte si la revisión cambió.
+ const draftKey='aveliza:des-draft:'+actor+':bambues:'+day+':QA-T2-01';
+ assert.equal(JSON.parse(localStorage.getItem(draftKey)).revision,des.state.revision);
+ const otherKey=draftKey.replace(actor,id(99));localStorage.setItem(otherKey,JSON.stringify({revision:1,reasons:{[planId??'']:'DE OTRO USUARIO'}}));
+ const reload=async()=>{await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(200);};
+ await reload();assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana','borrador recuperado');assert.equal(document.querySelector('[data-f2-stale-draft]'),null,'misma revisión');
+ const stored=JSON.parse(localStorage.getItem(draftKey));localStorage.setItem(draftKey,JSON.stringify({...stored,revision:stored.revision-1}));
+ await reload();assert.match(document.querySelector('[data-f2-stale-draft]').textContent,/de la revisión/);await shot('borrador-otra-revision',['[data-f2-server-close]']);await click('Motivos revisados de QA-T2-01');assert.equal(document.querySelector('[data-f2-stale-draft]'),null);
+
  // 3 · Exceso: sin fuente, sin motivo y sin disponibilidad se rechaza; con fuente acreditada y motivo se acepta.
  des.state.sources=[{id:id(60),assignmentId:planId,originRef:'RECEPCION-QA-CORTA',total:0},{id:id(61),assignmentId:planId,originRef:'RECEPCION-QA-OK',total:2}];
  await capture(2,async()=>{await settle(120);assert.match(document.querySelector('[data-f2-excess]').textContent,/Exceso de 1 jaba/);});
@@ -93,24 +102,47 @@ try{
  assert.equal(desState(),'ok');assert.match(desMessage(),/no se duplicó/);assert.equal(des.state.tickets,1,'idempotente');assert.equal(des.state.payload.issuedTickets.length,1);
  const sent=actions('f2_eval_emit_ticket');assert.equal(sent.length,3);assert.deepEqual(sent[1].args,sent[2].args,'mismo p_request y p_expected');
  assert.match(text(),/Ticket emitido por el servidor: QA-M1-1/);assert.equal(find('Emitir ticket en el servidor de '+code),undefined);
- const sheet=document.querySelector('[data-f2-ticket]');assert.equal(sheet.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'servidor');assert.equal(sheet.querySelector('[data-f2-correlative]').textContent,'1');assert.match(sheet.textContent,/QA-M1-1/);
+ // Seis dígitos solo en el documento: identificador, recibo y correlativo del servidor no cambian.
+ assert.deepEqual([des.state.payload.issuedTickets[0].identifier,des.state.payload.issuedTickets[0].correlative],['QA-M1-1','1']);
+ // Pesadas: documentada, cargada sin ticket y pendiente de cargar se distinguen.
+ const loadState=()=>['[data-f2-to-load]','[data-f2-unticketed]','[data-f2-documented]'].map(q=>document.querySelector(q)?.textContent);
+ assert.deepEqual(loadState(),['Pendiente de cargar: 0 jabas','Cargado sin ticket: 1 pesada(s) · 2 jabas','Documentado: 1 pesada(s) · 2 jabas']);
+ assert.match(document.querySelector('[data-f2-unticketed-rule]').textContent,/pendiente de confirmación funcional/);
+ const sheet=document.querySelector('[data-f2-ticket]');assert.equal(sheet.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'servidor');assert.equal(sheet.querySelector('[data-f2-correlative]').textContent,'000001');assert.match(sheet.textContent,/QA-M1-1/);
  assert.equal(document.querySelectorAll('[data-f2-print]').length,1,'impresión individual');
+ assert.match(document.querySelector('[data-f2-correlative-note]').textContent,/presentación propuesta.*QA-M1-1\./);
 
  await shot('3-ticket-servidor',['[data-f2-ticket]']);
  // 5 · Cierre con chofer válido; el servidor rechaza primero por chofer no disponible y nada se pierde.
  await setValue(by('Chofer de QA-T2-01'),driver.id);
  des.state.sources[1].total=2;driver.available=false;await click('Cerrar carga definitiva de QA-T2-01');await settle(200);
- assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_DRIVER_UNAVAILABLE/);assert.equal(by('Chofer de QA-T2-01').value,driver.id);assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana');assert.equal(des.state.payload.loadClosures,undefined);
+ assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_DRIVER_UNAVAILABLE/);assert.ok(localStorage.getItem(draftKey),'el rechazo no borra el borrador');assert.equal(by('Chofer de QA-T2-01').value,driver.id);assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana');assert.equal(des.state.payload.loadClosures,undefined);
  await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Jaba adicional pedida en balanza');
- driver.available=true;await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
+ driver.available=true;des.state.loseReply.add('f2_eval_close_load');await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
+ assert.equal(desState(),'uncertain');assert.ok(localStorage.getItem(draftKey),'sin confirmación se conserva');
+ await click('Cerrar carga definitiva de QA-T2-01');await settle(300);assert.match(desMessage(),/no se duplicó/);assert.equal(des.state.payload.loadClosures.length,1);
  assert.equal(desState(),'ok',desMessage());const closure=des.state.payload.loadClosures[0];
  assert.equal(closure.association.driverId,driver.id);assert.equal(closure.association.plate,'QA-T2-01');assert.deepEqual([closure.lines[0].assigned,closure.lines[0].loaded,closure.lines[0].difference,closure.lines[0].pending],[3,4,1,0]);assert.equal(closure.lines[0].reason,'Jaba adicional pedida en balanza');
  assert.match(text(),/Hoja de carga provisional EVAL-/);assert.equal(document.querySelector('[data-f2-server-close]'),null);
+ assert.equal(localStorage.getItem(draftKey),null,'cierre confirmado: borrador eliminado');assert.ok(localStorage.getItem(otherKey),'el de otro usuario no se toca');
 
  // 6 · Autorización de salida: rechazada sin habilitación, registrada con ella.
  des.state.exitAllowed=false;await click('Autorizar salida de QA-T2-01');await settle(200);
  assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_EXIT_DENIED/);assert.match(text(),/QA-M1-1(?!\d)/,'una denegación de salida no borra la sesión');
- des.state.exitAllowed=true;await click('Autorizar salida de QA-T2-01');await settle(250);
+ des.state.exitAllowed=true;des.state.consumption=true;
+ await click('Autorizar salida de QA-T2-01');await settle(250);assert.match(desMessage(),/sin fuente de disponibilidad.*DES_CONSUMPTION_SOURCE_REQUIRED/);
+ for(const c of des.state.payload.captures)des.state.ordinary[c.id]=id(61);
+ await click('Autorizar salida de QA-T2-01');await settle(250);assert.match(desMessage(),/DES_CONSUMPTION_UNAVAILABLE/);assert.equal(des.state.consumed.length,0);assert.equal(des.state.payload.exitAuthorizations,undefined);
+ des.state.sources[1].total=10;des.state.loseReply.add('f2_eval_authorize_departure');
+ await click('Autorizar salida de QA-T2-01');await settle(250);assert.equal(desState(),'uncertain');
+ await click('Autorizar salida de QA-T2-01');await settle(300);assert.match(desMessage(),/no se duplicó/);
+ assert.equal(des.state.consumed.reduce((n,c)=>n+c.quantity,0),3,'consumo ordinario una sola vez; el excedente sigue en su reserva');
+ assert.equal(des.call('f2_eval_excess_sources',{p_day:day,p_assignment:planId}).data[1].available,10-3-1);
+ // El estado cerrado vuelve a guardarse sin alterar cierre, ticket ni autorización.
+ const frozen=JSON.stringify([des.state.payload.loadClosures,des.state.payload.issuedTickets,des.state.payload.exitAuthorizations]),before=des.state.revision;
+ await click('Guardar evaluación');await settle(200);assert.equal(des.state.revision,before+1,text().match(/No se guardó[^.]*/)?.[0]);
+ // La base compara jsonb: el orden de las claves no cuenta.
+ assert.deepEqual([des.state.payload.loadClosures,des.state.payload.issuedTickets,des.state.payload.exitAuthorizations],JSON.parse(frozen));
  assert.equal(desState(),'ok',desMessage());assert.equal(des.state.payload.exitAuthorizations.length,1);assert.ok(document.querySelector('[data-f2-exit-authorized="QA-T2-01"]'));
 
  assert.equal(find('Preparar autorización (simulación)'),undefined,'en modo servidor no hay simulación');document.querySelector('[data-f2-departure]').setAttribute('open','');
@@ -133,5 +165,14 @@ try{
  assert.equal(des.state.payload.plans[0].crates,3,'la cantidad asignada no se reescribe');
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
  assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba no despachada por el cliente');assert.match(document.querySelector('[data-f2-departure]').textContent,/pendiente/i);
- console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept');
+ // Selector de módulos preparado: solo con una lista entregada; hoy el proveedor devuelve null (ingreso manual).
+ await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
+ const {DispatchLists}=await server.ssrLoadModule('/src/f2Live/DispatchLists.tsx');const emitted=[];
+ const lists=[{code:'TKT-QA',customer:'CLIENTE-QA',captureIds:['c1'],closedAt:'2026-12-01T12:00:00Z'}],captures=[{id:'c1',assignmentId:'a',assignmentLabel:'CLIENTE-QA · P',customer:'CLIENTE-QA',trailer:'T',crates:1,gross:1,tare:0,net:1,capturedAt:'2026-12-01T12:00:00Z'}];
+ const draw=modules=>act(async()=>root.render(React.createElement(DispatchLists,{day,lists,captures,annulled:new Set(),server:{busy:false,modules,onEmit:(l,m)=>emitted.push([l,m])}})));
+ await draw(['MOD-QA']);const select=by('Módulo del ticket TKT-QA');assert.equal(select.tagName,'SELECT');assert.ok(find('Emitir ticket en el servidor de TKT-QA').disabled);
+ await setValue(select,'MOD-QA');await click('Emitir ticket en el servidor de TKT-QA');assert.deepEqual(emitted,[['TKT-QA','MOD-QA']]);
+ await draw([]);assert.ok(find('Emitir ticket en el servidor de TKT-QA').disabled,'sin módulos habilitados no se emite');
+ await draw(null);assert.equal(by('Módulo del ticket TKT-QA').tagName,'INPUT');
+ console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept, local drafts, ordinary and excess availability, uncertain results, module selector');
 }finally{if(root)await act(async()=>root.unmount());await client?.removeAllChannels?.();await server.close();setTimeout(()=>process.exit(process.exitCode??0),200);}

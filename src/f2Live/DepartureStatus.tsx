@@ -11,12 +11,16 @@ import {departureQuestions,stageLabels,truckDeparture,type AssignedLoad} from '.
  * La acción real queda deshabilitada: no hay regla funcional ni registro definidos. La simulación solo vive en pantalla.
  */
 /** Autorización por `f2_eval_authorize_departure`; el servidor decide el permiso y exige la carga cerrada con chofer. */
-export type ServerExit={busy:boolean;closedWithDriver:(trailer:string)=>boolean;authorizedAt:(trailer:string)=>string|null;onAuthorize:(trailer:string)=>void};
+export type ServerExit={busy:boolean;closedWithDriver:(trailer:string)=>boolean;authorizedAt:(trailer:string)=>string|null;issued:readonly {code:string;captureIds:readonly string[]}[];onAuthorize:(trailer:string)=>void};
 const REAL_ACTION_REASON='Deshabilitada: la regla funcional y su registro están por definir con Roberto. No se guarda nada.';
 export function DepartureStatusPanel({day,trailers,captures,lists,loads,pending,assignments=[],vehicle,driverRequired=false,server,reasons:shared,onReason}:{server?:ServerExit;reasons?:Readonly<Record<string,string>>;onReason?:(assignmentId:string,reason:string)=>void;driverRequired?:boolean;assignments?:readonly AssignedLoad[];vehicle?:(trailer:string)=>VehicleInfo;day:string;trailers:readonly string[];captures:readonly EvaluationCapture[];lists:readonly DispatchList[];loads:readonly LoadClosure[];pending:(trailer:string)=>number}){
  const [preview,setPreview]=useState<ReadonlySet<string>>(new Set()),[own,setOwn]=useState<Record<string,string>>({});
  const reasons=shared??own,setReason=onReason??((id:string,value:string)=>setOwn(cur=>({...cur,[id]:value})));
- const rows=trailers.map(t=>truckDeparture(t,captures,lists,loads,pending(t),assignments,vehicle?.(t),{driverRequired,reasons})).filter(r=>r.weighings>0||r.pendingCrates>0);
+ // Con servidor, «documentada» exige ticket emitido; una lista cerrada sin emitir sigue sin ticket.
+ const documents=server?server.issued.map(t=>({code:t.code,captureIds:[...t.captureIds]})) as unknown as readonly DispatchList[]:lists;
+ const inList=new Set(lists.flatMap(l=>l.captureIds)),documented=new Set(documents.flatMap(l=>l.captureIds));
+ const stateOf=(truck:string)=>{const own=captures.filter(c=>c.trailer===truck),count=(items:typeof own)=>({n:items.length,crates:items.reduce((n,c)=>n+c.crates,0)});return {open:count(own.filter(c=>!documented.has(c.id))),waiting:count(own.filter(c=>!documented.has(c.id)&&inList.has(c.id))),done:count(own.filter(c=>documented.has(c.id)))};};
+ const rows=trailers.map(t=>truckDeparture(t,captures,documents,loads,pending(t),assignments,vehicle?.(t),{driverRequired,reasons})).filter(r=>r.weighings>0||r.pendingCrates>0);
  if(!rows.length)return null;
  const toggle=(t:string)=>setPreview(cur=>{const next=new Set(cur);if(next.has(t))next.delete(t);else next.add(t);return next;});
  return <details data-f2-departure aria-label="Estado de despacho por camión" className="f2-departure rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-950">
@@ -29,6 +33,8 @@ export function DepartureStatusPanel({day,trailers,captures,lists,loads,pending,
   </ol>
   {rows.map(r=><article key={r.trailer} data-f2-departure-truck={r.trailer} className="mt-2 rounded border border-zinc-400 p-2">
    <p className="flex flex-wrap items-center gap-2"><b>{r.trailer}</b><span data-f2-stage={r.stage} className="rounded bg-zinc-200 px-1 text-xs font-bold">{stageLabels[r.stage]}</span><span className="text-xs">{r.weighings} pesada(s) · {r.crates} jabas pesadas · {r.pendingCrates} por pesar · {r.tickets.length} ticket(s) · {r.load?'carga '+r.load:'carga abierta'}</span></p>
+   {(({open,waiting,done})=><p data-f2-load-state className="mt-1 flex flex-wrap gap-3 text-xs"><span data-f2-to-load>Pendiente de cargar: <b>{r.pendingCrates} jabas</b></span><span data-f2-unticketed>Cargado sin ticket: <b>{open.n} pesada(s) · {open.crates} jabas</b>{server&&waiting.n>0?' ('+waiting.n+' en lista, sin emitir)':''}</span><span data-f2-documented>Documentado: <b>{done.n} pesada(s) · {done.crates} jabas</b></span></p>)(stateOf(r.trailer))}
+   {server&&r.openWeighings>0&&<p data-f2-unticketed-rule className="mt-1 rounded border border-amber-400 bg-amber-50 p-1 text-xs">Bloquear la salida por pesadas sin ticket está pendiente de confirmación funcional. La regla actual del servidor no la bloquea.</p>}
    <p data-f2-vehicle className="mt-1 text-xs">Camión: <b>{r.plate??'placa T2 pendiente'}</b> · Chofer: <b>{r.driver??'chofer T2 pendiente'}</b> <span className="text-zinc-600">(solo identidad T2 acreditada)</span></p>
    <table className="f2-departure-table mt-1 w-full text-left text-xs"><thead><tr><th>Cliente</th><th>Tickets emitidos</th><th>Pesadas sin ticket</th></tr></thead>
     <tbody>{r.customers.map(c=><tr key={c.customer}><td>{c.customer}</td><td>{c.tickets.join(', ')||'—'}</td><td>{c.openWeighings?c.openWeighings+' · '+c.openCrates+' jabas':'—'}</td></tr>)}</tbody></table>

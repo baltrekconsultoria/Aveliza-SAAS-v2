@@ -170,7 +170,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    const reply=await supabase.rpc(order.rpc as never,{p_day:day,p_expected:held.expected,p_request:held.request,...order.args} as never).abortSignal(controller.signal);
    if(epoch.current!==generation)return;
    if(reply.error){
-    if(['40001','22023','23514','23505','42501','40P01','55P03'].includes(reply.error.code)||[400,401,403,404,409].includes(reply.status)){forget();if(reply.error.code==='40001')setRevision(null);return report('rejected',desRejection(reply.error.message??'')+' Sus datos siguen en pantalla.');}
+    if(['40001','22023','23514','23505','42501','40P01','55P03'].includes(reply.error.code)||[400,401,403,404,409].includes(reply.status)){forget();if(reply.error.code==='40001'||reply.status===409)setRevision(null);return report('rejected',desRejection(reply.error.message??'')+' Sus datos siguen en pantalla.');}
     return report('uncertain','Resultado incierto: repita la misma acción; se reenvía con el mismo identificador y no se duplica.');
    }
    const data=reply.data as unknown;if(!obj(data)||data.mode!=='evaluation'||!Number.isSafeInteger(data.revision))return report('uncertain','Respuesta no verificable: repita la misma acción; no se duplica.');

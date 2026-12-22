@@ -1,5 +1,15 @@
 -- Synthetic-only DES-02A.3; candidates PES, site, MAE, close, differences, identity and action required.
 \set ON_ERROR_STOP on
+-- AVZ-INT-04B data: the loaded capture now needs an accredited synthetic source before its ticket.
+delete from f2_eval_private.des_synthetic_consumptions where owner='70000000-0000-4000-8000-000000000002';
+delete from f2_eval_private.des_synthetic_ordinary_sources where owner='70000000-0000-4000-8000-000000000002';
+delete from f2_eval_private.des_excess_claims where owner='70000000-0000-4000-8000-000000000002';
+insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty,reserved_qty) values('b5000000-0000-4000-8000-000000000001','SYNTHETIC_QA','QA','STOCK','exit-qa','PRODUCT-QA','JABAS',5,0) on conflict(id) do update set physical_qty=5,reserved_qty=0;
+insert into t2.inventory_arrivals(arrival_ref,bucket_id,lot_ref,created_by) values('exit-arrival','b5000000-0000-4000-8000-000000000001','exit-qa','70000000-0000-4000-8000-000000000002') on conflict do nothing;
+insert into t2.inventory_receipts(business_key,arrival_ref,bucket_id,quantity,received_by,request_key) values('exit-receipt','exit-arrival','b5000000-0000-4000-8000-000000000001',5,'70000000-0000-4000-8000-000000000002','d5000000-0000-4000-8000-000000000001') on conflict do nothing;
+insert into f2_eval_private.des_excess_sources(id,owner,day,site_id,assignment_id,origin_ref,bucket_id,receipt_key,product_ref) values('e5000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002','2026-12-01','5a000000-0000-4000-8000-000000000001','a','EXIT-QA','b5000000-0000-4000-8000-000000000001','exit-receipt','PRODUCT-QA') on conflict(id) do nothing;
+create or replace function public.des_test_bind(who int,c text,s uuid) returns text language plpgsql as $$begin perform public.t_claims(who);return public.f2_eval_bind_synthetic_source('2026-12-01',c,s)::text;exception when others then return sqlerrm;end$$;
+grant execute on function public.des_test_bind(int,text,uuid) to authenticated;
 delete from f2_eval_private.des_ticket_captures where owner='70000000-0000-4000-8000-000000000002';
 delete from f2_eval_private.des_exit_scope where actor='70000000-0000-4000-8000-000000000002' and day='2026-12-01';
 delete from f2_eval_private.des_ticket_requests where site_id='5a000000-0000-4000-8000-000000000001' and module_code='M1';
@@ -23,6 +33,7 @@ insert into public.results select '01_plan',public.t_save(2,public.doc(array[pub
 insert into public.results select '02_confirm',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001')));
 insert into public.results select '03_capture',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A'))));
 insert into public.results select '04_list',public.t_save(2,public.doc(array[public.plan('a','j','T2-A',3,2,1)],array['T2-A'],'["T2-A"]')||jsonb_build_object('trailerVehicles',jsonb_build_object('T2-A','t2:90000000-0000-4000-8000-000000000001'),'captures',jsonb_build_array(public.pes_capture('c1','a','T2-A')),'lists',jsonb_build_array(jsonb_build_object('code','L-1','customer','QA','captureIds',jsonb_build_array('c1'),'closedAt','2026-12-01T10:00:00Z'))));
+insert into public.results select '04b_bind',public.des_test_bind(2,'c1','e5000000-0000-4000-8000-000000000001');
 insert into public.results select '05_emit',public.des_test_emit(2,'c4000000-0000-4000-8000-000000000001',4);
 insert into public.results select '06_emit_replay',public.des_test_emit(2,'c4000000-0000-4000-8000-000000000001',4);
 insert into public.results select '07_emit_duplicate',public.des_test_emit(2,'c4000000-0000-4000-8000-000000000002',5);

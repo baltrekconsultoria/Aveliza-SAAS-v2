@@ -32,6 +32,9 @@ declare b uuid;
 begin
  if tg_table_name='inventory_buckets' then b:=new.id;else b:=new.bucket_id;end if;
  -- Deferred: read the committed-to state of the bucket, after the reservation and its mapping are both written.
+ -- Lock first, check in a later statement: two writers that only add commitments would otherwise not see each other.
+ -- NO KEY UPDATE does not collide with the key share their foreign keys already hold.
+ perform 1 from t2.inventory_buckets x where x.id=b for no key update;
  perform 1 from t2.inventory_buckets x where x.id=b and x.scope_id='SYNTHETIC_QA'
    and x.physical_qty-x.reserved_qty>=f2_eval_private.des_source_outstanding(b);
  if not found then raise exception 'DES_SOURCE_COMMITTED' using errcode='23514';end if;

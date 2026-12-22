@@ -35,7 +35,9 @@ insert into denied values
  ('vehicle_write',pg_temp.try($q$update public.f2_vehicles set id=id$q$)),
  ('availability_write',pg_temp.try($q$update public.f2_vehicle_sites set available=false$q$)),
  ('driver_insert',pg_temp.try($q$insert into public.f2_drivers(full_name) values('x')$q$)),
- ('site_name_write',pg_temp.try($q$update public.sites set name=name$q$));
+ ('site_name_write',pg_temp.try($q$update public.sites set name=name$q$)),
+ ('site_id_write',pg_temp.try($q$update public.sites set id=id$q$)),
+ ('site_created_write',pg_temp.try($q$update public.sites set created_at=created_at$q$));
 reset role;
 
 set local role authenticated;
@@ -49,10 +51,18 @@ insert into denied values('anon_bindings',pg_temp.try($q$select public.f2_eval_s
 reset role;
 set local role postgres;
 insert into denied values
- ('host_private',pg_temp.try($q$select 1 from f2_eval_private.des_excess_claims$q$));
+ ('host_write',pg_temp.try($q$update f2_eval_private.des_excess_claims set status=status$q$)),
+ ('host_execute',pg_temp.try($q$select f2_eval_private.require_scope('2026-12-01')$q$));
 reset role;
 
-do $$declare got text;want text:='api_bucket=42501,api_private=42501,api_provision=42501,anon_bindings=42501,availability_write=42501,bucket_delete=42501,bucket_insert=42501,driver_insert=42501,host_private=42501,productive_reserve=ROWS 0,receipt_write=42501,rescope=42501,site_lock=ROWS 2,site_name_write=42501,synthetic_reserve=ROWS 1,vehicle_write=42501';
+do $$declare t text;c text;begin
+ -- The lock privilege sits on one column: nothing over identifiers, codes, names or status.
+ foreach t in array array['public.sites','public.f2_vehicles','public.f2_drivers'] loop
+  for c in select attname from pg_attribute where attrelid=t::regclass and attnum>0 and not attisdropped and attname<>'created_at' loop
+   if has_column_privilege('f2_eval_executor',t,c,'UPDATE') then raise exception 'DES_LOCK_PRIVILEGE_TOO_WIDE %.%',t,c;end if;
+  end loop;
+ end loop;end$$;
+do $$declare got text;want text:='api_bucket=42501,api_private=42501,api_provision=42501,anon_bindings=42501,availability_write=42501,bucket_delete=42501,bucket_insert=42501,driver_insert=42501,host_execute=42501,host_write=42501,productive_reserve=ROWS 0,receipt_write=42501,rescope=42501,site_created_write=42501,site_id_write=42501,site_lock=ROWS 2,site_name_write=42501,synthetic_reserve=ROWS 1,vehicle_write=42501';
 begin
  select string_agg(k||'='||v,',' order by k) into got from denied where k<>'vehicle_lock';
  if got<>(select string_agg(x,',' order by split_part(x,'=',1)) from unnest(string_to_array(want,',')) x) then raise exception 'DES_ACCESS_MATRIX %',got;end if;

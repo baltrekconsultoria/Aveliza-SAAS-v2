@@ -6,7 +6,7 @@ const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='
 export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modules=['M1'],vehicles=[]}){
  const state={revision:0,payload:null,history:[null],requests:new Map(),exitAllowed:true,sources:[],ordinary:{},consumed:[],modules:[...modules],plates:new Map(vehicles.map(v=>[v.id,v.plate])),tickets:0,loseReply:new Set(),calls:[]};
  const ok=data=>({data:clone(data),error:null,status:200});
- const fail=(message,code='23514')=>({data:null,error:{code,message},status:code==='42501'?403:400});
+ const fail=(message,code='23514')=>({data:null,error:{code,message},status:code==='42501'?403:code==='PT409'?409:400});
  const annulled=(p,id)=>(p.annulments??[]).some(a=>a.captureId===id);
  const live=p=>(p?.captures??[]).filter(c=>!annulled(p,c.id));
  const confirmed=(p,truck)=>(p?.history??[]).some(h=>h.action==='Confirmación de camión'&&h.reason===truck);
@@ -56,7 +56,7 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
  function commit(payload){for(const [id,o] of Object.entries(state.ordinary))if(o.status==='reserved'&&annulled(payload,id))o.status='released';state.payload=clone(payload);state.revision++;state.history[state.revision]=clone(payload);}
  function save({p_expected,p_request,p_payload},allowed=null){
   if(state.requests.has('save:'+p_request))return ok({...state.requests.get('save:'+p_request),replayed:true});
-  if(p_expected!==state.revision)return fail('EVAL_REVISION_CONFLICT','40001');
+  if(p_expected!==state.revision)return fail('EVAL_REVISION_CONFLICT','PT409');
   const problem=guard(p_payload,allowed);if(problem)return fail(problem);
   commit(p_payload);const reply={mode:'evaluation',revision:state.revision,replayed:false};state.requests.set('save:'+p_request,reply);return ok(reply);
  }
@@ -65,7 +65,7 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   const {p_request,p_expected,p_day}=args,prior=state.requests.get(p_request),signature=kind+stable(args);
   if(!p_request||!Number.isInteger(p_expected)||p_day!==day)return fail(kind==='close'?'DES_CLOSE_INVALID':'DES_ACTION_INVALID','22023');
   if(prior)return prior.signature===signature?ok({...prior.reply,replayed:true}):fail(conflict,'23505');
-  if(p_expected!==state.revision||!state.payload)return fail('EVAL_REVISION_CONFLICT','40001');
+  if(p_expected!==state.revision||!state.payload)return fail('EVAL_REVISION_CONFLICT','PT409');
   const built=build(clone(state.payload));if(built.error)return fail(...built.error);
   const problem=guard(built.payload,stable(built.event));if(problem)return fail(problem);
   commit(built.payload);built.after?.();const reply={mode:'evaluation',revision:state.revision,replayed:false,[built.name]:built.event};

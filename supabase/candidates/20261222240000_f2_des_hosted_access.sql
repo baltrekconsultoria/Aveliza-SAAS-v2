@@ -2,7 +2,6 @@
 -- DES functions and private tables move to f2_eval_executor (nologin, nobypassrls), like the installed evaluation objects.
 -- On t2 it only sees SYNTHETIC_QA buckets and their arrivals/receipts, and only changes a bucket's reservation columns.
 -- No API role gains anything; productive inventory rows stay invisible. Requires 20261219000000..20261222230000.
--- Residual: sites has no RLS in the repository, so the column grant used for row locks also permits updating sites.id.
 -- des_qa_provision_source stays owned by postgres: provisioning QA sources needs the window reopened for that step.
 begin;set local lock_timeout='5s';set local statement_timeout='30s';
 do $$begin
@@ -66,24 +65,25 @@ create policy f2_des_read on public.f2_vehicle_sites for select to f2_eval_execu
 create policy f2_des_read on public.f2_drivers for select to f2_eval_executor using(true);
 create policy f2_des_read on public.f2_driver_sites for select to f2_eval_executor using(true);
 -- The functions lock these rows FOR SHARE, which needs an UPDATE privilege and, under RLS, an UPDATE policy.
--- `with check(false)` lets the lock through and rejects any actual write to the masters.
-grant update(id) on public.sites,public.f2_vehicles,public.f2_drivers to f2_eval_executor;
+-- `with check(false)` lets the lock through and rejects any actual write to the masters. The privilege is put on
+-- `created_at`, so the executor holds none over identifiers, codes, names or status.
+grant update(created_at) on public.sites,public.f2_vehicles,public.f2_drivers to f2_eval_executor;
 grant update(available) on public.f2_vehicle_sites,public.f2_driver_sites to f2_eval_executor;
 create policy f2_des_lock on public.f2_vehicles for update to f2_eval_executor using(true) with check(false);
 create policy f2_des_lock on public.f2_vehicle_sites for update to f2_eval_executor using(true) with check(false);
 create policy f2_des_lock on public.f2_drivers for update to f2_eval_executor using(true) with check(false);
 create policy f2_des_lock on public.f2_driver_sites for update to f2_eval_executor using(true) with check(false);
 
--- Site tables carry no RLS in the repository. If the destination enabled it, add the same read/lock-only access.
+-- The destination has RLS on both site tables (read 2026-12-22). It is required here: without it the column grant
+-- that FOR SHARE needs would allow rewriting sites.created_at. With it, the lock passes and every write is rejected.
 do $$begin
- if (select relrowsecurity from pg_catalog.pg_class where oid='public.sites'::regclass) then
-  create policy f2_des_read on public.sites for select to f2_eval_executor using(true);
-  create policy f2_des_lock on public.sites for update to f2_eval_executor using(true) with check(false);
- end if;
- if (select relrowsecurity from pg_catalog.pg_class where oid='public.site_users'::regclass) then
-  create policy f2_des_read on public.site_users for select to f2_eval_executor using(true);
+ if exists(select 1 from pg_catalog.pg_class where oid in ('public.sites'::regclass,'public.site_users'::regclass) and not relrowsecurity) then
+  raise exception 'DES_SITE_RLS_REQUIRED';
  end if;
 end$$;
+create policy f2_des_read on public.sites for select to f2_eval_executor using(true);
+create policy f2_des_lock on public.sites for update to f2_eval_executor using(true) with check(false);
+create policy f2_des_read on public.site_users for select to f2_eval_executor using(true);
 
 drop role f2_des_install_window;
 commit;

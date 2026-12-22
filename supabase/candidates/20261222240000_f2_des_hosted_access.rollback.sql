@@ -62,6 +62,6 @@ drop policy if exists f2_des_read on public.sites;
 drop policy if exists f2_des_lock on public.sites;
 drop policy if exists f2_des_read on public.site_users;
 revoke all on public.sites,public.site_users,public.f2_vehicles,public.f2_vehicle_sites,public.f2_drivers,public.f2_driver_sites from f2_eval_executor;
-revoke update(id) on public.sites,public.f2_vehicles,public.f2_drivers from f2_eval_executor;
+revoke update(created_at) on public.sites,public.f2_vehicles,public.f2_drivers from f2_eval_executor;
 revoke update(available) on public.f2_vehicle_sites,public.f2_driver_sites from f2_eval_executor;
 commit;

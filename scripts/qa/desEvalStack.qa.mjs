@@ -10,6 +10,7 @@ import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {parseReport,provisionScript} from '../ops/f2DesQaProvision.mjs';
 import {desCandidate,installDes} from '../ops/f2DesInstall.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
@@ -48,7 +49,7 @@ const step=text=>console.log('  ok',text);
 
 const uid=n=>`70000000-0000-4000-8000-00000000000${n}`,email=n=>`qa${n}@des-eval.test`,day='2026-12-01';
 const SITE='5a000000-0000-4000-8000-000000000001',TRUCK='90000000-0000-4000-8000-000000000001',DRIVER='91000000-0000-4000-8000-000000000001';
-const BUCKET='b7000000-0000-4000-8000-000000000001',SOURCE='e7000000-0000-4000-8000-000000000001';
+const BUCKET='b7000000-0000-4000-8000-000000000001';
 const login=async n=>(await ok(http(`${authUrl}/token?grant_type=password`,{body:{email:email(n),password:userPassword}}))).access_token;
 
 async function platform(){
@@ -141,6 +142,33 @@ async function conflict(){
  psql(`\\c - postgres\n${read('supabase/candidates/20261222236000_f2_eval_conflict_status.rollback.sql')}`);assert.equal(saveMd5(),HOSTED.before);step('its rollback alone restores the previous definition');
 }
 
+// The administrative command, run as `postgres` (what the hosted project offers: no superuser, no inherited role).
+function provisioning(){
+ const run=(options,user='postgres')=>parseReport(psql(provisionScript({day,receipt:'eval-receipt',product:'PRODUCT-QA',...options}),user));
+ const state=()=>psql(`select (select count(*) from f2_eval_private.des_excess_sources)||'|'||(select md5(string_agg(b::text,',' order by b.id)) from t2.inventory_buckets b)
+  ||'|'||(select md5(string_agg(r::text,',' order by r.business_key)) from t2.inventory_receipts r)||'|'||(select md5(string_agg(m::text,',' order by m.roleid,m.member,m.grantor)) from pg_auth_members m);`);
+ const refuses=(options,code)=>{const before=state();assert.throws(()=>run(options),new RegExp(code));assert.equal(state(),before,code+' left something behind');};
+ psql(`insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty,reserved_qty) values('b7000000-0000-4000-8000-000000000002','SYNTHETIC_QA','QA','STOCK','small-lot','PRODUCT-QA','JABAS',1,0);
+  insert into t2.inventory_arrivals(arrival_ref,bucket_id,lot_ref,created_by) values('small-arrival','b7000000-0000-4000-8000-000000000002','small-lot','${uid(2)}');
+  insert into t2.inventory_receipts(business_key,arrival_ref,bucket_id,quantity,received_by,request_key) values('small-receipt','small-arrival','b7000000-0000-4000-8000-000000000002',1,'${uid(2)}','d7000000-0000-4000-8000-000000000002');`);
+ refuses({},'DES_QA_PROVISION_NEEDS_TRANSIENT_ROLE');
+ const as={transientRole:true};
+ refuses({...as,day:'2026-12-02'},'DES_QA_PROVISION_NO_SESSION');
+ refuses({...as,product:'OTHER'},'DES_QA_PROVISION_PRODUCT_MISMATCH');
+ refuses({...as,receipt:'missing'},'DES_QA_PROVISION_RECEIPT_NOT_SYNTHETIC');
+ refuses({...as,receipt:'small-receipt'},'DES_QA_PROVISION_BALANCE');
+ refuses({...as,lines:['missing']},'DES_QA_PROVISION_NO_ASSIGNMENTS');
+ refuses({...as,originRef:'REAL:1'},'DES_QA_PROVISION_ARGUMENTS');
+ step('the command refuses elevation by default, another product, a missing or short receipt and unknown lines, leaving nothing');
+ const start=state();assert.equal(run({...as,apply:false}).sources.length,1);assert.equal(state(),start);step('a dry run keeps nothing');
+ const first=run(as);assert.equal(first.transientRole,true);assert.equal(first.required,3);assert.deepEqual(first.sources.map(x=>x.replayed),[false]);
+ const [,buckets,receipts,members]=start.split('|'),after=state().split('|');assert.deepEqual(after.slice(1),[buckets,receipts,members],'inventory or memberships changed');
+ const again=run(as);assert.deepEqual(again.sources.map(x=>[x.sourceId,x.replayed]),[[first.sources[0].sourceId,true]]);assert.equal(state(),after.join('|'));
+ const local=run({},'supabase_admin');assert.equal(local.transientRole,false);assert.equal(local.sources[0].replayed,true);
+ step('one command accredits the confirmed assignment once, replays it, and leaves inventory and memberships as found');
+ return first.sources[0].sourceId;
+}
+
 async function walkthrough(){
  let token=await login(2);
  const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
@@ -155,8 +183,7 @@ async function walkthrough(){
  const stale=await rpc('f2_eval_session_save',{p_day:day,p_expected:0,p_request:randomUUID(),p_payload:document},token);
  assert.equal(stale.status,409,JSON.stringify(stale.data));assert.equal(stale.data.message,'EVAL_REVISION_CONFLICT');step('a stale revision is answered with 409 at once');
 
- psql(`select f2_eval_private.des_qa_provision_source('${SOURCE}','${uid(2)}','${day}','${SITE}','a','QA:eval',null,'${BUCKET}','eval-receipt','PRODUCT-QA');`);
- step('synthetic source provisioned by the database administrator (no API role can)');
+ const SOURCE=provisioning();
  document.captures=[{id:'c1',assignmentId:'a',trailer:'T2-A',orderId:'o',lineId:'j',crates:3,source:'simulator'}];
  await save(document);
  const status=async()=>(await ok(rpc('f2_eval_synthetic_bindings',{p_day:day},token))).coverage[0].status;

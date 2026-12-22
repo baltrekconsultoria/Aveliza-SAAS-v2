@@ -1,7 +1,8 @@
 // AVZ-ENTREGA-01: the real application screens against the local synthetic stack. Real Auth, PostgREST and SQL;
 // only the SharePoint order reader (two edge functions) is synthetic, because SharePoint is an external source.
-import {randomUUID} from 'node:crypto';
-import {existsSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createServer} from 'vite';
 
 const PORT=Number(process.env.DES_DEMO_PORT??5190);
@@ -62,23 +63,14 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  const vite=await createServer({configFile:'vite.t1-local.config.ts',envDir:false,server:{host:'127.0.0.1',port:PORT,strictPort:true,proxy:{'/auth/v1':proxy(authUrl),'/rest/v1':proxy(restUrl)}},plugins:[functions]});
  await vite.listen();
 
- // The database administrator accredits a synthetic source for each new assignment (no application role can).
- const provisioned=new Set();
- const accredit=()=>{
-  const rows=psql(`select distinct p->>'id' from f2_eval_private.session_current s,jsonb_array_elements(s.payload->'plans') p where s.day='${day}';`).split('\n').filter(id=>/^[\w-]{1,80}$/.test(id));
-  for(const id of rows)if(!provisioned.has(id)){
-   try{psql(`select f2_eval_private.des_qa_provision_source('${randomUUID()}','${uid(2)}','${day}','${SITE}','${id}','QA:eval',null,'${BUCKET}','eval-receipt','PRODUCT-QA');`);provisioned.add(id);console.log('synthetic source accredited for assignment',id);}
-   catch(error){const text=String(error.message);
-    // The truck is not confirmed yet: try again on the next pass.
-    if(!text.includes('DES_QA_SOURCE_SCOPE')){console.log('source not accredited:',text.slice(-200));provisioned.add(id);}}
-  }
- };
- const timer=setInterval(()=>{try{accredit();}catch(error){console.log('stack not answering:',String(error.message).slice(-120));}},4000);
-
- if(process.env.DES_DEMO_CREDENTIALS)writeFileSync(process.env.DES_DEMO_CREDENTIALS,`${email(2)}\n${password}\n`);
+ // Each run has its own files, so two instances never read or stop each other.
+ const own=mkdtempSync(join(tmpdir(),'des-demo-'));
+ const credentials=process.env.DES_DEMO_CREDENTIALS??join(own,'credentials.txt'),stop=process.env.DES_DEMO_STOP??join(own,'stop');
+ writeFileSync(credentials,`${email(2)}\n${password}\n`);
  console.log(`DES_DEMO_READY http://127.0.0.1:${PORT}/scripts/qa/desStack/app.html · day ${day}`);
- await new Promise(done=>{setTimeout(done,Number(process.env.DES_DEMO_MINUTES??60)*60000);process.once('SIGINT',done);process.once('SIGTERM',done);
-  // Creating the DES_DEMO_STOP file ends the run and removes the containers.
-  if(process.env.DES_DEMO_STOP)setInterval(()=>{if(existsSync(process.env.DES_DEMO_STOP))done();},2000).unref();});
- clearInterval(timer);await vite.close();
+ console.log(`sign-in: ${credentials}\nstop: create ${stop}\nafter confirming a truck: node scripts/ops/f2DesQaProvision.mjs --local --day ${day} --receipt eval-receipt --product PRODUCT-QA`);
+ // Both timers are cleared on the way out: a pending one would keep the process alive after its containers are gone.
+ let limit,watch;
+ await new Promise(done=>{limit=setTimeout(done,Number(process.env.DES_DEMO_MINUTES??60)*60000);watch=setInterval(()=>{if(existsSync(stop))done();},2000);process.once('SIGINT',done);process.once('SIGTERM',done);});
+ clearTimeout(limit);clearInterval(watch);await vite.close();rmSync(own,{recursive:true,force:true});
 }

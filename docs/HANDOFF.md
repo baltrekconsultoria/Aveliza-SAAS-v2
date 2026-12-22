@@ -10,9 +10,21 @@ Rama `claude/avz-rut-02-integrado-20261222` (sobre `94830ae` y `79b4511`). Sin p
 
 ### QA integrado local (pantallas reales)
 
-`node scripts/qa/desEvalStack.qa.mjs --serve` (requiere Docker; `DES_DEMO_CREDENTIALS=<archivo>` escribe el acceso sintético, `DES_DEMO_MINUTES` limita la duración, `DES_DEMO_STOP=<archivo>` lo detiene al crearlo; `DES_DEMO_FLAGS=published` usa solo los seis indicadores publicados). Abre `http://127.0.0.1:5190/scripts/qa/desStack/app.html`. Auth, PostgREST y SQL son reales; son sintéticos el lector de pedidos (SharePoint), las rutas T1 (`scripts/qa/desStack/t1.sql`) y la disponibilidad. El servidor acredita la fuente sintética de cada asignación después de confirmar el camión.
+`node scripts/qa/desEvalStack.qa.mjs --serve` (requiere Docker; `DES_DEMO_CREDENTIALS=<archivo>` escribe el acceso sintético, `DES_DEMO_MINUTES` limita la duración, `DES_DEMO_STOP=<archivo>` lo detiene al crearlo; `DES_DEMO_FLAGS=published` usa solo los seis indicadores publicados). Abre `http://127.0.0.1:5190/scripts/qa/desStack/app.html`. Auth, PostgREST y SQL son reales; son sintéticos el lector de pedidos (SharePoint), las rutas T1 (`scripts/qa/desStack/t1.sql`) y la disponibilidad. La fuente sintética la crea el administrador después de confirmar cada camión, con el comando de abajo. Cada ejecución usa su propia carpeta temporal para el acceso y la orden de parada (se imprimen al arrancar).
 
-Recorrido hecho a mano en el navegador el 22/12: recepción (20 jabas, guardada en servidor) → programación T1 visible → asignación de 3 pedidos / 13 jabas → confirmación → 6 pesadas simuladas → 6 fuentes vinculadas → tickets A-M1-1 a A-M1-3 → cierre de carga con chofer → salida autorizada. No está automatizado como prueba de navegador. Orden para repetirlo: **agregar el vehículo desde «Vehículo del maestro» antes de asignar** (no usar los camiones ficticios).
+Recorrido hecho a mano en el navegador el 22/12: recepción (20 jabas, guardada en servidor) → programación T1 visible → asignación de 3 pedidos / 13 jabas → confirmación → 6 pesadas simuladas (en ese recorrido las fuentes se acreditaron aún automáticamente) → 6 fuentes vinculadas → tickets A-M1-1 a A-M1-3 → cierre de carga con chofer → salida autorizada. No está automatizado como prueba de navegador. Orden para repetirlo: **agregar el vehículo desde «Vehículo del maestro» antes de asignar** (no usar los camiones ficticios).
+
+### Fuentes sintéticas (un comando, aceptado para la validación funcional)
+
+Demostración local, después de confirmar el camión: `node scripts/ops/f2DesQaProvision.mjs --local --day 2026-12-01 --receipt eval-receipt --product PRODUCT-QA`. Con varias recepciones, repetirlo por producto con `--lines <línea,...>`. `--dry-run` comprueba sin guardar.
+
+Reutiliza `des_qa_provision_source`. Cubre las asignaciones confirmadas y sin salida; exige recepción `SYNTHETIC_QA` en jabas, producto igual al de la recepción, origen `QA:` por cada origen del plan y saldo para el total pendiente; repetirlo no duplica; no escribe inventario. El producto comercial de cada línea no está guardado en la base: qué líneas reciben cada recepción lo declara el administrador.
+
+**Proyecto compartido (no probado allí, requiere autorización):** `--host <PGHOST>` en lugar de `--local`. La función privada exige un superusuario o heredar `f2_eval_executor`, y `postgres` no cumple ninguna de las dos: tal como está instalada en la cadena, el administrador no puede llamarla directamente. Por defecto el comando se niega (`DES_QA_PROVISION_NEEDS_TRANSIENT_ROLE`). Con `--transient-role` hereda ese rol solo dentro de su propia transacción y deja las membresías como estaban (lo comprueba antes de confirmar); es una elevación temporal que debe aceptarse expresamente.
+
+Prueba: `node scripts/qa/desEvalStack.qa.mjs` (`DES_EVAL_STACK_PASS`, con el comando ejecutado como `postgres`); además se ejecutó `--local` contra el servidor de demostración.
+
+Corregido en el arnés: los procesos `--serve` quedaban vivos tras detenerlos porque el temporizador del límite seguía pendiente.
 
 ### Defecto corregido
 
@@ -40,7 +52,7 @@ Con los indicadores apagados, el recorrido por las vistas no llamó a ninguna fu
 
 - Conformidad del 01/12 y autorización de la ventana y de la publicación.
 - Datos de habilitación, a definir con sus valores: jornada, operador y supervisor vigentes, permiso de salida (`des_exit_scope`), módulo de ticket (`des_ticket_modules`), vehículo y chofer en los maestros T2 vinculados a la sede, e ingreso sintético con saldo.
-- **Tickets:** exigen una fuente sintética acreditada por asignación y hoy solo la crea el administrador de la base (`des_qa_provision_source`), después de confirmar el camión. Para la validación funcional alguien con ese rol debe ejecutarla, o decidir otra vía (no implementada).
+- **Tickets:** exigen una fuente sintética acreditada por asignación que crea el administrador después de confirmar el camión. En el proyecto compartido el comando necesita `--transient-role` (ver arriba).
 
 ### Limitaciones pendientes
 

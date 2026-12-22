@@ -57,6 +57,15 @@ function rejectionReasons(item:LineAttention,total:number,unit:string,product:st
 }
 
 /**
+ * Diferencia de un producto que nada explica todavía: programado − aceptado − rechazado (con sus motivos)
+ * − lo que el cierre de carga ya justificó. Positiva si faltó, negativa si sobró.
+ */
+export function unexplainedDifference(lines:readonly {programmedQuantity:number;accreditedDifference?:number}[],accepted:number,rejected:number){
+ return lines.length?sum([lines[0].programmedQuantity,-accepted,-rejected,-(lines[0].accreditedDifference??0)]):0;
+}
+export const groupOf=(line:{id:string;groupId?:string})=>line.groupId??line.id;
+
+/**
  * Una única atención por cliente: todos sus productos en un registro, con las devoluciones de lo rechazado, en una sola transacción.
  * Lo entregado no se limita a lo programado; el único tope es lo que hay en el camión. Lo presentado es aceptado + rechazado.
  */
@@ -72,12 +81,21 @@ async function registerAttention(store:MobileStore,projection:DriverRepartoT2QaP
   if(!line)return {ok:false,error:'El producto no pertenece a la parada.'};
   const rejected=item.rejected&&item.rejected.quantity!==0?item.rejected:null,evidence=item.photos??[],difference=item.differenceReason?.trim()||undefined;
   if([item.accepted,rejected].some(q=>q&&!validQuantity(q,line.unit)))return {ok:false,error:'Las cantidades de '+line.productName+' deben ser números válidos en '+line.unit+'.'};
+  // El servidor exige las mismas medidas en lo aceptado y en lo rechazado cuando hay de ambos.
+  if(rejected&&item.accepted.quantity>0&&(['kg','birds'] as const).some(k=>(item.accepted[k]===null)!==(rejected[k]===null)))return {ok:false,error:'Informe kg y aves de '+line.productName+' en lo aceptado y en lo rechazado, o en ninguno.'};
   const reasons=rejected?rejectionReasons(item,rejected.quantity,line.unit,line.productName):[];
   if(typeof reasons==='string')return {ok:false,error:reasons};
   if(rejected&&!evidence.length)return {ok:false,error:'El rechazo requiere al menos una fotografía de '+line.productName+'.'};
   const offered=item.accepted.quantity+(rejected?.quantity??0),onTruck=driverRepartoT2QaBalance(projection,events,line.id).available;
   if(offered>onTruck)return {ok:false,error:'Lo aceptado más lo rechazado de '+line.productName+' supera lo que hay en el camión ('+onTruck+' '+line.unit+').'};
-  if(offered>0||difference)items.push({item,line,rejected,reasons,difference:sum([offered,-line.programmedQuantity])===0?undefined:difference,evidence});
+  if(offered>0||difference)items.push({item,line,rejected,reasons,difference,evidence});
+ }
+ for(const group of new Set(order.lines.map(groupOf))){
+  const lines=order.lines.filter(l=>groupOf(l)===group),given=input.lines.filter(i=>lines.some(l=>l.id===i.lineId));
+  const open=unexplainedDifference(lines,sum(given.map(i=>i.accepted.quantity)),sum(given.map(i=>i.rejected?.quantity??0)));
+  const mine=items.filter(i=>groupOf(i.line)===group);
+  if(open===0)mine.forEach(i=>{i.difference=undefined;});
+  else if(projection.connected&&!mine.some(i=>i.difference))return {ok:false,error:'Indique el motivo de la diferencia de '+lines[0].productName+': '+(open>0?'faltan ':'sobran ')+Math.abs(open)+' '+lines[0].unit+' sin explicar.'};
  }
  if(!items.some(i=>i.item.accepted.quantity>0||i.rejected))return {ok:false,error:'Indique al menos una cantidad aceptada o rechazada.'};
  const first=await store.nextSeq(),operations:StoredOperation[]=[],stored=photosOf(id,photos,deviceTime);
@@ -112,6 +130,13 @@ export async function registerOperation(store:MobileStore,projection:DriverRepar
  if(input.kind==='RETURN'&&!photos.length)return {ok:false,error:'La devolución requiere al menos una fotografía.'};
  if(!reason)return {ok:false,error:'Indique el motivo de la '+(input.kind==='RETURN'?'devolución':'recolocación')+'.'};
  let sourceReturnId:string|null=null;
+ if(input.kind==='RELOCATION'&&projection.connected){
+  if(input.source===FROM_LOAD)return {ok:false,error:'Solo se recoloca producto de una devolución; lo no presentado conserva su asignación.'};
+  if(!input.receiverOrderId)return {ok:false,error:'Elija un pedido de la ruta como receptor.'};
+  const receiving=projection.orders.find(o=>o.id===input.receiverOrderId);
+  if(receiving?.lines.every(l=>l.productCode!==line.productCode))return {ok:false,error:'El pedido receptor no tiene ese producto.'};
+  if(receiving?.lines.some(l=>l.id===line.id))return {ok:false,error:'La recolocación va a otro pedido.'};
+ }
  if(input.kind==='RELOCATION'&&input.source!==FROM_LOAD){
   const from=returnSources(history,line.id).find(s=>s.operation.id===input.source);
   if(!from)return {ok:false,error:'La procedencia no es una devolución con saldo de este producto.'};
@@ -144,8 +169,7 @@ export const returnsBalance=(ops:readonly StoredOperation[],lineId:string)=>sum(
 
 /**
  * Cantidades y saldos de un producto, calculados desde las operaciones (no hay tabla de saldos).
- * No presentado = cargado − presentado. «Asignado» es lo que aún espera la atención de su cliente; después de ella,
- * lo no presentado queda en el camión sin asignar.
+ * No presentado = cargado − presentado, y conserva su asignación al pedido.
  */
 export function lineSummary(projection:DriverRepartoT2QaProjection,ops:readonly StoredOperation[],lineId:string){
  const order=projection.orders.find(o=>o.lines.some(l=>l.id===lineId))!,line=order.lines.find(l=>l.id===lineId)!;
@@ -153,7 +177,7 @@ export function lineSummary(projection:DriverRepartoT2QaProjection,ops:readonly 
  const attended=live.some(o=>o.event.kind==='DELIVERY'&&o.event.orderId===order.id);
  const rejected=rejectedQuantity(ops,lineId),presented=sum([balance.delivered,rejected]);
  const fromLoad=sum(live.filter(o=>o.event.kind==='RELOCATION'&&o.event.originLineId===lineId&&!o.sourceReturnId).map(o=>o.event.quantity.quantity));
- const returns=returnsBalance(ops,lineId),assigned=attended?0:Math.max(0,sum([balance.loaded,-fromLoad]));
+ const returns=returnsBalance(ops,lineId),assigned=Math.max(0,sum([balance.loaded,-presented,-fromLoad]));
  return {line,attended,programmed:line.programmedQuantity,loaded:balance.loaded,presented,accepted:balance.delivered,rejected,
   notPresented:Math.max(0,sum([balance.loaded,-presented])),returnedLater:sum([balance.returnedByCustomer]),relocated:balance.relocated,
   onTruck:balance.available,assigned,returns,unassigned:Math.max(0,sum([balance.available,-assigned,-returns]))};

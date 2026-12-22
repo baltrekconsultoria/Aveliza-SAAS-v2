@@ -4,6 +4,26 @@
 
 
 
+## 22/12/2026 — AVZ-INT-05: reparto conectado en evaluación local (sin publicar ni instalar)
+
+Rama `claude/avz-rut-02-integrado-20261222`: merge de `58f0e23` (Codex, `codex/avz-rut-02a`, sin modificar su rama) sobre `792401e`; conserva el aprovisionamiento de `56e32ee`.
+
+**Conectado.** `serverTransport.ts` llama a `f2_rut_route`, `f2_rut_photo`, `f2_rut_submit` y `f2_rut_close_route` con la sesión del chofer; `ConnectedDeliveryApp.tsx` construye la ruta del servidor (parada por pedido, una línea por pesada, unidad jabas) y la guarda para trabajar sin conexión. La cola IndexedDB, la idempotencia y las fotografías pendientes se conservan.
+
+**Reglas.** Motivo adicional obligatorio cuando programado − aceptado − rechazado − diferencia ya justificada al cerrar la carga no es cero; lo no presentado conserva su asignación; recolocación solo desde una devolución y hacia otro pedido con el mismo producto; sin pedido rápido. Disponibilidad QA (`qaReady`) separada de la operativa (`integrationReady:false`); SQL mínimo en `20261223070000` (ver contrato).
+
+**Fotografías.** El cliente las decodifica y vuelve a codificar antes de aceptarlas; una imagen dañada se rechaza al tomarla. El servidor sigue comprobando solo firma y longitud: no acredita que la imagen se pueda decodificar si el envío no sale de este cliente.
+
+**Comprobado (entorno sintético local, PostgreSQL 17.6 + Auth + PostgREST).** `node scripts/qa/desEvalStack.qa.mjs --rut`: `RUT_INTEGRATED_PASS` (salida autorizada, chofer vinculado, parcial con rechazo y foto sin conexión, respuesta perdida y recarga sin duplicar, recolocación, motivo de diferencia, cierre idempotente, stock sin cambios, reversión y reinstalación del SQL nuevo). Recorrido de despacho `DES_EVAL_STACK_PASS`; pruebas de reparto y compilaciones correctas. En navegador a 375 px: ingreso, imagen dañada rechazada, registro sin conexión, envío al reconectar y cierre, sin errores de consola. Repetir a mano: `--serve --rut` y abrir `scripts/qa/desStack/rut.html`.
+
+**Límites y bloqueos.**
+- Ningún candidato `20261223*` está instalado en el proyecto compartido; instalarlos, igual que usar la elevación temporal allí, requiere autorización específica.
+- La pantalla conectada solo está montada en la página local de QA; no está en la aplicación publicada.
+- El vínculo chofer–usuario no tiene pantalla (en el fixture se inserta por SQL).
+- Operación real sigue cerrada: identidad de cliente, categorías de producto, unidades distintas de jabas, pedido rápido y recepción del retorno.
+- Un dispositivo por ruta; solicitud de corrección solo local.
+- El servidor permite cerrar con paradas sin atender (su saldo conserva la asignación): confirmar con Roberto si debe impedirse.
+
 ## 22/12/2026 — AVZ-RUT-02B: reparto adaptado a las respuestas funcionales (local, sin publicar)
 
 Rama `claude/avz-rut-02-integrado-20261222`. Solo el cliente de reparto (`src/features/driverRepartoT2/mobile/`), que sigue usando ruta ficticia y receptor simulado; no forma parte del build publicado. Despacho y backend de Codex sin cambios.

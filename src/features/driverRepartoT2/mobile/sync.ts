@@ -1,7 +1,7 @@
-import {NetworkUnavailable,type SyncEnvelope,type SyncPhoto,type SyncTransport} from './receiver';
+import {NetworkUnavailable,RetainedByServer,type SyncEnvelope,type SyncPhoto,type SyncTransport} from './receiver';
 import type {MobileStore,StoredOperation} from './types';
 
-export interface SyncResult{attempted:number;synced:number;rejected:number;stopped:string|null}
+export interface SyncResult{attempted:number;synced:number;rejected:number;held:number;stopped:string|null}
 const running=new WeakMap<MobileStore,Promise<SyncResult>>();
 
 /** Clave del sobre: la atención completa, o la propia operación. */
@@ -19,7 +19,7 @@ async function envelopeOf(store:MobileStore,group:readonly StoredOperation[]):Pr
   const lines=[];
   for(const d of group.filter(o=>o.event.kind==='DELIVERY')){
    const r=group.find(o=>o.event.kind==='RETURN'&&o.event.sourceDeliveryEventId===d.event.id);
-   lines.push({orderId:d.event.orderId,originLineId:d.event.originLineId,productCode:d.event.productCode,presented:d.presented??null,accepted:{...d.event.quantity},
+   lines.push({orderId:d.event.orderId,originLineId:d.event.originLineId,productCode:d.event.productCode,presented:d.presented??null,accepted:{...d.event.quantity},...(d.differenceReason?{differenceReason:d.differenceReason}:{}),
     rejection:r?{returnOperationId:r.id,quantity:{...r.event.quantity},reasons:r.reasons?.map(x=>({...x}))??[{text:r.event.reason!,quantity:r.event.quantity.quantity}],photos:await photosFor(store,r)}:null});
   }
   return {...head,lines,photos:await photosFor(store,op)};
@@ -46,7 +46,7 @@ export async function recoverInterrupted(store:MobileStore):Promise<number>{
 export function syncPending(store:MobileStore,transport:SyncTransport,now:()=>Date=()=>new Date()):Promise<SyncResult>{
  const active=running.get(store);if(active)return active;
  const run=(async():Promise<SyncResult>=>{
-  const result:SyncResult={attempted:0,synced:0,rejected:0,stopped:null};
+  const result:SyncResult={attempted:0,synced:0,rejected:0,held:0,stopped:null};
   const groups=new Map<string,StoredOperation[]>();
   for(const op of await store.list())if(op.state==='pending')groups.set(envelopeKey(op),[...groups.get(envelopeKey(op))??[],op]);
   const all=async(group:StoredOperation[],patch:(op:StoredOperation)=>Parameters<MobileStore['update']>[1])=>{for(const op of group)await store.update(op.id,patch(op));};
@@ -60,6 +60,8 @@ export function syncPending(store:MobileStore,transport:SyncTransport,now:()=>Da
     else if(!reply.receiptId||reply.status!=='accepted'&&reply.status!=='duplicate')throw new Error('respuesta sin acuse de recepción');
     else{await all(group,()=>({state:'synced',receiptId:reply.receiptId,syncedAt:now().toISOString(),rejection:null,lastError:null}));for(const op of group)await store.deletePhotos(op.id);result.synced++;}
    }catch(error){
+    // Retenida por el servidor: se conserva con sus fotografías y no frena a las demás.
+    if(error instanceof RetainedByServer){await all(group,()=>({state:'pending',lastError:'Retenida por el servidor: '+error.message}));result.held++;continue;}
     await all(group,()=>({state:'pending',lastError:error instanceof NetworkUnavailable?error.message:'Fallo transitorio: '+(error instanceof Error?error.message:'desconocido')}));
     result.stopped=error instanceof NetworkUnavailable?'sin conexión':'error transitorio';break;
    }

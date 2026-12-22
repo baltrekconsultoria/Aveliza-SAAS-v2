@@ -10,7 +10,7 @@ declare
  v_ref text:=coalesce(a->>'originRef','QA:'||(a->>'receipt'));
  direct boolean; prior record; memberships text; transient boolean:=false;
  v_owner uuid; v_site uuid; payload jsonb; plan jsonb; origin text; origins text[]; bucket t2.inventory_buckets%rowtype;
- received bigint; used numeric; covered numeric; captured numeric; required numeric:=0;
+ received bigint; used numeric; covered numeric; captured numeric; required numeric:=0; v_category text:=nullif(btrim(a->>'category'),'');
  targets jsonb[]:='{}'; report jsonb:='[]'; v_id uuid; v_origin_ref text; reply jsonb;
 begin
  if v_day is null or coalesce(v_receipt,'')='' or coalesce(v_product,'')='' or v_ref not like 'QA:%' then raise exception 'DES_QA_PROVISION_ARGUMENTS';end if;
@@ -73,6 +73,10 @@ begin
     where s.owner=v_owner and s.day=v_day and s.site_id=v_site and s.assignment_id=plan->>'id' and s.bucket_id=bucket.id and s.receipt_key=v_receipt and s.plan_origin_id is not distinct from origin;
    if v_id is null then v_id:=md5(concat_ws('|','des-qa-source',v_owner,v_day,v_site,plan->>'id',bucket.id,v_receipt,origin))::uuid;v_origin_ref:=v_ref;end if;
    reply:=f2_eval_private.des_qa_provision_source(v_id,v_owner,v_day,v_site,plan->>'id',v_origin_ref,origin,bucket.id,v_receipt,v_product);
+   if v_category is not null then
+    insert into f2_eval_private.rut_synthetic_source_categories(source_id,category) values(v_id,v_category) on conflict(source_id) do nothing;
+    if (select category from f2_eval_private.rut_synthetic_source_categories where source_id=v_id) is distinct from v_category then raise exception 'DES_QA_PROVISION_CATEGORY_CONFLICT';end if;
+   end if;
    report:=report||jsonb_build_object('trailer',plan->>'trailer','orderId',plan->>'orderId','lineId',plan->>'lineId','crates',(plan->>'crates')::numeric,'originId',origin,'sourceId',v_id,'replayed',reply->'replayed');
   end loop;
  end loop;

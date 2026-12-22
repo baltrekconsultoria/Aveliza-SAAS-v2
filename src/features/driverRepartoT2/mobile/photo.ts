@@ -5,21 +5,27 @@ export function readBytes(file:Blob):Promise<ArrayBuffer>{
  return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result as ArrayBuffer);r.onerror=()=>reject(r.error);r.readAsArrayBuffer(file);});
 }
 
-/** Reduce la fotografía de la cámara (lado mayor 1600 px, JPEG) para que la cola offline no llene el dispositivo. Sin canvas, se guarda tal cual. */
+export const UNREADABLE_PHOTO='La imagen no se puede abrir; tome la fotografía otra vez.';
+/** Verdadero si el navegador puede decodificar los bytes. Sin decodificador (pruebas en Node) no se puede afirmar lo contrario. */
+export async function decodes(bytes:ArrayBuffer,mime:string):Promise<boolean>{
+ if(typeof createImageBitmap!=='function')return true;
+ try{const bitmap=await createImageBitmap(new Blob([bytes],{type:mime}));const ok=bitmap.width>0&&bitmap.height>0;bitmap.close?.();return ok;}catch{return false;}
+}
+
+/**
+ * La fotografía se decodifica y se vuelve a codificar (JPEG, lado mayor 1600 px): solo entra en la cola una imagen que
+ * el navegador pudo abrir. El servidor comprueba firma y longitud, no la decodificación.
+ */
 export async function preparePhoto(file:File,takenAt:string,maxSide=1600):Promise<NewPhoto>{
- try{
-  if(typeof createImageBitmap==='function'&&typeof document!=='undefined'){
-   const bitmap=await createImageBitmap(file),scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
-   if(scale<1||file.type!=='image/jpeg'){
-    const canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
-    const ctx=canvas.getContext('2d');
-    if(ctx){ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-     const blob=await new Promise<Blob|null>(r=>canvas.toBlob(r,'image/jpeg',0.8));
-     if(blob)return {bytes:await readBytes(blob),mime:'image/jpeg',takenAt};}
-   }
-  }
- }catch{/* se conserva el original */}
- return {bytes:await readBytes(file),mime:file.type||'image/jpeg',takenAt};
+ if(typeof createImageBitmap!=='function'||typeof document==='undefined')return {bytes:await readBytes(file),mime:file.type||'image/jpeg',takenAt};
+ let bitmap:ImageBitmap;
+ try{bitmap=await createImageBitmap(file);}catch{throw new Error(UNREADABLE_PHOTO);}
+ const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ canvas.getContext('2d')?.drawImage(bitmap,0,0,canvas.width,canvas.height);
+ const blob=await new Promise<Blob|null>(r=>canvas.toBlob(r,'image/jpeg',0.8));
+ if(!blob)throw new Error(UNREADABLE_PHOTO);
+ return {bytes:await readBytes(blob),mime:'image/jpeg',takenAt};
 }
 
 export function photoUrl(bytes:ArrayBuffer,mime:string):string{

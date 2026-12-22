@@ -174,12 +174,12 @@ try{
  assert.equal(ops.lineSummary(PF,[],L3).assigned,12,'antes de atender, lo cargado está asignado a su cliente');
  const at=await attend(sF,PF,S2,[partial(3,1),line(L2,0,'unidades',{differenceReason:'No se ofreció'})]);assert.equal(at.ok,true);
  const s3=ops.lineSummary(PF,await sF.list(),L3),s2=ops.lineSummary(PF,await sF.list(),L2);
- assert.deepEqual([s3.programmed,s3.loaded,s3.presented,s3.accepted,s3.rejected,s3.notPresented,s3.onTruck,s3.assigned,s3.returns,s3.unassigned],[12,12,9,5,4,3,7,0,4,3]);
- assert.deepEqual([s2.presented,s2.notPresented,s2.onTruck,s2.assigned,s2.unassigned],[0,24,24,0,24]);
+ assert.deepEqual([s3.programmed,s3.loaded,s3.presented,s3.accepted,s3.rejected,s3.notPresented,s3.onTruck,s3.assigned,s3.returns,s3.unassigned],[12,12,9,5,4,3,7,3,4,0],'lo no presentado conserva su asignación');
+ assert.deepEqual([s2.presented,s2.notPresented,s2.onTruck,s2.assigned,s2.unassigned],[0,24,24,24,0]);
  const rc2=new rx.SimulatedDeliveryReceiver();res=await sync.syncPending(sF,rc2.transportFor(F.id));assert.equal(res.synced,1);
  const env=rc2.receivedFor(F.id)[0].envelope,l3=env.lines.find(l=>l.originLineId===L3);
  assert.deepEqual([l3.presented.quantity,l3.rejection.reasons],[9,reasons(3,1)]);
- assert.doesNotMatch(JSON.stringify(env,(k,v)=>k==='bytes'?0:v),/difference|correction|No se ofreció/,'lo que aún no está en el protocolo no viaja');
+ assert.equal(l3.differenceReason,'El cliente pidió menos');assert.doesNotMatch(JSON.stringify(env,(k,v)=>k==='bytes'?0:v),/correction/,'la solicitud de corrección no viaja');
  assert.equal((await rc2.transportFor(F.id).send({...env,operationId:crypto.randomUUID(),stopId:'qa-stop-t2-009',lines:[{...l3,presented:q(10,'jabas')}]})).reason,'Lo presentado no es aceptado más rechazado.');
  // Corrección: solo sobre sincronizadas, una por atención, sin tocar cantidades.
  const stamp=JSON.stringify((await sF.list()).map(o=>[o.event,o.state]));

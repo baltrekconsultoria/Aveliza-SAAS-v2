@@ -3,7 +3,8 @@
 //   node scripts/ops/f2DesQaProvision.mjs --local --day 2026-12-01 --receipt eval-receipt --product PRODUCT-QA
 // Remote (requires prior authorization; connection through PG*; this script reads no password):
 //   node scripts/ops/f2DesQaProvision.mjs --host <value of PGHOST> --day ... --receipt ... --product ... [--transient-role]
-// Options: --owner <uuid> · --lines <lineId,...> · --origin-ref QA:<text> · --dry-run (checks everything, keeps nothing).
+// Options: --owner <uuid> · --lines <lineId,...> · --origin-ref QA:<text> · --category <text> (synthetic category, needed
+// to relocate delivery returns) · --dry-run (checks everything, keeps nothing).
 // --transient-role: when the role cannot use the private tables, inherit f2_eval_executor inside this transaction only.
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -11,9 +12,9 @@ import {pathToFileURL} from 'node:url';
 
 const SQL=new URL('./f2DesQaProvision.sql',import.meta.url);
 /** The script for `psql`, and its two variables. */
-export function provisionScript({day,receipt,product,owner,lines,originRef,transientRole=false,apply=true}){
+export function provisionScript({day,receipt,product,owner,lines,originRef,category,transientRole=false,apply=true}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day??'')||!receipt||!product)throw new Error('--day, --receipt and --product are required.');
- const args=JSON.stringify({day,receipt,product,owner,lines,originRef,transientRole});
+ const args=JSON.stringify({day,receipt,product,owner,lines,originRef,category,transientRole});
  // `\set` keeps the value out of the SQL text: psql quotes it where it is used.
  return `\\set args '${args.replaceAll('\\','\\\\').replaceAll("'","\\'")}'\n\\set apply ${apply?'true':'false'}\n${readFileSync(SQL,'utf8').replaceAll('\r\n','\n')}`;
 }
@@ -26,7 +27,7 @@ export function parseReport(out){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const args=process.argv.slice(2),value=name=>{const i=args.indexOf('--'+name);return i<0?undefined:args[i+1];},has=name=>args.includes('--'+name);
  const script=provisionScript({day:value('day'),receipt:value('receipt'),product:value('product'),owner:value('owner'),
-  lines:value('lines')?.split(',').filter(Boolean),originRef:value('origin-ref'),transientRole:has('transient-role'),apply:!has('dry-run')});
+  lines:value('lines')?.split(',').filter(Boolean),originRef:value('origin-ref'),category:value('category'),transientRole:has('transient-role'),apply:!has('dry-run')});
  const psql=['-X','-q','-A','-t','-v','ON_ERROR_STOP=1'];
  let run;
  if(has('local')){

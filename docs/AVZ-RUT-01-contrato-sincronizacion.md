@@ -10,19 +10,11 @@ Cambios de reglas **dentro del protocolo 2** (sin campos nuevos): `presented` ll
 
 Definiciones del cliente (propuestas, confirmar): no presentado = cargado − presentado; aún asignado = cargado − recolocado desde la carga mientras la parada no tiene atención, y 0 después; sin asignar = camión − asignado − devoluciones.
 
-### Extensión pendiente de acordar con Codex (el cliente **no** la envía)
+### AVZ-INT-05: cliente conectado al backend de Codex
 
-| Necesidad | Qué guarda hoy el dispositivo | Por decidir |
-|---|---|---|
-| Motivo de diferencia de entrega (criterio propuesto, opcional) | texto por producto, cuando presentado ≠ programado | campo propuesto `lines[].difference: {reason} \| null`, y si exige subir de versión de protocolo |
-| Solicitud de corrección de una atención sincronizada | texto y hora, una por atención; no cambia cantidades | función o tipo de envío, quién la resuelve y qué permisos |
-| Cierre de ruta | nada: vista de solo lectura con el botón deshabilitado | función, condiciones para cerrar y qué pasa con el saldo del camión |
+El contrato vigente del servidor es `AVZ-RUT-02A-contrato-backend.md`; donde difiera de este documento, manda aquel. El motivo de la diferencia viaja como `differenceReason` en la línea y el cierre usa `f2_rut_close_route`. La solicitud de corrección sigue siendo **local**: no hay función para enviarla. La anulación efectiva sigue cerrada.
 
-No se definen aquí firmas de servidor para estas tres.
-
-Sobre la lectura preliminar de `codex/avz-rut-02a` (`423773d`): devuelve `integrationReady:false` y `customerIdentity:'unresolved'`, así que todavía no se conecta.
-
-Marcas usadas: **Acordado** (indicado por Juan/Roberto), **Propuesta** (diseño de Claude, Codex puede ajustarlo y debe avisar), **Pendiente** (decisión funcional; no resolverla con una regla inventada).
+Cambio mínimo de SQL hecho en la rama de integración, para que Codex lo incorpore o sustituya: `supabase/candidates/20261223070000_f2_rut_qa_availability.sql` (con reversión). (1) Cada ruta declara `qaReady` cuando toda su carga está acreditada por consumo sintético y la jornada sigue vigente; `integrationReady` sigue en `false`. (2) Si las pesadas no traen código de producto, se usa el `product_ref` de la fuente sintética consumida (`productCodeSource: synthetic-receipt`), y la recolocación lo admite.
 
 ## 1. Definiciones funcionales acordadas
 

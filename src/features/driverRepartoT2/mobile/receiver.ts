@@ -9,7 +9,7 @@ export interface SyncReason{text:string;quantity:number|null}
 /** Un producto dentro de la atención. La devolución de lo rechazado va dentro, para guardarse en la misma transacción. */
 export interface SyncAttentionLine{
  orderId:string;originLineId:string;productCode:string;
- presented:SyncQuantity|null;accepted:SyncQuantity;
+ presented:SyncQuantity|null;accepted:SyncQuantity;differenceReason?:string;
  rejection:{returnOperationId:string;quantity:SyncQuantity;reasons:SyncReason[];photos:SyncPhoto[]}|null;
 }
 export interface SyncEnvelope{
@@ -33,6 +33,8 @@ export interface SyncEnvelope{
 }
 export type SyncReply={status:'accepted'|'duplicate'|'rejected';receiptId:string|null;reason?:string};
 export interface SyncTransport{send(envelope:SyncEnvelope):Promise<SyncReply>}
+/** El servidor no puede resolverla todavía (dependencia pendiente): la operación sigue en la cola. */
+export class RetainedByServer extends Error{constructor(message:string){super(message);this.name='RetainedByServer';}}
 export class NetworkUnavailable extends Error{constructor(message='Sin conexión con el servidor.'){super(message);this.name='NetworkUnavailable';}}
 
 const hashOf=(e:SyncEnvelope)=>JSON.stringify(e,(_,v)=>v instanceof ArrayBuffer?new Uint8Array(v).reduce((n,x)=>(n*31+x)>>>0,7):v);

@@ -34,6 +34,11 @@ try{
  const capture=async(crates,extra)=>{const toggle=[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Balanzas simuladas')).querySelector('input');if(!toggle.checked)await click(toggle);
   for(let i=0;i<30&&!ready();i++)await settle(300);
   await click(ready());await click([...by('Teclado de cantidades').querySelectorAll('button')].find(x=>x.textContent.trim()===String(crates)));await extra?.();await click('AGREGAR A LISTA 1');};
+ const rowsOf=()=>[...document.querySelectorAll('[data-f2-coverage-row]')];
+ const states=()=>rowsOf().map(r=>r.getAttribute('data-f2-coverage-row'));
+ const rowFor=captureId=>document.querySelector('[data-f2-capture="'+captureId+'"]');
+ const bind=async(captureId,sourceId)=>{if(sourceId)await setValue(by('Fuente de la pesada '+captureId),sourceId);await click(rowFor(captureId).querySelector('button'));await settle(150);};
+ const reserved=()=>Object.values(des.state.ordinary).filter(o=>o.status==='reserved').reduce((n,o)=>n+o.quantity,0);
  const notice=()=>by('Estación de pesaje').querySelector('[role="status"]').textContent;
 
  const shot=async(name,selectors)=>{const dir=process.env.F2_SHOTS;if(!dir)return;const fs=await import('node:fs');
@@ -77,7 +82,7 @@ try{
  assert.match(notice(),/motivo del exceso/);
  await setValue(by('Motivo del exceso'),'Cliente pidió una jaba más en balanza');await click('AGREGAR A LISTA 1');assert.match(notice(),/Seleccione una fuente/);
  await shot('2-exceso',['[data-f2-excess]']);
- await setValue(by('Fuente del exceso'),id(60));await click('AGREGAR A LISTA 1');assert.match(notice(),/tiene 0 jaba\(s\) disponibles/);
+ assert.ok(![...by('Fuente del exceso').options].some(o=>o.value===id(60)),'el servidor no ofrece fuentes sin saldo');
  // La disponibilidad cambia en el servidor entre la consulta y el guardado.
  await setValue(by('Fuente del exceso'),id(61));des.state.sources[1].used=2;await click('AGREGAR A LISTA 1');assert.match(notice(),/Pesada agregada/);
  const revisionBefore=des.state.revision;await click('Guardar evaluación');await settle(150);
@@ -86,16 +91,34 @@ try{
  des.state.sources[1].used=0;await click('Consultar revisión');await settle(100);await save();
  assert.equal(des.state.revision,revisionBefore+1);const excess=des.state.payload.captures[1];
  assert.equal(excess.excessReason,'Cliente pidió una jaba más en balanza');assert.equal(excess.excessSourceId,id(61));assert.equal(excess.crates,2);
- assert.equal(des.call('f2_eval_excess_sources',{p_day:day,p_assignment:planId}).data[1].available,1,'reserva una sola vez');
+ assert.equal(des.call('f2_eval_excess_sources',{p_day:day,p_assignment:planId}).data.find(s=>s.id===id(61)).available,1,'reserva una sola vez');
 
  // 4 · Ticket: lista guardada, emisión en el servidor, respuesta perdida y repetición sin duplicar.
  const openBox=[...document.querySelectorAll('[data-f2-open-list] input[type="checkbox"]')];assert.equal(openBox.length,2);
  await click(openBox[1]);await click('Emitir ticket de CLIENTE-QA con 1 pesada(s)');await save();assert.equal(des.state.payload.lists.length,1);
  const code=des.state.payload.lists[0].code;await click('Ver ticket '+code);
  assert.equal(document.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'provisional');
- await setValue(by('Módulo del ticket '+code),'m9');await click('Emitir ticket en el servidor de '+code);await settle(200);
+ // Cobertura: la pesada ya está guardada; sin fuente acreditada no se emite (propuesta en pantalla).
+ const [c1,c2]=des.state.payload.captures.map(c=>c.id),payloadBefore=JSON.stringify(des.state.payload);await settle(150);
+ assert.deepEqual(states(),['pendiente','pendiente']);assert.match(rowFor(c2).textContent,/1 ordinaria, 1 exceso/);assert.match(document.querySelector('[data-f2-coverage]').textContent,/no acredita lotes reales/);
+ assert.equal([...by('Módulo del ticket '+code).options].map(o=>o.value).join(),',M1','solo módulos autorizados');
+ await setValue(by('Módulo del ticket '+code),'M1');assert.ok(find('Emitir ticket en el servidor de '+code).disabled);assert.match(document.querySelector('[data-f2-emit-blocked]').textContent,/acreditar la fuente/);
+ // Fallo de vinculación: la pesada se conserva; tras recargar se repite la solicitud y sigue pendiente.
+ await bind(c1,id(61));assert.match(rowFor(c1).textContent,/no tiene disponibilidad suficiente.*DES_ORDINARY_UNAVAILABLE/);assert.equal(JSON.stringify(des.state.payload),payloadBefore);assert.equal(reserved(),0);
+ await reload();await settle(200);assert.deepEqual(states(),['pendiente','pendiente']);assert.match(rowFor(c1).textContent,/DES_ORDINARY_UNAVAILABLE/);assert.equal(find('Reintentar vinculación')!==undefined,true);
+ // Respuesta perdida: la reserva quedó hecha; al recargar se recupera del servidor sin duplicarla.
+ des.state.sources[1].total=4;des.state.loseReply.add('f2_eval_bind_synthetic_source');await reload();await settle(250);
+ assert.equal(states()[0],'pendiente');assert.match(rowFor(c1).textContent,/Resultado incierto/);assert.equal(reserved(),2);
+ await reload();await settle(250);assert.equal(states()[0],'cubierta');assert.equal(reserved(),2,'sin duplicar la reserva');assert.equal(des.state.payload.captures.length,2,'sin duplicar la pesada');
+ // Competencia por el saldo entre la consulta y la vinculación.
+ await settle(150);await setValue(by('Fuente de la pesada '+c2),id(61));des.state.sources[1].used=1;await bind(c2);assert.match(rowFor(c2).textContent,/DES_ORDINARY_UNAVAILABLE/);assert.equal(reserved(),2);
+ await shot('cobertura',['[data-f2-coverage]']);
+ des.state.sources[1].used=0;await bind(c2);assert.deepEqual(states(),['cubierta','cubierta']);assert.equal(reserved(),3);
+ await click('Ver ticket '+code);await setValue(by('Módulo del ticket '+code),'M1');assert.equal(document.querySelector('[data-f2-emit-blocked]'),null);
+ // El módulo se deshabilita entre la lectura y la emisión: lo rechaza el servidor.
+ des.state.modules=[];await click('Emitir ticket en el servidor de '+code);await settle(200);
  assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_TICKET_MODULE_UNAVAILABLE/);assert.equal(des.state.tickets,0);
- await setValue(by('Módulo del ticket '+code),'m1');des.state.loseReply.add('f2_eval_emit_ticket');
+ des.state.modules=['M1'];des.state.loseReply.add('f2_eval_emit_ticket');
  await click('Emitir ticket en el servidor de '+code);await settle(200);
  assert.equal(desState(),'uncertain');assert.match(desMessage(),/mismo identificador/);assert.equal(des.state.tickets,1);assert.equal(by('Módulo del ticket '+code).value,'M1','lo escrito se conserva');
  await click('Emitir ticket en el servidor de '+code);await settle(250);
@@ -107,7 +130,7 @@ try{
  // Pesadas: documentada, cargada sin ticket y pendiente de cargar se distinguen.
  const loadState=()=>['[data-f2-to-load]','[data-f2-unticketed]','[data-f2-documented]'].map(q=>document.querySelector(q)?.textContent);
  assert.deepEqual(loadState(),['Pendiente de cargar: 0 jabas','Cargado sin ticket: 1 pesada(s) · 2 jabas','Documentado: 1 pesada(s) · 2 jabas']);
- assert.match(document.querySelector('[data-f2-unticketed-rule]').textContent,/pendiente de confirmación funcional/);
+ assert.match(document.querySelector('[data-f2-unticketed-rule]').textContent,/Regla confirmada/);
  const sheet=document.querySelector('[data-f2-ticket]');assert.equal(sheet.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'servidor');assert.equal(sheet.querySelector('[data-f2-correlative]').textContent,'000001');assert.match(sheet.textContent,/QA-M1-1/);
  assert.equal(document.querySelectorAll('[data-f2-print]').length,1,'impresión individual');
  assert.match(document.querySelector('[data-f2-correlative-note]').textContent,/presentación propuesta.*QA-M1-1\./);
@@ -115,7 +138,7 @@ try{
  await shot('3-ticket-servidor',['[data-f2-ticket]']);
  // 5 · Cierre con chofer válido; el servidor rechaza primero por chofer no disponible y nada se pierde.
  await setValue(by('Chofer de QA-T2-01'),driver.id);
- des.state.sources[1].total=2;driver.available=false;await click('Cerrar carga definitiva de QA-T2-01');await settle(200);
+ driver.available=false;await click('Cerrar carga definitiva de QA-T2-01');await settle(200);
  assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_DRIVER_UNAVAILABLE/);assert.ok(localStorage.getItem(draftKey),'el rechazo no borra el borrador');assert.equal(by('Chofer de QA-T2-01').value,driver.id);assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana');assert.equal(des.state.payload.loadClosures,undefined);
  await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Jaba adicional pedida en balanza');
  driver.available=true;des.state.loseReply.add('f2_eval_close_load');await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
@@ -126,18 +149,20 @@ try{
  assert.match(text(),/Hoja de carga provisional EVAL-/);assert.equal(document.querySelector('[data-f2-server-close]'),null);
  assert.equal(localStorage.getItem(draftKey),null,'cierre confirmado: borrador eliminado');assert.ok(localStorage.getItem(otherKey),'el de otro usuario no se toca');
 
- // 6 · Autorización de salida: rechazada sin habilitación, registrada con ella.
+ // 6 · Ticket parcial: la pantalla no ofrece autorizar y el servidor tampoco lo admite.
+ assert.ok(find('Autorizar salida de QA-T2-01').disabled,'ticket parcial');
+ document.querySelector('[data-f2-departure]').setAttribute('open','');await shot('salida-ticket-parcial',['[data-f2-departure]']);
+ const partialTicket=des.call('f2_eval_authorize_departure',{p_day:day,p_expected:des.state.revision,p_request:id(91),p_truck:'QA-T2-01'});assert.equal(partialTicket.error.message,'DES_EXIT_TICKET_REQUIRED');
+ // La carga cerrada se documenta por completo: segunda lista y segundo ticket.
+ await click('Cerrar lista de CLIENTE-QA');await save();assert.equal(des.state.payload.lists.length,2);
+ const second=des.state.payload.lists.find(l=>l.code!==code).code;await setValue(by('Módulo del ticket '+second),'M1');await click('Emitir ticket en el servidor de '+second);await settle(250);
+ assert.equal(desState(),'ok',desMessage());assert.equal(des.state.tickets,2);assert.ok(!find('Autorizar salida de QA-T2-01').disabled);
  des.state.exitAllowed=false;await click('Autorizar salida de QA-T2-01');await settle(200);
  assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_EXIT_DENIED/);assert.match(text(),/QA-M1-1(?!\d)/,'una denegación de salida no borra la sesión');
- des.state.exitAllowed=true;des.state.consumption=true;
- await click('Autorizar salida de QA-T2-01');await settle(250);assert.match(desMessage(),/sin fuente de disponibilidad.*DES_CONSUMPTION_SOURCE_REQUIRED/);
- for(const c of des.state.payload.captures)des.state.ordinary[c.id]=id(61);
- await click('Autorizar salida de QA-T2-01');await settle(250);assert.match(desMessage(),/DES_CONSUMPTION_UNAVAILABLE/);assert.equal(des.state.consumed.length,0);assert.equal(des.state.payload.exitAuthorizations,undefined);
- des.state.sources[1].total=10;des.state.loseReply.add('f2_eval_authorize_departure');
+ des.state.exitAllowed=true;des.state.loseReply.add('f2_eval_authorize_departure');
  await click('Autorizar salida de QA-T2-01');await settle(250);assert.equal(desState(),'uncertain');
  await click('Autorizar salida de QA-T2-01');await settle(300);assert.match(desMessage(),/no se duplicó/);
- assert.equal(des.state.consumed.reduce((n,c)=>n+c.quantity,0),3,'consumo ordinario una sola vez; el excedente sigue en su reserva');
- assert.equal(des.call('f2_eval_excess_sources',{p_day:day,p_assignment:planId}).data[1].available,10-3-1);
+ assert.equal(des.state.consumed.reduce((n,c)=>n+c.quantity,0),3,'consumo ordinario una sola vez; el excedente sigue en su reserva');assert.equal(des.state.sources[1].used,3);
  // El estado cerrado vuelve a guardarse sin alterar cierre, ticket ni autorización.
  const frozen=JSON.stringify([des.state.payload.loadClosures,des.state.payload.issuedTickets,des.state.payload.exitAuthorizations]),before=des.state.revision;
  await click('Guardar evaluación');await settle(200);assert.equal(des.state.revision,before+1,text().match(/No se guardó[^.]*/)?.[0]);
@@ -148,31 +173,31 @@ try{
  assert.equal(find('Preparar autorización (simulación)'),undefined,'en modo servidor no hay simulación');document.querySelector('[data-f2-departure]').setAttribute('open','');
  await shot('4-salida-autorizada',['[data-f2-departure]']);
  // 7 · Recarga: cierre, motivo, ticket, autorización, chofer y exceso se recuperan del estado persistido simulado.
- const persisted=JSON.stringify(des.state.payload);
+ const persisted=JSON.stringify(des.state.payload),binds=actions('f2_eval_bind_synthetic_source').length;
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
  assert.match(text(),/Hoja de carga provisional EVAL-/);assert.match(text(),/Salida autorizada/);assert.match(text(),/Ticket emitido por el servidor: QA-M1-1/);
  assert.match(document.querySelector('[data-f2-departure]').textContent,/Chofer T2 QA/);assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba adicional pedida en balanza');
  await click('Ver ticket '+code);assert.match(document.querySelector('[data-f2-ticket]').textContent,/QA-M1-1/);
  assert.equal(JSON.stringify(des.state.payload),persisted,'recargar no escribe');
+ assert.deepEqual(states(),['cubierta','cubierta']);assert.equal(actions('f2_eval_bind_synthetic_source').length,binds,'tras la salida no se vuelve a vincular');
  assert.ok(des.state.calls.every(c=>!/t1_/.test(c.name)));
  // 8 · Faltante: cierre con 2 de 3, pendiente 1 y motivo, recuperados tras recargar.
- Object.assign(des.state,structuredClone(partialState));des.state.requests.clear();sessionStorage.clear();
+ Object.assign(des.state,structuredClone(partialState),{ordinary:{},consumed:[],tickets:0,modules:[]});des.state.requests.clear();sessionStorage.clear();des.state.sources[1].used=0;for(const k of Object.keys(localStorage))if(k.startsWith('aveliza:des-coverage:'))localStorage.removeItem(k);
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(200);
  await setValue(by('Chofer de QA-T2-01'),driver.id);await click('Cerrar carga definitiva de QA-T2-01');assert.match(text(),/Indique el motivo de 1 diferencia/);
  assert.match(document.querySelector('[data-f2-server-close]').textContent,/asignadas 3 · cargadas 2 · 1 pendientes/);
  await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Jaba no despachada por el cliente');await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
  assert.equal(desState(),'ok',desMessage());const short=des.state.payload.loadClosures[0].lines[0];assert.deepEqual([short.difference,short.pending],[-1,1]);
  assert.equal(des.state.payload.plans[0].crates,3,'la cantidad asignada no se reescribe');
+ // Ticket inexistente impide autorizar; con la lista vacía de módulos no se puede emitir.
+ const only=des.state.payload.captures[0].id;await settle(200);await bind(only,id(61));assert.deepEqual(states(),['cubierta']);
+ assert.ok(find('Autorizar salida de QA-T2-01').disabled,'sin ticket');assert.equal(des.call('f2_eval_authorize_departure',{p_day:day,p_expected:des.state.revision,p_request:id(92),p_truck:'QA-T2-01'}).error.message,'DES_EXIT_TICKET_REQUIRED');
+ await click('Cerrar lista de CLIENTE-QA');await save();
+ const last=des.state.payload.lists[0].code;assert.match(document.querySelector('[data-f2-modules-status]').textContent,/No hay módulos habilitados/);assert.ok(find('Emitir ticket en el servidor de '+last).disabled);assert.equal(by('Módulo del ticket '+last).options.length,1);
+ des.state.modules=['M1'];await reload();await settle(200);assert.deepEqual(states(),['cubierta'],'cobertura recuperada del servidor');assert.equal(reserved(),2);
+ await setValue(by('Módulo del ticket '+last),'M1');await click('Emitir ticket en el servidor de '+last);await settle(250);assert.equal(desState(),'ok',desMessage());
+ await click('Autorizar salida de QA-T2-01');await settle(250);assert.equal(desState(),'ok',desMessage());assert.equal(des.state.payload.exitAuthorizations.length,1,'el pendiente justificado no bloquea');
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
  assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba no despachada por el cliente');assert.match(document.querySelector('[data-f2-departure]').textContent,/pendiente/i);
- // Selector de módulos preparado: solo con una lista entregada; hoy el proveedor devuelve null (ingreso manual).
- await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
- const {DispatchLists}=await server.ssrLoadModule('/src/f2Live/DispatchLists.tsx');const emitted=[];
- const lists=[{code:'TKT-QA',customer:'CLIENTE-QA',captureIds:['c1'],closedAt:'2026-12-01T12:00:00Z'}],captures=[{id:'c1',assignmentId:'a',assignmentLabel:'CLIENTE-QA · P',customer:'CLIENTE-QA',trailer:'T',crates:1,gross:1,tare:0,net:1,capturedAt:'2026-12-01T12:00:00Z'}];
- const draw=modules=>act(async()=>root.render(React.createElement(DispatchLists,{day,lists,captures,annulled:new Set(),server:{busy:false,modules,onEmit:(l,m)=>emitted.push([l,m])}})));
- await draw(['MOD-QA']);const select=by('Módulo del ticket TKT-QA');assert.equal(select.tagName,'SELECT');assert.ok(find('Emitir ticket en el servidor de TKT-QA').disabled);
- await setValue(select,'MOD-QA');await click('Emitir ticket en el servidor de TKT-QA');assert.deepEqual(emitted,[['TKT-QA','MOD-QA']]);
- await draw([]);assert.ok(find('Emitir ticket en el servidor de TKT-QA').disabled,'sin módulos habilitados no se emite');
- await draw(null);assert.equal(by('Módulo del ticket TKT-QA').tagName,'INPUT');
- console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept, local drafts, ordinary and excess availability, uncertain results, module selector');
+ console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept, local drafts, uncertain results, authorized modules, ordinary coverage with recovery and competition, ticket rule');
 }finally{if(root)await act(async()=>root.unmount());await client?.removeAllChannels?.();await server.close();setTimeout(()=>process.exit(process.exitCode??0),200);}

@@ -1,5 +1,7 @@
 # AVZ-INT-02 · solicitud a Codex: lectura de módulos de despacho habilitados
 
+**Atendida** en DES-02A.5 (`f2_eval_ticket_modules`) e integrada en AVZ-INT-03; se conserva como antecedente.
+
 Propuesta de Claude para coordinar; **no es un contrato vigente**. El nombre y la firma los define Codex. La interfaz no llama a ninguna función hasta que exista.
 
 ## Necesidad

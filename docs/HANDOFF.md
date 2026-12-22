@@ -4,6 +4,16 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-INT-03, integración final del despacho T2 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+- Base `9bb4cc4` + merge local `4af9984` del checkpoint de Codex `93eec3d1b151638a20bdfa3790335ba0f3adcfe2` (DES-02A.5), sin modificar su SQL ni su worktree. RUT-01 sin cambios.
+- Módulos: selector solo con los que devuelve el servidor; sin ingreso manual ni respaldo; lista vacía impide emitir.
+- Cobertura ordinaria: se guarda la pesada y después se vincula la fuente; estados pendiente y acreditada; reintento y recuperación tras recarga sin duplicar. Datos sintéticos, sin lotes reales.
+- Tickets obligatorios (confirmado por Roberto): sin ticket de todo lo cargado no se autoriza; lo pendiente de cargar y justificado no bloquea. Propuesta solo de pantalla: no emitir sin cobertura.
+- Validación: `f2Int01Des` ampliada, pruebas focalizadas F2 y las tres de RUT-01 en PASS; tipos acotados sin errores; `build:f2-live` correcto; indicadores apagados por defecto. No se ejecutaron las pruebas SQL de Codex ni se certifica concurrencia.
+- Evidencia: `docs/evidence/avz-int-03/`. `avz-int-02/pesadas-y-salida.png` muestra el texto anterior de la regla y queda superada.
+- Paquete de QA, dependencias y solicitudes a Codex: `docs/AVZ-INT-03-paquete-qa.md`.
+
 ## Checkpoint local 22/12/2026 — AVZ-INT-02, consolidación de despacho T2 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 - Base `4b3ee91` + merge local `875a948` del checkpoint de Codex `8b26d24905635168c982781c92050de1492b1300` (DES-02A.4), sin modificar su SQL ni su worktree. RUT-01 sin cambios de código.

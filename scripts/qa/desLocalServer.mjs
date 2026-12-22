@@ -1,15 +1,18 @@
 // Adaptador local de PRUEBAS que reproduce el contrato candidato DES-02A (005e999): nombres, parámetros, respuestas,
-// códigos de rechazo, revisión esperada, idempotencia por solicitud y registros inmutables. No es un backend.
+// códigos de rechazo, revisión esperada, idempotencia por solicitud y registros inmutables. No es un backend ni certifica
+// concurrencia, bloqueos, permisos o RLS de SQL: la competencia por saldo se simula cambiando el saldo entre pasos.
 const clone=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
 const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modules=['M1'],vehicles=[]}){
- const state={revision:0,payload:null,history:[null],requests:new Map(),exitAllowed:true,sources:[],consumption:false,ordinary:{},consumed:[],plates:new Map(vehicles.map(v=>[v.id,v.plate])),tickets:0,loseReply:new Set(),calls:[]};
+ const state={revision:0,payload:null,history:[null],requests:new Map(),exitAllowed:true,sources:[],ordinary:{},consumed:[],modules:[...modules],plates:new Map(vehicles.map(v=>[v.id,v.plate])),tickets:0,loseReply:new Set(),calls:[]};
  const ok=data=>({data:clone(data),error:null,status:200});
  const fail=(message,code='23514')=>({data:null,error:{code,message},status:code==='42501'?403:400});
  const annulled=(p,id)=>(p.annulments??[]).some(a=>a.captureId===id);
  const live=p=>(p?.captures??[]).filter(c=>!annulled(p,c.id));
  const confirmed=(p,truck)=>(p?.history??[]).some(h=>h.action==='Confirmación de camión'&&h.reason===truck);
- const availability=(source,p)=>source.total-(source.used??0)-excessUse(p,source.id);
+ const reserved=sourceId=>Object.values(state.ordinary).filter(o=>o.status==='reserved'&&o.source===sourceId).reduce((n,o)=>n+o.quantity,0);
+ const availability=(source,p)=>source.total-(source.used??0)-excessUse(p,source.id)-reserved(source.id);
+ const extraOf=p=>{const running=new Map(),top=new Map((p?.plans??[]).map(x=>[x.id,x.crates])),out=new Map();for(const c of live(p)){const before=running.get(c.assignmentId)??0,now=before+c.crates,limit=top.get(c.assignmentId)??0;running.set(c.assignmentId,now);out.set(c.id,Math.max(now-limit,0)-Math.max(before-limit,0));}return out;};
  function excessUse(p,sourceId){
   let used=0;const running=new Map(),limit=new Map((p?.plans??[]).map(x=>[x.id,x.crates]));
   for(const c of live(p)){const before=running.get(c.assignmentId)??0,after=before+c.crates,top=limit.get(c.assignmentId)??0;running.set(c.assignmentId,after);const extra=Math.max(after-top,0)-Math.max(before-top,0);if(extra>0&&c.excessSourceId===sourceId)used+=extra;}
@@ -36,12 +39,12 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
    if(extra>0){
     if(!c.excessReason?.trim()||c.excessReason.trim().length>500)return 'EVAL_CAPTURE_LIMIT';
     const source=state.sources.find(s=>s.id===c.excessSourceId&&s.assignmentId===c.assignmentId);
-    if(!source||source.total-(source.used??0)-excessUse(next,source.id)<0)return 'DES_EXCESS_AVAILABILITY_UNVERIFIED';
+    if(!source||availability(source,next)<0)return 'DES_EXCESS_AVAILABILITY_UNVERIFIED';
    }
   }
   return null;
  }
- function commit(payload){state.payload=clone(payload);state.revision++;state.history[state.revision]=clone(payload);}
+ function commit(payload){for(const [id,o] of Object.entries(state.ordinary))if(o.status==='reserved'&&annulled(payload,id))o.status='released';state.payload=clone(payload);state.revision++;state.history[state.revision]=clone(payload);}
  function save({p_expected,p_request,p_payload},allowed=null){
   if(state.requests.has('save:'+p_request))return ok({...state.requests.get('save:'+p_request),replayed:true});
   if(p_expected!==state.revision)return fail('EVAL_REVISION_CONFLICT','40001');
@@ -66,7 +69,21 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   f2_eval_session_save:args=>save(args),
   f2_eval_session_receipt:({p_request})=>{const r=state.requests.get('save:'+p_request);return ok(r?{mode:'evaluation',found:true,revision:r.revision}:{mode:'evaluation',found:false});},
   f2_eval_t2_drivers:()=>ok(drivers.filter(d=>d.available!==false).map(({id,name})=>({id,name}))),
-  f2_eval_excess_sources:({p_assignment})=>ok(state.sources.filter(s=>s.assignmentId===p_assignment).map(s=>({id:s.id,originRef:s.originRef,originId:s.originId??null,available:availability(s,state.payload),version:1}))),
+  f2_eval_excess_sources:({p_assignment})=>ok(state.sources.filter(s=>s.assignmentId===p_assignment&&availability(s,state.payload)>0).map(s=>({id:s.id,originRef:s.originRef,originId:s.originId??null,available:availability(s,state.payload),version:1}))),
+  f2_eval_ticket_modules:({p_day})=>p_day!==day?fail('DES_MODULE_DENIED','42501'):ok([...state.modules].sort().map(moduleCode=>({siteId,siteCode,moduleCode}))),
+  // Reserva de la cantidad ordinaria: idempotente por pesada; otra fuente o cantidad entra en conflicto.
+  f2_eval_bind_synthetic_source:({p_day,p_capture,p_source})=>{
+   const payload=state.payload,c=live(payload).find(x=>x.id===p_capture);
+   if(p_day!==day||!p_capture||!p_source)return fail('DES_ORDINARY_INVALID','22023');
+   if(!c||!confirmed(payload,c.trailer)||(payload.exitAuthorizations??[]).some(x=>x.trailer===c.trailer))return fail('DES_ORDINARY_CAPTURE_INVALID');
+   const source=state.sources.find(s=>s.id===p_source&&s.assignmentId===c.assignmentId&&(s.originId??null)===(c.originId??null));
+   if(!source)return fail('DES_ORDINARY_SOURCE_INVALID');
+   const quantity=c.crates-extraOf(payload).get(c.id);if(quantity<=0)return fail('DES_ORDINARY_QUANTITY_INVALID');
+   const prior=state.ordinary[c.id],reply={captureId:c.id,sourceId:p_source,quantity,status:'reserved'};
+   if(prior)return prior.source===p_source&&prior.quantity===quantity&&prior.status==='reserved'?ok({...reply,replayed:true}):fail('DES_ORDINARY_BINDING_CONFLICT','23505');
+   if(availability(source,payload)<quantity)return fail('DES_ORDINARY_UNAVAILABLE');
+   state.ordinary[c.id]={source:p_source,quantity,status:'reserved'};return ok({...reply,replayed:false});
+  },
   f2_eval_close_load:args=>action('close',args,'DES_CLOSE_REQUEST_CONFLICT',payload=>{
    const {p_truck,p_driver,p_reasons,p_request}=args;
    if(!p_driver||!p_truck)return {error:['DES_CLOSE_INVALID','22023']};
@@ -99,7 +116,7 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
     if(truck&&truck!==c.trailer)return {error:['DES_TICKET_MIXED_LOADS']};truck=c.trailer;
    }
    if((payload.issuedTickets??[]).some(t=>t.captureIds.some(id=>lists[0].captureIds.includes(id))))return {error:['DES_ACTION_DUPLICATE']};
-   if(!modules.includes(p_module))return {error:['DES_TICKET_MODULE_UNAVAILABLE']};
+   if(!state.modules.includes(p_module))return {error:['DES_TICKET_MODULE_UNAVAILABLE']};
    const number=String(++state.tickets),event={ticketId:'00000000-0000-4000-9000-'+number.padStart(12,'0'),identifier:siteCode+'-'+p_module+'-'+number,correlative:number,listCode:p_list,captureIds:lists[0].captureIds,trailer:truck,moduleCode:p_module,siteId,siteCode,actorId:actor,at:new Date().toISOString()};
    payload.issuedTickets=[...(payload.issuedTickets??[]),event];return {payload,event,name:'ticket'};
   }),
@@ -110,15 +127,12 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
    if((payload.exitAuthorizations??[]).some(x=>x.trailer===args.p_truck))return {error:['DES_EXIT_ALREADY_AUTHORIZED']};
    const event={closureCode:closure.code,trailer:args.p_truck,siteId,actorId:actor,at:new Date().toISOString()};
    payload.exitAuthorizations=[...(payload.exitAuthorizations??[]),event];
-   // DES-02A.4 (opcional): la cantidad ordinaria exige vinculación y saldo; se consume una sola vez con la salida.
-   const taken=[];
-   if(state.consumption){const running=new Map(),top=new Map(payload.plans.map(x=>[x.id,x.crates]));
-    for(const c of live(payload)){const before=running.get(c.assignmentId)??0,now=before+c.crates,limit=top.get(c.assignmentId)??0;running.set(c.assignmentId,now);
-     if(!closure.captureIds.includes(c.id))continue;const ordinary=c.crates-(Math.max(now-limit,0)-Math.max(before-limit,0));if(ordinary<=0)continue;
-     const source=state.sources.find(x=>x.id===state.ordinary[c.id]&&x.assignmentId===c.assignmentId);if(!source)return {error:['DES_CONSUMPTION_SOURCE_REQUIRED']};
-     if(availability(source,payload)-taken.filter(t=>t.source===source).reduce((n,t)=>n+t.quantity,0)<ordinary)return {error:['DES_CONSUMPTION_UNAVAILABLE']};
-     taken.push({source,quantity:ordinary,captureId:c.id});}}
-   return {payload,event,name:'authorization',after:()=>{for(const t of taken){t.source.used=(t.source.used??0)+t.quantity;state.consumed.push({captureId:t.captureId,quantity:t.quantity});}}};
+   // Salida: la cantidad ordinaria exige su reserva (se consume una vez) y toda pesada cargada, un ticket emitido.
+   const extra=extraOf(payload),taken=[];
+   for(const id of closure.captureIds){const c=live(payload).find(x=>x.id===id),quantity=c.crates-extra.get(id);if(quantity<=0)continue;
+    const held=state.ordinary[id];if(!held||held.quantity!==quantity||held.status!=='reserved')return {error:['DES_ORDINARY_RESERVATION_REQUIRED']};taken.push({id,held});}
+   if(closure.captureIds.some(id=>!(payload.issuedTickets??[]).some(t=>t.trailer===args.p_truck&&t.captureIds.includes(id))))return {error:['DES_EXIT_TICKET_REQUIRED']};
+   return {payload,event,name:'authorization',after:()=>{for(const {id,held} of taken){held.status='consumed';const source=state.sources.find(s=>s.id===held.source);source.used=(source.used??0)+held.quantity;state.consumed.push({captureId:id,quantity:held.quantity});}}};
   }),
  };
  return {

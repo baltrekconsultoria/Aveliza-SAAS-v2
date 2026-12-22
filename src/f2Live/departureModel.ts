@@ -52,7 +52,7 @@ export function truckDeparture(trailer:string,captures:readonly EvaluationCaptur
 
 /** Condiciones que Roberto debe confirmar antes de habilitar la operación. Se muestran en la vista de revisión. */
 export const departureQuestions:readonly string[]=[
- 'Condiciones mínimas para autorizar: ¿carga cerrada y todos los tickets emitidos? Hoy una diferencia entre lo asignado y lo cargado exige un motivo escrito, pero no tiene que ser cero. ¿Alguna diferencia debe bloquear de todos modos, o requerir a un supervisor?',
+ 'Confirmado: toda pesada cargada debe tener ticket emitido antes de autorizar. Sigue abierto: hoy una diferencia entre lo asignado y lo cargado exige un motivo escrito, pero no tiene que ser cero. ¿Alguna diferencia debe bloquear de todos modos, o requerir a un supervisor?',
  '¿La autorización es por camión completo o por ticket de cliente? Hoy se propone por camión.',
  '¿Quién cierra la carga y quién autoriza: el mismo pesador o dos personas distintas? ¿Sigue haciendo falta la confirmación del Supervisor Logístico sobre la hoja de carga?',
  '¿Se puede revocar una autorización, reabrir una carga o agregar una pesada después? ¿Quién y con qué motivo queda registrado?',

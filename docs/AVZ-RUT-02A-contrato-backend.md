@@ -15,7 +15,7 @@ Los balances distinguen cargado, aceptado, rechazado, presentado, devolución po
 
 ## Evidencias
 
-`f2_rut_photo(p_day date, p_route text, p_operation uuid, p_photo jsonb, p_base64 text) -> {id, status}`. `p_photo` contiene exactamente `{id, mime, size, takenAt}`; `size` debe coincidir con los bytes decodificados. `status` es `stored` o `duplicate`; el mismo identificador con contenido distinto produce `RUT_PHOTO_CONFLICT`. Subir la fotografía no confirma la operación. El adaptador sube primero los bytes y conserva los metadatos en `photos` del sobre; no incorpora los bytes en el JSON. No existe borrado automático. La implementación verifica MIME declarado y longitud, pero **todavía no valida que los bytes constituyan una imagen decodificable**.
+`f2_rut_photo(p_day date, p_route text, p_operation uuid, p_photo jsonb, p_base64 text) -> {id, status}`. `p_photo` contiene exactamente `{id, mime, size, takenAt}`; `size` debe coincidir con los bytes decodificados. `status` es `stored` o `duplicate`; el mismo identificador con contenido distinto produce `RUT_PHOTO_CONFLICT`. Subir la fotografía no confirma la operación. El adaptador sube primero los bytes y conserva los metadatos en `photos` del sobre; no incorpora los bytes en el JSON. No existe borrado automático. La implementación verifica longitud y firma básica JPEG/PNG/WebP, reutilizando el criterio existente de PERSIST-06; otros formatos quedan temporalmente pendientes. **Todavía no valida que los bytes constituyan una imagen decodificable**.
 
 ## Envío
 

@@ -24,6 +24,14 @@ begin
  begin b:=decode(p_base64,'base64');taken:=(p_photo->>'takenAt')::timestamptz;
  exception when others then raise exception 'RUT_PHOTO_INVALID' using errcode='22023';end;
  if (p_photo->>'size')::numeric<>octet_length(b) or octet_length(b)=0 then raise exception 'RUT_PHOTO_INVALID' using errcode='22023';end if;
+ -- Same basic format signatures as the existing PERSIST-06 evidence verifier.
+ -- Unknown image formats remain temporary; no new size or retention policy is imposed.
+ case p_photo->>'mime'
+  when 'image/jpeg' then if substring(b from 1 for 3)<>decode('ffd8ff','hex') then raise exception 'RUT_PHOTO_INVALID' using errcode='22023';end if;
+  when 'image/png' then if substring(b from 1 for 8)<>decode('89504e470d0a1a0a','hex') then raise exception 'RUT_PHOTO_INVALID' using errcode='22023';end if;
+  when 'image/webp' then if substring(b from 1 for 4)<>decode('52494646','hex') or substring(b from 9 for 4)<>decode('57454250','hex') then raise exception 'RUT_PHOTO_INVALID' using errcode='22023';end if;
+  else raise exception 'RUT_PHOTO_FORMAT_PENDING' using errcode='PT503';
+ end case;
  r:=public.f2_rut_route(p_day);
  if not exists(select 1 from jsonb_array_elements(r->'routes') x where x->>'routeId'=p_route) then raise exception 'RUT_ROUTE_DENIED' using errcode='42501';end if;
  v_photo_id:=p_photo->>'id';

@@ -8,7 +8,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const React=await import('react'),{createRoot}=await import('react-dom/client');
 const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
 try{
- const {t2Identity,isT2VehicleId,useT2Drivers}=await server.ssrLoadModule('/src/f2Live/t2Identity.ts');
+ const {t2Identity,isT2VehicleId}=await server.ssrLoadModule('/src/f2Live/t2Identity.ts');
  const model=await server.ssrLoadModule('/src/f2Live/operationRecords.ts'),{LoadClosurePanel}=await server.ssrLoadModule('/src/f2Live/LoadClosure.tsx');
  const {act}=React;
 
@@ -20,8 +20,7 @@ try{
  assert.deepEqual(t2Identity('C1',{C1:'t1-uuid'},vehicles,{drivers,selected:{C1:'d1'}}),{vehicleId:null,plate:null,driver:'Chofer Demo'},'un vehículo T1 no acredita la placa');
  assert.deepEqual(t2Identity('C1',{},vehicles),{vehicleId:null,plate:null,driver:null});
  assert.deepEqual(t2Identity('C1',{C1:'t2:zzz'},vehicles,{drivers,selected:{C1:'otro'}}),{vehicleId:null,plate:null,driver:null},'referencias sin maestro quedan pendientes');
- assert.deepEqual(useT2Drivers(),[],'sin contrato de lectura de choferes no se inventan choferes');
-
+ 
  // Cierre de carga: sin la regla (programación y confirmación previa) se cierra como siempre; con la regla se exige el chofer T2.
  const captures=[{id:'c1',assignmentId:'a',trailer:'CAMION',customer:'CLIENTE',assignmentLabel:'PED · POLLO',crate:'JA',crates:3,tarePerCrate:6.2,gross:80,net:61.4}];
  let records=model.emptyOperations(),picked={};

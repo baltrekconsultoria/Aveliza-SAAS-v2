@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {isCurrentEvaluationDay} from './authorizedDayScope';
+import {desRejection,desSaveRejection,desSuccess,type DesCommand,type DesResult} from './desContract';
 
 type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>;trailerVehicles?:Record<string,string>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void};
+type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void;command?:DesCommand|null;onCommand?:(result:DesResult)=>void};
 /** Estado de la grilla frente a lo confirmado por el servidor. */
 export type GridSync={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string};
 /** Cuántos registros de tráiler confirmó el servidor y si el último guardado de los demás falló. */
@@ -23,7 +24,7 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot}:Props){
+export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot,command=null,onCommand}:Props){
  // Una sola petición a la vez; la confirmación en curso conserva exactamente lo que se envió.
  const inFlight=useRef<AbortController|null>(null),held=useRef<{payload:Snapshot;entry:ConfirmEntry;trailers:string[]}|null>(null),confirmSent=useRef(0),confirmLoaded=useRef(0),receiptTried=useRef(0),onConfirmRef=useRef(onConfirm);
  onConfirmRef.current=onConfirm;
@@ -67,7 +68,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
    sent=true;const reply=await supabase.rpc(name as never,params as never).abortSignal(controller.signal);
    const after=await supabase.auth.getSession();if(controller.signal.aborted||epoch.current!==generation||contextRef.current.actor!==actor||contextRef.current.day!==day)return;
    if(after.error||!after.data.session||after.data.session.user.id!==actor||after.data.session.access_token!==s.access_token){setNotice('La sesión cambió; consulte el recibo antes de continuar.');return;}
-   if(reply.error){if(reply.error.code==='42501'||reply.status===401||reply.status===403){held.current=null;sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();setNotice('Sin autorización para esta evaluación.');return;}if(kind==='save'&&(['40001','22023','23514','23505','40P01','55P03'].includes(reply.error.code)||reply.status===409)){rejected=true;sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);const origin=confirmRejection[reply.error.message??'']??originRejection[reply.error.message??''];const why=reply.error.message==='EVAL_ORDER_UNVERIFIED'&&unread?'No se guardó: SharePoint no respondió para '+unread+' pedido(s). Su trabajo sigue en esta pantalla; consulte la revisión y vuelva a guardar en unos minutos.':origin??'La revisión cambió, hubo un bloqueo o el contenido fue rechazado. Se conserva la sesión en memoria.';setNotice(why);settle('rejected',why);return;}setNotice(kind==='save'?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');return;}
+   if(reply.error){if(reply.error.code==='42501'||reply.status===401||reply.status===403){held.current=null;sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);onDenied();setNotice('Sin autorización para esta evaluación.');return;}if(kind==='save'&&(['40001','22023','23514','23505','40P01','55P03'].includes(reply.error.code)||reply.status===409)){rejected=true;sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);const origin=confirmRejection[reply.error.message??'']??originRejection[reply.error.message??'']??desSaveRejection[reply.error.message??''];const why=reply.error.message==='EVAL_ORDER_UNVERIFIED'&&unread?'No se guardó: SharePoint no respondió para '+unread+' pedido(s). Su trabajo sigue en esta pantalla; consulte la revisión y vuelva a guardar en unos minutos.':origin??'La revisión cambió, hubo un bloqueo o el contenido fue rechazado. Se conserva la sesión en memoria.';setNotice(why);settle('rejected',why);return;}setNotice(kind==='save'?'Resultado incierto: consulte el recibo.':'No se pudo consultar la evaluación.');return;}
    const data:unknown=reply.data;if(!obj(data)||data.mode!=='evaluation'){setNotice('Respuesta no verificable; consulte el recibo.');return;}
    if(kind==='receipt'){
     if(data.found===false){sessionStorage.removeItem(storageKey);setPending(null);setNotice('No hay recibo confirmado; consulte la revisión antes de volver a guardar.');setRevision(null);settle('rejected','El servidor no registró la confirmación. Las asignaciones siguen editables; puede volver a confirmar.');return;}
@@ -150,6 +151,45 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
  const unsavedTrailers=enabled&&(trailers>storedTrailers.current||gridDirty);
  useEffect(()=>{if(!unsavedTrailers)return;const hold=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
   window.addEventListener('beforeunload',hold);return()=>window.removeEventListener('beforeunload',hold);},[unsavedTrailers]);
+ // AVZ-INT-01 · acciones DES-02A: usan la revisión reconocida, nunca la de pantalla, y recargan el estado del servidor.
+ const commandSent=useRef(0),commandLoaded=useRef(0),adopt=useRef(false),[,setAdopted]=useState(0);
+ useEffect(()=>{if(!adopt.current)return;adopt.current=false;savedRef.current=snapshot as Parameters<typeof changedOrders>[0];setAdopted(n=>n+1);});
+ const runCommand=async(order:DesCommand)=>{
+  const report=(state:DesResult['state'],message:string)=>{setNotice(message);onCommand?.({id:order.id,rpc:order.rpc,state,message});};
+  if(!savedRef.current||stable(snapshot)!==stable(savedRef.current))return report('rejected','Guarde la evaluación antes de continuar: el servidor actúa sobre la revisión guardada. No se envió nada.');
+  const key=`aveliza:des-request:${actor}:${day}`,signature=order.rpc+stable(order.args);
+  const read=():Record<string,{request:string;expected:number}>=>{try{return JSON.parse(sessionStorage.getItem(key)??'{}');}catch{return {};}};
+  const forget=()=>{const all=read();delete all[signature];sessionStorage.setItem(key,JSON.stringify(all));};
+  const generation=epoch.current,controller=new AbortController();abort.current=controller;inFlight.current=controller;setBusy(true);setNotice('');
+  try{
+   const session=(await supabase.auth.getSession()).data.session;
+   if(!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous)return report('rejected','Sesión no autorizada o vencida. Sus datos siguen en pantalla.');
+   // Ante respuesta incierta se conservan identificador y revisión: el servidor reconoce la repetición.
+   const all=read(),held=all[signature]??{request:crypto.randomUUID(),expected:revision as number};
+   sessionStorage.setItem(key,JSON.stringify({...all,[signature]:held}));
+   const reply=await supabase.rpc(order.rpc as never,{p_day:day,p_expected:held.expected,p_request:held.request,...order.args} as never).abortSignal(controller.signal);
+   if(epoch.current!==generation)return;
+   if(reply.error){
+    if(['40001','22023','23514','23505','42501','40P01','55P03'].includes(reply.error.code)||[400,401,403,404,409].includes(reply.status)){forget();if(reply.error.code==='40001')setRevision(null);return report('rejected',desRejection(reply.error.message??'')+' Sus datos siguen en pantalla.');}
+    return report('uncertain','Resultado incierto: repita la misma acción; se reenvía con el mismo identificador y no se duplica.');
+   }
+   const data=reply.data as unknown;if(!obj(data)||data.mode!=='evaluation'||!Number.isSafeInteger(data.revision))return report('uncertain','Respuesta no verificable: repita la misma acción; no se duplica.');
+   forget();const done=desSuccess(order.rpc,data.replayed===true);
+   const loaded=await supabase.rpc('f2_eval_session_load' as never,{p_day:day} as never).abortSignal(controller.signal);
+   if(epoch.current!==generation)return;
+   const state=loaded.data as unknown;
+   if(loaded.error||!obj(state)||!Number.isSafeInteger(state.revision)||!restoreRef.current(state.payload)){setRevision(null);return report('ok',done+' No se pudo recargar: consulte la revisión para recuperarlo.');}
+   adopt.current=true;setRevision(state.revision as number);baseRef.current=state.revision as number;report('ok',done);
+  }catch{if(epoch.current===generation)report('uncertain','Resultado incierto: repita la misma acción; se reenvía con el mismo identificador y no se duplica.');}
+  finally{if(inFlight.current===controller)inFlight.current=null;if(epoch.current===generation)setBusy(false);}
+ };
+ useEffect(()=>{if(!command||commandSent.current===command.id||busy||inFlight.current)return;
+  const refuse=(message:string)=>{commandSent.current=command.id;setNotice(message);onCommand?.({id:command.id,rpc:command.rpc,state:'rejected',message});};
+  if(!enabled||!isCurrentEvaluationDay(day))return refuse('La persistencia no está disponible para esta jornada.');
+  if(pending)return refuse('Hay un guardado sin comprobar. Use «Consultar recibo pendiente».');
+  if(revision===null){if(commandLoaded.current===command.id)return refuse('No se pudo consultar la revisión guardada.');commandLoaded.current=command.id;void call('load');return;}
+  commandSent.current=command.id;void runCommand(command);
+ },[command,busy,pending,revision,enabled]);
  if(!enabled)return null;
  return <section className="rounded border border-amber-400 bg-amber-50 p-2 text-sm" aria-label="Persistencia de evaluación"><b>Evaluación guardada · no es operación física</b><p>Revisión: {revision??'no consultada'}. Referencias de línea y abastecimiento sin acreditar.</p>{!isCurrentEvaluationDay(day)&&<p>Seleccione la jornada autorizada para consultar o guardar.</p>}<div className="flex flex-wrap gap-2"><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending} onClick={()=>void call('load')}>{pristine?'Consultar y recuperar':'Consultar revisión'}</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!!pending||!!confirm||revision===null} onClick={()=>void call('save')}>Guardar evaluación</button><button className={button} disabled={!isCurrentEvaluationDay(day)||busy||!pending} onClick={()=>void call('receipt')}>Consultar recibo pendiente</button></div>{auto&&trailers>storedTrailers.current&&revision===null&&!busy&&<p role="alert">Hay registros de tráileres sin guardar. Consulte la revisión y guarde.</p>}{notice&&<p role="status">{notice}</p>}</section>;
 }

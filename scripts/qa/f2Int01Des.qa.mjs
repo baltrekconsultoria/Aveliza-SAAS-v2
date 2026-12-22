@@ -1,0 +1,137 @@
+// AVZ-INT-01: pantallas DES-02B conectadas a los contratos candidatos DES-02A mediante el adaptador local de pruebas.
+import assert from 'node:assert/strict';import {JSDOM} from 'jsdom';import {createServer} from 'vite';import {boardDriver} from './f2T2BoardDriver.mjs';import {createDesServer} from './desLocalServer.mjs';
+Object.assign(process.env,{VITE_F2_TRUCK_CONFIRM:'true',VITE_F2_T2_MASTERS:'true',VITE_F2_DES_ACTIONS:'true',VITE_AUTH_MODE:'supabase',VITE_QA_MODE:'false',VITE_ENABLE_F2_EVAL_PERSISTENCE:'true',VITE_SUPABASE_URL:'https://synthetic.example.invalid',VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic_test'});
+const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});for(const name of ['window','document','navigator','HTMLElement','Element','Node','Event','HTMLInputElement','HTMLSelectElement','sessionStorage'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});globalThis.IS_REACT_ACT_ENVIRONMENT=true;globalThis.requestAnimationFrame=f=>{f();return 1};globalThis.fetch=async()=>{throw Error('unexpected network')};
+const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client');const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});let root,client;
+try{
+ const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;const {SalesWorkspace}=await server.ssrLoadModule('/src/f2Live/SalesWorkspace.tsx');
+ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),actor=id(1),day='2026-12-01',line=id(3),route=id(7),current={user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'};
+ supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
+ const lineData={quantity:5,male_quantity:0,female_quantity:0};
+ const vehicle='t2:'+id(40),driver={id:id(41),name:'Chofer T2 QA'};
+ const des=createDesServer({day,actor,siteId:id(50),drivers:[driver],vehicles:[{id:vehicle,plate:'QA-T2-01',capacity:100}]});
+ const t1=(name,args)=>name==='t1_ro_routes_by_date_v1'?{error:null,data:{items:[{id:route,code:'R-QA',date:args.p_route_date,purchaseCode:'OC-QA',vehicleId:null,vehicleCode:null,plate:null,status:'scheduled',version:2}],limit:20,offset:0,hasMore:false,navigationLimitReached:false}}:name==='t1_ro_route_detail_v1'?{error:null,data:{id:route,code:'R-QA',status:'scheduled',version:2,purchaseCode:'OC-QA',purchaseStatus:null,supplier:'PROV-QA',vehicleId:null,vehicleCode:null,plate:null,trailer:null,commercialVersion:1,syncedCommercialVersion:1,sourceCommercialVersion:1,lines:[{id:id(9),productCode:'S',product:'PRODUCTO-QA',assigned:5,actual:0,density:8}],linesHasMore:false}}:null;
+ const answer=(name,args)=>des.has(name)?des.call(name,args):name==='t1_ro_route_supply_v1'?{status:200,error:null,data:{routeId:route,purchaseOrderId:id(8),routeDate:day,routeStatus:'scheduled',routeVersion:2,destinationId:'9f014d6e-6291-42af-881d-5c583944a275',lines:[{routeLineId:id(9),purchaseOrderItemId:id(10),assignedCrates:0,actualCrates:null}],linesHasMore:false}}:{data:null,error:{code:'unexpected'},status:500};
+ supabase.rpc=(name,args)=>{const direct=t1(name,args);if(direct)return direct;const run=()=>Promise.resolve(answer(name,args));return {abortSignal:run,then:(ok,ko)=>run().then(ok,ko)};};
+ Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:'ZONA-QA',status:'available'}))}}:body.delivery_date?{error:null,data:{source:'sharepoint_date_candidates',delivery_date:day,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:[{header_id:'1',sales_status:'confirmed'}]}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:'1',display_label:'PED-QA',customer_name:'CLIENTE-QA',sales_status:'Confirmado',delivery_date:day,delivery_date_status:'available',lines:[{id:line,product_name:'PRODUCTO-QA',supplier_name:null,bird_type:null,unit:'JABAS',presale_quantity:null,...lineData}]}}}}});
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ let setView;function Host(){const [view,v]=React.useState('weighing');setView=v;return React.createElement(SalesWorkspace,{actor,role:'net09_viewer',view,canPlan:true,onNavigate:v,physicalScale:false,captureAnnulment:true})}
+ const text=()=>document.body.textContent;
+ const buttons=()=>[...document.querySelectorAll('button')];
+ const find=t=>buttons().find(x=>x.textContent.trim()===t)??buttons().find(x=>x.textContent.trim().startsWith(t));
+ const settle=(ms=60)=>act(async()=>{await wait(ms)});
+ const click=async t=>{await act(async()=>{const b=typeof t==='string'?find(t):t;assert.ok(b,'button '+t);assert.ok(!b.disabled,'disabled '+(b.textContent||t));b.click();await wait(20)});await settle()};
+ const by=label=>document.querySelector('[aria-label="'+label+'"]');
+ const setValue=async(el,v)=>act(async()=>{assert.ok(el,'control');const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));await wait(15)});
+ const mount=async()=>{if(root)await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));await act(async()=>root.render(React.createElement(Host)))};
+ const b=boardDriver(act,15);
+ const openDay=async()=>{await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await settle(80)};
+ const save=async()=>{if(find('Consultar revisión')&&/Revisión: no consultada/.test(text()))await click('Consultar revisión');await click('Guardar evaluación');await settle(120)};
+ const desMessage=()=>document.querySelector('[data-f2-des-result]')?.textContent??'';
+ const desState=()=>document.querySelector('[data-f2-des-result]')?.getAttribute('data-f2-des-result');
+ const actions=name=>des.state.calls.filter(c=>c.name===name);
+ const ready=()=>[1,2,3].map(n=>by('Captura balanza '+n)).find(x=>x&&!x.disabled);
+ const capture=async(crates,extra)=>{const toggle=[...document.querySelectorAll('label')].find(l=>l.textContent.includes('Balanzas simuladas')).querySelector('input');if(!toggle.checked)await click(toggle);
+  for(let i=0;i<30&&!ready();i++)await settle(300);
+  await click(ready());await click([...by('Teclado de cantidades').querySelectorAll('button')].find(x=>x.textContent.trim()===String(crates)));await extra?.();await click('AGREGAR A LISTA 1');};
+ const notice=()=>by('Estación de pesaje').querySelector('[role="status"]').textContent;
+
+ const shot=async(name,selectors)=>{const dir=process.env.F2_SHOTS;if(!dir)return;const fs=await import('node:fs');
+  for(const i of document.querySelectorAll('input'))i.setAttribute('value',i.value);for(const i of document.querySelectorAll('select'))for(const o of i.options)o.toggleAttribute('selected',o.value===i.value);
+  fs.writeFileSync(dir+'/'+name+'.html',selectors.map(q=>document.querySelector(q)?.outerHTML??'<p>sin '+q+'</p>').join(''));};
+
+ // 1 · Programación sin chofer: camión T2 del maestro, asignación y confirmación; ningún paso pide chofer.
+ await mount();await openDay();assert.match(text(),/PED-QA/);
+ await setValue(by('Vehículo del maestro'),vehicle);await settle();await b.selectTruck('QA-T2-01');await b.crate('JA');await b.partial('CLIENTE-QA',{'Cant.':3});
+ await settle(500);await b.press(b.text('Confirmar camión'),'confirmar');await b.press(b.text('Sí, confirmar'),'sí');await settle(400);
+ assert.match(text(),/Camión confirmado el/);assert.doesNotMatch(document.querySelector('.f2-live-dispatch').textContent,/Chofer/);
+ assert.equal(des.state.payload.trailerVehicles['QA-T2-01'],vehicle);assert.ok(!JSON.stringify(des.state.payload).includes(driver.id),'la programación no guarda chofer');assert.equal(actions('f2_eval_close_load').length,0);
+ const planId=des.state.payload.plans[0].id;
+
+ // 2 · Pesada parcial (2 de 3) y dos tickets: el cierre sin chofer se rechaza sin perder datos.
+ await act(async()=>setView('weighing'));await settle();
+ await capture(2);assert.match(notice(),/Pesada agregada/);
+ await save();assert.equal(des.state.payload.captures.length,1);
+ const partialState=structuredClone({payload:des.state.payload,revision:des.state.revision,history:des.state.history});
+ assert.equal(by('Chofer de QA-T2-01').options.length,2,'el maestro T2 entrega el chofer disponible');assert.equal(actions('f2_eval_t2_drivers').length,1);
+ await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Cliente recogerá el resto mañana');
+ await click('Cerrar carga definitiva de QA-T2-01');assert.match(text(),/Seleccione el chofer T2/);assert.equal(actions('f2_eval_close_load').length,0);
+ await shot('1-cierre-sin-chofer',['[data-f2-server-close]']);
+ // El servidor también lo rechaza.
+ const direct=des.call('f2_eval_close_load',{p_day:day,p_expected:des.state.revision,p_request:id(90),p_truck:'QA-T2-01',p_driver:null,p_reasons:{}});assert.equal(direct.error.message,'DES_CLOSE_INVALID');
+ assert.equal(des.state.payload.loadClosures,undefined);
+ assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana','el motivo no se pierde');
+
+ // 3 · Exceso: sin fuente, sin motivo y sin disponibilidad se rechaza; con fuente acreditada y motivo se acepta.
+ des.state.sources=[{id:id(60),assignmentId:planId,originRef:'RECEPCION-QA-CORTA',total:0},{id:id(61),assignmentId:planId,originRef:'RECEPCION-QA-OK',total:2}];
+ await capture(2,async()=>{await settle(120);assert.match(document.querySelector('[data-f2-excess]').textContent,/Exceso de 1 jaba/);});
+ assert.match(notice(),/motivo del exceso/);
+ await setValue(by('Motivo del exceso'),'Cliente pidió una jaba más en balanza');await click('AGREGAR A LISTA 1');assert.match(notice(),/Seleccione una fuente/);
+ await shot('2-exceso',['[data-f2-excess]']);
+ await setValue(by('Fuente del exceso'),id(60));await click('AGREGAR A LISTA 1');assert.match(notice(),/tiene 0 jaba\(s\) disponibles/);
+ // La disponibilidad cambia en el servidor entre la consulta y el guardado.
+ await setValue(by('Fuente del exceso'),id(61));des.state.sources[1].used=2;await click('AGREGAR A LISTA 1');assert.match(notice(),/Pesada agregada/);
+ const revisionBefore=des.state.revision;await click('Guardar evaluación');await settle(150);
+ assert.equal(des.state.revision,revisionBefore,'guardado rechazado');assert.match(text(),/no tiene disponibilidad suficiente/);assert.match(text(),/DES_EXCESS_AVAILABILITY_UNVERIFIED/);
+ assert.match(by('Estación de pesaje').textContent,/4/,'las pesadas siguen en pantalla');
+ des.state.sources[1].used=0;await click('Consultar revisión');await settle(100);await save();
+ assert.equal(des.state.revision,revisionBefore+1);const excess=des.state.payload.captures[1];
+ assert.equal(excess.excessReason,'Cliente pidió una jaba más en balanza');assert.equal(excess.excessSourceId,id(61));assert.equal(excess.crates,2);
+ assert.equal(des.call('f2_eval_excess_sources',{p_day:day,p_assignment:planId}).data[1].available,1,'reserva una sola vez');
+
+ // 4 · Ticket: lista guardada, emisión en el servidor, respuesta perdida y repetición sin duplicar.
+ const openBox=[...document.querySelectorAll('[data-f2-open-list] input[type="checkbox"]')];assert.equal(openBox.length,2);
+ await click(openBox[1]);await click('Emitir ticket de CLIENTE-QA con 1 pesada(s)');await save();assert.equal(des.state.payload.lists.length,1);
+ const code=des.state.payload.lists[0].code;await click('Ver ticket '+code);
+ assert.equal(document.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'provisional');
+ await setValue(by('Módulo del ticket '+code),'m9');await click('Emitir ticket en el servidor de '+code);await settle(200);
+ assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_TICKET_MODULE_UNAVAILABLE/);assert.equal(des.state.tickets,0);
+ await setValue(by('Módulo del ticket '+code),'m1');des.state.loseReply.add('f2_eval_emit_ticket');
+ await click('Emitir ticket en el servidor de '+code);await settle(200);
+ assert.equal(desState(),'uncertain');assert.match(desMessage(),/mismo identificador/);assert.equal(des.state.tickets,1);assert.equal(by('Módulo del ticket '+code).value,'M1','lo escrito se conserva');
+ await click('Emitir ticket en el servidor de '+code);await settle(250);
+ assert.equal(desState(),'ok');assert.match(desMessage(),/no se duplicó/);assert.equal(des.state.tickets,1,'idempotente');assert.equal(des.state.payload.issuedTickets.length,1);
+ const sent=actions('f2_eval_emit_ticket');assert.equal(sent.length,3);assert.deepEqual(sent[1].args,sent[2].args,'mismo p_request y p_expected');
+ assert.match(text(),/Ticket emitido por el servidor: QA-M1-1/);assert.equal(find('Emitir ticket en el servidor de '+code),undefined);
+ const sheet=document.querySelector('[data-f2-ticket]');assert.equal(sheet.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'servidor');assert.equal(sheet.querySelector('[data-f2-correlative]').textContent,'1');assert.match(sheet.textContent,/QA-M1-1/);
+ assert.equal(document.querySelectorAll('[data-f2-print]').length,1,'impresión individual');
+
+ await shot('3-ticket-servidor',['[data-f2-ticket]']);
+ // 5 · Cierre con chofer válido; el servidor rechaza primero por chofer no disponible y nada se pierde.
+ await setValue(by('Chofer de QA-T2-01'),driver.id);
+ des.state.sources[1].total=2;driver.available=false;await click('Cerrar carga definitiva de QA-T2-01');await settle(200);
+ assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_DRIVER_UNAVAILABLE/);assert.equal(by('Chofer de QA-T2-01').value,driver.id);assert.equal(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01').value,'Cliente recogerá el resto mañana');assert.equal(des.state.payload.loadClosures,undefined);
+ await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Jaba adicional pedida en balanza');
+ driver.available=true;await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
+ assert.equal(desState(),'ok',desMessage());const closure=des.state.payload.loadClosures[0];
+ assert.equal(closure.association.driverId,driver.id);assert.equal(closure.association.plate,'QA-T2-01');assert.deepEqual([closure.lines[0].assigned,closure.lines[0].loaded,closure.lines[0].difference,closure.lines[0].pending],[3,4,1,0]);assert.equal(closure.lines[0].reason,'Jaba adicional pedida en balanza');
+ assert.match(text(),/Hoja de carga provisional EVAL-/);assert.equal(document.querySelector('[data-f2-server-close]'),null);
+
+ // 6 · Autorización de salida: rechazada sin habilitación, registrada con ella.
+ des.state.exitAllowed=false;await click('Autorizar salida de QA-T2-01');await settle(200);
+ assert.equal(desState(),'rejected');assert.match(desMessage(),/DES_EXIT_DENIED/);assert.match(text(),/QA-M1-1(?!\d)/,'una denegación de salida no borra la sesión');
+ des.state.exitAllowed=true;await click('Autorizar salida de QA-T2-01');await settle(250);
+ assert.equal(desState(),'ok',desMessage());assert.equal(des.state.payload.exitAuthorizations.length,1);assert.ok(document.querySelector('[data-f2-exit-authorized="QA-T2-01"]'));
+
+ assert.equal(find('Preparar autorización (simulación)'),undefined,'en modo servidor no hay simulación');document.querySelector('[data-f2-departure]').setAttribute('open','');
+ await shot('4-salida-autorizada',['[data-f2-departure]']);
+ // 7 · Recarga: cierre, motivo, ticket, autorización, chofer y exceso se recuperan del estado persistido simulado.
+ const persisted=JSON.stringify(des.state.payload);
+ await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
+ assert.match(text(),/Hoja de carga provisional EVAL-/);assert.match(text(),/Salida autorizada/);assert.match(text(),/Ticket emitido por el servidor: QA-M1-1/);
+ assert.match(document.querySelector('[data-f2-departure]').textContent,/Chofer T2 QA/);assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba adicional pedida en balanza');
+ await click('Ver ticket '+code);assert.match(document.querySelector('[data-f2-ticket]').textContent,/QA-M1-1/);
+ assert.equal(JSON.stringify(des.state.payload),persisted,'recargar no escribe');
+ assert.ok(des.state.calls.every(c=>!/t1_/.test(c.name)));
+ // 8 · Faltante: cierre con 2 de 3, pendiente 1 y motivo, recuperados tras recargar.
+ Object.assign(des.state,structuredClone(partialState));des.state.requests.clear();sessionStorage.clear();
+ await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(200);
+ await setValue(by('Chofer de QA-T2-01'),driver.id);await click('Cerrar carga definitiva de QA-T2-01');assert.match(text(),/Indique el motivo de 1 diferencia/);
+ assert.match(document.querySelector('[data-f2-server-close]').textContent,/asignadas 3 · cargadas 2 · 1 pendientes/);
+ await setValue(by('Motivo de cierre de CLIENTE-QA · PED-QA en QA-T2-01'),'Jaba no despachada por el cliente');await click('Cerrar carga definitiva de QA-T2-01');await settle(250);
+ assert.equal(desState(),'ok',desMessage());const short=des.state.payload.loadClosures[0].lines[0];assert.deepEqual([short.difference,short.pending],[-1,1]);
+ assert.equal(des.state.payload.plans[0].crates,3,'la cantidad asignada no se reescribe');
+ await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
+ assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba no despachada por el cliente');assert.match(document.querySelector('[data-f2-departure]').textContent,/pendiente/i);
+ console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept');
+}finally{if(root)await act(async()=>root.unmount());await client?.removeAllChannels?.();await server.close();setTimeout(()=>process.exit(process.exitCode??0),200);}

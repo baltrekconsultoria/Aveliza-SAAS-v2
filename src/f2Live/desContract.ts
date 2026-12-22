@@ -1,0 +1,59 @@
+/**
+ * AVZ-INT-01 · contratos candidatos DES-02A (docs/AVZ-DES-02A-contrato.md, `005e999`).
+ * Los RPC no están instalados ni certificados: todo queda detrás de `VITE_F2_DES_ACTIONS`, apagado por defecto.
+ */
+export const desActionsEnabled=()=>import.meta.env.VITE_F2_DES_ACTIONS==='true'&&import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true'&&import.meta.env.VITE_F2_T2_MASTERS==='true';
+
+export type DesRpc='f2_eval_close_load'|'f2_eval_emit_ticket'|'f2_eval_authorize_departure';
+/** `args` son los parámetros propios del RPC; `p_day`, `p_expected` y `p_request` los pone el canal de persistencia. */
+export type DesCommand={id:number;rpc:DesRpc;args:Record<string,unknown>};
+export type DesResult={id:number;rpc:DesRpc;state:'ok'|'rejected'|'uncertain';message:string};
+export type ExcessSource={id:string;originRef:string;originId:string|null;available:number;version:number};
+
+const success:Record<DesRpc,string>={f2_eval_close_load:'Carga cerrada en el servidor.',f2_eval_emit_ticket:'Ticket emitido por el servidor.',f2_eval_authorize_departure:'Salida autorizada en el servidor.'};
+export const desSuccess=(rpc:DesRpc,replayed:boolean)=>success[rpc]+(replayed?' (ya estaba registrada; no se duplicó)':'');
+
+const reasons:Record<string,string>={
+ EVAL_REVISION_CONFLICT:'La revisión cambió en el servidor. Consulte o recupere la última versión antes de repetir.',
+ DES_CLOSE_DENIED:'Su usuario no puede cerrar cargas en esta jornada y sede.',
+ DES_CLOSE_INVALID:'Cierre incompleto: revise camión y chofer.',
+ DES_CLOSE_NOT_CONFIRMED:'El camión no tiene una confirmación previa guardada.',
+ DES_ALREADY_CLOSED:'La carga de este camión ya está cerrada.',
+ DES_VEHICLE_REQUIRED:'El camión no tiene un vehículo T2 asociado.',
+ DES_VEHICLE_UNAVAILABLE:'El vehículo T2 no está activo o disponible en la sede.',
+ DES_DRIVER_UNAVAILABLE:'El chofer T2 no está activo o disponible en la sede.',
+ DES_CAPTURE_REQUIRED:'El camión no tiene pesadas vigentes.',
+ DES_DIFFERENCE_REASON_REQUIRED:'Falta el motivo de al menos una diferencia entre lo asignado y lo cargado.',
+ DES_REASONS_INVALID:'Los motivos de diferencia no son válidos.',
+ DES_CLOSE_REQUEST_CONFLICT:'La solicitud de cierre se reutilizó con otros datos.',
+ DES_ACTION_DENIED:'Su usuario no puede emitir tickets en esta jornada y sede.',
+ DES_ACTION_INVALID:'Solicitud incompleta: revise la lista y el módulo.',
+ DES_TICKET_LIST_UNKNOWN:'La lista no está guardada en la revisión vigente.',
+ DES_TICKET_ALREADY_ISSUED:'Esta lista ya tiene ticket emitido.',
+ DES_TICKET_CAPTURE_INVALID:'La lista contiene pesadas anuladas o de un camión sin confirmar.',
+ DES_TICKET_CAPTURE_UNRECOGNIZED:'Una pesada de la lista no tiene confirmación reconocida anterior.',
+ DES_TICKET_MIXED_LOADS:'La lista mezcla pesadas de varios camiones: emita un ticket por carga.',
+ DES_TICKET_SITE_CODE_MISMATCH:'El código de sede del módulo no coincide con el maestro.',
+ DES_ACTION_DUPLICATE:'El registro ya existe.',
+ DES_TICKET_MODULE_UNAVAILABLE:'El módulo no está configurado o habilitado para la sede.',
+ DES_TICKET_SOURCE_CONFLICT:'La lista ya tiene número en otro módulo.',
+ DES_TICKET_REQUEST_CONFLICT:'La solicitud de ticket se reutilizó con otros datos.',
+ DES_TICKET_INVALID:'Solicitud de ticket no válida.',
+ DES_EXCESS_DENIED:'Sin autorización para consultar fuentes adicionales.',
+ DES_ACTION_REQUEST_CONFLICT:'La solicitud se reutilizó con otros datos.',
+ DES_EXIT_DENIED:'Su usuario no tiene habilitación vigente para autorizar salidas.',
+ DES_EXIT_CLOSURE_REQUIRED:'La salida exige la carga cerrada con chofer T2 en esta sede.',
+ DES_EXIT_ALREADY_AUTHORIZED:'La salida de este camión ya está autorizada.',
+};
+/** El código del servidor se muestra siempre: si no está en la lista, no se interpreta. */
+export const desRejection=(code:string)=>(reasons[code]??'El servidor rechazó la acción.')+(code?' ['+code+']':'');
+
+/** Rechazos del guardado de evaluación propios de DES-02A. */
+export const desSaveRejection:Record<string,string>={
+ DES_EXCESS_AVAILABILITY_UNVERIFIED:'No se guardó: la fuente del exceso no tiene disponibilidad suficiente. Sus pesadas siguen en pantalla; anule la pesada en exceso o elija otra fuente. [DES_EXCESS_AVAILABILITY_UNVERIFIED]',
+ DES_EXCESS_REASON_INVALID:'No se guardó: el motivo del exceso no es válido. [DES_EXCESS_REASON_INVALID]',
+ DES_UNITS_SOURCE_REQUIRED:'No se guardó: falta la procedencia de las aves de una pesada. [DES_UNITS_SOURCE_REQUIRED]',
+ DES_CLOSE_RPC_REQUIRED:'No se guardó: el cierre de carga solo lo registra el servidor. [DES_CLOSE_RPC_REQUIRED]',
+ DES_ACTION_RPC_REQUIRED:'No se guardó: tickets y autorizaciones solo los registra el servidor. [DES_ACTION_RPC_REQUIRED]',
+ DES_ACTION_IMMUTABLE:'No se guardó: un ticket o autorización emitidos no se pueden modificar. [DES_ACTION_IMMUTABLE]',
+};

@@ -19,12 +19,5 @@ export function t2Identity(trailer:string,truckVehicles:Readonly<Record<string,s
  return {vehicleId:vehicle?.id??null,plate:vehicle?.plate??null,driver:driver?.name??null};
 }
 
-/**
- * Adaptador de lectura de choferes T2. El contrato de Codex todavía no expone una lectura de `f2_drivers`:
- * hasta entonces la lista es vacía y la pantalla indica que el dato está pendiente. No se inventan choferes.
- */
-export function useT2Drivers():readonly T2Driver[]{return NO_T2_DRIVERS;}
-const NO_T2_DRIVERS:readonly T2Driver[]=[];
-
 /** Identificador de ticket entregado por el servidor (sede · módulo · correlativo). El frontend no lo genera. */
-export type TicketIdentifier={site:string;module:string;correlative:string};
+export type TicketIdentifier={site:string;module:string;correlative:string;full?:string};

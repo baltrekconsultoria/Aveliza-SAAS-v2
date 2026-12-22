@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {ScaleReading} from '../features/warehouseT2/types';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
@@ -9,10 +9,11 @@ import {describeMix,effectiveAdjustments,shortProduct,type LoadAdjustment} from 
 
 /** One-screen weighing position, laid out like the client's current station. It only drives the existing capture, annulment and list logic. */
 export type BoardPlan={id:string;customer:string;order:string;product:string;crates:number;male:number|null;female:number|null;crate:string;trailer:string};
+import type {ExcessSource} from './desContract';
 export type BoardExtra={crate:string;bird?:string;units?:number;unitsSource?:'registered'|'calculated'|'unknown';excessReason?:string;excessSourceId?:string;excessSourceOriginId?:string|null};
 type Capture=EvaluationCapture&{bird?:string;units?:number};
 type Props={day:string;plans:readonly BoardPlan[];captures:readonly EvaluationCapture[];annulled:ReadonlySet<string>;listed:ReadonlySet<string>;lists:readonly DispatchList[];
- readings:readonly ScaleReading[];simulatorOn:boolean;onToggleSimulator:()=>void;onCapture:(planId:string,reading:ScaleReading,crates:number,tare:number,extra:BoardExtra)=>string|null;
+ readings:readonly ScaleReading[];simulatorOn:boolean;onToggleSimulator:()=>void;excessSources?:(assignmentId:string)=>Promise<ExcessSource[]>;onCapture:(planId:string,reading:ScaleReading,crates:number,tare:number,extra:BoardExtra)=>string|null;
  canAnnul:boolean;onAnnul:(captureId:string,reason:string)=>void;onCloseList:(list:DispatchList)=>void;supply:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];
  origins:readonly {id:string;label:string;rowId:string}[];originId:string;onOrigin:(id:string)=>void;selectedPlan:string|null;onSelectPlan:(id:string)=>void;onExit:()=>void;ranges:WeightRanges};
 
@@ -26,6 +27,7 @@ const th='border border-zinc-300 px-0.5 font-semibold';
 const td='border border-zinc-200 px-0.5';
 const kg=(n:number)=>n.toFixed(1);
 export function WeighingBoard(p:Props){
+ const [excessReason,setExcessReason]=useState(''),[excessSource,setExcessSource]=useState(''),[sources,setSources]=useState<{key:string;rows:ExcessSource[];error:string}>({key:'',rows:[],error:''});
  const [quantity,setQuantity]=useState(0),[adding,setAdding]=useState(false),[crate,setCrate]=useState('');
  const [bird,setBird]=useState(''),[units,setUnits]=useState<string|null>(null),[unitsRegistered,setUnitsRegistered]=useState(false),[pending,setPending]=useState<ScaleReading|null>(null),[moreCrates,setMoreCrates]=useState(false);
  const [slot,setSlot]=useState(0),[chosen,setChosen]=useState<Record<number,string>>({}),[panel,setPanel]=useState<''|'clients'|'records'|'ranges'>(''),[tab,setTab]=useState<'providers'|'modules'>('providers');
@@ -40,6 +42,12 @@ export function WeighingBoard(p:Props){
  const perCrate=bird?Number(bird.slice(1)):0;
  const unitCount=units!==null?Number(units):perCrate*quantity;
  const alert=plan&&pending&&quantity&&tare!==undefined?weightAlert(p.ranges,shortProduct(plan.product),pending.weightKg-quantity*tare,unitCount):null;
+ // Exceso sobre la asignación: exige motivo y una fuente acreditada por el servidor (`f2_eval_excess_sources`).
+ const weighed=plan?all.filter(c=>c.assignmentId===plan.id&&!p.annulled.has(c.id)).reduce((n,c)=>n+c.crates,0):0,over=plan?Math.max(0,weighed+quantity-plan.crates):0,excessKey=over>0&&plan&&p.excessSources?plan.id+'|'+p.captures.length:'';
+ useEffect(()=>{if(!excessKey||!plan||!p.excessSources)return;let live=true;
+  p.excessSources(plan.id).then(rows=>{if(live)setSources({key:excessKey,rows,error:''});},(error:unknown)=>{if(live)setSources({key:excessKey,rows:[],error:error instanceof Error?error.message:'No se pudieron consultar las fuentes.'});});
+  return()=>{live=false;};},[excessKey]);
+ const excessRows=sources.key===excessKey?sources.rows:[],source=excessRows.find(s=>s.id===excessSource);
  function select(i:number){setSlot(i);setRow('');setAnnulling(false);const next=slotPlan(i);setCrate('');if(next&&next.id!==p.selectedPlan)p.onSelectPlan(next.id);}
  function press(n:number){setQuantity(q=>adding?q+n:n);setAdding(false);setUnits(null);setUnitsRegistered(false);}
  function add(i:number){
@@ -51,10 +59,16 @@ export function WeighingBoard(p:Props){
   if(t===undefined||!Number.isFinite(t)){setNotice('El tipo de jaba no tiene tara registrada.');return;}
   if(bird.startsWith('M')&&target.male===0||bird.startsWith('H')&&target.female===0){setNotice('El ave '+bird+' no corresponde al sexo de esta asignación.');return;}
   setSlot(i);
-  const error=p.onCapture(target.id,pending,quantity,t,{crate:type,...(bird?{bird}:{}),...(unitCount>0?{units:unitCount,unitsSource:unitsRegistered?'registered':'calculated'}:{})});
+  const exceeds=i===slot&&over>0;
+  if(exceeds&&p.excessSources){
+   if(!excessReason.trim()){setNotice('Indique el motivo del exceso de '+over+' jaba(s).');return;}
+   if(!source){setNotice('Seleccione una fuente adicional acreditada.');return;}
+   if(source.available<over){setNotice('La fuente '+source.originRef+' tiene '+source.available+' jaba(s) disponibles; el exceso es de '+over+'.');return;}
+  }
+  const error=p.onCapture(target.id,pending,quantity,t,{crate:type,...(bird?{bird}:{}),...(unitCount>0?{units:unitCount,unitsSource:unitsRegistered?'registered':'calculated'}:{}),...(exceeds&&source?{excessReason:excessReason.trim(),excessSourceId:source.id,excessSourceOriginId:source.originId}:{})});
   if(error){setNotice(error);if(target.id!==p.selectedPlan)p.onSelectPlan(target.id);return;}
   const warning=weightAlert(p.ranges,shortProduct(target.product),pending.weightKg-quantity*t,unitCount);
-  setPending(null);setQuantity(0);setUnits(null);setUnitsRegistered(false);setNotice('Pesada agregada a la lista '+(i+1)+'. Use «Guardar evaluación» para conservarla.'+(warning?' '+warning+'.':''));
+  setPending(null);setQuantity(0);setUnits(null);setUnitsRegistered(false);setExcessReason('');setExcessSource('');setNotice('Pesada agregada a la lista '+(i+1)+'. Use «Guardar evaluación» para conservarla.'+(warning?' '+warning+'.':''));
  }
  function close(){
   if(!plan){setNotice('La lista seleccionada no tiene cliente.');return;}
@@ -72,6 +86,7 @@ export function WeighingBoard(p:Props){
    <div className="space-y-1 bg-white p-1">
     <div className="grid grid-cols-3 gap-1">{[1,2,3].map(n=>{const id='BAL-0'+n,r=p.readings.find(x=>x.scaleId===id),ready=!!r&&r.online&&r.stable,held=pending?.scaleId===id;return <fieldset key={id} className={'rounded border p-1 '+(held?'border-blue-700 bg-blue-50':'border-zinc-300')}><legend className="text-xs">Balanza {n}</legend><output aria-label={'Peso balanza '+n} className="block rounded border border-zinc-300 bg-zinc-50 px-1 text-right text-2xl font-bold">{held?kg(pending!.weightKg):r&&r.online?kg(r.weightKg):'—'}</output><p className="h-4 text-[10px]">{!p.simulatorOn?'desactivada':held?'peso capturado':!r?.online?'sin conexión':r.stable?'estable':'inestable'}</p><button type="button" aria-label={'Captura balanza '+n} className={small+' w-full'} disabled={!ready} onClick={()=>{setPending(r!);setNotice('Peso '+kg(r!.weightKg)+' kg capturado; agréguelo a una lista.');}}>Captura</button></fieldset>;})}</div>
     <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-300 px-1 text-xs"><span>CANTIDAD <b aria-label="Cantidad" className="text-xl">{quantity}</b></span><span>TIPO <b className="text-xl">{code||'—'}</b></span><span>PESO <b className="text-xl">{tare===undefined||!Number.isFinite(tare)?'—':tare}</b></span><label>UNID <input aria-label="Unidades" inputMode="numeric" className="w-14 rounded border border-zinc-400 text-center text-base" value={units??(unitCount||'')} onChange={e=>{setUnits(e.target.value.replace(/\D/g,'').slice(0,5));setUnitsRegistered(true);}}/></label><button type="button" className={small} aria-expanded={panel==='ranges'} onClick={()=>setPanel(panel==='ranges'?'':'ranges')}>Rangos kg/ave</button>{alert&&<span role="alert" className="font-bold text-amber-800">{alert}</span>}</div>
+    {over>0&&plan&&<div data-f2-excess className="space-y-1 rounded border border-amber-500 bg-amber-50 p-1 text-xs"><b>Exceso de {over} jaba(s) sobre lo asignado</b>{p.excessSources?<><label className="block">Motivo del exceso<input aria-label="Motivo del exceso" maxLength={500} className="block min-h-9 w-full rounded border border-zinc-400 px-1" value={excessReason} onChange={e=>setExcessReason(e.target.value)}/></label><label className="block">Fuente adicional<select aria-label="Fuente del exceso" className="block min-h-9 w-full rounded border border-zinc-400" value={excessSource} onChange={e=>setExcessSource(e.target.value)}><option value="">{sources.key!==excessKey?'Consultando…':excessRows.length?'Seleccione':'Sin fuentes acreditadas'}</option>{excessRows.map(s=><option key={s.id} value={s.id}>{s.originRef} · disponibles {s.available}</option>)}</select></label>{sources.key===excessKey&&sources.error&&<p role="alert" className="font-bold text-red-800">{sources.error}</p>}</>:<p>La captura en exceso requiere una fuente acreditada por el servidor, todavía no habilitada.</p>}</div>}
     <div className="grid grid-cols-2 gap-1 text-xs"><label>PRODUCTO <output className="block truncate rounded border border-zinc-300 px-1">{plan?shortProduct(plan.product):'—'}</output></label><label>ORIGEN <select aria-label="Origen de la pesada" className="block min-h-9 w-full rounded border border-zinc-400" value={p.originId||(p.origins.length===1?p.origins[0].id:'')} onChange={e=>p.onOrigin(e.target.value)}><option value="">{p.origins.length?'Seleccione':'Sin origen vinculado'}</option>{p.origins.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label></div>
     <div className="grid grid-cols-4 gap-1">{crateButtons.map(c=>{const known=warehouseT2QaCrateTypes.some(x=>x.code===c);return <button key={c} type="button" aria-label={'Jaba '+c} title={known?undefined:'Sin tara registrada'} disabled={!known} aria-pressed={code===c} className={key+(code===c?' bg-sky-200':'')} onClick={()=>setCrate(c)}>{c}</button>;})}<button type="button" aria-label="Más tipos de jaba" aria-expanded={moreCrates} className={key} onClick={()=>setMoreCrates(x=>!x)}>+</button>{moreCrates&&selectableCrateTypes.filter(x=>x.code!==WAREHOUSE_T2_QA_NO_CRATE_CODE&&!(crateButtons as readonly string[]).includes(x.code)).map(x=><button key={x.code} type="button" aria-label={'Jaba '+x.code} className={key+(code===x.code?' bg-sky-200':'')} onClick={()=>{setCrate(x.code);setMoreCrates(false);}}>{x.code}</button>)}</div>
    </div>

@@ -2,7 +2,7 @@
 
 Estado: **NO-GO**. No instala ni autoriza intervención. Los hashes corresponden a los bytes de los blobs Git, no a archivos del worktree convertidos por Windows.
 
-Árbol SQL probado: `f90d08c3ae4d707d30cc55828a0df1b4cd4c3b84`. Frontend de Claude examinado: `7a097d2c35ac21e84bf1031e2c73b2c4867b6dcf`. Son dos checkpoints distintos: todavía no existe aquí un SHA integrado único que contenga ambos y estos últimos contratos. Claude debe integrarlos y regenerar/verificar este manifiesto contra el SHA integrado antes de cualquier instalación.
+Árbol SQL probado: `38561471dbfae2de5e73a4a56c6e903785f04d2d`. Frontend de Claude examinado: `7a097d2c35ac21e84bf1031e2c73b2c4867b6dcf`. Son dos checkpoints distintos: todavía no existe aquí un SHA integrado único que contenga ambos y estos últimos contratos. Claude debe integrarlos y regenerar/verificar este manifiesto contra el SHA integrado antes de cualquier instalación.
 
 El orden de la tabla es el orden propuesto de instalación; revertir en orden inverso sin forzar guardas ni borrar historia. `20261222200000` es requisito funcional confirmado, no una activación autorizada.
 
@@ -21,7 +21,7 @@ El orden de la tabla es el orden propuesto de instalación; revertir en orden in
 | 20261222190000_f2_des_synthetic_ordinary | afb7c0dd543e4ad1f60907d28cdd8df660a9a16ed62a92538c568f37e7cc681d | 9a48e0d095858baf27fec968f4868b572db3b8d88c282a17d7ffd0b5bb9b9c7d |
 | 20261222200000_f2_des_ticket_coverage_proposal | 57b492b1666e213093f169d489024c5c527c6fae5779141477b7d67c892733c6 | 7c971e43dedf4278de6ed6c13dcf6039d73c8831944290d6fa55981e901d296f |
 | 20261222210000_f2_des_synthetic_bindings_read | 8f037d11811c224ac6c78406be0ccbb846df060e3ed3a0e1005ce40d5b4bf3c2 | cd187cfbaa44cabd6ae6bbd19ad6de13e28e873b5257025f9e89662075c6510a |
-| 20261222220000_f2_des_closed_ticket_lists | 9b2b50d80c95554a3a5395fd55e779d530e717707f4e67807836924673c983c0 | 53bab6559e39a260fe24fb48d7987db7dba60aa7c82ea13802902bb76866e18e |
+| 20261222220000_f2_des_closed_ticket_lists | aa1d830088511c5e908bc6fd0338bc78d02bb9cb517b47a38e25dff88c5f1d9c | 53bab6559e39a260fe24fb48d7987db7dba60aa7c82ea13802902bb76866e18e |
 | 20261222230000_f2_des_ticket_source_guard | 7ecd3cceb0b00c91be988e287b029fff913407e710186f9beddf1a1147e7bf36 | aa99a7c97135fc6c1267319b86243f4bb5b35487aa35005e73dc2f9e475f4a4f |
 
 La discrepancia reportada por Claude corresponde a `20261222190000_f2_des_synthetic_ordinary.rollback.sql`: el blob en `93eec3d` y en `7a097d2` es idéntico (`c39f288cd77796046283e8b909c072cf2a9f6e516f9ae2fb965fe1b0da443255`). La copia mutable exacta observada entonces ya no está disponible para reconstruir su diferencia. En los demás archivos se observaron conversiones CRLF/LF que alteran SHA-256 sin alterar el SQL. En el árbol SQL de este manifiesto el rollback cambió deliberadamente para proteger las dependencias nuevas; el valor de la tabla es el que corresponde a este candidato, no el blob anterior.

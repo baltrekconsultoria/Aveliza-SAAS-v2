@@ -5,7 +5,7 @@
 // --installed: only what the hosted project runs today plus the conflict-status candidate.
 // --serve: keeps the stack up with the application screens (see desStack/serve.mjs); DES_DEMO_MINUTES limits it.
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -118,13 +118,201 @@ function schema(){
 
 async function services(){
  const admin=sign({role:'service_role',aud:'authenticated',exp:Math.floor(Date.now()/1000)+600});
- for(const n of [2,3,5]){const r=await http(`${authUrl}/admin/users`,{token:admin,body:{id:uid(n),email:email(n),password:userPassword,email_confirm:true}});assert.equal(r.status,200,JSON.stringify(r.data));}
+ for(const n of (process.argv.includes('--rut-identity')?[1,2,3,5]:[2,3,5])){const r=await http(`${authUrl}/admin/users`,{token:admin,body:{id:uid(n),email:email(n),password:userPassword,email_confirm:true}});assert.equal(r.status,200,JSON.stringify(r.data));}
  docker(['run','-d','--rm','--name',rest,'--network',net,'-p','127.0.0.1::3000','-e',`PGRST_DB_URI=postgres://authenticator:${password}@${db}:5432/postgres`,
   '-e','PGRST_DB_SCHEMAS=public','-e','PGRST_DB_ANON_ROLE=anon','-e',`PGRST_JWT_SECRET=${secret}`,'-e','PGRST_JWT_AUD=authenticated',images.rest]);
  restUrl=`http://127.0.0.1:${port(rest,3000)}`;
  await until('rest',async()=>(await rpc('f2_eval_session_load',{p_day:day})).status<500);
 }
 
+async function rutIdentity(){
+ psql(`${read('supabase/candidates/20261223000000_f2_rut_driver_links.sql')}\nnotify pgrst,'reload schema';`, 'postgres');
+ await sleep(1000);
+ const admin=await login(1),driver=await login(2),outsider=await login(3);
+ const endpoint=`${restUrl}/f2_rut_driver_links`;
+ const create=token=>http(endpoint,{body:{profile_id:uid(2),driver_id:DRIVER},token});
+ let r=await create(outsider);assert.ok(r.status>=400,JSON.stringify(r));
+ r=await create(admin);assert.equal(r.status,201,JSON.stringify(r));
+ r=await create(admin);assert.equal(r.status,409,JSON.stringify(r));
+ r=await http(endpoint,{method:'GET',token:driver});assert.equal(r.status,200);assert.deepEqual(r.data,[]);
+ r=await http(endpoint,{method:'GET',token:admin});assert.equal(r.data.length,1);assert.equal(r.data[0].created_by,uid(1));
+ r=await http(`${endpoint}?profile_id=eq.${uid(2)}`,{method:'PATCH',body:{revoked_at:new Date().toISOString(),revoked_by:uid(1)},token:admin});assert.equal(r.status,204,JSON.stringify(r));
+ const concurrent=await Promise.all([create(admin),create(admin)]);
+ assert.deepEqual(concurrent.map(x=>x.status).sort(),[201,409]);
+ r=await http(endpoint,{method:'GET',token:admin});assert.equal(r.data.length,2);assert.ok(r.data.some(x=>x.revoked_at));
+ step('T2 driver link: administrator only, one active link, revocation preserves history');
+ psql(`${read('supabase/candidates/20261223010000_f2_rut_route.preliminary.sql')}\nnotify pgrst,'reload schema';`,'postgres');
+ psql(read('supabase/candidates/20261223020000_f2_rut_order_stops.sql')+"\nnotify pgrst,'reload schema';",'postgres');
+ psql(read('supabase/candidates/20261223030000_f2_rut_photos.sql')+"\nnotify pgrst,'reload schema';",'postgres');
+ psql(read('supabase/candidates/20261223040000_f2_rut_delivery.partial.sql')+"\nnotify pgrst,'reload schema';",'postgres');
+ psql(read('supabase/candidates/20261223050000_f2_rut_closure.partial.sql')+"\nnotify pgrst,'reload schema';",'postgres');
+ psql(read('supabase/candidates/20261223060000_f2_rut_cancellation.closed.sql'),'postgres');
+ assert.equal(psql(`select (case when has_table_privilege('authenticated','f2_eval_private.rut_cancellation_links','INSERT') then '1' else '0' end)||':'||(case when has_table_privilege('service_role','f2_eval_private.rut_cancellation_links','INSERT') then '1' else '0' end);`),'0:0');
+ const c=(code,id)=>({code,trailer:code,association:{driverId:id,vehicleId:'t2:'+TRUCK,siteId:SITE,plate:'QA-T2'},captureIds:[code],lines:[{orderId:'o',lineId:code,assigned:3,loaded:3}]});
+ const payload={loadClosures:[c('A',DRIVER),c('B','91000000-0000-4000-8000-000000000002'),c('C',DRIVER)],exitAuthorizations:[{closureCode:'A',trailer:'A',siteId:SITE},{closureCode:'B',trailer:'B',siteId:SITE}],captures:[{id:'A',orderId:'o',lineId:'A',crates:3,net:30,units:12,unitsSource:'registered',customer:'QA',productCode:'PRODUCT-QA',originId:'origin-qa',priceCategory:'QA-CAT'},{id:'B',orderId:'o',lineId:'B',crates:2}],issuedTickets:[{trailer:'A',captureIds:['A'],identifier:'allowed'},{trailer:'A',captureIds:['A','B'],identifier:'mixed'}],plans:[]};
+ const concurrentRoute=c('E',DRIVER);concurrentRoute.lines=[{orderId:'e',lineId:'E',assigned:1,loaded:1}];payload.loadClosures.push(concurrentRoute);payload.exitAuthorizations.push({closureCode:'E',trailer:'E',siteId:SITE});
+ payload.captures.push({id:'E',orderId:'e',lineId:'E',crates:1,net:9,customer:'QA'});
+ payload.exitAuthorizations.push({closureCode:'C',trailer:'C',siteId:'5a000000-0000-4000-8000-000000000002'});
+ const legacy=c('D',DRIVER);legacy.association.vehicleId='t1:legacy';payload.loadClosures.push(legacy);payload.exitAuthorizations.push({closureCode:'D',trailer:'D',siteId:SITE});
+ payload.loadClosures[0].captureIds.push('A2','A3','A4','A5','A6');
+ payload.loadClosures[0].lines.push({orderId:'p',lineId:'R',assigned:3,loaded:3},{orderId:'z',lineId:'Z',assigned:1,loaded:1},{orderId:'y',lineId:'Y',assigned:1,loaded:1},{orderId:'x',lineId:'X',assigned:1,loaded:1});
+ payload.captures.push({id:'A2',orderId:'p',lineId:'R',crates:2,net:20,customer:'QA',productCode:'PRODUCT-QA',originId:'origin-qa',priceCategory:'QA-CAT'});
+ payload.captures.push({id:'A3',orderId:'p',lineId:'R',crates:1,net:10,units:4,unitsSource:'registered',customer:'QA',productCode:'PRODUCT-QA',originId:'origin-qa',priceCategory:'QA-CAT'});
+ payload.captures.push({id:'A4',orderId:'z',lineId:'Z',crates:1,net:8,customer:'QA'});
+ payload.captures.push({id:'A5',orderId:'y',lineId:'Y',crates:1,net:8,customer:'QA'});
+ payload.captures.push({id:'A6',orderId:'x',lineId:'X',crates:1,net:8,customer:'QA'});
+ psql(`set session_replication_role=replica;insert into f2_eval_private.session_current(actor,day,revision,payload) values('${uid(2)}','${day}',1,$qa$${JSON.stringify(payload)}$qa$::jsonb);reset session_replication_role;`);
+ psql(`insert into f2_eval_private.des_excess_sources(id,owner,day,site_id,assignment_id,origin_ref,bucket_id,receipt_key,product_ref) values('${SOURCE}','${uid(2)}','${day}','${SITE}','qa','QA:source','${BUCKET}','eval-receipt','PRODUCT-QA');
+ insert into f2_eval_private.des_synthetic_consumptions(owner,day,capture_id,source_id,bucket_id,receipt_key,quantity,kind,closure_code) values
+ ('${uid(2)}','${day}','A','${SOURCE}','${BUCKET}','eval-receipt',3,'ordinary','A'),
+ ('${uid(2)}','${day}','A2','${SOURCE}','${BUCKET}','eval-receipt',2,'ordinary','A'),
+ ('${uid(2)}','${day}','A3','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
+ ('${uid(2)}','${day}','A4','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
+ ('${uid(2)}','${day}','A5','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
+ ('${uid(2)}','${day}','A6','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
+ ('${uid(2)}','${day}','E','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','E');`);
+ await sleep(1000);
+ const route=await ok(rpc('f2_rut_route',{p_day:day},driver));
+ assert.equal(route.integrationReady,false);assert.equal(route.routes.length,2);assert.equal(route.routes[0].routeId,'A');assert.deepEqual(route.routes[0].captures.map(x=>x.id),['A','A2','A3','A4','A5','A6']);assert.deepEqual(route.routes[0].tickets.map(x=>x.identifier),['allowed']);assert.equal(route.routes[0].stops[0].stopId,'order:o');assert.deepEqual(route.routes[0].stops[0].products[0].loaded,{crates:3,kg:30,birds:12});
+ const photoArgs={p_day:day,p_route:'A',p_operation:randomUUID(),p_photo:{id:'foto-1',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:00:00Z'},p_base64:'/9j/AQ=='};
+ await refused(rpc('f2_rut_photo',{...photoArgs,p_operation:randomUUID(),p_base64:'AQIDBA=='},driver),'RUT_PHOTO_INVALID');
+ assert.equal((await rpc('f2_rut_photo',{...photoArgs,p_operation:randomUUID(),p_photo:{...photoArgs.p_photo,mime:'image/unknown'}},driver)).status,503);
+ assert.equal((await ok(rpc('f2_rut_photo',photoArgs,driver))).status,'stored');
+ assert.equal((await ok(rpc('f2_rut_photo',photoArgs,driver))).status,'duplicate');
+ const concurrentPhoto={...photoArgs,p_operation:randomUUID()};
+ const photoReplies=await Promise.all([ok(rpc('f2_rut_photo',concurrentPhoto,driver)),ok(rpc('f2_rut_photo',concurrentPhoto,driver))]);
+ assert.deepEqual(photoReplies.map(x=>x.status).sort(),['duplicate','stored']);
+ await refused(rpc('f2_rut_photo',{...photoArgs,p_base64:'/9j/Ag=='},driver),'RUT_PHOTO_CONFLICT');
+ await refused(rpc('f2_rut_photo',{...photoArgs,p_operation:randomUUID(),p_photo:{...photoArgs.p_photo,size:5}},driver),'RUT_PHOTO_INVALID');
+ await refused(rpc('f2_rut_photo',photoArgs,outsider),'RUT_ROUTE_DENIED');
+ step('private photo staging checks route, bytes, idempotency and conflicts');
+ const qty=n=>({quantity:n,unit:'jabas',kg:null,birds:null,crates:n});
+ const delivery={protocol:2,operationId:photoArgs.p_operation,seq:1,deviceTime:'2026-12-22T10:00:00Z',kind:'DELIVERY',routeId:'A',stopId:'order:o',photos:[],lines:[{orderId:'o',originLineId:'A',productCode:'PRODUCT-QA',presented:qty(3),accepted:qty(2),rejection:{returnOperationId:randomUUID(),quantity:qty(1),reasons:[{text:'Rechazo QA',quantity:1}],photos:[photoArgs.p_photo]}}]};
+ const submit=e=>rpc('f2_rut_submit',{p_day:day,p_envelope:e},driver);
+ const missingProtocol=structuredClone(delivery);delete missingProtocol.protocol;assert.equal((await ok(submit(missingProtocol))).code,'RUT_INVALID');
+ const missingTime=structuredClone(delivery);delete missingTime.deviceTime;assert.equal((await ok(submit(missingTime))).code,'RUT_INVALID');
+ const malformedTime=structuredClone(delivery);malformedTime.deviceTime='tomorrow';assert.equal((await ok(submit(malformedTime))).code,'RUT_INVALID');
+ const excessive=structuredClone(delivery);excessive.lines[0].presented=qty(4);excessive.lines[0].accepted=qty(3);
+ assert.equal((await ok(submit(excessive))).code,'RUT_QUANTITY_EXCEEDED');
+ const noPhoto=structuredClone(delivery);noPhoto.lines[0].rejection.photos=[];assert.equal((await ok(submit(noPhoto))).code,'RUT_REJECTION_INVALID');
+ const badReasons=structuredClone(delivery);badReasons.lines[0].rejection.reasons[0].quantity=0;assert.equal((await ok(submit(badReasons))).code,'RUT_REASON_INVALID');
+ const badPresented=structuredClone(delivery);badPresented.lines[0].presented=qty(2);assert.equal((await ok(submit(badPresented))).code,'RUT_PRESENTED_INVALID');
+ const kgExcess=structuredClone(delivery);kgExcess.lines[0].accepted.kg=50;kgExcess.lines[0].rejection.quantity.kg=0;kgExcess.lines[0].presented.kg=50;assert.equal((await ok(submit(kgExcess))).code,'RUT_QUANTITY_EXCEEDED');
+ const short=structuredClone(delivery);short.lines[0].presented=qty(2);short.lines[0].accepted=qty(1);assert.equal((await ok(submit(short))).code,'RUT_DIFFERENCE_REASON_REQUIRED');
+ const missing=structuredClone(delivery);missing.lines[0].rejection.photos[0].id='unuploaded';assert.equal((await submit(missing)).status,503);
+ const pair=await Promise.all([ok(submit(delivery)),ok(submit(delivery))]);
+ assert.deepEqual(pair.map(x=>x.status).sort(),['accepted','duplicate']);assert.equal(pair[0].receiptId,pair[1].receiptId);
+ const first=pair.find(x=>x.status==='accepted');
+ const duplicate=await ok(submit(delivery));assert.equal(duplicate.status,'duplicate');assert.equal(duplicate.receiptId,first.receiptId);
+ await refused(rpc('f2_rut_photo',{...photoArgs,p_photo:{...photoArgs.p_photo,id:'late'}},driver),'RUT_OPERATION_IMMUTABLE');
+ const changed=structuredClone(delivery);changed.seq=2;assert.equal((await ok(submit(changed))).code,'RUT_OPERATION_CONFLICT');
+ assert.equal(psql('select count(*) from f2_eval_private.rut_rejections;'),'1');assert.equal(psql(`select accepted||':'||rejected||':'||presented from f2_eval_private.rut_delivery_lines;`),'2:1:3');
+ step('one delivery with linked rejection is atomic and idempotent');
+ const relocation={protocol:2,operationId:randomUUID(),seq:2,deviceTime:'2026-12-22T10:01:00Z',kind:'RELOCATION',routeId:'A',stopId:'order:o',orderId:'o',originLineId:'A',productCode:'PRODUCT-QA',quantity:qty(1),reason:'Reubicacion QA',source:{type:'RETURN',returnOperationId:delivery.lines[0].rejection.returnOperationId},receiverCustomerId:'order:p',receiverOrderId:'p',receiverOrderReference:'p',quickOrder:false,photos:[]};
+ assert.equal((await submit(relocation)).status,503);
+ psql(`insert into f2_eval_private.rut_synthetic_source_categories(source_id,category) values('${SOURCE}','QA-CAT');`);
+ psql(`delete from f2_eval_private.des_synthetic_consumptions where owner='${uid(2)}' and day='${day}' and capture_id in ('A2','A3');`);
+ assert.equal((await submit(relocation)).status,503);
+ psql(`insert into f2_eval_private.des_synthetic_consumptions(owner,day,capture_id,source_id,bucket_id,receipt_key,quantity,kind,closure_code) values('${uid(2)}','${day}','A2','${SOURCE}','${BUCKET}','eval-receipt',2,'ordinary','A'),('${uid(2)}','${day}','A3','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A');`);
+ const tooMuch=structuredClone(relocation);tooMuch.quantity=qty(2);assert.equal((await ok(submit(tooMuch))).code,'RUT_QUANTITY_EXCEEDED');
+ const moved=await ok(submit(relocation));assert.equal(moved.status,'accepted');assert.equal((await ok(submit(relocation))).status,'duplicate');
+ const again=structuredClone(relocation);again.operationId=randomUUID();assert.equal((await ok(submit(again))).code,'RUT_QUANTITY_EXCEEDED');
+ const pending=structuredClone(relocation);pending.operationId=randomUUID();pending.source.returnOperationId=randomUUID();assert.equal((await submit(pending)).status,503);
+ const returnOp=randomUUID(),returnPhoto={id:'return-foto',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:02:00Z'};
+ const returned={protocol:2,operationId:returnOp,seq:3,deviceTime:'2026-12-22T10:02:00Z',kind:'RETURN',routeId:'A',stopId:'order:o',orderId:'o',originLineId:'A',productCode:'PRODUCT-QA',quantity:qty(1),reasons:[{text:'Devolucion QA',quantity:null}],sourceOperationId:delivery.operationId,photos:[returnPhoto]};
+ assert.equal((await submit(returned)).status,503);
+ await ok(rpc('f2_rut_photo',{p_day:day,p_route:'A',p_operation:returnOp,p_photo:returnPhoto,p_base64:'/9j/AQ=='},driver));
+ assert.equal((await ok(submit(returned))).status,'accepted');assert.equal((await ok(submit(returned))).status,'duplicate');
+ const overReturn=structuredClone(returned);overReturn.operationId=randomUUID();overReturn.quantity=qty(2);assert.equal((await ok(submit(overReturn))).code,'RUT_QUANTITY_EXCEEDED');
+ assert.equal(psql('select count(*) from f2_eval_private.rut_rejections;'),'2');
+ step('returned product keeps its origin; relocation is bounded and idempotent');
+ const multiPhoto={id:'multi-photo',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:03:00Z'};
+ const multi={protocol:2,operationId:randomUUID(),seq:4,deviceTime:'2026-12-22T10:03:00Z',kind:'DELIVERY',routeId:'A',stopId:'order:p',photos:[],lines:[
+  {orderId:'p',originLineId:'R',captureId:'A2',productCode:'PRODUCT-QA',presented:null,accepted:{quantity:10,unit:'kg',kg:10,birds:null,crates:1},rejection:{returnOperationId:randomUUID(),quantity:{quantity:10,unit:'kg',kg:10,birds:null,crates:1},reasons:[{text:'Motivo 1',quantity:4},{text:'Motivo 2',quantity:6}],photos:[multiPhoto]}},
+  {orderId:'p',originLineId:'R',captureId:'A3',productCode:'PRODUCT-QA',presented:null,accepted:{quantity:4,unit:'aves',kg:null,birds:4,crates:1},rejection:null}]};
+ const ambiguous=structuredClone(multi);delete ambiguous.lines[0].captureId;assert.equal((await submit(ambiguous)).status,503);
+ await ok(rpc('f2_rut_photo',{p_day:day,p_route:'A',p_operation:multi.operationId,p_photo:multiPhoto,p_base64:'/9j/AQ=='},driver));
+ const multiResult=await ok(submit(multi));assert.equal(multiResult.status,'accepted');assert.equal((await ok(submit(multi))).status,'duplicate');
+ step('multiple captures retain identity with kilograms and birds; crates are explicitly reported');
+ const kgQty=n=>({quantity:n,unit:'kg',kg:n,birds:null,crates:1});
+ const kgReturnId=randomUUID(),kgPhoto={id:'kg-return',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:04:00Z'};
+ const kgReturn={protocol:2,operationId:kgReturnId,seq:5,deviceTime:'2026-12-22T10:04:00Z',kind:'RETURN',routeId:'A',stopId:'order:p',orderId:'p',originLineId:'R',captureId:'A2',productCode:'PRODUCT-QA',quantity:kgQty(10),reasons:[{text:'Devolucion kg',quantity:null}],sourceOperationId:multi.operationId,photos:[kgPhoto]};
+ await ok(rpc('f2_rut_photo',{p_day:day,p_route:'A',p_operation:kgReturnId,p_photo:kgPhoto,p_base64:'/9j/AQ=='},driver));
+ assert.equal((await ok(submit(kgReturn))).status,'accepted');
+ const kgMove={...relocation,operationId:randomUUID(),seq:6,stopId:'order:p',orderId:'p',originLineId:'R',quantity:kgQty(10),source:{type:'RETURN',returnOperationId:kgReturnId},receiverCustomerId:'order:o',receiverOrderId:'o'};
+ assert.equal((await ok(submit(kgMove))).status,'accepted');
+ const kgOver=structuredClone(kgMove);kgOver.operationId=randomUUID();assert.equal((await ok(submit(kgOver))).code,'RUT_QUANTITY_EXCEEDED');
+ const birdsReturnId=randomUUID(),birdsPhoto={id:'birds-return',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:05:00Z'};
+ const birdsReturn={...kgReturn,operationId:birdsReturnId,seq:7,captureId:'A3',quantity:{quantity:2,unit:'aves',kg:null,birds:2,crates:1},photos:[birdsPhoto]};
+ await ok(rpc('f2_rut_photo',{p_day:day,p_route:'A',p_operation:birdsReturnId,p_photo:birdsPhoto,p_base64:'/9j/AQ=='},driver));
+ assert.equal((await ok(submit(birdsReturn))).status,'accepted');
+ step('returns and relocations preserve kilograms, birds and explicit crates');
+ const full={protocol:2,operationId:randomUUID(),seq:8,deviceTime:'2026-12-22T10:06:00Z',kind:'DELIVERY',routeId:'A',stopId:'order:y',photos:[],lines:[{orderId:'y',originLineId:'Y',productCode:'Y',presented:null,accepted:qty(1),rejection:null}]};
+ const fullConcurrent=structuredClone(full);fullConcurrent.operationId=randomUUID();
+ const fullPair=await Promise.all([ok(submit(full)),ok(submit(fullConcurrent))]);assert.deepEqual(fullPair.map(x=>x.status).sort(),['accepted','rejected']);assert.equal(fullPair.find(x=>x.status==='rejected').code,'RUT_ATTENTION_EXISTS');
+ const totalId=randomUUID(),totalPhoto={id:'total-reject',mime:'image/jpeg',size:4,takenAt:'2026-12-22T10:07:00Z'};
+ const totalReject={protocol:2,operationId:totalId,seq:9,deviceTime:'2026-12-22T10:07:00Z',kind:'DELIVERY',routeId:'A',stopId:'order:x',photos:[],lines:[{orderId:'x',originLineId:'X',productCode:'X',presented:null,accepted:qty(0),rejection:{returnOperationId:randomUUID(),quantity:qty(1),reasons:[{text:'Rechazo total',quantity:1}],photos:[totalPhoto]}}]};
+ await ok(rpc('f2_rut_photo',{p_day:day,p_route:'A',p_operation:totalId,p_photo:totalPhoto,p_base64:'/9j/AQ=='},driver));
+ assert.equal((await ok(submit(totalReject))).status,'accepted');
+ step('complete delivery, competing attention and total rejection preserve separate orders');
+ await refused(rpc('f2_rut_route',{p_day:day},outsider),'RUT_ROUTE_DENIED');
+ const otherDriver='91000000-0000-4000-8000-000000000002';
+ psql(`insert into public.f2_drivers(id,full_name,status) values('${otherDriver}','Chofer ajeno QA','active');`);
+ r=await http(endpoint,{body:{profile_id:uid(3),driver_id:otherDriver},token:admin});assert.equal(r.status,201,JSON.stringify(r));
+ await refused(rpc('f2_rut_submit',{p_day:day,p_envelope:delivery},outsider),'RUT_ROUTE_DENIED');
+ const otherRoute=await ok(rpc('f2_rut_route',{p_day:day},outsider));assert.deepEqual(otherRoute.routes.map(x=>x.routeId),['B']);assert.equal(otherRoute.routes[0].stops[0].products[0].loaded.birds,null);
+ // The row lock is held for a bounded interval; only this child is stopped on error.
+ const revokeChild=spawn('docker',['exec','-i','-e',`PGPASSWORD=${password}`,db,'psql','-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-U','supabase_admin','-d','postgres'],{stdio:['pipe','pipe','pipe'],timeout:12000});
+ let revokeErr='';revokeChild.stderr.on('data',x=>{revokeErr+=x.toString();});
+ const revokeDone=new Promise(resolve=>revokeChild.on('close',resolve));
+ let readyTimer;
+ const revokeReady=new Promise((resolve,reject)=>{let out='';readyTimer=setTimeout(()=>reject(new Error('revocation test lock timeout')),7000);revokeChild.stdout.on('data',x=>{out+=x.toString();if(out.includes('RUT_LOCKED')){clearTimeout(readyTimer);resolve();}});revokeChild.on('error',reject);});
+ try{
+  revokeChild.stdin.end(`begin;select set_config('request.jwt.claims','{"sub":"${uid(1)}"}',true);update public.f2_rut_driver_links set revoked_at=clock_timestamp(),revoked_by='${uid(1)}' where profile_id='${uid(3)}' and revoked_at is null;\nselect 'RUT_LOCKED';\nselect pg_sleep(3);\ncommit;`);
+  await revokeReady;
+  const race={...delivery,operationId:randomUUID(),routeId:'B',stopId:'order:o'};
+  const revokeStart=Date.now();await refused(rpc('f2_rut_submit',{p_day:day,p_envelope:race},outsider),'RUT_ROUTE_DENIED');assert.ok(Date.now()-revokeStart>500,'submission did not wait for the revocation lock');
+  assert.equal(await revokeDone,0,revokeErr);
+ }finally{clearTimeout(readyTimer);if(revokeChild.exitCode===null)revokeChild.kill();}
+ step('submission waits for concurrent driver-link revocation and is denied');
+ const competingDelivery={protocol:2,operationId:randomUUID(),seq:1,deviceTime:'2026-12-22T10:08:00Z',kind:'DELIVERY',routeId:'E',stopId:'order:e',photos:[],lines:[{orderId:'e',originLineId:'E',productCode:'E',presented:null,accepted:qty(1),rejection:null}]};
+ const competingClose={p_day:day,p_route:'E',p_request:randomUUID(),p_expected_receipts:[]};
+ const [closeRace,deliveryRace]=await Promise.all([rpc('f2_rut_close_route',competingClose,driver),rpc('f2_rut_submit',{p_day:day,p_envelope:competingDelivery},driver)]);
+ assert.equal(deliveryRace.status,200,JSON.stringify(deliveryRace.data));
+ if(closeRace.status===200){assert.equal(deliveryRace.data.code,'RUT_ROUTE_CLOSED');}
+ else {assert.equal(closeRace.status,409,JSON.stringify(closeRace.data));assert.equal(deliveryRace.data.status,'accepted');await ok(rpc('f2_rut_close_route',{...competingClose,p_expected_receipts:[deliveryRace.data.receiptId]},driver));}
+ const routeAfterRace=(await ok(rpc('f2_rut_route',{p_day:day},driver))).routes.find(x=>x.routeId==='E');
+ assert.ok(routeAfterRace.routeClosure);assert.equal(routeAfterRace.balances[0].physicalRemaining,deliveryRace.data.status==='accepted'?0:1);
+ step('route closure and submission serialize without losing acknowledged movements');
+ const updated=(await ok(rpc('f2_rut_route',{p_day:day},driver))).routes[0];
+ const balance=updated.balances.find(x=>x.captureId==='A');
+ assert.deepEqual([balance.loaded,balance.accepted,balance.rejected,balance.returned,balance.relocated,balance.physicalRemaining,balance.returnBalance],[3,2,1,1,1,1,1]);
+ assert.equal(updated.stops.length,5);assert.equal(updated.balances.find(x=>x.captureId==='A6').returnBalance,1);const untouched=updated.balances.find(x=>x.captureId==='A4');assert.equal(untouched.unpresented,1);assert.equal(untouched.physicalRemaining,1);assert.equal(updated.balances.find(x=>x.captureId==='A2').physicalRemaining,1);assert.equal(updated.balances.find(x=>x.captureId==='A3').physicalRemaining,1);assert.equal(updated.balances.find(x=>x.captureId==='A3').birdsRemaining,2);assert.equal(updated.balances.find(x=>x.captureId==='A2').kgRemaining,10);
+ const closeArgs={p_day:day,p_route:'A',p_request:randomUUID(),p_expected_receipts:updated.operations.map(x=>x.receiptId)};
+ assert.equal((await rpc('f2_rut_close_route',{...closeArgs,p_expected_receipts:[]},driver)).status,409);
+ await refused(rpc('f2_rut_close_route',closeArgs,outsider),'RUT_ROUTE_DENIED');
+ const closed=await ok(rpc('f2_rut_close_route',closeArgs,driver));assert.equal(closed.pendingWarehouseReceipt,true);assert.equal(closed.inventoryApplied,false);assert.equal(closed.warehouseRequest.submitted,false);assert.equal(closed.balances.find(x=>x.captureId==='A').provenance[0].scope,'SYNTHETIC_QA');assert.equal(closed.balances.find(x=>x.captureId==='A').provenance[0].syntheticCategory,'QA-CAT');
+ assert.equal((await ok(rpc('f2_rut_close_route',closeArgs,driver))).replayed,true);
+ assert.equal((await ok(submit(delivery))).status,'duplicate');
+ const afterClose=structuredClone(relocation);afterClose.operationId=randomUUID();assert.equal((await ok(submit(afterClose))).code,'RUT_ROUTE_CLOSED');
+ step('route closure reconciles crate balances and keeps return pending warehouse receipt');
+ for(const [file,code] of [
+  ['20261223050000_f2_rut_closure.partial.rollback.sql','RUT_CLOSURE_HISTORY_EXISTS'],
+  ['20261223040000_f2_rut_delivery.partial.rollback.sql','RUT_OPERATION_HISTORY_EXISTS'],
+  ['20261223030000_f2_rut_photos.rollback.sql','RUT_PHOTO_HISTORY_EXISTS'],
+  ['20261223000000_f2_rut_driver_links.rollback.sql','RUT_LINK_HISTORY_EXISTS']]){
+  const rollback=spawnSync('docker',['exec','-i','-e',`PGPASSWORD=${password}`,db,'psql','-X','-q','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-U','postgres','-d','postgres'],{input:read(`supabase/candidates/${file}`),encoding:'utf8',timeout:15000});
+  assert.notEqual(rollback.status,0,file);assert.ok(rollback.stderr.includes(code),rollback.stderr);
+ }
+ assert.equal(psql('select count(*) from f2_eval_private.rut_route_closures;'),'2');
+ step('rollback guards preserve historical links, photographs, operations and closure');
+ psql(read('supabase/candidates/20261223060000_f2_rut_cancellation.closed.rollback.sql'),'postgres');
+ assert.equal(psql(`select to_regclass('f2_eval_private.rut_cancellation_links') is null;`),'t');
+ step('cancellation stays closed to API roles and its empty candidate reverses');
+ psql(`update public.f2_drivers set status='inactive' where id='${DRIVER}';`);
+ await refused(rpc('f2_rut_route',{p_day:day},driver),'RUT_ROUTE_DENIED');
+ step('preliminary route: only own authorized closure, revoked driver denied; unresolved customer identity');
+}
 async function conflict(){
  const token=await login(2);
  const document={plans:[{id:'a',orderId:'o',lineId:'j',trailer:'T2-A',crates:3,male:2,female:1}],captures:[],origins:[],trailers:['T2-A'],history:[]};
@@ -225,7 +413,7 @@ async function walkthrough(){
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
  await platform();schema();await services();if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET});
- else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
+ else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
 }finally{
  for(const name of [rest,auth,db])docker(['rm','-f',name],{expect:false});
  docker(['network','rm',net],{expect:false});

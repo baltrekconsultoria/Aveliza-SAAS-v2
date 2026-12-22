@@ -1,0 +1,11 @@
+begin;
+grant create on schema public to f2_eval_executor;
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
+set role f2_eval_executor;
+do $$begin if exists(select 1 from f2_eval_private.rut_photos) then raise exception 'RUT_PHOTO_HISTORY_EXISTS';end if;end$$;
+drop function public.f2_rut_photo(date,text,uuid,jsonb,text);
+drop table f2_eval_private.rut_photos;
+reset role;
+do $$begin execute format('revoke f2_eval_executor from %I',current_user);end$$;
+revoke create on schema public from f2_eval_executor;
+commit;

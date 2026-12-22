@@ -1,10 +1,8 @@
-# AVZ-INT-PREFLIGHT · manifiesto SQL canónico
+# AVZ-ENTREGA-02 · manifiesto SQL canónico
 
-Estado: **NO-GO**. No instala ni autoriza intervención. Los hashes corresponden a los bytes de los blobs Git, no a archivos del worktree convertidos por Windows.
+Estado: **preparado, no instalado**. SHA de código `ac98dcb` (rama `claude/avz-rut-02-integrado-20261222`). Huellas de los blobs Git; el paquete `F2-LIVE-VERCEL/entrega02-ac98dcb/sql` contiene esos mismos bytes y el instalador.
 
-SHA integrado verificado: `fef4cd601e994071508950569f8954a81819ad48` (rama `claude/avz-gui-01-02-20261221`, incluye `b0b173b`). Respecto de AVZ-INT-04 (`010104a`) cambian tres archivos (`20261219000000` reversión, `20261222235000` instalación y `20261222240000` ambos) y se añade `20261222236000`. Los commits posteriores que solo cambien documentación no alteran estos blobs.
-
-El orden de la tabla es el orden de instalación; revertir en orden inverso sin forzar guardas ni borrar historia. Usar `scripts/ops/f2DesInstall.mjs`: ante un fallo revierte lo aplicado y cierra la ventana (`20261219000000` la abre, `20261222240000` la cierra). `20261222236000` puede aplicarse solo sobre lo ya instalado. `20261222200000` es requisito funcional confirmado, no una activación autorizada. Todos se aplican con el rol `postgres` del destino.
+**Solo se aplica lo que figura aquí**, en este orden y con el rol `postgres`; cualquier otro archivo de `supabase/candidates` queda excluido. `20261222236000` **no** está en la cadena (ya está aplicado en el destino): lo sustituye `20261222236100`, que corrige solo las funciones DES nuevas y aborta si el guardado de sesión cambiara. `supabase/proposals/` no se instala. Dos cadenas: DES (`f2DesInstall.mjs`) y reparto (`--rut`), cada una revierte lo que aplicó si falla. El instalador abre y cierra la ventana DES (`20261219000000` / `20261222240000`).
 
 | Candidato | SHA-256 instalación (blob Git) | SHA-256 reversión (blob Git) |
 |---|---|---|
@@ -25,9 +23,16 @@ El orden de la tabla es el orden de instalación; revertir en orden inverso sin 
 | 20261222220000_f2_des_closed_ticket_lists | aa1d830088511c5e908bc6fd0338bc78d02bb9cb517b47a38e25dff88c5f1d9c | 53bab6559e39a260fe24fb48d7987db7dba60aa7c82ea13802902bb76866e18e |
 | 20261222230000_f2_des_ticket_source_guard | 7ecd3cceb0b00c91be988e287b029fff913407e710186f9beddf1a1147e7bf36 | aa99a7c97135fc6c1267319b86243f4bb5b35487aa35005e73dc2f9e475f4a4f |
 | 20261222235000_f2_des_synthetic_commitments | e04b971c736c06e5f67cf40eb0921d2b99988c7f957a1affd1a90ef5556a015d | 48eb65f1a1bf579bcb2fd641c5486e246b7085ba00ae4748fec918b2fb915084 |
-| 20261222236000_f2_eval_conflict_status | dcc184aeab1c25842a612b985df2f2cf8c2ded09b4044ef0ec3ca4906df01fa9 | ddb6da58727014ae2e34c4648279bb9d863b6b715bf73c1ad79cb81f71e0a478 |
+| 20261222236100_f2_des_new_conflict_status | 48e73395fadd949dce6216bfeef0f391e5ff4eba24c35e94c69dcee8509a6878 | bc034b76da888a1b9882b63a4cfc82f1d3030ddfa2430f7aac8fe943255a3391 |
 | 20261222240000_f2_des_hosted_access | 8f6746157a66c33b3c93e0c6ffe36d3f2646f59a62dd4a52f3b3ea6350ae79e9 | 3f3022d611b89c1389b94bba42c919e92500c7fe2aa7a7aadc801e6b391d4f23 |
+| 20261223000000_f2_rut_driver_links | b522d0878a49118fa543c8262ef268b47a5d933bc986dab295b5b7ef1265eb9c | 87e9b812ea7eb94575bde0b8b5939b89b1fc9f0f6f7cd2ebb09866072128ec48 |
+| 20261223010000_f2_rut_route.preliminary | bed6f01cfed494f4c9b93093f73c1c3feb33b5fdd8fa163ac9b249f03e2f48fb | c5c57e62f169f74d27a0dd95bc53d466de064347b6ed9e8ff1cd024acb0981ef |
+| 20261223020000_f2_rut_order_stops | 60d27772b2ea653ef14937cfc48789fa1ed07db8b1157df804a27c7b98cf9a62 | 02606ad9709b6f744779012aaf7bfc528834468e84880383a1e9ed33783ad1f6 |
+| 20261223030000_f2_rut_photos | bad508c58904c5ce9acc24c350584a1d6501c6c6d6437871c21b392e341321f6 | 48fdee63ce8074c76cdd8b58c29f13b90e75cd63a41013c0bb66a5a373b69cbe |
+| 20261223040000_f2_rut_delivery.partial | 33779151196bba96b4784ff065a8685790c6531ef8d92f0644bb3313f338b8df | d9efbced07abdfddb007cee38f1d98f5d13483ccafc4c3b0571f22a5d9911910 |
+| 20261223050000_f2_rut_closure.partial | 974903da5aa0b9832245008e71cfd0c57eeaf92865b9f913c00cdf3c19d2914d | 11f9dc67477ec5da217c82bff3f0dcfe8cfcafb517cc24938cfd71e16eef4bb4 |
+| 20261223060000_f2_rut_cancellation.closed | 240078b59ffe0d629810c935f15c6815dc9517f1776248c20a87c76bc67570fc | bc218415b65b275f9f1d03b152efb9a689055e151de2a85a7fca33e3dfc0660b |
+| 20261223070000_f2_rut_qa_availability | 46a6c2e1f928fdd042ab0e399b1bdd4fb6b8c88a52e94ebdc93e21dc6c63fcfd | 7638861f8d499500c4890fb94bcb29b641e53b8c91918395fba1aed3fc16dd99 |
+| 20261223080000_f2_rut_close_guard | 4133a973418bce220b3605858b88e8096546f49fa97e7bdb5a29602b9929b2c2 | e78769c125e08b98d9813533fc749a81a7dcc868e5fb3a124f46ec7653d4fdc6 |
 
-La discrepancia reportada por Claude corresponde a `20261222190000_f2_des_synthetic_ordinary.rollback.sql`: el blob en `93eec3d` y en `7a097d2` es idéntico (`c39f288cd77796046283e8b909c072cf2a9f6e516f9ae2fb965fe1b0da443255`). La copia mutable exacta observada entonces ya no está disponible para reconstruir su diferencia. En los demás archivos se observaron conversiones CRLF/LF que alteran SHA-256 sin alterar el SQL. En el árbol SQL de este manifiesto el rollback cambió deliberadamente para proteger las dependencias nuevas; el valor de la tabla es el que corresponde a este candidato, no el blob anterior.
-
-Ensayado en `supabase/postgres:17.6.1.147` (PostgreSQL 17.6, la versión del destino) con `postgres` sin superusuario y datos sintéticos (`tests/f56a1/f2_des_hosted_topology.mjs`). El destino real no se ha ensayado: revalidar propietarios, RLS de `sites`/`site_users` y huellas en la ventana coordinada.
+Ensayado en `supabase/postgres:17.6.1.147` local con datos sintéticos, incluida la reversión y reinstalación de `236100`, `070000` y `080000`. El destino real no se ha ensayado: revalidar propietarios, RLS de `sites`/`site_users` y huellas en la ventana. Las huellas del manifiesto anterior (AVZ-INT-PREFLIGHT) quedan sustituidas; está en el historial de Git.

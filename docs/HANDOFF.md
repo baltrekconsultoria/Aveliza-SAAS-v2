@@ -4,6 +4,27 @@
 
 
 
+## 22/12/2026 — AVZ-ENTREGA-02: candidato de evaluación cerrado (sin instalar ni publicar)
+
+Código `ac98dcb`. Paquete local `F2-LIVE-VERCEL/entrega02-ac98dcb` (`MANIFEST.sha256`): `compatible/`, `evaluacion/`, `sql/`. Manifiesto: `docs/AVZ-INT-PREFLIGHT-manifiesto.md`. Sustituye los paquetes y la ventana descritos en AVZ-ENTREGA-01.
+
+**Cambios.** (1) El servidor rechaza cerrar con paradas sin resolver (`RUT_STOPS_PENDING`, 409): resuelta = atención con producto aceptado o rechazado. Regla conservadora pendiente de confirmación. (2) El contrato no permite registrar «no atendida»; propuesta aparte en `supabase/proposals/avz_rut_parada_no_atendida.sql`, no instalada ni conectada. (3) El usuario con rol `driver` accede al reparto desde la aplicación con `VITE_F2_DELIVERY=true` (apagado por defecto). La página local `scripts/qa/desStack/rut.html` sigue disponible.
+
+**Comprobado.** `desEvalStack.qa.mjs` (`DES_EVAL_STACK_PASS`), `--rut` (`RUT_INTEGRATED_PASS`, incluye el rechazo de cierre por llamada directa), `--rut-unattended` (propuesta), pruebas de reparto, `tsc` de la aplicación y compilación de ambos paquetes. En navegador: ingreso del chofer desde la aplicación a 375 px y bloqueo de cierre. El paquete `compatible` no contiene `f2_rut_*` y nombra las mismas funciones que el paquete compatible anterior. `tests/f56a1/f2_des_hosted_topology.mjs` no se repitió.
+
+**Instalación (requiere autorización expresa).**
+1. Conformidad sobre la evaluación del 01/12; nadie operando.
+2. En `entrega02-ac98dcb/sql`: `node scripts/ops/f2DesInstall.mjs` y `... --rut` (ensayo).
+3. Con `PGHOST`, `PGUSER=postgres`, `PGDATABASE` y la contraseña puesta por el responsable: `node scripts/ops/f2DesInstall.mjs --apply --host $env:PGHOST`, y después `node scripts/ops/f2DesInstall.mjs --rut --apply --host $env:PGHOST`. Si falla la segunda, la primera queda instalada y es compatible con la aplicación publicada.
+4. Habilitar datos: jornada, operador y supervisor, `des_exit_scope`, `des_ticket_modules`, vehículo y chofer T2, ingreso sintético. Cuenta del chofer con rol `driver`. Vínculo (sin pantalla), con el administrador real como autor:
+   `begin; select set_config('request.jwt.claims','{"sub":"<uuid admin>"}',true); insert into public.f2_rut_driver_links(profile_id,driver_id) values('<perfil chofer>','<chofer T2>'); commit;`
+5. Tras confirmar cada camión, fuentes con categoría: `node scripts/ops/f2DesQaProvision.mjs --host $env:PGHOST --transient-role --day <jornada> --receipt <recepción> --product <producto> --category <categoría sintética>` (desde el repositorio).
+6. Desde `entrega02-ac98dcb/evaluacion`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`.
+
+**Recuperación.** Frontend: `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`; o publicar `compatible/`. SQL: conservar instalado; las reversiones solo proceden sin historial, en orden inverso, y sus guardas lo impiden después. No borrar datos para revertir.
+
+**Límites que siguen abiertos.** `integrationReady:false`; solo QA sintético; un dispositivo por ruta; corrección solo local y anulación cerrada; sin pedido rápido; retorno pendiente de recepción; el servidor solo valida firma y longitud de imagen; unidades distintas de jabas sin pantalla. La aplicación no conserva la sesión al recargar: recargar sin conexión pide ingresar de nuevo (la cola permanece en el dispositivo). El paquete `evaluacion` añade `img-src 'self' blob:` a la CSP para previsualizar fotografías.
+
 ## 22/12/2026 — AVZ-INT-05: reparto conectado en evaluación local (sin publicar ni instalar)
 
 Rama `claude/avz-rut-02-integrado-20261222`: merge de `58f0e23` (Codex, `codex/avz-rut-02a`, sin modificar su rama) sobre `792401e`; conserva el aprovisionamiento de `56e32ee`.
@@ -22,7 +43,7 @@ Rama `claude/avz-rut-02-integrado-20261222`: merge de `58f0e23` (Codex, `codex/a
 - El vínculo chofer–usuario no tiene pantalla (en el fixture se inserta por SQL).
 - Operación real sigue cerrada: identidad de cliente, categorías de producto, unidades distintas de jabas, pedido rápido y recepción del retorno.
 - Un dispositivo por ruta; solicitud de corrección solo local.
-- El servidor permite cerrar con paradas sin atender (su saldo conserva la asignación): confirmar con Roberto si debe impedirse.
+- Cierre con paradas sin atender: resuelto en AVZ-ENTREGA-02.
 
 ## 22/12/2026 — AVZ-RUT-02B: reparto adaptado a las respuestas funcionales (local, sin publicar)
 

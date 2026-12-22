@@ -1,4 +1,4 @@
-import type {DriverRepartoT2QaOperation} from '../driverRepartoT2QaModel';
+import type {DriverRepartoT2QaOperation,DriverRepartoT2QaQuantity} from '../driverRepartoT2QaModel';
 
 /**
  * AVZ-RUT-01 · registro móvil de reparto con persistencia offline (datos ficticios, solo local).
@@ -21,8 +21,12 @@ export interface StoredOperation{
  event:DriverRepartoT2QaOperation;
  /** Devolución generada por un rechazo: el producto nunca bajó del camión, así que no mueve el saldo. */
  returnOrigin?:'RECHAZO';
- /** El protocolo 1 no puede expresarla: se retiene en el dispositivo, con sus fotografías, hasta acordar el esquema. */
- awaitsContract?:true;
+ /** Registros de una misma atención al cliente: viajan juntos en un solo sobre y cambian de estado juntos. Es el id del primero. */
+ attentionId?:string;
+ /** Cantidad presentada al cliente, si se informó. No se deriva de las demás (regla pendiente de confirmación). */
+ presented?:DriverRepartoT2QaQuantity|null;
+ /** Procedencia de una recolocación: carga inicial (null) o la devolución indicada. */
+ sourceReturnId?:string|null;
  photoIds:readonly string[];
  state:SyncState;
  attempts:number;

@@ -25,7 +25,7 @@ const mount=async online=>{await act(async()=>root.render(React.createElement(De
 const button=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===t);
 const click=async el=>{await act(async()=>el.click());await tick();};
 const set=async(label,value)=>{const el=document.querySelector('[aria-label="'+label+'"]'),proto=el.tagName==='SELECT'?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});};
-const attach=async f=>{const input=document.querySelector('[aria-label="Tomar fotografía"]');Object.defineProperty(input,'files',{value:[f],configurable:true});await act(async()=>{input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});await tick();};
+const attach=async(f,label='Tomar fotografía')=>{const input=document.querySelector('[aria-label="'+label+'"]');Object.defineProperty(input,'files',{value:[f],configurable:true});await act(async()=>{input.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});await tick();};
 const save=()=>click(document.querySelector('[data-f2-save]'));
 const stop=id=>click(document.querySelector('[data-f2-stop="'+id+'"]'));
 const dist=resolve('dist/rut01-local/assets');let css='';
@@ -33,18 +33,17 @@ if(existsSync(dist))for(const f of await readdir(dist))if(f.endsWith('.css'))css
 const freeze=()=>{document.querySelectorAll('input:not([type=file])').forEach(i=>i.setAttribute('value',i.value));document.querySelectorAll('select').forEach(s=>[...s.options].forEach(o=>{if(o.value===s.value)o.setAttribute('selected','');}));};
 const snap=async name=>{freeze();await writeFile(join(out,name+'.html'),`<!doctype html><meta charset="utf-8"><style>${css}body{margin:0;background:#e2e8f0;font-family:Arial,sans-serif}</style><div class="warehouse-t2-qa" style="width:390px">${document.getElementById('root').innerHTML}</div>`);};
 
-// Flujo: con conexión una entrega completa y un rechazo (rechazado por el receptor); luego sin conexión una devolución con foto y una entrega parcial.
-receiver.rejectIf=e=>e.outcome==='RECHAZADO'?'Falta autorizar el rechazo en la central (simulado)':null;
+// Flujo: con conexión una atención de dos productos con rechazo; luego sin conexión una devolución con foto y una atención parcial.
 await mount(true);
-await stop('qa-stop-t2-002');await click(button('Entrega'));await set('Producto','qa-sales-line-t2-002');await set('Kg','61,5');await set('Aves','48');await set('Jabas','8');await save();
-await click(button('Entrega'));await set('Producto','qa-sales-line-t2-003');await click(button('Rechazo'));await set('Motivo','Producto fuera de especificación');await attach(photo([200,60,60]));await save();
+await stop('qa-stop-t2-002');await click(button('Entrega'));await set('Kg · Producto QA B','61,5');await set('Aves · Producto QA B','48');await set('Jabas · Producto QA B','8');
+await set('Aceptado · Producto QA C','0');await set('Rechazado · Producto QA C','12');await set('Motivo del rechazo · Producto QA C','Producto fuera de especificación');await attach(photo([200,60,60]),'Fotografía del rechazo · Producto QA C');await snap('rut01-5-atencion');await save();
 await click(button('← Ruta'));
 await mount(false);
 await stop('qa-stop-t2-002');await click(button('Devolución'));await set('Producto','qa-sales-line-t2-002');
 const src=[...document.querySelectorAll('[aria-label="Entrega de origen"] option')].find(o=>o.value);await set('Entrega de origen',src.value);await set('Cantidad','4');await set('Kg','10,2');await set('Aves','8');await set('Jabas','1');await set('Motivo','Jaba mojada en el traslado');await attach(photo([60,120,200]));
 await snap('rut01-2-devolucion');
 await save();
-await click(button('← Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await click(button('Parcial'));await set('Cantidad','10');await set('Cantidad rechazada','5');await set('Motivo','Empaque dañado');await attach(photo([220,150,40]));await snap('rut01-4-parcial');await save();
+await click(button('← Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await set('Aceptado · Producto QA D','10');await set('Rechazado · Producto QA D','5');await set('Motivo del rechazo · Producto QA D','Empaque dañado');await attach(photo([220,150,40]),'Fotografía del rechazo · Producto QA D');await snap('rut01-4-parcial');await save();
 await click(button('← Ruta'));await snap('rut01-1-ruta');
 await click(button('Operaciones (6)'));await snap('rut01-3-operaciones');
 await act(async()=>root.unmount());await server.close();console.log('F2_RUT01_EVIDENCE_HTML_OK',out);

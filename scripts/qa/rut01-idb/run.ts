@@ -16,12 +16,12 @@ async function main(){
  const PA=projectionFor(A),PB=projectionFor(B);
  if(phase===1){
   const sA=await openIdbStore(A.id),sB=await openIdbStore(B.id);
-  const d=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:S2,lineId:L2,outcome:'ENTREGADO',quantity:q(24,'unidades',{kg:61.5})},[]);
-  const r=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:S2,lineId:L3,outcome:'RECHAZADO',quantity:q(0,'jabas'),rejected:q(12,'jabas',{crates:12}),reason:'Fuera de especificación'},[{bytes:bytes(2048,3),mime:'image/jpeg'}]);
+  const d=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:S2,lines:[{lineId:L2,accepted:q(24,'unidades',{kg:61.5})},{lineId:L3,accepted:q(0,'jabas'),rejected:q(12,'jabas',{crates:12}),reason:'Fuera de especificación',photos:[{bytes:bytes(2048,3),mime:'image/jpeg'}]}]},[]);
+  const r=d;
   const dev=await registerOperation(sA,PA,{kind:'RETURN',stopId:S2,lineId:L2,sourceOperationId:(d as any).operation.id,quantity:q(4,'unidades'),reason:'Jaba mojada'},[{bytes:bytes(5120,5),mime:'image/jpeg'},{bytes:bytes(900,9),mime:'image/png'}]);
-  const b=await registerOperation(sB,PB,{kind:'DELIVERY',stopId:S2,lineId:L2,outcome:'ENTREGADO',quantity:q(24,'unidades')},[]);
-  ok(d.ok&&r.ok&&dev.ok&&b.ok&&(await sA.list()).length===4,'registro sin red, con la devolución del rechazo');
-  const again=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:S2,lineId:L2,outcome:'ENTREGADO',quantity:q(24,'unidades')},[],{id:(d as any).operation.id});
+  const b=await registerOperation(sB,PB,{kind:'DELIVERY',stopId:S2,lines:[{lineId:L2,accepted:q(24,'unidades')}]},[]);
+  ok(d.ok&&r.ok&&dev.ok&&b.ok&&(await sA.list()).length===4,'atención de dos productos, devolución del rechazo y devolución posterior sin red');
+  const again=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:S2,lines:[{lineId:L2,accepted:q(24,'unidades')}]},[],{id:(d as any).operation.id});
   ok(again.ok&&(again as any).duplicate===true&&(await sA.list()).length===4,'el mismo id no duplica');
   ok((await sA.list()).length===4&&(await sB.list()).length===1,'cada usuario ve lo suyo');
   sA.close();sB.close();return {sums:[sum(bytes(5120,5)),sum(bytes(900,9)),sum(bytes(2048,3))]};
@@ -47,18 +47,20 @@ async function main(){
   ok(await recoverInterrupted(sA)===1,'se recupera la interrumpida');
   receiver.mode='offline';let r=await syncPending(sA,t);ok(r.synced===0&&r.stopped==='sin conexión'&&(await sA.list()).every(o=>o.state==='pending'),'sin red: todo sigue pendiente');
   receiver.mode='online';receiver.loseResponses=1;r=await syncPending(sA,t);ok(r.stopped==='sin conexión'&&receiver.receivedFor(A.id).length===1,'se pierde la respuesta tras guardar en el receptor');
-  r=await syncPending(sA,t);ok(r.synced===2&&receiver.receivedFor(A.id).length===2,'el reintento no duplica: 2 recibidas');
-  const list=await sA.list();ok(list.filter(o=>!o.awaitsContract).every(o=>o.state==='synced')&&list.filter(o=>o.awaitsContract&&o.state==='pending').length===2,'2 sincronizadas y el rechazo con su devolución retenidos');
-  ok((await sA.photos(list.find(o=>o.returnOrigin==='RECHAZO')!.id)).length===1,'la fotografía retenida sigue en el dispositivo');
+  r=await syncPending(sA,t);ok(r.synced===2&&receiver.receivedFor(A.id).length===2,'el reintento no duplica: atención y devolución recibidas');
+  const list=await sA.list();ok(list.every(o=>o.state==='synced'),'todo sincronizado, incluido el rechazo');
+  ok(receiver.receivedFor(A.id)[0].envelope.lines!.length===2&&receiver.receivedFor(A.id)[0].envelope.lines![1].rejection!.photos.length===1,'la atención llevó sus dos productos y la evidencia del rechazo');
+  ok((await sA.photos(list.find(o=>o.returnOrigin==='RECHAZO')!.id)).length===0,'la fotografía del rechazo se libera con el acuse');
   const dev=list.find(o=>o.event.kind==='RETURN'&&!o.returnOrigin)!;ok((await sA.photos(dev.id)).length===0,'fotografías locales liberadas tras sincronizar');
   const sent=receiver.receivedFor(A.id).find(x=>x.envelope.operationId===dev.id)!.envelope;ok(sent.photos.length===2&&sent.photos[0].bytes.byteLength>0,'el sobre llevó las 2 fotografías');
   ok(lineBalance(PA,list,L2).available===4,'saldo local recalculado desde lo guardado');
-  const full=list.find(o=>o.event.kind==='DELIVERY'&&o.event.outcome==='ENTREGADO')!;
+  const extra=await registerOperation(sA,PA,{kind:'DELIVERY',stopId:'qa-stop-t2-001',lines:[{lineId:'qa-sales-line-t2-001',accepted:q(1,'unidades')}]},[]);
+  const id=(extra as any).operation.id;
   receiver.rejectIf=()=>'rechazo simulado';
-  await sA.update(full.id,{state:'pending'});receiver.received.delete(A.id+'|'+full.id);r=await syncPending(sA,t);ok(r.rejected===1,'un rechazo se guarda con su motivo');
-  ok((await sA.get(full.id))!.rejection==='rechazo simulado','motivo conservado');
+  r=await syncPending(sA,t);ok(r.rejected===1,'un rechazo se guarda con su motivo');
+  ok((await sA.get(id))!.rejection==='rechazo simulado','motivo conservado');
   r=await syncPending(sA,t);ok(r.attempted===0,'una rechazada no se reenvía sola');
-  receiver.rejectIf=null;await retryRejected(sA,full.id);r=await syncPending(sA,t);ok(r.synced===1&&(await sA.get(full.id))!.state==='synced','reintento posterior');
+  receiver.rejectIf=null;await retryRejected(sA,id);r=await syncPending(sA,t);ok(r.synced===1&&(await sA.get(id))!.state==='synced','reintento posterior');
   sA.close();return {};
  }
  return {};

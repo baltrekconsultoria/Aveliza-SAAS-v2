@@ -4,6 +4,15 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-RUT-02, contrato integrado de reparto (rama `claude/avz-rut-02-integrado-20261222`, sin publicar)
+
+- Base: despacho `94830ae` más reparto `24b027f` (incluye `c6a8a2d`). Las ramas originales se conservan.
+- Contrato único `docs/AVZ-RUT-01-contrato-sincronizacion.md`, protocolo 2: una atención por cliente, presentado/aceptado/rechazado por producto, devolución vinculada y atómica, recolocación con procedencia, ruta y saldo inicial derivados del cierre y la autorización, vínculo cuenta–chofer T2. La nota `solicitud-esquema` quedó incorporada y eliminada.
+- Cliente y simulador adaptados: la entrega ya no se limita a lo programado y el rechazo se envía (antes quedaba retenido). Solo datos ficticios; `rut01-mobile` no forma parte del build publicado.
+- Pruebas: `rut01Delivery`, `rut01DeliveryUi`, `rut01Idb` (Edge, IndexedDB real), modelo QA y compilación de tipos de los archivos de reparto: PASS. Las capturas de `docs/evidence/avz-rut-01b/` son de la versión anterior.
+- Siguiente (Codex): backend según las secciones 2 a 8 y 11. Dependencia abierta: identificador estable de cliente (hoy las listas guardan texto). Pendientes funcionales en la sección 10.
+- Sin SQL, instalación, usuarios reales ni publicación.
+
 ## Checkpoint local 22/12/2026 — AVZ-RUT-02, contrato de reparto (rama `claude/avz-rut-02-contrato-20261222`, sin publicar)
 
 - Solo documentación: `docs/AVZ-RUT-01-solicitud-esquema.md` pasa a ser el contrato de reparto sobre cierre, ticket y autorización de DES. Parte de `c6a8a2d`; sin SQL ni cambios de cliente.

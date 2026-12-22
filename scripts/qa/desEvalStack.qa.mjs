@@ -140,6 +140,21 @@ async function rutIdentity(){
  assert.deepEqual(concurrent.map(x=>x.status).sort(),[201,409]);
  r=await http(endpoint,{method:'GET',token:admin});assert.equal(r.data.length,2);assert.ok(r.data.some(x=>x.revoked_at));
  step('T2 driver link: administrator only, one active link, revocation preserves history');
+ psql(`${read('supabase/candidates/20261223010000_f2_rut_route.preliminary.sql')}\nnotify pgrst,'reload schema';`,'postgres');
+ const c=(code,id)=>({code,trailer:code,association:{driverId:id},captureIds:[code],lines:[{orderId:'o',lineId:code}]});
+ const payload={loadClosures:[c('A',DRIVER),c('B','91000000-0000-4000-8000-000000000002'),c('C',DRIVER)],exitAuthorizations:[{closureCode:'A',trailer:'A'},{closureCode:'B',trailer:'B'}],captures:[{id:'A',orderId:'o',lineId:'A'},{id:'B',orderId:'o',lineId:'B'}],issuedTickets:[{trailer:'A',captureIds:['A'],identifier:'allowed'},{trailer:'A',captureIds:['A','B'],identifier:'mixed'}],plans:[]};
+ psql(`set session_replication_role=replica;insert into f2_eval_private.session_current(actor,day,revision,payload) values('${uid(2)}','${day}',1,$qa$${JSON.stringify(payload)}$qa$::jsonb);reset session_replication_role;`);
+ await sleep(1000);
+ const route=await ok(rpc('f2_rut_route',{p_day:day},driver));
+ assert.equal(route.integrationReady,false);assert.equal(route.routes.length,1);assert.equal(route.routes[0].routeId,'A');assert.deepEqual(route.routes[0].captures.map(x=>x.id),['A']);assert.deepEqual(route.routes[0].tickets.map(x=>x.identifier),['allowed']);
+ await refused(rpc('f2_rut_route',{p_day:day},outsider),'RUT_ROUTE_DENIED');
+ const otherDriver='91000000-0000-4000-8000-000000000002';
+ psql(`insert into public.f2_drivers(id,full_name,status) values('${otherDriver}','Chofer ajeno QA','active');`);
+ r=await http(endpoint,{body:{profile_id:uid(3),driver_id:otherDriver},token:admin});assert.equal(r.status,201,JSON.stringify(r));
+ const otherRoute=await ok(rpc('f2_rut_route',{p_day:day},outsider));assert.deepEqual(otherRoute.routes.map(x=>x.routeId),['B']);
+ psql(`update public.f2_drivers set status='inactive' where id='${DRIVER}';`);
+ await refused(rpc('f2_rut_route',{p_day:day},driver),'RUT_ROUTE_DENIED');
+ step('preliminary route: only own authorized closure, revoked driver denied; unresolved customer identity');
 }
 async function conflict(){
  const token=await login(2);

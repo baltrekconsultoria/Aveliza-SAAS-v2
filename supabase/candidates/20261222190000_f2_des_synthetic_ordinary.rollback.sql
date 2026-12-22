@@ -1,5 +1,7 @@
 begin;set local lock_timeout='5s';set local statement_timeout='30s';
 do $$begin
+ if to_regprocedure('f2_eval_private.des_ticket_source_guard()') is not null then raise exception 'DES_TICKET_SOURCE_DEPENDENCY';end if;
+ if to_regprocedure('public.f2_eval_synthetic_bindings(date)') is not null then raise exception 'DES_BINDINGS_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_synthetic_ordinary_sources) or exists(select 1 from f2_eval_private.des_synthetic_consumptions where kind='ordinary') then raise exception 'DES_ORDINARY_DATA_PRESENT';end if;
 end$$;
 drop function public.f2_eval_bind_synthetic_source(date,text,uuid);

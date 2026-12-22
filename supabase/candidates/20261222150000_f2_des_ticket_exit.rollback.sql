@@ -1,5 +1,6 @@
 begin;
 do $$begin
+ if to_regprocedure('f2_eval_private.des_list_closed_guard()') is not null then raise exception 'DES_LIST_CLOSED_DEPENDENCY';end if;
  if to_regprocedure('f2_eval_private.des_ticket_coverage_guard()') is not null then raise exception 'DES_TICKET_COVERAGE_DEPENDENCY';end if;
  if to_regprocedure('f2_eval_private.des_synthetic_departure()') is not null then raise exception 'DES_CONSUMPTION_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_action_requests) or exists(select 1 from f2_eval_private.des_ticket_captures) or exists(select 1 from f2_eval_private.des_action_intents) or exists(select 1 from f2_eval_private.des_exit_scope) then raise exception 'DES_ACTION_DATA_PRESENT';end if;

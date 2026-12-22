@@ -1,4 +1,4 @@
--- OPTIONAL PROPOSAL: do not install until functional confirmation explicitly authorizes it.
+-- Required by confirmed functional rule; install only after the coordinated QA preflight is GO.
 -- Requires DES actions. Every live capture in a closed truck must have an emitted ticket.
 begin;
 set local lock_timeout='5s';set local statement_timeout='30s';

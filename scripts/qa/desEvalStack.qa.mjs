@@ -2,13 +2,14 @@
 // real Supabase Auth and PostgREST, synthetic data only. No hosted project, SharePoint, T1 or hardware.
 // Needs Docker with the images below. Everything it creates is removed at the end.
 // node scripts/qa/desEvalStack.qa.mjs
+// --installed: only what the hosted project runs today plus the conflict-status candidate.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {installDes} from '../ops/f2DesInstall.mjs';
+import {desCandidate,installDes} from '../ops/f2DesInstall.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
 const run=`des-eval-${randomBytes(4).toString('hex')}`,net=`${run}-net`,db=`${run}-db`,auth=`${run}-auth`,rest=`${run}-rest`;
@@ -38,6 +39,10 @@ const http=async(url,{method='POST',body,token}={})=>{
 const rpc=(name,args,token)=>http(`${restUrl}/rpc/${name}`,{body:args,token});
 const ok=async promise=>{const r=await promise;assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
 const refused=async(promise,code)=>{const r=await promise;assert.ok(r.status>=400&&r.status<500,`expected a refusal, got ${r.status} ${JSON.stringify(r.data)}`);if(code)assert.equal(r.data?.message,code,JSON.stringify(r.data));};
+const installedOnly=process.argv.includes('--installed');
+// md5 of pg_get_functiondef(f2_eval_session_save) on the hosted project before and after 20261222236000.
+const HOSTED={before:'912633aa410e443784e88b541bcbd67c',after:'c2f3361016a32afd6165c499f6eeb750'};
+const saveMd5=()=>psql(`select md5(pg_get_functiondef('public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure));`);
 const step=text=>console.log('  ok',text);
 
 const uid=n=>`70000000-0000-4000-8000-00000000000${n}`,email=n=>`qa${n}@des-eval.test`,day='2026-12-01';
@@ -87,7 +92,15 @@ function schema(){
   alter table public.sites enable row level security; alter table public.site_users enable row level security;
   create policy site_users_read on public.site_users for select to authenticated using(public.is_admin() or profile_id=auth.uid());
   create policy sites_read on public.sites for select to authenticated using(public.is_admin() or id=(select u.site_id from public.site_users u where u.profile_id=auth.uid()));`,'postgres');
- installDes(file=>psql(`\\c - postgres\n${readFileSync(file,'utf8')}`));
+ const apply=file=>psql(`\\c - postgres\n${readFileSync(file,'utf8')}`);
+ if(installedOnly){
+  // The hosted copy was installed without its comment lines; drop them so the definition is byte-identical.
+  psql(`do $$begin execute regexp_replace(pg_get_functiondef('public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure),E'\\n[ \\t]*--[^\\n]*','','g');end$$;`);
+  assert.equal(saveMd5(),HOSTED.before,'the local save function is not the hosted one');
+  apply(desCandidate('20261222236000'));assert.equal(saveMd5(),HOSTED.after);step('the candidate applies alone and yields the hosted definition');
+  psql("notify pgrst,'reload schema';");return;
+ }
+ installDes(apply);
  psql(`insert into public.f2_vehicles(id,plate,capacity_crates,status) values('${TRUCK}','QA-T2',100,'active');
   insert into public.f2_drivers(id,full_name,status) values('${DRIVER}','Chofer QA','active');
   insert into public.f2_vehicle_sites values('${TRUCK}','${SITE}',true);
@@ -106,6 +119,23 @@ async function services(){
   '-e','PGRST_DB_SCHEMAS=public','-e','PGRST_DB_ANON_ROLE=anon','-e',`PGRST_JWT_SECRET=${secret}`,'-e','PGRST_JWT_AUD=authenticated',images.rest]);
  restUrl=`http://127.0.0.1:${port(rest,3000)}`;
  await until('rest',async()=>(await rpc('f2_eval_session_load',{p_day:day})).status<500);
+}
+
+async function conflict(){
+ const token=await login(2);
+ const document={plans:[{id:'a',orderId:'o',lineId:'j',trailer:'T2-A',crates:3,male:2,female:1}],captures:[],origins:[],trailers:['T2-A'],history:[]};
+ const save=(expected,request=randomUUID())=>rpc('f2_eval_session_save',{p_day:day,p_expected:expected,p_request:request,p_payload:document},token);
+ const load=()=>ok(rpc('f2_eval_session_load',{p_day:day},token));
+ const start=(await load()).revision,request=randomUUID();
+ await ok(save(start,request));
+ assert.equal((await ok(save(start,request))).replayed,true);step('saving and retrying the same request still work');
+ const counts=()=>psql('select (select count(*) from f2_eval_private.session_history)||\':\'||(select count(*) from f2_eval_private.receipts);');
+ const before=counts(),t0=Date.now(),stale=await save(start);
+ assert.equal(stale.status,409,JSON.stringify(stale.data));assert.equal(stale.data.message,'EVAL_REVISION_CONFLICT');assert.equal(stale.data.code,'PT409');
+ assert.equal(counts(),before);assert.equal((await load()).revision,start+1);step(`a stale revision is refused with 409 in ${Date.now()-t0} ms and writes nothing`);
+ await sleep(3000);
+ assert.equal(psql("select count(*) from pg_stat_activity where usename='authenticator' and state='active' and query ilike '%f2_eval_session_save%';"),'0');step('no retry keeps running');
+ psql(`\\c - postgres\n${read('supabase/candidates/20261222236000_f2_eval_conflict_status.rollback.sql')}`);assert.equal(saveMd5(),HOSTED.before);step('its rollback alone restores the previous definition');
 }
 
 async function walkthrough(){
@@ -164,7 +194,7 @@ async function walkthrough(){
 
 try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
- await platform();schema();await services();await walkthrough();
+ await platform();schema();await services();await(installedOnly?conflict():walkthrough());
  console.log('DES_EVAL_STACK_PASS');
 }finally{
  for(const name of [rest,auth,db])docker(['rm','-f',name],{expect:false});

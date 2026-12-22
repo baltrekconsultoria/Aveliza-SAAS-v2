@@ -25,7 +25,7 @@ El orden de la tabla es el orden de instalación; revertir en orden inverso sin 
 | 20261222220000_f2_des_closed_ticket_lists | aa1d830088511c5e908bc6fd0338bc78d02bb9cb517b47a38e25dff88c5f1d9c | 53bab6559e39a260fe24fb48d7987db7dba60aa7c82ea13802902bb76866e18e |
 | 20261222230000_f2_des_ticket_source_guard | 7ecd3cceb0b00c91be988e287b029fff913407e710186f9beddf1a1147e7bf36 | aa99a7c97135fc6c1267319b86243f4bb5b35487aa35005e73dc2f9e475f4a4f |
 | 20261222235000_f2_des_synthetic_commitments | e04b971c736c06e5f67cf40eb0921d2b99988c7f957a1affd1a90ef5556a015d | 48eb65f1a1bf579bcb2fd641c5486e246b7085ba00ae4748fec918b2fb915084 |
-| 20261222236000_f2_eval_conflict_status | dcc184aeab1c25842a612b985df2f2cf8c2ded09b4044ef0ec3ca4906df01fa9 | a3021304fd0e2668f87b76bcb309d30a38a0e467086aeaedfd97481591039c44 |
+| 20261222236000_f2_eval_conflict_status | dcc184aeab1c25842a612b985df2f2cf8c2ded09b4044ef0ec3ca4906df01fa9 | ddb6da58727014ae2e34c4648279bb9d863b6b715bf73c1ad79cb81f71e0a478 |
 | 20261222240000_f2_des_hosted_access | 8f6746157a66c33b3c93e0c6ffe36d3f2646f59a62dd4a52f3b3ea6350ae79e9 | 3f3022d611b89c1389b94bba42c919e92500c7fe2aa7a7aadc801e6b391d4f23 |
 
 La discrepancia reportada por Claude corresponde a `20261222190000_f2_des_synthetic_ordinary.rollback.sql`: el blob en `93eec3d` y en `7a097d2` es idéntico (`c39f288cd77796046283e8b909c072cf2a9f6e516f9ae2fb965fe1b0da443255`). La copia mutable exacta observada entonces ya no está disponible para reconstruir su diferencia. En los demás archivos se observaron conversiones CRLF/LF que alteran SHA-256 sin alterar el SQL. En el árbol SQL de este manifiesto el rollback cambió deliberadamente para proteger las dependencias nuevas; el valor de la tabla es el que corresponde a este candidato, no el blob anterior.

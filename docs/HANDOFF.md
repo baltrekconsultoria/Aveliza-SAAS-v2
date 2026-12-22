@@ -4,6 +4,15 @@
 
 
 
+## 22/12/2026 — corrección `20261222236000` aplicada en el proyecto compartido (autorizada)
+
+- Aplicado solo ese candidato (SHA-256 `dcc184ae…01fa9`, reversión `a3021304…1039c44`), sobre la función instalada, sin guardados activos (último: 21/12 12:52 Lima).
+- `f2_eval_session_save`: md5 `912633aa…` → `c2f33610…`; único cambio `40001` → `PT409`. Dueño, ACL, configuración y membresías iguales. Ensayado antes en una transacción revertida, incluida la reversión exacta.
+- Sesión del 01/12 intacta: revisión 40, 40 filas de historia y 40 recibos con las mismas huellas.
+- Rechazo por revisión antigua verificado en la pila local sobre una definición idéntica (`desEvalStack.qa.mjs --installed`): HTTP 409, sin escritura ni reintentos. No se ejercitó con una sesión real en el proyecto compartido.
+- La web publicada (`eca2964`) trata el estado 409 como rechazo. Definición anterior guardada fuera del repositorio; también se recupera con la reversión.
+- La cadena DES sigue incluyendo `20261222236000` (convierte sus funciones nuevas). Su reversión se ajustó para que, dentro de la cadena, el guardado conserve `PT409`; la huella del manifiesto cambia.
+
 ## Checkpoint local 22/12/2026 — AVZ-RUT-02, contrato integrado de reparto (rama `claude/avz-rut-02-integrado-20261222`, sin publicar)
 
 - Base: despacho `94830ae` más reparto `24b027f` (incluye `c6a8a2d`). Las ramas originales se conservan.

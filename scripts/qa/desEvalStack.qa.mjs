@@ -101,6 +101,8 @@ function schema(){
   apply(desCandidate('20261222236000'));assert.equal(saveMd5(),HOSTED.after);step('the candidate applies alone and yields the hosted definition');
   psql("notify pgrst,'reload schema';");return;
  }
+ // The hosted project already has the conflict-status fix: the chain has to install on top of it.
+ apply(desCandidate('20261222236000'));
  installDes(apply);
  psql(`insert into public.f2_vehicles(id,plate,capacity_crates,status) values('${TRUCK}','QA-T2',100,'active');
   insert into public.f2_drivers(id,full_name,status) values('${DRIVER}','Chofer QA','active');

@@ -38,6 +38,8 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
     if(name==='p07-verified-order-read'){
      if(body.header_id){const found=orders.find(o=>o.id===body.header_id);return found?reply(200,{source:'sharepoint_live',complete:true,consulted_at:new Date().toISOString(),order:found}):reply(404,{code:'not_found'});}
      const same=body.delivery_date===day;
+     // The published build reads the authorised numbers first (selective read).
+     if(process.env.DES_DEMO_FLAGS==='published')return reply(200,{source:'authorized_order_ids',delivery_date:body.delivery_date,complete_orders:false,coverage:'unverified',pages:1,excluded_dates:0,next_cursor:null,candidates:same?orders.map(o=>({header_id:o.id,sales_status:'unknown'})):[]});
      return reply(200,{source:'sharepoint_date_candidates',complete_orders:false,coverage:'partial',pages:1,excluded_dates:0,next_cursor:null,candidates:same?orders.map(o=>({header_id:o.id,sales_status:'confirmed'})):[]});
     }
     if(name==='f2-order-limits'){
@@ -54,6 +56,8 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  Object.assign(process.env,{VITE_AUTH_MODE:'supabase',VITE_SUPABASE_URL:`http://127.0.0.1:${PORT}`,VITE_SUPABASE_PUBLISHABLE_KEY:anon,
   VITE_ENABLE_F2_EVAL_PERSISTENCE:'true',VITE_F2_DES_ACTIONS:'true',VITE_F2_T2_MASTERS:'true',VITE_F2_TRUCK_CONFIRM:'true',VITE_F2_ORDER_LIMITS:'true',
   VITE_F2_SEX_REDISTRIBUTION:'true',VITE_F2_CLOSE_WITHOUT_RECEPTION:'true',VITE_F2_CAPTURE_ANNULMENT:'1'});
+ // DES_DEMO_FLAGS=published: only the six flags of the published build, to check that new contracts are never called.
+ if(process.env.DES_DEMO_FLAGS==='published'){for(const name of ['VITE_F2_DES_ACTIONS','VITE_F2_T2_MASTERS','VITE_F2_TRUCK_CONFIRM'])delete process.env[name];process.env.VITE_ENABLE_P07_SELECTIVE_READ='true';}
  const proxy=target=>({target,changeOrigin:true,rewrite:p=>p.replace(/^\/(auth|rest)\/v1/,'')});
  const vite=await createServer({configFile:'vite.t1-local.config.ts',envDir:false,server:{host:'127.0.0.1',port:PORT,strictPort:true,proxy:{'/auth/v1':proxy(authUrl),'/rest/v1':proxy(restUrl)}},plugins:[functions]});
  await vite.listen();

@@ -149,6 +149,8 @@ async function rutIdentity(){
  assert.equal(psql(`select (case when has_table_privilege('authenticated','f2_eval_private.rut_cancellation_links','INSERT') then '1' else '0' end)||':'||(case when has_table_privilege('service_role','f2_eval_private.rut_cancellation_links','INSERT') then '1' else '0' end);`),'0:0');
  const c=(code,id)=>({code,trailer:code,association:{driverId:id,vehicleId:'t2:'+TRUCK,siteId:SITE,plate:'QA-T2'},captureIds:[code],lines:[{orderId:'o',lineId:code,assigned:3,loaded:3}]});
  const payload={loadClosures:[c('A',DRIVER),c('B','91000000-0000-4000-8000-000000000002'),c('C',DRIVER)],exitAuthorizations:[{closureCode:'A',trailer:'A',siteId:SITE},{closureCode:'B',trailer:'B',siteId:SITE}],captures:[{id:'A',orderId:'o',lineId:'A',crates:3,net:30,units:12,unitsSource:'registered',customer:'QA',productCode:'PRODUCT-QA',originId:'origin-qa',priceCategory:'QA-CAT'},{id:'B',orderId:'o',lineId:'B',crates:2}],issuedTickets:[{trailer:'A',captureIds:['A'],identifier:'allowed'},{trailer:'A',captureIds:['A','B'],identifier:'mixed'}],plans:[]};
+ const concurrentRoute=c('E',DRIVER);concurrentRoute.lines=[{orderId:'e',lineId:'E',assigned:1,loaded:1}];payload.loadClosures.push(concurrentRoute);payload.exitAuthorizations.push({closureCode:'E',trailer:'E',siteId:SITE});
+ payload.captures.push({id:'E',orderId:'e',lineId:'E',crates:1,net:9,customer:'QA'});
  payload.exitAuthorizations.push({closureCode:'C',trailer:'C',siteId:'5a000000-0000-4000-8000-000000000002'});
  const legacy=c('D',DRIVER);legacy.association.vehicleId='t1:legacy';payload.loadClosures.push(legacy);payload.exitAuthorizations.push({closureCode:'D',trailer:'D',siteId:SITE});
  payload.loadClosures[0].captureIds.push('A2','A3','A4','A5','A6');
@@ -166,10 +168,11 @@ async function rutIdentity(){
  ('${uid(2)}','${day}','A3','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
  ('${uid(2)}','${day}','A4','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
  ('${uid(2)}','${day}','A5','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
- ('${uid(2)}','${day}','A6','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A');`);
+ ('${uid(2)}','${day}','A6','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','A'),
+ ('${uid(2)}','${day}','E','${SOURCE}','${BUCKET}','eval-receipt',1,'ordinary','E');`);
  await sleep(1000);
  const route=await ok(rpc('f2_rut_route',{p_day:day},driver));
- assert.equal(route.integrationReady,false);assert.equal(route.routes.length,1);assert.equal(route.routes[0].routeId,'A');assert.deepEqual(route.routes[0].captures.map(x=>x.id),['A','A2','A3','A4','A5','A6']);assert.deepEqual(route.routes[0].tickets.map(x=>x.identifier),['allowed']);assert.equal(route.routes[0].stops[0].stopId,'order:o');assert.deepEqual(route.routes[0].stops[0].products[0].loaded,{crates:3,kg:30,birds:12});
+ assert.equal(route.integrationReady,false);assert.equal(route.routes.length,2);assert.equal(route.routes[0].routeId,'A');assert.deepEqual(route.routes[0].captures.map(x=>x.id),['A','A2','A3','A4','A5','A6']);assert.deepEqual(route.routes[0].tickets.map(x=>x.identifier),['allowed']);assert.equal(route.routes[0].stops[0].stopId,'order:o');assert.deepEqual(route.routes[0].stops[0].products[0].loaded,{crates:3,kg:30,birds:12});
  const photoArgs={p_day:day,p_route:'A',p_operation:randomUUID(),p_photo:{id:'foto-1',mime:'image/jpeg',size:3,takenAt:'2026-12-22T10:00:00Z'},p_base64:'AQID'};
  assert.equal((await ok(rpc('f2_rut_photo',photoArgs,driver))).status,'stored');
  assert.equal((await ok(rpc('f2_rut_photo',photoArgs,driver))).status,'duplicate');
@@ -269,6 +272,15 @@ async function rutIdentity(){
   assert.equal(await revokeDone,0,revokeErr);
  }finally{clearTimeout(readyTimer);if(revokeChild.exitCode===null)revokeChild.kill();}
  step('submission waits for concurrent driver-link revocation and is denied');
+ const competingDelivery={protocol:2,operationId:randomUUID(),seq:1,deviceTime:'2026-12-22T10:08:00Z',kind:'DELIVERY',routeId:'E',stopId:'order:e',photos:[],lines:[{orderId:'e',originLineId:'E',productCode:'E',presented:null,accepted:qty(1),rejection:null}]};
+ const competingClose={p_day:day,p_route:'E',p_request:randomUUID(),p_expected_receipts:[]};
+ const [closeRace,deliveryRace]=await Promise.all([rpc('f2_rut_close_route',competingClose,driver),rpc('f2_rut_submit',{p_day:day,p_envelope:competingDelivery},driver)]);
+ assert.equal(deliveryRace.status,200,JSON.stringify(deliveryRace.data));
+ if(closeRace.status===200){assert.equal(deliveryRace.data.code,'RUT_ROUTE_CLOSED');}
+ else {assert.equal(closeRace.status,409,JSON.stringify(closeRace.data));assert.equal(deliveryRace.data.status,'accepted');await ok(rpc('f2_rut_close_route',{...competingClose,p_expected_receipts:[deliveryRace.data.receiptId]},driver));}
+ const routeAfterRace=(await ok(rpc('f2_rut_route',{p_day:day},driver))).routes.find(x=>x.routeId==='E');
+ assert.ok(routeAfterRace.routeClosure);assert.equal(routeAfterRace.balances[0].physicalRemaining,deliveryRace.data.status==='accepted'?0:1);
+ step('route closure and submission serialize without losing acknowledged movements');
  const updated=(await ok(rpc('f2_rut_route',{p_day:day},driver))).routes[0];
  const balance=updated.balances.find(x=>x.captureId==='A');
  assert.deepEqual([balance.loaded,balance.accepted,balance.rejected,balance.returned,balance.relocated,balance.physicalRemaining,balance.returnBalance],[3,2,1,1,1,1,1]);
@@ -289,7 +301,7 @@ async function rutIdentity(){
   const rollback=spawnSync('docker',['exec','-i','-e',`PGPASSWORD=${password}`,db,'psql','-X','-q','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-U','postgres','-d','postgres'],{input:read(`supabase/candidates/${file}`),encoding:'utf8',timeout:15000});
   assert.notEqual(rollback.status,0,file);assert.ok(rollback.stderr.includes(code),rollback.stderr);
  }
- assert.equal(psql('select count(*) from f2_eval_private.rut_route_closures;'),'1');
+ assert.equal(psql('select count(*) from f2_eval_private.rut_route_closures;'),'2');
  step('rollback guards preserve historical links, photographs, operations and closure');
  psql(read('supabase/candidates/20261223060000_f2_rut_cancellation.closed.rollback.sql'),'postgres');
  assert.equal(psql(`select to_regclass('f2_eval_private.rut_cancellation_links') is null;`),'t');

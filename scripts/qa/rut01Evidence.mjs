@@ -44,7 +44,7 @@ await stop('qa-stop-t2-002');await click(button('Devolución'));await set('Produ
 const src=[...document.querySelectorAll('[aria-label="Entrega de origen"] option')].find(o=>o.value);await set('Entrega de origen',src.value);await set('Cantidad','4');await set('Kg','10,2');await set('Aves','8');await set('Jabas','1');await set('Motivo','Jaba mojada en el traslado');await attach(photo([60,120,200]));
 await snap('rut01-2-devolucion');
 await save();
-await click(button('← Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await click(button('Parcial'));await set('Cantidad','10');await set('Motivo','Cliente recibió menos');await save();
+await click(button('← Ruta'));await stop('qa-stop-t2-003');await click(button('Entrega'));await click(button('Parcial'));await set('Cantidad','10');await set('Cantidad rechazada','5');await set('Motivo','Empaque dañado');await attach(photo([220,150,40]));await snap('rut01-4-parcial');await save();
 await click(button('← Ruta'));await snap('rut01-1-ruta');
-await click(button('Operaciones (4)'));await snap('rut01-3-operaciones');
+await click(button('Operaciones (6)'));await snap('rut01-3-operaciones');
 await act(async()=>root.unmount());await server.close();console.log('F2_RUT01_EVIDENCE_HTML_OK',out);

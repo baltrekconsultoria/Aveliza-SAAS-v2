@@ -4,6 +4,14 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-RUT-01, parcial con rechazo y devolución vinculada (rama `claude/avz-rut-01-02-20261222`, sin publicar)
+
+- Rama independiente desde `8e047ff` más la corrección de `rut01Idb` (`9bb4cc4`); no incluye los cambios de despacho (`7a097d2`).
+- Parcial: aceptado y rechazado por producto. Todo rechazo crea una devolución vinculada con motivo y fotografía, que no mueve el saldo.
+- El protocolo 1 no se modificó; lo que no puede expresar queda retenido en el dispositivo. Solicitud a Codex en `docs/AVZ-RUT-01-solicitud-esquema.md`.
+- Validación: `rut01Delivery`, `rut01DeliveryUi` y `rut01Idb` en PASS; tipos del módulo móvil y build local correctos. Despacho sin cambios: no se repitieron sus pruebas.
+- Evidencia: `docs/evidence/avz-rut-01b/`.
+
 ## Checkpoint local 21/12/2026 — AVZ-RUT-01, reparto móvil con persistencia offline (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 Módulo `src/features/driverRepartoT2/mobile/` sobre el modelo QA DRT2-04 (ruta y datos ficticios): vista móvil de ruta y clientes; entrega completa/parcial, devolución, rechazo y recolocación; kg, aves y jabas; motivo; fotografía obligatoria en devolución y rechazo; hora del dispositivo; id único (UUID) por operación; estados pendiente/sincronizando/sincronizado/rechazado. IndexedDB nativo, una base por usuario (el build QA standalone prohíbe `idb` e IndexedDB por auditoría; no se tocó), cola con receptor simulado idempotente (`actor|operationId` + hash), recuperación de «sincronizando» al reabrir, rechazo por operación con reintento explícito, sin credenciales en la cola, sin tolerancias, sin backend ni persistencia remota. No modifica cierre, conciliación, ticket, maestros ni autorización (Codex). Entrada local: `rut01-mobile.html` + `vite.rut01-local.config.ts` (no publicada). Pruebas PASS: `rut01Delivery`, `rut01DeliveryUi`, `rut01Idb` (Edge headless, tres procesos sobre el mismo perfil), regresiones `f2DispatchDocs`, `f2DepartureStatus`, `f2T2Identity`, `f2WeighingFlow`, `f2Operations`, tsc acotado. Evidencia: `docs/evidence/avz-rut-01/`. Contrato mínimo para el servidor y preguntas abiertas: `docs/AVZ-RUT-01-contrato-sincronizacion.md`. Límites: sin acceso real de choferes, sin envío remoto; falta definir dónde registrar la cantidad rechazada, desfase de reloj y política de fotografías. Traspaso a Codex (21/12/2026, sobre `d8a91a8`): el contrato `docs/AVZ-RUT-01-contrato-sincronizacion.md` se completó con esquema exacto, ejemplos accepted/duplicate/rejected, reintentos, dependencias de salida/ruta/chofer, sesión vencida o cambio de usuario y conservación de fotografías; lo no decidido figura como «por decidir», sin tolerancias ni políticas inventadas. `build:f2-live` y el build de `rut01-mobile.html` compilan; pruebas RUT-01 PASS. No se tocaron ramas de Codex ni se implementó backend. Siguiente acción: Codex confirma el contrato y responde las preguntas abiertas (secciones 5, 8, 9, 10 y 11).

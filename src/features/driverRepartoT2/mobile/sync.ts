@@ -30,12 +30,14 @@ export function syncPending(store:MobileStore,transport:SyncTransport,now:()=>Da
  const active=running.get(store);if(active)return active;
  const run=(async():Promise<SyncResult>=>{
   const result:SyncResult={attempted:0,synced:0,rejected:0,stopped:null};
-  for(const op of (await store.list()).filter(o=>o.state==='pending')){
+  for(const op of (await store.list()).filter(o=>o.state==='pending'&&!o.awaitsContract)){
    result.attempted++;
    await store.update(op.id,{state:'syncing',attempts:op.attempts+1,lastAttemptAt:now().toISOString(),lastError:null});
    try{
     const reply=await transport.send(await envelopeOf(store,op));
     if(reply.status==='rejected'){await store.update(op.id,{state:'rejected',rejection:reply.reason??'Rechazada por el servidor.'});result.rejected++;}
+    // Sin acuse no hay recepción confirmada: se trata como fallo transitorio y las fotografías se conservan.
+    else if(!reply.receiptId||reply.status!=='accepted'&&reply.status!=='duplicate')throw new Error('respuesta sin acuse de recepción');
     else{await store.update(op.id,{state:'synced',receiptId:reply.receiptId,syncedAt:now().toISOString(),rejection:null,lastError:null});await store.deletePhotos(op.id);result.synced++;}
    }catch(error){
     await store.update(op.id,{state:'pending',lastError:error instanceof NetworkUnavailable?error.message:'Fallo transitorio: '+(error instanceof Error?error.message:'desconocido')});
@@ -51,4 +53,7 @@ export function syncPending(store:MobileStore,transport:SyncTransport,now:()=>Da
 export async function retryRejected(store:MobileStore,id:string){
  const op=await store.get(id);return op&&op.state==='rejected'?store.update(id,{state:'pending',rejection:null,lastError:null}):null;
 }
-export const pendingCount=(ops:readonly StoredOperation[])=>ops.filter(o=>o.state==='pending'||o.state==='syncing').length;
+/** Pendientes que se pueden enviar hoy. */
+export const pendingCount=(ops:readonly StoredOperation[])=>ops.filter(o=>(o.state==='pending'||o.state==='syncing')&&!o.awaitsContract).length;
+/** Retenidas en el dispositivo hasta acordar el esquema. */
+export const heldCount=(ops:readonly StoredOperation[])=>ops.filter(o=>o.awaitsContract&&o.state==='pending').length;

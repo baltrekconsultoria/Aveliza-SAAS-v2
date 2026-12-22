@@ -4,25 +4,81 @@
 
 
 
-## 22/12/2026 — AVZ-ENTREGA-02B: parada no atendida y finalización sin conexión (sin instalar ni publicar)
+## 22/12/2026 — AVZ-ENTREGA-03: checkpoint vigente (sin instalar, publicar ni subir)
 
-**SHA de código definitivo `16a202b`** (rama `claude/avz-rut-02-integrado-20261222`). Paquete local `F2-LIVE-VERCEL/entrega02-16a202b` (`compatible/`, `evaluacion/`, `sql/`, `MANIFEST.sha256` = `6a0d8ed4f8a64c22539b7c80f717d7b4a09c75363ae76413353e7a5a4e0a4b44`). Manifiesto: `docs/AVZ-INT-PREFLIGHT-manifiesto.md`. Sustituye a `entrega02-ac98dcb` y a la sección AVZ-ENTREGA-02 siguiente en lo que difieran.
+**Código `766ee8c`** (rama `claude/avz-rut-02-integrado-20261222`). Paquete local `F2-LIVE-VERCEL/entrega03-766ee8c` (`compatible/`, `evaluacion/`, `sql/`; `MANIFEST.sha256` = `3398709e133f398680b0cb0532940b023f760aec080577c7b554bf7c61f5b9fb`). Sustituye a `16a202b`, a los paquetes `entrega02-*` y a los procedimientos de las secciones siguientes.
 
-**Reglas confirmadas e incorporadas** (cierre confirmado por Roberto): «No atendida» con motivo obligatorio (candidato `20261223090000`); no es entrega, rechazo ni devolución; conserva saldo, origen, asignación y pedido pendiente; el servidor impide cerrar con paradas sin resultado; sin conexión se guarda la intención de finalizar (distinta del cierre confirmado) y el cierre se envía solo tras sincronizar y conciliar, con la misma identidad de solicitud; el cierre no liquida ni ingresa retornos.
+**Segunda visita (confirmada por Roberto).** Una parada NO ATENDIDA admite su atención mientras la ruta siga abierta. La visita fallida conserva fecha y hora del dispositivo, motivo e identidad; la atención tiene registro propio sobre el mismo pedido y parada. No mueve saldo ni duplica pendiente; tras el cierre confirmado no hay entregas. Se conserva: una atención con producto por parada (tras una entrega parcial no hay otra) y una sola visita fallida registrada por parada.
 
-**Criterio aplicado que conviene revisar:** cada parada tiene un solo resultado. Una parada marcada no admite después entrega ni recolocación hacia ella, y la marca no se puede anular (correcciones deshabilitadas). «Reanudar ruta» solo retira la finalización pendiente.
+**Comprobado (local, PostgreSQL 17.6, datos sintéticos).** `--rut-unattended` (sin movimiento de saldo, segunda visita completa y con rechazo parcial, sin conexión, respuestas perdidas sin duplicados, antecedente intacto, rechazo tras cierre), `--rut-unattended --insufficient`, `--rut`, `--setup` (`QA_SETUP_PASS`), `f2_des_hosted_topology.mjs --destination` (`DES_DESTINATION_PASS`: parte de `236000`; fallo en cada candidato restaura el estado; sin permisos temporales), pruebas de reparto, `tsc` y compilación de ambos paquetes. No ensayado contra el destino real; recorrido DES no repetido.
 
-**Comprobado.** `--rut-unattended` (`RUT_UNATTENDED_PASS`: sin motivo, pendiente, justificada, sin conexión, recarga, respuestas perdidas, sin duplicados, pedido, saldo y almacén sin cambios, reversión protegida), `--rut` (`RUT_INTEGRATED_PASS`), pruebas de reparto (memoria, pantalla, IndexedDB, modelo), `tsc`, compilación de ambos paquetes y pantalla del chofer a 375 px (página local `rut.html`). `compatible/` no contiene `f2_rut_*`. No repetidos: recorrido DES (sin cambios DES) y `f2_des_hosted_topology.mjs`.
+**Recuperación sin conexión (aplicación integrada, navegador a 375 px).** Sin conexión: entrega con rechazo y foto, no atendida y finalización; recarga; ingreso de la misma cuenta y selección de la misma jornada: se recuperó todo, se envió y el cierre quedó confirmado. No se guardan credenciales. **Indicar al chofer:** ingresar con la misma cuenta, **elegir la misma jornada** (el selector abre en la fecha de hoy) y, si quedan envíos, pulsar «Sincronizar». No borrar los datos del navegador. Recargar sin conexión no permite ingresar. La prueba fue antes del cambio de segunda visita, que no modifica persistencia ni recuperación.
 
-**Límite de recarga en la aplicación publicada.** La sesión no se conserva al recargar: tras recargar hay que ingresar de nuevo (con conexión) y elegir la misma jornada; entonces se recupera lo guardado y se envía. La recarga sin reingreso se probó en la página local, no en la aplicación integrada.
+### Intervenciones humanas antes de la ventana
+1. Autorizar la instalación, la publicación y, aparte, el uso de `--transient-role` en el proyecto compartido (el ensayo de los comandos también conecta y escribe dentro de una transacción que se revierte).
+2. Confirmar la jornada de la demostración. La conformidad para avanzar más allá del 01/12 no abre jornadas; los registros del 01/12 se conservan.
+3. Verificar las concesiones de lectura de pedidos del operador para esa jornada: el checkpoint del 15/12 registra vencimiento el **23/12 23:59 (Lima)**. Los comandos siguientes no las crean.
+4. Cuentas: operador, supervisor, chofer y administrador, distintas y ya existentes. Contraseña de base: la pone el responsable.
+5. Ventana sin usuarios operando.
 
-**Instalación: no autorizada.** Requiere: situación de la jornada 01/12 confirmada, manifiesto definitivo aceptado y ventana sin usuarios operando. Procedimiento (no reinstalar `236000`; `236100` se conserva):
-1. En `F2-LIVE-VERCEL/entrega02-16a202b`: comprobar `sha256sum -c MANIFEST.sha256`; en `sql/`, ensayo sin escritura `node scripts/ops/f2DesInstall.mjs` y `node scripts/ops/f2DesInstall.mjs --rut`.
-2. Con `PGHOST`, `PGUSER=postgres`, `PGDATABASE` y la contraseña puesta por el responsable: `node scripts/ops/f2DesInstall.mjs --apply --host $env:PGHOST` y después `node scripts/ops/f2DesInstall.mjs --rut --apply --host $env:PGHOST`. Si falla la segunda, la primera queda instalada y es compatible con la aplicación publicada.
-3. Datos, cuenta y vínculo del chofer y fuentes sintéticas: pasos 4 y 5 de la sección AVZ-ENTREGA-02.
-4. Desde `entrega02-16a202b/evaluacion`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`.
+### Instalación (no reinstalar `236000`; `236100` se conserva)
+En PowerShell, desde `F2-LIVE-VERCEL/entrega03-766ee8c`: `sha256sum -c MANIFEST.sha256` (Git Bash), y en `sql/`:
+```powershell
+$env:PES_PSQL='C:\Program Files\PostgreSQL\18\bin\psql.exe'
+$env:PGHOST='<host>'; $env:PGUSER='postgres'; $env:PGDATABASE='postgres'; $env:PGSSLMODE='require'; $env:PGPASSWORD='<la escribe el responsable>'
+node scripts/ops/f2DesInstall.mjs
+node scripts/ops/f2DesInstall.mjs --rut
+node scripts/ops/f2DesInstall.mjs --apply --host $env:PGHOST
+node scripts/ops/f2DesInstall.mjs --rut --apply --host $env:PGHOST
+```
+Las dos primeras llamadas son ensayo. Si falla `--rut --apply`, DES queda instalado y compatible con la aplicación publicada.
 
-**Recuperación.** Sin cambios: `rollback` a `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` o publicar `compatible/`; conservar el SQL instalado.
+### Configuración (mismo directorio y variables)
+Plantilla `scripts/ops/f2DesQaSetup.example.json`; la copia a completar está en `AVELIZA_PRIVATE/entrega03/qa-setup.json` (fuera del repositorio). `expiresAt` como máximo a 72 h.
+```powershell
+$cfg="$env:LOCALAPPDATA\AVELIZA_PRIVATE\entrega03\qa-setup.json"
+node scripts/ops/f2DesQaSetup.mjs --config $cfg --host $env:PGHOST
+node scripts/ops/f2DesQaSetup.mjs --config $cfg --host $env:PGHOST --apply
+node scripts/ops/f2DesQaSetup.mjs --status --day <jornada> --host $env:PGHOST
+```
+Tras confirmar cada camión (fuentes con categoría, necesarias para recolocar):
+```powershell
+node scripts/ops/f2DesQaProvision.mjs --host $env:PGHOST --day <jornada> --receipt QA-DEMO-E3 --product PRODUCT-QA --category <categoría sintética>
+```
+Añadir `--transient-role` solo si el comando informa falta de privilegios y está autorizado. Al terminar, retirar los permisos de la jornada sin borrar historial y limpiar la contraseña:
+```powershell
+node scripts/ops/f2DesQaSetup.mjs --config $cfg --host $env:PGHOST --close --apply
+Remove-Item Env:PGPASSWORD
+```
+
+### Publicación y recuperación
+La aplicación publicada sigue funcionando mientras se instala el SQL. Después, desde `entrega03-766ee8c/evaluacion`:
+```powershell
+npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects
+```
+Si la evaluación falla, volver a la publicación anterior (o publicar `compatible/` con el mismo comando desde esa carpeta):
+```powershell
+npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects
+```
+Conservar el SQL instalado; las reversiones se niegan si hay historial y no se borran datos para revertir.
+
+### Guía de demostración
+| Paso | Quién | Acción | Qué mostrar |
+|---|---|---|---|
+| Recepción | preparación | la crea la configuración (`QA-DEMO-E3`, 200 jabas sintéticas) | saldo disponible |
+| Asignación | operador | asignar pedidos al camión, confirmar asignación y chofer | programación del tráiler |
+| Pesadas | operador | registrar pesada por pedido y cerrar lista | programado frente a pesado |
+| Tickets y salida | operador y supervisor | emitir tickets, cerrar carga, autorizar salida; ejecutar el comando de fuentes | ticket y orden de salida |
+| Reparto | chofer | ingresar, elegir la jornada | paradas del camión |
+| Parcial y rechazo | chofer | parada 1: aceptar parte, rechazar parte con motivo y foto | saldos separados |
+| Recolocación | chofer | recolocar lo devuelto de la parada 1 en el pedido de la parada 2 (mismo producto) | origen conservado |
+| Entrega | chofer | parada 2: entrega | |
+| No atendida y 2.ª visita | chofer | parada 3: «No atendida…» con motivo; más tarde registrar su entrega | antecedente y atención en el historial |
+| Sin conexión | chofer | cortar datos, registrar la última atención, «Cierre» → «Finalizar ruta» | pendiente, no confirmado |
+| Sincronización | chofer | reconectar (o reingresar con la misma jornada) | cierre confirmado por el servidor |
+| Retorno | chofer | «Cierre» | retorno pendiente de recepción; sin ingreso a almacén |
+
+Se necesitan tres pedidos; con dos, la parada 2 sirve también para la visita fallida y la segunda visita. Ensayo local desde cero (sin proyecto compartido): `node scripts/qa/desEvalStack.qa.mjs --serve --demo`.
 
 **Límites abiertos.** `integrationReady:false`; solo QA sintético; un dispositivo por ruta; corrección y anulación cerradas; sin pedido rápido; reprogramación, cancelación y recepción de retornos fuera de alcance.
 

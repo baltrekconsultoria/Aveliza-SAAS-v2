@@ -177,9 +177,9 @@ Pruebas locales del cliente: `rut01Delivery`, `rut01DeliveryUi`, `rut01Idb` en `
 
 ## AVZ-ENTREGA-02B: parada no atendida y finalización diferida (candidatos 080000 y 090000, sin instalar)
 
-- `f2_rut_mark_unattended(p_day,p_route,p_stop,p_request,p_reason)` → `{stopId,receiptId,replayed}`. Errores: `RUT_UNATTENDED_INVALID`, `RUT_ROUTE_DENIED`, `RUT_ATTENTION_EXISTS`, `RUT_ROUTE_CLOSED`, `RUT_UNATTENDED_CONFLICT`. `p_request` es la identidad de reintento.
-- `f2_rut_route` añade por ruta `unattended:[{stopId,reason,receiptId,markedAt}]`.
-- `f2_rut_submit` rechaza con `RUT_STOP_UNATTENDED` una entrega o recolocación hacia una parada marcada (disparador; los archivos de Codex no se modifican).
+- `f2_rut_mark_unattended(p_day,p_route,p_stop,p_request,p_reason,p_time)` → `{stopId,receiptId,replayed}`. Errores: `RUT_UNATTENDED_INVALID`, `RUT_ROUTE_DENIED`, `RUT_ATTENTION_EXISTS`, `RUT_ROUTE_CLOSED`, `RUT_UNATTENDED_CONFLICT`. `p_request` es la identidad de reintento.
+- `f2_rut_route` añade por ruta `unattended:[{stopId,reason,receiptId,deviceTime,markedAt}]`.
+- AVZ-ENTREGA-03: la marca es el antecedente de una visita fallida; `f2_rut_submit` admite después la atención de esa parada mientras la ruta siga abierta (registro propio, mismo pedido). `p_time` es la hora del dispositivo: una marca cuya hora sea anterior a la entrega se admite aunque llegue después; con una entrega anterior responde `RUT_ATTENTION_EXISTS`.
 - El cierre exige que cada parada tenga entrega presentada o marca (`RUT_STOPS_PENDING`). Las marcas no forman parte de `p_expected_receipts`; el cliente las concilia con `receiptId`.
 - La intención de finalizar vive en el dispositivo con su `requestId`; no hay contrato de servidor para ella.
 

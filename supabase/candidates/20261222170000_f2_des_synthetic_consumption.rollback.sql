@@ -3,6 +3,7 @@ begin;
 set local lock_timeout='5s';
 set local statement_timeout='30s';
 do $$begin
+ if to_regprocedure('public.f2_eval_bind_synthetic_source(date,text,uuid)') is not null then raise exception 'DES_ORDINARY_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_synthetic_ordinary_sources) or exists(select 1 from f2_eval_private.des_synthetic_consumptions) or exists(select 1 from f2_eval_private.des_excess_claims where status='consumed') then raise exception 'DES_CONSUMPTION_DATA_PRESENT';end if;
 end$$;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;

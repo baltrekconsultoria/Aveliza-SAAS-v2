@@ -98,18 +98,29 @@ try{
  await click(openBox[1]);await click('Emitir ticket de CLIENTE-QA con 1 pesada(s)');await save();assert.equal(des.state.payload.lists.length,1);
  const code=des.state.payload.lists[0].code;await click('Ver ticket '+code);
  assert.equal(document.querySelector('[data-f2-ticket-id]').getAttribute('data-f2-ticket-id'),'provisional');
- // Cobertura: la pesada ya está guardada; sin fuente acreditada no se emite (propuesta en pantalla).
+ // Cobertura: la pesada ya está guardada; sin fuente acreditada no se emite, ni en pantalla ni en el servidor.
  const [c1,c2]=des.state.payload.captures.map(c=>c.id),payloadBefore=JSON.stringify(des.state.payload);await settle(150);
  assert.deepEqual(states(),['pendiente','pendiente']);assert.match(rowFor(c2).textContent,/1 ordinaria, 1 exceso/);assert.match(document.querySelector('[data-f2-coverage]').textContent,/no acredita lotes reales/);
+ assert.match(rowFor(c2).querySelector('[data-f2-held-source]').textContent,/Fuente:/,'la fuente ya reservada del exceso se muestra aunque no esté entre las disponibles');
  assert.equal([...by('Módulo del ticket '+code).options].map(o=>o.value).join(),',M1','solo módulos autorizados');
  await setValue(by('Módulo del ticket '+code),'M1');assert.ok(find('Emitir ticket en el servidor de '+code).disabled);assert.match(document.querySelector('[data-f2-emit-blocked]').textContent,/acreditar la fuente/);
- // Fallo de vinculación: la pesada se conserva; tras recargar se repite la solicitud y sigue pendiente.
+ assert.equal(des.call('f2_eval_emit_ticket',{p_day:day,p_expected:des.state.revision,p_request:id(91),p_list:code,p_module:'M1'}).error.message,'DES_TICKET_SOURCE_UNCOVERED');assert.equal(des.state.tickets,0);
+ const binds0=()=>actions('f2_eval_bind_synthetic_source').length;
+ // Fallo de vinculación: la pesada se conserva; recargar no repite nada y el reintento es del operador.
  await bind(c1,id(61));assert.match(rowFor(c1).textContent,/no tiene disponibilidad suficiente.*DES_ORDINARY_UNAVAILABLE/);assert.equal(JSON.stringify(des.state.payload),payloadBefore);assert.equal(reserved(),0);
- await reload();await settle(200);assert.deepEqual(states(),['pendiente','pendiente']);assert.match(rowFor(c1).textContent,/DES_ORDINARY_UNAVAILABLE/);assert.equal(find('Reintentar vinculación')!==undefined,true);
- // Respuesta perdida: la reserva quedó hecha; al recargar se recupera del servidor sin duplicarla.
- des.state.sources[1].total=4;des.state.loseReply.add('f2_eval_bind_synthetic_source');await reload();await settle(250);
- assert.equal(states()[0],'pendiente');assert.match(rowFor(c1).textContent,/Resultado incierto/);assert.equal(reserved(),2);
- await reload();await settle(250);assert.equal(states()[0],'cubierta');assert.equal(reserved(),2,'sin duplicar la reserva');assert.equal(des.state.payload.captures.length,2,'sin duplicar la pesada');
+ assert.equal(rowFor(c1).querySelector('button').textContent,'Reintentar vinculación');
+ let bindsSent=binds0();await reload();await settle(250);assert.deepEqual(states(),['pendiente','pendiente']);assert.equal(binds0(),bindsSent,'recargar no vincula');assert.equal(rowFor(c1).querySelector('button').textContent,'Vincular fuente');
+ // Respuesta perdida: la lectura posterior acredita la reserva, sin repetir la solicitud y sin cambiar la revisión.
+ des.state.sources[1].total=4;des.state.loseReply.add('f2_eval_bind_synthetic_source');const revision=des.state.revision;await bind(c1,id(61));await settle(200);
+ assert.equal(states()[0],'cubierta');assert.equal(des.state.revision,revision);assert.equal(reserved(),2);assert.equal(binds0(),bindsSent+1);
+ // Otro equipo: sin almacenamiento local, la cobertura llega solo de la lectura del servidor.
+ bindsSent=binds0();const ownDevice={...localStorage};localStorage.clear();sessionStorage.clear();await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(200);
+ assert.deepEqual(states(),['cubierta','pendiente']);assert.equal(binds0(),bindsSent,'otro equipo no vincula al abrir');assert.equal(reserved(),2,'sin duplicar la reserva');assert.equal(des.state.payload.captures.length,2,'sin duplicar la pesada');
+ assert.match(rowFor(c1).querySelector('[data-f2-held-source]').textContent,/Fuente:/);
+ // Se vuelve al equipo original: sus borradores de motivos siguen ahi.
+ for(const [k,v] of Object.entries(ownDevice))localStorage.setItem(k,v);
+ // Lectura fallida: no se presume nada y la consulta se repite a pedido.
+ des.state.loseReply.add('f2_eval_synthetic_bindings');await reload();await settle(250);assert.deepEqual(states(),['sin_lectura','sin_lectura']);await click('Reintentar consulta');await settle(200);assert.deepEqual(states(),['cubierta','pendiente']);
  // Competencia por el saldo entre la consulta y la vinculación.
  await settle(150);await setValue(by('Fuente de la pesada '+c2),id(61));des.state.sources[1].used=1;await bind(c2);assert.match(rowFor(c2).textContent,/DES_ORDINARY_UNAVAILABLE/);assert.equal(reserved(),2);
  await shot('cobertura',['[data-f2-coverage]']);
@@ -123,7 +134,7 @@ try{
  assert.equal(desState(),'uncertain');assert.match(desMessage(),/mismo identificador/);assert.equal(des.state.tickets,1);assert.equal(by('Módulo del ticket '+code).value,'M1','lo escrito se conserva');
  await click('Emitir ticket en el servidor de '+code);await settle(250);
  assert.equal(desState(),'ok');assert.match(desMessage(),/no se duplicó/);assert.equal(des.state.tickets,1,'idempotente');assert.equal(des.state.payload.issuedTickets.length,1);
- const sent=actions('f2_eval_emit_ticket');assert.equal(sent.length,3);assert.deepEqual(sent[1].args,sent[2].args,'mismo p_request y p_expected');
+ const sent=actions('f2_eval_emit_ticket');assert.equal(sent.length,4);assert.deepEqual(sent[2].args,sent[3].args,'mismo p_request y p_expected');
  assert.match(text(),/Ticket emitido por el servidor: QA-M1-1/);assert.equal(find('Emitir ticket en el servidor de '+code),undefined);
  // Seis dígitos solo en el documento: identificador, recibo y correlativo del servidor no cambian.
  assert.deepEqual([des.state.payload.issuedTickets[0].identifier,des.state.payload.issuedTickets[0].correlative],['QA-M1-1','1']);
@@ -182,7 +193,7 @@ try{
  assert.deepEqual(states(),['cubierta','cubierta']);assert.equal(actions('f2_eval_bind_synthetic_source').length,binds,'tras la salida no se vuelve a vincular');
  assert.ok(des.state.calls.every(c=>!/t1_/.test(c.name)));
  // 8 · Faltante: cierre con 2 de 3, pendiente 1 y motivo, recuperados tras recargar.
- Object.assign(des.state,structuredClone(partialState),{ordinary:{},consumed:[],tickets:0,modules:[]});des.state.requests.clear();sessionStorage.clear();des.state.sources[1].used=0;for(const k of Object.keys(localStorage))if(k.startsWith('aveliza:des-coverage:'))localStorage.removeItem(k);
+ Object.assign(des.state,structuredClone(partialState),{ordinary:{},consumed:[],tickets:0,modules:[]});des.state.requests.clear();sessionStorage.clear();des.state.sources[1].used=0;
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(200);
  await setValue(by('Chofer de QA-T2-01'),driver.id);await click('Cerrar carga definitiva de QA-T2-01');assert.match(text(),/Indique el motivo de 1 diferencia/);
  assert.match(document.querySelector('[data-f2-server-close]').textContent,/asignadas 3 · cargadas 2 · 1 pendientes/);
@@ -199,5 +210,5 @@ try{
  await click('Autorizar salida de QA-T2-01');await settle(250);assert.equal(desState(),'ok',desMessage());assert.equal(des.state.payload.exitAuthorizations.length,1,'el pendiente justificado no bloquea');
  await mount();await openDay();if(find('Consultar y recuperar'))await click('Consultar y recuperar');await settle(250);await act(async()=>setView('weighing'));await settle(150);
  assert.equal(by('Motivo de la diferencia de PED-QA en QA-T2-01').value,'Jaba no despachada por el cliente');assert.match(document.querySelector('[data-f2-departure]').textContent,/pendiente/i);
- console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept, local drafts, uncertain results, authorized modules, ordinary coverage with recovery and competition, ticket rule');
+ console.log('F2_INT01_DES_PASS: programming without driver, close rejected without driver, excess with accredited source and reason, excess rejected on availability, idempotent ticket, close with driver, departure authorization, reload, pending quantity kept, local drafts, uncertain results, authorized modules, coverage read from the server on reload and from another device, no automatic re-binding, explicit retry, competition, ticket guard');
 }finally{if(root)await act(async()=>root.unmount());await client?.removeAllChannels?.();await server.close();setTimeout(()=>process.exit(process.exitCode??0),200);}

@@ -1,4 +1,4 @@
-// Adaptador local de PRUEBAS que reproduce el contrato candidato DES-02A (005e999): nombres, parámetros, respuestas,
+// Adaptador local de PRUEBAS que reproduce el contrato candidato DES-02A (005e999 y lecturas/guardas de b0b173b): nombres, parámetros, respuestas,
 // códigos de rechazo, revisión esperada, idempotencia por solicitud y registros inmutables. No es un backend ni certifica
 // concurrencia, bloqueos, permisos o RLS de SQL: la competencia por saldo se simula cambiando el saldo entre pasos.
 const clone=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
@@ -18,6 +18,13 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   for(const c of live(p)){const before=running.get(c.assignmentId)??0,after=before+c.crates,top=limit.get(c.assignmentId)??0;running.set(c.assignmentId,after);const extra=Math.max(after-top,0)-Math.max(before-top,0);if(extra>0&&c.excessSourceId===sourceId)used+=extra;}
   return used;
  }
+ // Cobertura leída del servidor: la misma regla sirve a la consulta y a la guarda de emisión.
+ function coverageOf(p){
+  const extra=extraOf(p);
+  return live(p).map(c=>{const excess=extra.get(c.id),ordinary=c.crates-excess,held=state.ordinary[c.id],active=held&&held.status!=='released'?held:null;
+   const gone=(p.exitAuthorizations??[]).some(x=>x.trailer===c.trailer),covered=(ordinary<=0||!!active)&&(excess<=0||!!c.excessSourceId);
+   return {captureId:c.id,ordinaryQuantity:ordinary,ordinarySourceId:active?.source??null,excessQuantity:excess,excessSourceId:excess>0?c.excessSourceId??null:null,status:gone?'consumed':covered?'covered':'pending'};});
+ }
  // Guardado de evaluación con las guardas DES: acciones solo por RPC, inmutables, procedencia y exceso acreditado.
  function guard(next,allowed){
   const prior=state.payload??{};
@@ -28,6 +35,8 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   }
   // DES-02A.4: tras el cierre, el conjunto de pesadas vigentes del camión no cambia.
   for(const closure of prior.loadClosures??[]){const of=p=>live(p).filter(c=>c.trailer===closure.trailer).map(stable).sort().join();if(of(prior)!==of(next))return 'DES_CLOSED_LOAD_IMMUTABLE';}
+  const known=new Set((prior.lists??[]).map(stable));
+  if((next.lists??[]).some(l=>!known.has(stable(l))&&!(l.closedAt&&!Number.isNaN(Date.parse(l.closedAt)))))return 'DES_LIST_NOT_CLOSED';
   const old=new Set((prior.captures??[]).map(stable));
   const running=new Map(),limit=new Map((next.plans??[]).map(x=>[x.id,x.crates]));
   for(const c of prior.captures??[])if(!annulled(next,c.id))running.set(c.assignmentId,(running.get(c.assignmentId)??0)+c.crates);
@@ -70,6 +79,7 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
   f2_eval_session_receipt:({p_request})=>{const r=state.requests.get('save:'+p_request);return ok(r?{mode:'evaluation',found:true,revision:r.revision}:{mode:'evaluation',found:false});},
   f2_eval_t2_drivers:()=>ok(drivers.filter(d=>d.available!==false).map(({id,name})=>({id,name}))),
   f2_eval_excess_sources:({p_assignment})=>ok(state.sources.filter(s=>s.assignmentId===p_assignment&&availability(s,state.payload)>0).map(s=>({id:s.id,originRef:s.originRef,originId:s.originId??null,available:availability(s,state.payload),version:1}))),
+  f2_eval_synthetic_bindings:({p_day})=>p_day!==day?fail('DES_BINDINGS_DENIED','42501'):ok({revision:state.revision,coverage:coverageOf(state.payload)}),
   f2_eval_ticket_modules:({p_day})=>p_day!==day?fail('DES_MODULE_DENIED','42501'):ok([...state.modules].sort().map(moduleCode=>({siteId,siteCode,moduleCode}))),
   // Reserva de la cantidad ordinaria: idempotente por pesada; otra fuente o cantidad entra en conflicto.
   f2_eval_bind_synthetic_source:({p_day,p_capture,p_source})=>{
@@ -117,6 +127,9 @@ export function createDesServer({day,actor,siteId,siteCode='QA',drivers=[],modul
    }
    if((payload.issuedTickets??[]).some(t=>t.captureIds.some(id=>lists[0].captureIds.includes(id))))return {error:['DES_ACTION_DUPLICATE']};
    if(!state.modules.includes(p_module))return {error:['DES_TICKET_MODULE_UNAVAILABLE']};
+   if(!lists[0].closedAt)return {error:['DES_LIST_NOT_CLOSED']};
+   const status=new Map(coverageOf(payload).map(x=>[x.captureId,x.status]));
+   if(lists[0].captureIds.some(id=>status.get(id)!=='covered'))return {error:['DES_TICKET_SOURCE_UNCOVERED']};
    const number=String(++state.tickets),event={ticketId:'00000000-0000-4000-9000-'+number.padStart(12,'0'),identifier:siteCode+'-'+p_module+'-'+number,correlative:number,listCode:p_list,captureIds:lists[0].captureIds,trailer:truck,moduleCode:p_module,siteId,siteCode,actorId:actor,at:new Date().toISOString()};
    payload.issuedTickets=[...(payload.issuedTickets??[]),event];return {payload,event,name:'ticket'};
   }),

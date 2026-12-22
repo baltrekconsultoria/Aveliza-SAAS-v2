@@ -15,6 +15,11 @@ export const desSuccess=(rpc:DesRpc,replayed:boolean)=>success[rpc]+(replayed?' 
 
 const reasons:Record<string,string>={
  EVAL_REVISION_CONFLICT:'La revisión cambió en el servidor. Consulte o recupere la última versión antes de repetir.',
+ DES_TICKET_SOURCE_UNCOVERED:'Hay pesadas de la lista sin cobertura acreditada: no se emite el ticket.',
+ DES_LIST_NOT_CLOSED:'La lista no está cerrada: ciérrela antes de emitir.',
+ DES_EXIT_TICKET_NOT_CLOSED:'Salida no autorizada: un ticket no acredita una lista cerrada.',
+ DES_BINDINGS_DENIED:'Su usuario no puede consultar la cobertura en esta jornada y sede.',
+ DES_SOURCE_COMMITTED:'La fuente tiene saldo comprometido con otros pedidos.',
  DES_CLOSE_DENIED:'Su usuario no puede cerrar cargas en esta jornada y sede.',
  DES_CLOSE_INVALID:'Cierre incompleto: revise camión y chofer.',
  DES_CLOSE_NOT_CONFIRMED:'El camión no tiene una confirmación previa guardada.',
@@ -69,6 +74,8 @@ export const desRejection=(code:string)=>(reasons[code]??'El servidor rechazó l
 
 /** Rechazos del guardado de evaluación propios de DES-02A. */
 export const desSaveRejection:Record<string,string>={
+ DES_SOURCE_COMMITTED:'No se guardó: la fuente del exceso tiene saldo comprometido con otros pedidos. [DES_SOURCE_COMMITTED]',
+ DES_LIST_NOT_CLOSED:'No se guardó: una lista nueva debe quedar cerrada con fecha. [DES_LIST_NOT_CLOSED]',
  DES_EXCESS_AVAILABILITY_UNVERIFIED:'No se guardó: la fuente del exceso no tiene disponibilidad suficiente. Sus pesadas siguen en pantalla; anule la pesada en exceso o elija otra fuente. [DES_EXCESS_AVAILABILITY_UNVERIFIED]',
  DES_EXCESS_REASON_INVALID:'No se guardó: el motivo del exceso no es válido. [DES_EXCESS_REASON_INVALID]',
  DES_CLOSED_LOAD_IMMUTABLE:'No se guardó: una carga cerrada no admite cambios en sus pesadas. [DES_CLOSED_LOAD_IMMUTABLE]',

@@ -1,7 +1,7 @@
 /**
- * AVZ-INT-03 · cobertura de disponibilidad de la cantidad ordinaria de cada pesada (`f2_eval_bind_synthetic_source`).
- * Primero se guarda la pesada; después se vincula su fuente. La acreditación es siempre la respuesta del servidor:
- * el navegador solo recuerda qué fuente se pidió, para repetir la misma solicitud (idempotente) tras un fallo o una recarga.
+ * AVZ-INT-04 · cobertura de disponibilidad por pesada. El estado sale solo de la lectura `f2_eval_synthetic_bindings`:
+ * el navegador no guarda qué pidió, así que otro equipo ve lo mismo y recargar nunca repite una vinculación.
+ * Vincular (`f2_eval_bind_synthetic_source`) es siempre una acción del operador; después se vuelve a leer.
  * Disponibilidad sintética de QA: no acredita lotes reales.
  */
 import {useEffect,useRef,useState} from 'react';
@@ -9,9 +9,12 @@ import {supabase} from '../lib/supabase';
 import {desRejection} from './desContract';
 
 export type CoverageCapture={id:string;assignmentId:string;trailer:string;crates:number;originId?:string|null};
-export type CoverageState='cubierta'|'pendiente'|'comprobando'|'sin_guardar';
-export type CoverageRow={capture:CoverageCapture;ordinary:number;excess:number;state:CoverageState;detail:string;requested:string|null};
-type Reply={state:'comprobando'|'reservada'|'fallida';message:string};
+export type CoverageState='cubierta'|'pendiente'|'comprobando'|'sin_guardar'|'sin_lectura';
+export type CoverageRow={capture:CoverageCapture;ordinary:number;excess:number;state:CoverageState;detail:string;requested:string|null;held:string[]};
+type Binding={captureId:string;ordinaryQuantity:number|null;ordinarySourceId:string|null;excessQuantity:number|null;excessSourceId:string|null;status:'pending'|'covered'|'consumed'};
+type Read={scope:string;by:Record<string,Binding>|null;error:string};
+const none:Read={scope:'',by:null,error:''};
+const known=(code:string|undefined)=>!!code&&(code.startsWith('DES_')||code.startsWith('EVAL_'));
 
 /** Parte ordinaria y excedente de cada pesada vigente, con el mismo reparto por asignación que aplica el servidor. */
 export function splitOrdinary(captures:readonly CoverageCapture[],limit:(assignmentId:string)=>number){
@@ -22,40 +25,47 @@ export function splitOrdinary(captures:readonly CoverageCapture[],limit:(assignm
  }
  return out;
 }
-export function useCoverage({enabled,actor,site,day,captures,limit,saved,authorized}:{enabled:boolean;actor:string;site:string;day:string;captures:readonly CoverageCapture[];limit:(assignmentId:string)=>number;saved:ReadonlySet<string>;authorized:(trailer:string)=>boolean}){
- const scope=enabled&&actor&&day?`aveliza:des-coverage:${actor}:${site}:${day}:`:'';
- const [replies,setReplies]=useState<{scope:string;by:Record<string,Reply>}>({scope:'',by:{}}),[,setVersion]=useState(0),busy=useRef(new Set<string>()),current=useRef(scope);
+export function useCoverage({enabled,actor,site,day,revision,captures,limit,saved,authorized}:{enabled:boolean;actor:string;site:string;day:string;revision:number|null;captures:readonly CoverageCapture[];limit:(assignmentId:string)=>number;saved:ReadonlySet<string>;authorized:(trailer:string)=>boolean}){
+ const scope=enabled&&actor&&day?[actor,site,day].join(':'):'';
+ const [read,setRead]=useState<Read>(none),[tick,setTick]=useState(0),[notes,setNotes]=useState<Record<string,{source:string;message:string}>>({}),[sending,setSending]=useState<readonly string[]>([]);
+ const busy=useRef(new Set<string>()),current=useRef(scope),sequence=useRef(0);
  current.current=scope;
- const by=replies.scope===scope?replies.by:{};
- const requested=(captureId:string)=>{try{return scope?window.localStorage.getItem(scope+captureId):null;}catch{return null;}};
- const put=(at:string,captureId:string,reply:Reply)=>{if(current.current===at)setReplies(cur=>({scope:at,by:{...(cur.scope===at?cur.by:{}),[captureId]:reply}}));};
+ // Se vuelve a leer al cambiar lo guardado y después de cada vinculación, aunque la revisión no cambie.
+ const stamp=scope&&captures.some(c=>saved.has(c.id))?[revision,...captures.filter(c=>saved.has(c.id)).map(c=>c.id)].join():'';
+ useEffect(()=>{if(!stamp)return;const at=scope,turn=++sequence.current;
+  const done=(next:Omit<Read,'scope'>)=>{if(turn===sequence.current&&current.current===at)setRead({scope:at,...next});};
+  void (async()=>{try{
+   const reply=await supabase.rpc('f2_eval_synthetic_bindings' as never,{p_day:day} as never).abortSignal(new AbortController().signal);
+   const rows=(reply.data as {coverage?:unknown}|null)?.coverage;
+   if(reply.error||!Array.isArray(rows))return done({by:null,error:known(reply.error?.message)?desRejection(reply.error!.message):'No se pudo consultar la cobertura.'});
+   done({by:Object.fromEntries((rows as Binding[]).map(b=>[b.captureId,b])),error:''});
+  }catch{done({by:null,error:'No se pudo consultar la cobertura.'});}})();
+ },[scope,stamp,tick]);
+ const refresh=()=>{setRead(cur=>({...cur,error:''}));setTick(n=>n+1);};
  const bind=async(captureId:string,sourceId:string)=>{
-  const at=scope;if(!at||!saved.has(captureId)||busy.current.has(at+captureId))return;
-  busy.current.add(at+captureId);
-  try{window.localStorage.setItem(at+captureId,sourceId);}catch{/* sin almacenamiento habrá que volver a elegir la fuente */}
-  setVersion(n=>n+1);put(at,captureId,{state:'comprobando',message:''});
+  const at=scope,key=at+':'+captureId;if(!at||!saved.has(captureId)||busy.current.has(key))return;
+  busy.current.add(key);setSending(cur=>[...cur,key]);
+  const note=(message:string)=>setNotes(cur=>({...cur,[key]:{source:sourceId,message}}));
+  const uncertain='Resultado incierto: revise el estado leído del servidor antes de reintentar.';
   try{
    const reply=await supabase.rpc('f2_eval_bind_synthetic_source' as never,{p_day:day,p_capture:captureId,p_source:sourceId} as never).abortSignal(new AbortController().signal);
    const data=reply.data as {captureId?:unknown;status?:unknown}|null;
-   if(reply.error)put(at,captureId,{state:'fallida',message:reply.error.message?.startsWith('DES_')||reply.error.message?.startsWith('EVAL_')?desRejection(reply.error.message):'Resultado incierto: reintente; no se duplica la pesada ni la reserva.'});
-   else if(data?.captureId!==captureId||data.status!=='reserved')put(at,captureId,{state:'fallida',message:'Respuesta no verificable: reintente; no se duplica.'});
-   else put(at,captureId,{state:'reservada',message:''});
-  }catch{put(at,captureId,{state:'fallida',message:'Resultado incierto: reintente; no se duplica la pesada ni la reserva.'});}
-  finally{busy.current.delete(at+captureId);}
+   if(reply.error)note(known(reply.error.message)?desRejection(reply.error.message):uncertain);
+   else note(data?.captureId===captureId&&data.status==='reserved'?'':uncertain);
+  }catch{note(uncertain);}
+  finally{busy.current.delete(key);setSending(cur=>cur.filter(k=>k!==key));if(current.current===at)refresh();}
  };
- const split=splitOrdinary(captures,limit);
+ const split=splitOrdinary(captures,limit),mine=read.scope===scope?read:none;
  const rows:CoverageRow[]=enabled?captures.map(capture=>{
-  const {ordinary,excess}=split.get(capture.id)!,source=requested(capture.id),reply=by[capture.id];
-  const row=(state:CoverageState,detail:string):CoverageRow=>({capture,ordinary,excess,state,detail,requested:source});
-  if(authorized(capture.trailer))return row('cubierta','Consumida por la salida autorizada.');
+  const local=split.get(capture.id)!,found=mine.by?.[capture.id],key=scope+':'+capture.id,note=notes[key];
+  const held=[found?.ordinarySourceId,found?.excessSourceId].filter((id):id is string=>!!id);
+  const row=(state:CoverageState,detail:string):CoverageRow=>({capture,ordinary:found?.ordinaryQuantity??local.ordinary,excess:found?.excessQuantity??local.excess,state,detail,requested:note?.source??found?.ordinarySourceId??null,held});
+  if(found?.status==='consumed'||authorized(capture.trailer))return row('cubierta','Consumida por la salida autorizada.');
   if(!saved.has(capture.id))return row('sin_guardar','Guarde la evaluación antes de vincular la fuente.');
-  if(ordinary<=0)return row('cubierta','Cubierta por la reserva del exceso.');
-  if(reply?.state==='reservada')return row('cubierta','Reserva confirmada por el servidor.');
-  if(reply?.state==='comprobando'||source&&!reply)return row('comprobando','Consultando al servidor…');
-  return row('pendiente',reply?.message??'Falta vincular una fuente.');
+  if(found?.status==='covered')return row('cubierta','Reserva acreditada por el servidor.');
+  if(mine.error)return row('sin_lectura',mine.error);
+  if(sending.includes(key)||!found)return row('comprobando','Consultando al servidor…');
+  return row('pendiente',note?.message||'Falta vincular una fuente.');
  }):[];
- // Tras recargar, la acreditación se recupera repitiendo la misma solicitud: el servidor responde `replayed` sin reservar otra vez.
- const recover=rows.filter(r=>r.state==='comprobando'&&!by[r.capture.id]).map(r=>r.capture.id).join('\n');
- useEffect(()=>{if(!recover)return;void (async()=>{for(const id of recover.split('\n')){const source=requested(id);if(source)await bind(id,source);}})();},[recover,scope]);
- return {rows,bind};
+ return {rows,bind,refresh};
 }

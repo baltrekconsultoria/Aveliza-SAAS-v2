@@ -1,0 +1,10 @@
+// Existing local synthetic fixture only. psql children are terminated on timeout.
+import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+if(process.env.PGHOST!=='127.0.0.1'||!process.env.PGDATABASE?.includes('synthetic')||process.env.PES_ALLOW_DESTRUCTIVE_SYNTHETIC_TEST!=='1'||!process.env.PES_PSQL)throw Error('synthetic database guard');
+const run=(sql)=>new Promise((resolve,reject)=>{const p=spawn(process.env.PES_PSQL,['-X','-q','-A','-t','-v','ON_ERROR_STOP=1'],{env:process.env});let out='',err='';const timer=setTimeout(()=>{p.kill();reject(Error('psql timeout '+out+' '+err));},15000);p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);p.on('error',reject);p.on('close',code=>{clearTimeout(timer);resolve({code,out,err});});p.stdin.end(sql);});
+const test=readFileSync('tests/f56a1/f2_des_synthetic_consumption.sql','utf8');const marker="insert into public.results select '14_exit'";assert.ok(test.includes(marker));let r=await run(test.split(marker)[0]);assert.equal(r.code,0,r.err);
+const sql=`set statement_timeout='8s'; set session authorization authenticator; set role authenticated; begin; select public.t_claims(2); select public.f2_eval_authorize_departure('2026-12-01',10,'c7000000-0000-4000-8000-000000000004','T2-A'); commit;`;
+const both=await Promise.all([run(sql),run(sql)]);assert.ok(both.every(x=>x.code===0),JSON.stringify(both));const replies=both.map(x=>JSON.parse(x.out.trim()));assert.deepEqual(replies.map(x=>x.replayed).sort(),[false,true]);assert.equal(replies[0].authorization.closureCode,replies[1].authorization.closureCode);
+r=await run("select (select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='b1000000-0000-4000-8000-000000000001')||','||(select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='b1000000-0000-4000-8000-000000000002')||','||(select sum(quantity) from f2_eval_private.des_synthetic_consumptions)");assert.equal(r.code,0,r.err);assert.equal(r.out.trim(),'7:4,2:0,6');console.log('DES_SYNTHETIC_CONSUMPTION_RACE_PASS');

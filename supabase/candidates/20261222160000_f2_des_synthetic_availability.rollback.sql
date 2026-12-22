@@ -1,6 +1,7 @@
 -- Fail closed: preserve synthetic source links and reservation history.
 begin;
 do $$begin
+ if to_regprocedure('f2_eval_private.des_synthetic_departure()') is not null then raise exception 'DES_CONSUMPTION_DEPENDENCY';end if;
  if exists(select 1 from f2_eval_private.des_excess_sources) or exists(select 1 from f2_eval_private.des_excess_claims) or exists(select 1 from f2_eval_private.des_excess_context) then raise exception 'DES_AVAILABILITY_DATA_PRESENT';end if;
 end$$;
 drop function public.f2_eval_excess_sources(date,text);

@@ -696,3 +696,5 @@ En `codex/avz-pes-01` se preparan lectura autorizada de módulos, provisión pri
 ## INT-PREFLIGHT — 22/12/2026
 
 Consulta remota solo lectura: NO-GO por sesión compartida con planes históricos, límites de línea vencidos, falta de ámbitos concretos para pesador, ausencia de fuente sintética acreditada y diferencia entre permisos del propietario alojado y el superusuario de la fixture. La regla de tickets cubiertos quedó confirmada; se preparan guardas locales y lectura READ ONLY de cobertura. Contrato, hallazgos y secuencia en [DES](AVZ-DES-02A-contrato.md). No se instala ni activa nada; backend de reparto espera estabilización y entrega a Claude.
+
+Comprobación adicional de compatibilidad histórica: un ticket sintético ya emitido con lista sin `closedAt` conserva ID y número, pero no permite una salida nueva; la transacción mantiene intactas las reservas. El flujo válido con listas cerradas, cobertura completa y salida volvió a pasar.

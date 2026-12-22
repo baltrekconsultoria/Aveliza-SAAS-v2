@@ -4,6 +4,9 @@ Candidato local, pendiente de revisión integrada y de instalación coordinada. 
 
 Todas las funciones usan la sesión autenticada y el vínculo vigente con el chofer T2. El `actor` no se recibe del dispositivo. La ruta es un cierre con salida autorizada. Donde no hay identificador de cliente acreditado, cada pedido tiene parada independiente `order:<orderId>`; no se fusionan nombres.
 
+## Dependencias locales
+
+Sobre la cadena de despacho de `706fe0f`, el orden de candidatos de reparto es `20261223000000` (vínculo), `20261223010000` (lectura preliminar), `20261223020000` (paradas), `20261223030000` (evidencias), `20261223040000` (operaciones y categorías sintéticas), `20261223050000` (conciliación y cierre) y `20261223060000` (preparación de anulación cerrada). Sus archivos de reversión se consideran en orden inverso; las guardas impiden retirar componentes con historial o acreditaciones. No borrar datos para superar esas guardas. Este orden es local y no sustituye un preflight de instalación coordinada.
 ## Lectura
 
 `f2_rut_route(p_day date) -> jsonb`: devuelve `{day, ownerId, driverId, routes, integrationReady}`. Cada ruta contiene `routeId`, `closure`, `authorization`, `captures`, `tickets`, `plans`, `stops`, `balances`, `operations` y `routeClosure`. Cada parada contiene `stopId`, `identitySource`, `orderId`, `customer`, `products` y `tickets`. Producto: `originLineId`, `productCode`, `productCodeSource`, `captures`, `assignedCrates`, `loaded`. Cuando `productCodeSource` es `line-reference`, el valor de `productCode` es únicamente una referencia de línea de QA, no un código maestro acreditado. La procedencia en `balances[].provenance` es exclusivamente `SYNTHETIC_QA`, con `sourceId`, `bucketId`, `receiptKey`, `productRef`, `syntheticCategory`, `quantity` y `kind`; no acredita un lote ni una categoría productiva.

@@ -40,6 +40,82 @@ Parte de `62f0fb4` (código funcional `deb09d5`); worktree `Aveliza-AVZ-GUI-01-0
 - **Impresión (22/12):** `printDocument(clave)` marca solo la copia elegida (`data-f2-printing`) y la desmarca en `afterprint`; ticket y hoja abiertos a la vez ya no salen juntos (probado en `f2DispatchDocs.qa.mjs`).
 - **Confirmado por Roberto (21/12):** tickets con pesos y productos, por cliente, varios por cliente; el pesador autoriza la salida; el chofer de reparto T2 registra entregas y devoluciones; las guías de remisión de ejemplo son de recepción. Preguntas abiertas para la reunión en `docs/evidence/avz-gui-01-02/README.md`. Formato real recibido y comparado con `TicketSheet` (sección al final de ese README; la imagen se guarda fuera del repositorio por contener datos reales): faltan operador, tipo de documento, código `F2Q-n`, `M1`/número de seis dígitos y los bloques «VIVO n»; sobran tara, neto, camión y chofer; presentación distinta. Sin cambios de código por esto hasta la reunión.
 - **Pendiente de integración:** adaptador al contrato de Pesadas (PES-02C) y a los maestros de camión y chofer (MAE-01A) cuando Codex los cierre; definiciones funcionales de Roberto antes de G3 y G4 (campos, numeración, quién autoriza la salida).
+## AVZ-DES-02A — disponibilidad sintética
+
+El criterio funcional exige recepción T2 acreditada y descuento de reservas/consumos. El candidato de diferencias queda cerrado sin puente; el candidato opcional `20261222160000` reutiliza buckets y recepciones T2 exclusivamente `SYNTHETIC_QA` y reserva bajo bloqueo por fuente. Pasaron pruebas de saldo, origen vinculado/alternativo, rechazo de productivo, anulación y carrera de dos actores. Véase el [contrato actualizado](AVZ-DES-02A-contrato.md). Pendientes: fuente productiva y homologación validadas, configuración, conexión UI/RPC con Claude, pruebas integradas y categoría histórica. No se activó inventario ni se modificaron servicios remotos.
+
+
+## AVZ-DES-02A.3 — servidor local, integración pendiente
+
+Ver [contrato de RPC, orden y límites](AVZ-DES-02A-contrato.md). Candidatos locales de emisión idempotente de ticket y autorización separada de salida con alcance individual vacío por defecto. PostgreSQL 17 sintético: emisión, rechazo de duplicados, confirmación previa, idempotencia, faltante, recarga, revocación concurrente y barreras de rollback aprobados. El parser conserva eventos e identidad histórica; el origen mantiene su límite y la pantalla de Claude 1ad99d1 aún no consume los RPC ni el motivo de exceso. No instalar: falta conectar cliente, resolver disponibilidad excedente acreditada y categoría histórica, y acordar configuración de módulo y pesador.
+
+
+## AVZ-DES-02A.2 — candidato servidor parcial
+
+`20261222140000_f2_des_differences.sql` permite solo capturas cuyo exceso de asignación tenga `excessReason` en cada captura nueva que lo cause; no cambia límites comerciales ni retira el tope de origen. Si se informa `units`, exige `unitsSource` `registered`, `calculated` o `unknown`; capturas anteriores permanecen válidas. Sobrecarga de cierre `f2_eval_close_load(date,bigint,uuid,text,uuid,jsonb)` recibe motivos por `assignmentId` y conserva `assigned`, `loaded`, `difference`, `pending`, `reason` en cada línea; la forma de cinco argumentos sigue requiriendo cantidades iguales. SQL sintético: exceso, motivo ausente, procedencia, faltante y recarga aprobados; rollback rechaza historia con esos datos. Limitaciones: origen vinculado conserva su tope anterior y no puede superar la disponibilidad no acreditada; el cliente `SalesWorkspace` aún impide exceso y rechaza recarga con exceso, y Claude debe integrar el contrato. No está certificado de extremo a extremo ni listo para instalación.
+
+
+## AVZ-DES-02A.1 — candidato local
+
+Servidor: `f2_eval_t2_drivers(p_day date) -> jsonb[]` devuelve `{id,name}` de choferes T2 activos y disponibles en la sede del actor autorizado. `f2_eval_close_load(p_day date,p_expected bigint,p_request uuid,p_truck text,p_driver uuid) -> jsonb` cierra una carga confirmada de evaluación con chofer/vehículo T2 vigentes en sede; devuelve revisión, `closure.association` histórica y `replayed`. Request idéntico se reejecuta de forma idempotente, cambios de argumentos fallan; nuevos cierres directos por `f2_eval_session_save` se rechazan. La asociación se guarda en la carga, no en la confirmación. La versión 02A.1 exige cantidades iguales y al menos una captura: faltantes/excesos justificados se implementan en 02A.2. No emite ticket ni autoriza salida. PostgreSQL 17 sintético: pruebas de alcance, rechazo, recarga histórica, reintento, carrera de cierres y revocación de chofer aprobadas. Candidato y reversión locales, no instalados remotamente.
+
+
+## AVZ-DES-02A — avance parcial local
+
+Ver [contrato parcial y pendientes](AVZ-DES-02A-contrato.md). Se preparó una proyección pura de diferencias y asociación de chofer en borrador, y una primitiva SQL privada WIP de identificadores de ticket con pruebas concurrentes sintéticas. No hay cierre transaccional, autorización de salida, API pública, integración visual ni validación de chofer en servidor. Los límites actuales siguen rechazando excesos. No instalar el candidato WIP; coordinar el contrato visual con Claude y completar las protecciones descritas antes de su uso.
+
+
+## AVZ-PES-MAE-03 — preparación local
+
+Preparación sobre 80ebab5 en `codex/avz-pes-01`: ver [contrato, compatibilidad, orden de instalación, reversión y QA](AVZ-PES-MAE-03-integracion.md). La categoría y el lote no están garantizados históricamente; el ticket actual puede confundir chofer/placa T1 con reparto T2. MAE cambia el lookup de vehículos de T2-11 y puede rechazar nuevas referencias T1 del frontend publicado. Su rollback se bloquea si hay maestros o referencias T2 en sesión, historia o recibos. No se modificó código, SQL ni servicios; no se fijó el chofer. Pendientes: coordinar con Claude las fuentes y el contrato de ticket, decidir chofer y acordar ventana/QA autorizado.
+
+
+## AVZ-PES-MAE-02 — cierre local de conciliación (21/12/2026)
+
+En el worktree Aveliza-AVZ-PES-01, rama codex/avz-pes-01, sobre 38d580e: la prueba integrada cubre preventa, asignación sin tipo, exclusión mientras confirma, reconocimiento persistido, selección de JA y tara, captura y recarga. El panel físico permite seleccionar el envase real y usa la tara del catálogo; pruebas con proveedor sintético, sin conectar hardware. Se ejercitaron F2_SITE_RETRY, 55P03 y 40P01 en maestros. La regresión de pesaje se adaptó a confirmación persistida. f2T2Board terminó correctamente al ejecutarse aislada y en el lote; no se reprodujo la detención anterior.
+
+Pruebas locales: f2IntegratedOrders, f2T2Board, f2T2Masters, f2PhysicalCrate, f2WeighingFlow, confirmedWeighingQueue y compilaciones build y build:f2-live aprobadas. La persistencia en estas pruebas es sintética; SQL previo sin modificar ni recertificar. Antes de integrar operativamente: coordinar con Claude, revisar instalación y reversión de candidatos PES/MAE y validar roles, jornada y flujo físico en el entorno autorizado. La definición del chofer sigue pendiente; no se fija en el snapshot. Sin instalación, fusión, publicación, datos reales ni cambios remotos.
+
+
+## Checkpoint 21/12/2026 — AVZ-T2-12/13/14 publicado y con QA autenticado (`eca2964`)
+
+**Publicado (autorizado):** frontend `eca2964cd91f252abf079493dc146cc2f57eaff1` en https://avelizafase2.vercel.app, despliegue `dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij` (compilado con los mismos seis indicadores VITE que `deb09d5`; `VITE_F2_TRUCK_CONFIRM` sin definir, apagado). Paquete `F2-LIVE-VERCEL/publicacion-lectura-eca2964-20261221` (manifiesto en `dist/f2-live-eca2964-connected`; incluye `favicon.svg`, que el empaquetado anterior no copiaba). Verificación pública archivo por archivo contra el manifiesto: HTML, favicon (`image/svg+xml`), 4 activos y CSP conformes; `.env`, `.git/config` y `MANIFEST.json` no accesibles. **Reversión:** `dpl_9acgYtfMUmUTCJqpBvUrRKWCRcgm` (`deb09d5`). Sin cambios en SQL, Edge, SharePoint, permisos, hardware ni inventario; `f2-order-limits` sigue en v2.
+
+**QA autenticado (una única carga natural, jornada 01/12/2026, usuario de QA):**
+1. Tiempos: pedidos ~161 s (266 completos, 4 no verificados); densidades ~37 s (una sola llamada a `f2-order-limits`, 200, sin reintentos). Total ~198 s.
+2. Llamadas: `p07-verified-order-read` desde el navegador 268 (200) + 4 (409); servidor a servidor 109 (200); `f2-order-limits` 1 en la carga (antes ~205) y 5 más durante la asignación, ajuste, retiro y guardado. Total p07 ≈ 381 (antes ≈ 530, −28%). Medido en los logs de Supabase.
+3. 503: ninguno en esta carga (ni navegador ni servidor), por lo que la recuperación por reintento no se ejerció en producción; queda cubierta por `f2PurchaseDensities`.
+4. Los cuatro pedidos no verificables: 4 respuestas 409 una sola vez, sin reintento; la carga cerró «266 completos · 4 no verificados».
+5. Favicon: `link rel=icon` → `/favicon.svg` servido con 200 y sin bloqueo de la CSP.
+6. Asignación sin tipo de jaba: pedido 132313 asignado a Ficticio 4 sin elegir tipo (9 jabas).
+7. Preventa: ese pedido estaba en «Pre-venta»; la jornada tiene 17 confirmados y 249 en preventa o pendientes, todos asignables, con su estado mostrado como referencia.
+8. Anulados/cancelados: no hay ninguno en la jornada; limitación registrada, no se modificó ningún dato de origen. Cubierto por `f2CommercialStatus` y `f2T2Board`.
+9. Edición, retiro y persistencia: ajuste M 4→2 (9→7 jabas), guardado aceptado (revisión 38), retiro y nuevo guardado (revisión 40). Historial conservado; las asignaciones previas de Ficticio 1 (115 jabas) y Ficticio 2 (105) no se tocaron. Solo se usó Ficticio 4.
+10. Controles: tecleo de 6 machos con saldo 4 queda en 4; capacidad 5 con 7 jabas muestra «Excede la capacidad… exceso 2» (capacidad restaurada a 90); 47 líneas sin equivalencia siguen bloqueadas («Varias densidades de compra: no se elige ninguna», «UND sin equivalencia»).
+
+**Pendiente de revisión (no modificado):** `src/f2Live/proposedSexedEvaluation.ts` aún exige `sales_status==='Confirmado'`; difiere del criterio actual de asignación pero no pertenece a este flujo.
+**No integrado:** incrementos de Codex ni GUI-01/02.
+
+## Checkpoint local 21/12/2026 — AVZ-T2-12, lectura única de densidades y favicon (rama `claude/avz-t2-12-densities-20261221`, sin publicar)
+
+### Candidato único AVZ-T2-12 / T2-13 / T2-14 (21/12/2026, sin publicar)
+
+- **T2-12 (cierre):** enlace discreto «Reintentar consultas fallidas» (`data-density-retry`) cuando quedan pedidos con densidad fallida; reutiliza `retryFailed()` y solo vuelve a consultar los fallidos, sin recargar pedidos.
+- **T2-13, tipo de jaba opcional:** se retiraron las dos guardas de `T2AssignmentBoard` que exigían elegir tipo de jaba antes de asignar (zona, pedido completo, cantidad parcial). El selector queda como referencia opcional («Sin definir»). No se inventa tipo ni tara: el plan guarda `crate:''`, y en Pesadas se exige elegir el envase al pesar («El tipo de jaba no tiene tara registrada»). Se mantienen cantidades, saldos, conversiones y capacidad. **Dependencia SQL: ninguna.** Revisión de solo lectura de `f2_eval_session_save`, `f2_eval_truck_status` y los validadores `f2_eval_private`: ninguno referencia el tipo de jaba del plan (solo `crates` y `tarePerCrate` de las capturas).
+- **T2-14 (sustituye la definición anterior): el estado Confirmado ya no es requisito.** Nuevo `src/f2Live/commercialStatus.ts`: se asigna todo pedido salvo anulado o cancelado; preventa, pendiente y otros estados se asignan y el estado original (`Estado_venta`) se muestra como referencia. Reemplaza `confirmed()` en `SalesWorkspace` (asignación, validación del lote, balance). No se modifican estados ni cantidades en SharePoint; sin confirmación masiva. Es independiente de la verificación técnica p07 y de la confirmación del camión.
+- **Servidor (solo lectura):** ningún SQL de f2_eval filtra por estado comercial; `p07_sales_candidates_read` solo lo devuelve como dato. **Sin dependencia SQL/Edge para esta regla.** Pendiente de decisión (no tocado): `proposedSexedEvaluation.ts` aún exige `Confirmado`; no está en el flujo de asignación T2, solo en su QA propio.
+- **Pruebas (PASS):** `f2CommercialStatus` (nueva), `f2PurchaseDensities`, `f2T2Board` (sin tipo de jaba, preventa, pendiente, anulado), `f2IntegratedOrders`, `f2SelectiveOrderTransport`, `f2LoaderThrottle`, `f2TrailerSync`, `f2WeighingFlow`, `f2Operations`, `f2DaySupply`, `f2LiveContinuity`, `f2EvaluationPersistence`, `f2EvaluationWorkspace`, `f2InventoryBalance`, `f2LiveWeighingLists`; tsc acotado sin errores; `npm run build:f2-live` OK. `VITE_F2_TRUCK_CONFIRM` sigue apagado. Sin cambios en Supabase, Edge, SharePoint, permisos ni hardware.
+
+Parte de `62f0fb4`. Sin cambios en funciones Edge, SQL, permisos, SharePoint ni en los contratos de Codex; sin cargas contra servicios reales. Origen del diagnóstico: logs del 21/12 (p07 v18 recibía ≈530 lecturas por carga, la mitad desde `f2-order-limits`, lanzada por cada pedido recibido).
+
+- **`usePurchaseDensities`** consulta una vez, cuando termina la carga de pedidos (`ordersBusy` en falso), y solo los pedidos aún no resueltos; un pedido tardío pide únicamente el nuevo. No hay solicitudes solapadas por jornada y pedido.
+- **`purchaseDensityLoader.ts`** (nuevo, sin React ni Supabase): lotes de 40, lee `failed` de `f2-order-limits` y reintenta una sola vez solo esos pedidos; espera `Retry-After` si llega (no insiste si pide más de 60 s) y 3 s si no. Los resueltos se aplican sin esperar el reintento de los demás.
+- **Estados por línea** (`status(orderId, línea)`): válida, ambigua, no disponible en origen, pendiente y fallida. Un fallo temporal no se toma por ausencia de densidad: la línea sigue sin `purchase_densities` y, por tanto, bloqueada. `retryFailed()` repite solo los fallidos (acción explícita; aún sin botón).
+- **Jornada:** el estado lleva la jornada y su generación; una respuesta tardía de otra jornada no se aplica ni se lee.
+- **Favicon:** `favicon.svg` se emite desde `vite.f2-live.config.ts` (el build usa `publicDir:false`) y se enlaza en `f2-live.html`; archivo del mismo origen, compatible con `default-src 'self'`.
+- **Pruebas:** `f2PurchaseDensities.qa.mjs` (nueva) y las regresiones `f2SelectiveOrderTransport`, `f2LoaderThrottle`, `f2TrailerSync`, `f2WeighingFlow`, `f2Operations`, `f2DaySupply` y `f2LiveContinuity` conformes; `tsc` acotado sin errores; `npm run build:f2-live` correcto con `favicon.svg` en `dist/f2-live`.
+- **Reducción estimada por carga de la jornada 01/12:** `f2-order-limits` de ≈205 a ≈3 invocaciones; lecturas servidor a servidor a p07 de ≈265 a ≈116 (−56 %); total a p07 de ≈530 a ≈385 (−27 %). Estimación desde los logs; falta medirla en una carga real tras publicar.
+- **Pendiente:** publicación (autorización aparte), medición real y, si se quiere, un botón o aviso visible para `retryFailed` y para el estado «fallida».
 
 ## Checkpoint 18/12/2026, grilla y asignación T2 (Lima) — estado vigente
 

@@ -1,0 +1,20 @@
+// Execute only in the existing synthetic PostgreSQL fixture, after DES candidates.
+import {spawn} from 'node:child_process';import {readFileSync} from 'node:fs';import assert from 'node:assert/strict';
+if(process.env.PGHOST!=='127.0.0.1'||!process.env.PGDATABASE?.includes('synthetic')||process.env.PES_ALLOW_DESTRUCTIVE_SYNTHETIC_TEST!=='1'||!process.env.PES_PSQL)throw Error('synthetic database guard');
+const run=sql=>new Promise((resolve,reject)=>{const p=spawn(process.env.PES_PSQL,['-X','-q','-A','-t','-v','ON_ERROR_STOP=1','-c',sql],{env:process.env});let out='',err='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>err+=d);p.on('error',reject);p.on('close',code=>resolve({code,out,err}));});
+const original=readFileSync('tests/f56a1/f2_des_ticket_exit.sql','utf8');const end=original.indexOf("insert into public.results select '05_emit'");assert.ok(end>0);const setup=original.slice(0,end).replace(/^\\set[^\r\n]*\r?\n/gm,'')+'\nreset role; reset session authorization;';
+const request=n=>`c5000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const emit=id=>`set session authorization authenticator; set role authenticated; begin; select public.t_claims(2); select public.f2_eval_emit_ticket('2026-12-01',4,'${id}','L-1','M1'); commit;`;
+let r=await run(setup);assert.equal(r.code,0,r.err);
+let both=await Promise.all([run(emit(request(1))),run(emit(request(1)))]);assert.ok(both.every(x=>x.code===0),JSON.stringify(both));assert.equal(both.filter(x=>x.out.includes('"replayed": true')).length,1);assert.equal(both.filter(x=>x.out.includes('"replayed": false')).length,1);
+r=await run(setup);assert.equal(r.code,0,r.err);
+both=await Promise.all([run(emit(request(2))),run(emit(request(3)))]);assert.equal(both.filter(x=>x.code===0).length,1,JSON.stringify(both));assert.equal(both.filter(x=>/EVAL_REVISION_CONFLICT/.test(x.err)).length,1,JSON.stringify(both));
+r=await run("select count(*) from f2_eval_private.des_ticket_captures where owner='70000000-0000-4000-8000-000000000002' and day='2026-12-01' and capture_id='c1'");assert.equal(r.out.trim(),'1');
+r=await run(setup);assert.equal(r.code,0,r.err);
+r=await run("update f2_eval_private.session_history h set payload=jsonb_set(h.payload,'{captures}',(select s.payload->'captures' from f2_eval_private.session_current s where s.actor=h.actor and s.day=h.day)) where h.actor='70000000-0000-4000-8000-000000000002' and h.day='2026-12-01' and h.revision=1");assert.equal(r.code,0,r.err);
+r=await run(emit(request(4)));assert.notEqual(r.code,0);assert.match(r.err,/DES_TICKET_CAPTURE_UNRECOGNIZED/);
+r=await run(setup);assert.equal(r.code,0,r.err);
+r=await run("update f2_eval_private.des_ticket_modules set site_code='BAD' where site_id='5a000000-0000-4000-8000-000000000001' and module_code='M1'");assert.equal(r.code,0,r.err);
+r=await run(emit(request(5)));assert.notEqual(r.code,0);assert.match(r.err,/DES_TICKET_SITE_CODE_MISMATCH/);
+r=await run('select count(*) from f2_eval_private.des_tickets');assert.equal(r.out.trim(),'0','failed emission must not consume identifier');
+console.log('DES_TICKET_ACTION_RACE_PASS: replay, competing emissions, history and atomic site validation');

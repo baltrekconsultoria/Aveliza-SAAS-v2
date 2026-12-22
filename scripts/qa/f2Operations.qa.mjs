@@ -5,6 +5,10 @@ let root;
 try{
  const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React;
  const model=await server.ssrLoadModule('/src/f2Live/operationRecords.ts'),{Reception,EvaluationStock}=await server.ssrLoadModule('/src/f2Live/Reception.tsx'),{LoadClosurePanel}=await server.ssrLoadModule('/src/f2Live/LoadClosure.tsx');
+ const association={version:1,driverId:'d',driverName:'Chofer',vehicleId:'t2:v',plate:'P',siteId:'s',siteCode:'QA',actorId:'u',associatedAt:'2026-12-01T00:00:00Z'};
+ const persisted={loadClosures:[{code:'L',trailer:'T',captureIds:['c'],at:'2026-12-01',association,lines:[{assignmentId:'a',orderId:'o',lineId:'l',assigned:3,loaded:1,difference:-2,pending:2,reason:'faltante'}]}],issuedTickets:[{ticketId:'t',identifier:'QA-M1-1',listCode:'L1',captureIds:['c'],trailer:'T',moduleCode:'M1',siteId:'s',siteCode:'QA',actorId:'u',at:'2026-12-01'}],exitAuthorizations:[{closureCode:'L',trailer:'T',siteId:'s',actorId:'u',at:'2026-12-01'}]};
+ assert.deepEqual(model.operationPayload(model.parseOperations(persisted)),persisted,'preserves historical closure, tickets and exit on reload and save');
+ assert.equal(model.parseOperations({...persisted,loadClosures:[{...persisted.loadClosures[0],lines:[{...persisted.loadClosures[0].lines[0],pending:0}]}]}),null,'reject incoherent shortfall');
  let records=model.emptyOperations();
  const rows=[{id:'row-1',routeId:'route-1',route:'R-QA',supplier:'PROV',product:'POLLO',crates:10,density:8}],cross=[{routeId:'route-1',rowId:'row-1',crates:1,net:20}];
  const captures=[{id:'c1',assignmentId:'a',trailer:'CAMION',customer:'CLIENTE',assignmentLabel:'PED · POLLO',crate:'JA',crates:3,tarePerCrate:6.2,gross:80,net:61.4}];
@@ -120,10 +124,10 @@ try{
  assert.ok(document.querySelector('[aria-label="Captura balanza 2"]').disabled);assert.ok(document.querySelector('[aria-label="Jaba JR"]').disabled);
  await hit('AGREGAR A LISTA 1');assert.match(text(),/Capture primero/);
  await hit('Captura balanza 1');await hit('5');await hit('Jaba JC');await hit('M 7');await hit('AGREGAR A LISTA 1');assert.match(text(),/no corresponde al sexo/);assert.equal(calls.length,0);
- await hit('H 8');await hit('AGREGAR A LISTA 1');assert.deepEqual(calls[0],['A1',96.8,5,6.9,{crate:'JC',bird:'H8',units:40}]);
+ await hit('H 8');await hit('AGREGAR A LISTA 1');assert.deepEqual(calls[0],['A1',96.8,5,6.9,{crate:'JC',bird:'H8',units:40,unitsSource:'calculated'}]);
  assert.match(document.querySelector('[aria-label="Totales lista 1"]').textContent,/96\.862\.35/);
  await act(async()=>document.querySelector('[aria-label="Lista 1"] tbody tr').click());await show();await hit('QUITAR PESADA');await set('Motivo para quitar la pesada','jaba mal contada');await hit('Confirmar');assert.deepEqual([...annulled],['c0']);
  await hit('GRABAR REGISTRO');assert.equal(closed.length,0);assert.match(text(),/No hay pesadas abiertas/);
- await hit('Captura balanza 1');await hit('4');await hit('AGREGAR A LISTA 1');await hit('GRABAR REGISTRO');assert.deepEqual(closed[0].captureIds,['c1']);assert.equal(closed[0].code,'TKT-20261201-01');
+ await hit('Captura balanza 1');await hit('4');await set('Unidades','29');await hit('AGREGAR A LISTA 1');assert.equal(calls[1][4].unitsSource,'registered');assert.equal(calls[1][4].units,29);await hit('GRABAR REGISTRO');assert.deepEqual(closed[0].captureIds,['c1']);assert.equal(closed[0].code,'TKT-20261201-01');
  console.log('F2_OPERATIONS_PASS: reception, cross-dock, transfer and warehouse shrinkage, stock, load sheet, returns and strict restore');
 }finally{if(root){const React=await import('react');await React.act(async()=>root.unmount());}await server.close();dom.window.close()}

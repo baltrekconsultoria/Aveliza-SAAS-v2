@@ -23,8 +23,14 @@ export interface StoredOperation{
  returnOrigin?:'RECHAZO';
  /** Registros de una misma atención al cliente: viajan juntos en un solo sobre y cambian de estado juntos. Es el id del primero. */
  attentionId?:string;
- /** Cantidad presentada al cliente, si se informó. No se deriva de las demás (regla pendiente de confirmación). */
+ /** Cantidad presentada al cliente: siempre aceptada + rechazada. */
  presented?:DriverRepartoT2QaQuantity|null;
+ /** Devolución por rechazo: motivos con su cantidad; suman exactamente lo rechazado. */
+ reasons?:readonly RejectionReason[];
+ /** Criterio propuesto: explica lo presentado distinto de lo programado. Aún no viaja en el sobre. */
+ differenceReason?:string;
+ /** Solicitud de corrección de una atención ya sincronizada. No cambia cantidades ni viaja (sin contrato). */
+ correction?:{text:string;requestedAt:string};
  /** Procedencia de una recolocación: carga inicial (null) o la devolución indicada. */
  sourceReturnId?:string|null;
  photoIds:readonly string[];
@@ -38,6 +44,8 @@ export interface StoredOperation{
  receiptId:string|null;
  syncedAt:string|null;
 }
+
+export interface RejectionReason{text:string;quantity:number}
 
 /** Almacén local por usuario. Implementaciones: IndexedDB (dispositivo) y memoria (pruebas). */
 export interface MobileStore{

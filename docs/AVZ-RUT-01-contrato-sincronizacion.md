@@ -1,6 +1,26 @@
-# AVZ-RUT · Contrato de reparto móvil (protocolo 2, AVZ-RUT-02)
+# AVZ-RUT · Contrato de reparto móvil (protocolo 2, AVZ-RUT-02B)
 
 Estado: **contrato listo para implementar el backend; nada instalado ni publicado.** El cliente local (`src/features/driverRepartoT2/mobile/`) envía este protocolo contra un receptor simulado en memoria (`receiver.ts`). Todo dato es ficticio. El protocolo 1 nunca se instaló en ningún servidor: el servidor solo admite `protocol: 2`.
+
+## 0. Respuestas funcionales incorporadas en AVZ-RUT-02B (22/12/2026)
+
+Acordado: (a) presentado = aceptado + rechazado, por producto, calculado; (b) varios motivos por producto con cantidad, que suman exactamente lo rechazado; (c) fotografía obligatoria; (d) se distinguen programado, cargado, presentado, aceptado, rechazado y no presentado, y saldo físico, todavía asignado y de devoluciones recolocable; (e) recolocación parcial vinculada a la devolución original; (f) una atención sincronizada no se edita ni se elimina, solo se solicita corrección. Estas respuestas sustituyen lo que las secciones 4, 6 y 10 dejaban pendiente sobre lo mismo.
+
+Cambios de reglas **dentro del protocolo 2** (sin campos nuevos): `presented` llega siempre igual a `accepted + rejection.quantity`; `rejection.reasons[].quantity` llega informado y suma lo rechazado (en `RETURN`, la cantidad devuelta). El servidor debe rechazar lo contrario. Una recolocación con `source: LOAD` no puede tomar producto de devoluciones: su tope es el saldo del camión menos lo que queda por recolocar de ellas.
+
+Definiciones del cliente (propuestas, confirmar): no presentado = cargado − presentado; aún asignado = cargado − recolocado desde la carga mientras la parada no tiene atención, y 0 después; sin asignar = camión − asignado − devoluciones.
+
+### Extensión pendiente de acordar con Codex (el cliente **no** la envía)
+
+| Necesidad | Qué guarda hoy el dispositivo | Por decidir |
+|---|---|---|
+| Motivo de diferencia de entrega (criterio propuesto, opcional) | texto por producto, cuando presentado ≠ programado | campo propuesto `lines[].difference: {reason} \| null`, y si exige subir de versión de protocolo |
+| Solicitud de corrección de una atención sincronizada | texto y hora, una por atención; no cambia cantidades | función o tipo de envío, quién la resuelve y qué permisos |
+| Cierre de ruta | nada: vista de solo lectura con el botón deshabilitado | función, condiciones para cerrar y qué pasa con el saldo del camión |
+
+No se definen aquí firmas de servidor para estas tres.
+
+Sobre la lectura preliminar de `codex/avz-rut-02a` (`423773d`): devuelve `integrationReady:false` y `customerIdentity:'unresolved'`, así que todavía no se conecta.
 
 Marcas usadas: **Acordado** (indicado por Juan/Roberto), **Propuesta** (diseño de Claude, Codex puede ajustarlo y debe avisar), **Pendiente** (decisión funcional; no resolverla con una regla inventada).
 
@@ -147,11 +167,11 @@ Por ruta y línea, sobre las operaciones aceptadas:
 
 ## 10. Pendientes de confirmación funcional
 
-1. **Presentado:** ¿es obligatorio? ¿Debe cumplirse `presentado = aceptado + rechazado`, o puede haber presentado sin aceptar ni rechazar? Hoy es opcional y no se valida contra las otras cantidades.
-2. **Varios motivos por producto:** ¿se permiten y con cantidad por motivo? El sobre admite una lista; el cliente envía uno.
+1. Resuelto: presentado = aceptado + rechazado (sección 0).
+2. Resuelto: varios motivos con cantidad (sección 0).
 3. ¿Un producto puede quedar sin atender (0 aceptado, 0 rechazado) sin motivo? Hoy sí, y entregar menos de lo programado sin rechazo no pide motivo.
-4. ¿Una atención registrada admite corrección o anulación? Hoy no hay operación para ello.
-5. Recolocación declarada como «carga inicial» cuando hay producto rechazado a bordo: hoy solo se limita por el saldo total.
+4. Corrección: solo solicitud (sección 0). Falta quién la aprueba y qué efecto tiene; no hay anulación.
+5. Resuelto en el cliente: lo devuelto solo se recoloca desde su devolución (sección 0).
 6. ¿Una ruta es un cierre por tráiler y día, o se unen varios?
 7. Fotografías (tamaño, formato, retención; hoy JPEG de lado mayor 1600 px), desfase de reloj admitido, caducidad de pendientes e intervalo de reintentos. No definidos ni inventados.
 

@@ -1,6 +1,6 @@
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {driverRepartoT2QaStopDetails} from '../driverRepartoT2QaModel';
-import {FROM_LOAD,lineBalance,projectionFor,registerOperation,rejectedQuantity,returnSources,type LineAttention,type NewPhoto,type OperationInput} from './operations';
+import {FROM_LOAD,lineBalance,lineSummary,projectionFor,registerOperation,requestCorrection,returnHistory,returnSources,type LineAttention,type NewPhoto,type OperationInput} from './operations';
 import {photoUrl,preparePhoto} from './photo';
 import type {SyncTransport} from './receiver';
 import {pendingCount,recoverInterrupted,retryRejected,syncPending} from './sync';
@@ -30,7 +30,7 @@ function Thumbs({store,op}:{store:MobileStore;op:StoredOperation}){
 
 export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline,now}:{owner:Owner;openStore:(ownerId:string)=>Promise<MobileStore>;transport:SyncTransport;online?:boolean;now?:()=>Date}){
  const projection=useMemo(()=>projectionFor(owner),[owner]),stops=useMemo(()=>driverRepartoT2QaStopDetails(projection),[projection]);
- const [store,setStore]=useState<MobileStore|null>(null),[ops,setOps]=useState<StoredOperation[]>([]),[screen,setScreen]=useState<'route'|'stop'|'ops'>('route'),[stopId,setStopId]=useState(''),[notice,setNotice]=useState(''),[syncing,setSyncing]=useState(false);
+ const [store,setStore]=useState<MobileStore|null>(null),[ops,setOps]=useState<StoredOperation[]>([]),[screen,setScreen]=useState<'route'|'stop'|'ops'|'close'>('route'),[stopId,setStopId]=useState(''),[notice,setNotice]=useState(''),[syncing,setSyncing]=useState(false);
  const [browserOnline,setBrowserOnline]=useState(typeof navigator==='undefined'?true:navigator.onLine),online=forcedOnline??browserOnline;
  const transportRef=useRef(transport);transportRef.current=transport;
  // Una base por usuario: al cambiar de usuario se cierra la anterior y se abre la suya.
@@ -67,7 +67,7 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
    <p className="text-xs text-slate-600">{projection.route.reference} · {projection.route.routeDate} · {projection.vehicle.plate} · datos ficticios</p>
    <div className="mt-2 flex items-center gap-2"><button type="button" data-f2-sync className={btn+' flex-1'} disabled={!store||syncing||!online||pending===0} onClick={()=>store&&void runSync(store)}>{syncing?'Sincronizando…':'Sincronizar ('+pending+')'}</button>
     <span data-f2-pending-count className="text-sm">{pending} pendiente(s){rejected>0&&<b className="text-red-800"> · {rejected} rechazada(s)</b>}</span></div>
-   <nav aria-label="Secciones" className="mt-2 grid grid-cols-2 gap-2"><button type="button" aria-pressed={screen!=='ops'} className={btn} onClick={()=>setScreen('route')}>Ruta</button><button type="button" aria-pressed={screen==='ops'} className={btn} onClick={()=>setScreen('ops')}>Operaciones ({ops.length})</button></nav>
+   <nav aria-label="Secciones" className="mt-2 grid grid-cols-3 gap-2"><button type="button" aria-pressed={screen==='route'||screen==='stop'} className={btn} onClick={()=>setScreen('route')}>Ruta</button><button type="button" aria-pressed={screen==='ops'} className={btn+' px-1'} onClick={()=>setScreen('ops')}>Operaciones ({ops.length})</button><button type="button" aria-pressed={screen==='close'} className={btn} onClick={()=>setScreen('close')}>Cierre</button></nav>
   </header>
   {notice&&<p role="status" data-f2-notice className="m-3 rounded border border-slate-400 bg-white p-2 text-sm">{notice}</p>}
   {!store&&<p role="status" className="m-3 text-sm">Abriendo el almacén local…</p>}
@@ -82,19 +82,57 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
     <p>{o.event.productCode} · {o.event.quantity.quantity} {o.event.quantity.unit}{o.event.quantity.kg!==null&&' · '+o.event.quantity.kg+' kg'}{o.event.quantity.birds!==null&&' · '+o.event.quantity.birds+' aves'}{o.event.quantity.crates!==null&&' · '+o.event.quantity.crates+' jabas'}</p>
     <p className="text-xs text-slate-600">Hora del dispositivo {clock(o.deviceTime)} · id {o.id.slice(0,8)}{o.receiptId&&' · acuse '+o.receiptId}</p>
     {o.presented&&<p className="text-xs text-slate-600">Presentado {o.presented.quantity} {o.presented.unit}</p>}
+    {o.differenceReason&&<p className="text-xs">Diferencia de entrega: {o.differenceReason} <span className="text-slate-600">(criterio propuesto; aún no se envía)</span></p>}
     {o.sourceReturnId!==undefined&&<p className="text-xs text-slate-600">Procedencia: {o.sourceReturnId?'devolución '+o.sourceReturnId.slice(0,8):'carga inicial'}</p>}
     {o.event.reason&&<p>Motivo: {o.event.reason}</p>}
     {o.event.kind==='RETURN'&&<p className="text-xs text-slate-600">Vinculada a la entrega {o.event.sourceDeliveryEventId.slice(0,8)}{o.returnOrigin==='RECHAZO'&&' · el producto sigue en el camión'}</p>}
     {o.lastError&&o.state==='pending'&&<p className="text-xs text-amber-900">Último intento: {o.lastError}</p>}
     {o.rejection&&<p data-f2-rejection className="text-red-900">Rechazada: {o.rejection}</p>}
     <Thumbs store={store} op={o}/>
+    {o.correction&&<p data-f2-correction className="text-amber-900">Corrección solicitada {clock(o.correction.requestedAt)}: {o.correction.text}. Sin anulación: pendiente de permisos y contrato.</p>}
+    {o.state==='synced'&&!o.correction&&o.id===(o.attentionId??o.id)&&<CorrectionRequest onSend={async text=>{const r=await requestCorrection(store,o.id,text,now);if('error' in r)return r.error;await refresh(store);setNotice('Solicitud de corrección anotada en el dispositivo; no cambia cantidades.');return '';}}/>}
     {o.state==='rejected'&&<button type="button" data-f2-retry className={btn+' mt-2'} onClick={async()=>{await retryRejected(store,o.id);await refresh(store);setNotice('La operación volvió a pendientes.');}}>Reintentar</button>}
    </article>)}</section>}
+  {store&&screen==='close'&&<RouteClose projection={projection} stops={stops} ops={ops}/>}
  </div>;
 }
 
-type LineDraft={presented:string;accepted:string;kg:string;birds:string;crates:string;rejected:string;rkg:string;rbirds:string;rcrates:string;reason:string};
-const blankLine=(accepted=''):LineDraft=>({presented:'',accepted,kg:'',birds:'',crates:'',rejected:'',rkg:'',rbirds:'',rcrates:'',reason:''});
+function CorrectionRequest({onSend}:{onSend:(text:string)=>Promise<string>}){
+ const [open,setOpen]=useState(false),[text,setText]=useState(''),[error,setError]=useState('');
+ if(!open)return <button type="button" data-f2-correct className={btn+' mt-2'} onClick={()=>setOpen(true)}>Solicitar corrección</button>;
+ return <div className="mt-2 space-y-2"><label className="block">Qué hay que corregir<input aria-label="Qué hay que corregir" className={field} value={text} onChange={e=>setText(e.target.value)}/></label>
+  {error&&<p role="alert" className="text-red-900">{error}</p>}
+  <button type="button" data-f2-correct-send className={btn} onClick={async()=>setError(await onSend(text))}>Anotar solicitud</button></div>;
+}
+
+/** Cantidades de un producto, cada una por separado. «No presentado» solo se conoce tras la atención. */
+function Quantities({s}:{s:ReturnType<typeof lineSummary>}){
+ const item=(label:string,value:number|string,strong=false)=><div className="flex justify-between gap-1 border-b border-slate-200"><dt>{label}</dt><dd className={strong?'font-bold':''}>{value}</dd></div>;
+ return <><dl className="grid grid-cols-2 gap-x-3">{item('Programado',s.programmed)}{item('Cargado',s.loaded)}{item('Presentado',s.presented)}{item('Aceptado',s.accepted)}{item('Rechazado',s.rejected)}{item('No presentado',s.attended?s.notPresented:'—')}</dl>
+  <dl className="mt-1 grid grid-cols-2 gap-x-3 rounded bg-slate-100 px-1">{item('En el camión',s.onTruck,true)}{item('Aún asignado',s.assigned)}{item('Devoluciones recolocables',s.returns)}{item('Sin asignar',s.unassigned)}{s.returnedLater>0&&item('Devuelto después',s.returnedLater)}{s.relocated>0&&item('Recolocado',s.relocated)}</dl></>;
+}
+
+/** Cierre de ruta mínimo: solo muestra cantidades y lo que falta. Cerrar de verdad espera el contrato del servidor. */
+function RouteClose({projection,stops,ops}:{projection:ReturnType<typeof projectionFor>;stops:ReturnType<typeof driverRepartoT2QaStopDetails>;ops:StoredOperation[]}){
+ const lines=stops.flatMap(d=>(d.order?.lines??[]).map(l=>({customer:d.customer?.displayName,summary:lineSummary(projection,ops,l.id)})));
+ const unattended=stops.filter(d=>!ops.some(o=>o.state!=='rejected'&&o.event.kind==='DELIVERY'&&o.event.stopId===d.stop.id));
+ const rejected=ops.filter(o=>o.state==='rejected').length,corrections=new Set(ops.filter(o=>o.correction).map(o=>o.attentionId??o.id)).size;
+ return <section className="space-y-2 p-3" aria-label="Cierre de ruta">
+  <ul data-f2-close-pending className="rounded border border-slate-400 bg-white p-3 text-sm">
+   <li>Paradas sin atender: <b>{unattended.length}</b>{unattended.length>0&&' · '+unattended.map(d=>d.customer?.displayName).join(', ')}</li>
+   <li>Envíos pendientes: <b>{pendingCount(ops)}</b> · operaciones rechazadas: <b>{rejected}</b></li>
+   <li>Solicitudes de corrección abiertas: <b>{corrections}</b></li>
+   <li>Productos con saldo en el camión: <b>{lines.filter(l=>l.summary.onTruck>0).length}</b></li>
+  </ul>
+  {lines.map(({customer,summary:s})=><article key={s.line.id} data-f2-close-line={s.line.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><p><b>{s.line.productName}</b> ({s.line.unit}) · {customer}</p><Quantities s={s}/></article>)}
+  <button type="button" data-f2-close className={primary+' w-full'} disabled>Cerrar ruta</button>
+  <p className="text-xs text-slate-600">El cierre no está habilitado: falta el contrato del servidor. Esta vista no modifica saldos ni registros.</p>
+ </section>;
+}
+
+type ReasonDraft={text:string;quantity:string};
+type LineDraft={accepted:string;kg:string;birds:string;crates:string;rejected:string;rkg:string;rbirds:string;rcrates:string;reasons:ReasonDraft[];difference:string};
+const blankLine=(accepted=''):LineDraft=>({accepted,kg:'',birds:'',crates:'',rejected:'',rkg:'',rbirds:'',rcrates:'',reasons:[{text:'',quantity:''}],difference:''});
 type DraftPhoto=NewPhoto&{url:string};
 
 /** Cantidad y medidas opcionales escritas por el chofer; null si alguna no es un número válido. */
@@ -128,7 +166,9 @@ function StopPanel({store,projection,detail,ops,now,online,onBack,onSaved}:{stor
   setKind(k);setError('');
   if(k==='DELIVERY'&&!Object.keys(drafts).length)setDrafts(Object.fromEntries(lines.map(l=>[l.id,blankLine(String(Math.max(0,Math.min(l.programmedQuantity,lineBalance(projection,ops,l.id).available))))])));
  }
- const edit=(id:string,key:keyof LineDraft)=>(e:{target:{value:string}})=>setDrafts(cur=>({...cur,[id]:{...cur[id],[key]:e.target.value}}));
+ const edit=(id:string,key:Exclude<keyof LineDraft,'reasons'>)=>(e:{target:{value:string}})=>setDrafts(cur=>({...cur,[id]:{...cur[id],[key]:e.target.value}}));
+ const setReasons=(id:string,change:(list:ReasonDraft[])=>ReasonDraft[])=>setDrafts(cur=>({...cur,[id]:{...cur[id],reasons:change(cur[id].reasons)}}));
+ const editReason=(id:string,index:number,key:keyof ReasonDraft)=>(e:{target:{value:string}})=>{const value=e.target.value;setReasons(id,list=>list.map((r,i)=>i===index?{...r,[key]:value}:r));};
  async function addFiles(key:string,files:FileList|null){
   if(!files)return;const taken=(now?.()??new Date()).toISOString(),next:DraftPhoto[]=[];
   for(const f of Array.from(files)){const p=await preparePhoto(f,taken);next.push({...p,url:photoUrl(p.bytes,p.mime)});}
@@ -139,9 +179,11 @@ function StopPanel({store,projection,detail,ops,now,online,onBack,onSaved}:{stor
   if(kind==='DELIVERY'){
    const items:LineAttention[]=[];
    for(const l of lines){
-    const d=drafts[l.id],accepted=quantityFrom(l.unit,d.accepted,d.kg,d.birds,d.crates),rejected=quantityFrom(l.unit,d.rejected,d.rkg,d.rbirds,d.rcrates),presented=d.presented.trim()?quantityFrom(l.unit,d.presented,'','',''):null;
-    if(!accepted||!rejected||d.presented.trim()&&!presented)return 'Revise las cantidades de '+l.productName+': deben ser números válidos (jabas, enteros).';
-    items.push({lineId:l.id,accepted,presented,rejected:rejected.quantity>0?rejected:null,reason:d.reason,photos:photos[l.id]});
+    const d=drafts[l.id],accepted=quantityFrom(l.unit,d.accepted,d.kg,d.birds,d.crates),rejected=quantityFrom(l.unit,d.rejected,d.rkg,d.rbirds,d.rcrates);
+    if(!accepted||!rejected)return 'Revise las cantidades de '+l.productName+': deben ser números válidos (jabas, enteros).';
+    // Filas de motivo vacías no cuentan; con un solo motivo, la cantidad vacía es todo lo rechazado.
+    const reasons=d.reasons.filter(r=>r.text.trim()||r.quantity.trim()).map(r=>({text:r.text,quantity:r.quantity.trim()?num(r.quantity)??0:null}));
+    items.push({lineId:l.id,accepted,rejected:rejected.quantity>0?rejected:null,reasons,differenceReason:d.difference,photos:photos[l.id]});
    }
    return {kind,stopId:detail.stop.id,lines:items};
   }
@@ -160,22 +202,30 @@ function StopPanel({store,projection,detail,ops,now,online,onBack,onSaved}:{stor
    reset();await onSaved(online?'Guardado en el dispositivo; sincronizando.':'Guardado en el dispositivo sin conexión; quedó pendiente de sincronizar.');
   }finally{setSaving(false);}
  }
- const small=(id:string,label:string,key:keyof LineDraft,name:string)=><label className="text-sm">{label}<input aria-label={label+' · '+name} inputMode="decimal" className={field} value={drafts[id][key]} onChange={edit(id,key)}/></label>;
+ const small=(id:string,label:string,key:Exclude<keyof LineDraft,'reasons'>,name:string)=><label className="text-sm">{label}<input aria-label={label+' · '+name} inputMode="decimal" className={field} value={drafts[id][key]} onChange={edit(id,key)}/></label>;
  return <section className="space-y-3 p-3" aria-label={'Parada '+detail.stop.plannedSequence}>
   <button type="button" className={btn} onClick={onBack}>← Ruta</button>
   <h2 className="text-lg font-bold">{detail.stop.plannedSequence}. {detail.customer?.displayName}</h2>
   <p className="text-sm text-slate-700">{detail.customer?.destination} · {detail.order?.reference} · ventana {detail.stop.scheduledWindow}</p>
-  <ul className="space-y-1" aria-label="Productos del pedido">{lines.map(l=>{const bal=lineBalance(projection,ops,l.id),shown=ops.filter(o=>o.state!=='rejected'&&o.event.originLineId===l.id&&o.presented).reduce((n,o)=>n+o.presented!.quantity,0);return <li key={l.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><b>{l.productName}</b> ({l.productCode})<br/>Programado {l.programmedQuantity} {l.unit} · cargado {bal.loaded} · presentado {shown} · entregado {bal.delivered} · devuelto {bal.returnedByCustomer} · rechazado {rejectedQuantity(ops,l.id)} · recolocado {bal.relocated} · <b>en el camión {bal.available}</b></li>;})}</ul>
+  <ul className="space-y-1" aria-label="Productos del pedido">{lines.map(l=>{const returns=returnHistory(ops,l.id);return <li key={l.id} data-f2-summary={l.id} className="rounded border border-slate-300 bg-white p-2 text-sm"><p><b>{l.productName}</b> ({l.productCode}) · {l.unit}</p><Quantities s={lineSummary(projection,ops,l.id)}/>
+   {returns.length>0&&<ul aria-label={'Devoluciones de '+l.productName} className="mt-1 text-xs text-slate-700">{returns.map(({operation:o,moves,remaining})=><li key={o.id} data-f2-return={o.id}>{o.returnOrigin?'Rechazo':'Devolución'} {o.id.slice(0,8)}: {o.event.quantity.quantity} · {moves.map(m=>'recolocado '+m.event.quantity.quantity+' a '+(projection.customers.find(c=>m.event.kind==='RELOCATION'&&c.id===m.event.receiverCustomerId)?.displayName??'otro cliente')+' · ').join('')}quedan {remaining}</li>)}</ul>}</li>;})}</ul>
   <div role="group" aria-label="Operación" className="grid grid-cols-3 gap-1 text-sm">{(['DELIVERY','RETURN','RELOCATION'] as Kind[]).map(k=><button key={k} type="button" aria-pressed={kind===k} disabled={k==='DELIVERY'&&attended} className={btn+' px-1'+(kind===k?' bg-cyan-100':'')} onClick={()=>choose(k)}>{kindLabel[k]}</button>)}</div>
   {kind&&<form className="space-y-2 rounded border border-cyan-800 bg-white p-3" onSubmit={e=>{e.preventDefault();void save();}}>
    {kind!=='DELIVERY'&&lines.length>1&&<label className="block text-sm">Producto<select aria-label="Producto" className={field} value={lineId} onChange={e=>{setLineId(e.target.value);setSource('');setFrom('');}}><option value="">Seleccione</option>{lines.map(l=><option key={l.id} value={l.id}>{l.productName}</option>)}</select></label>}
    {kind==='DELIVERY'&&lines.map(l=>drafts[l.id]&&<fieldset key={l.id} data-f2-line={l.id} className="space-y-2 rounded border border-slate-300 p-2"><legend className="px-1 text-sm font-semibold">{l.productName} ({l.unit})</legend>
-    <div className="grid grid-cols-3 gap-2">{small(l.id,'Presentado','presented',l.productName)}{small(l.id,'Aceptado','accepted',l.productName)}{small(l.id,'Rechazado','rejected',l.productName)}</div>
+    <div className="grid grid-cols-2 gap-2">{small(l.id,'Aceptado','accepted',l.productName)}{small(l.id,'Rechazado','rejected',l.productName)}</div>
+    <p data-f2-presented className="text-sm">Presentado (aceptado + rechazado): <b>{((num(drafts[l.id].accepted)??0)*1000+(num(drafts[l.id].rejected)??0)*1000)/1000}</b> {l.unit} · programado {l.programmedQuantity}</p>
     <div className="grid grid-cols-3 gap-2">{small(l.id,'Kg','kg',l.productName)}{small(l.id,'Aves','birds',l.productName)}{small(l.id,'Jabas','crates',l.productName)}</div>
     {drafts[l.id].rejected.trim()!==''&&drafts[l.id].rejected.trim()!=='0'&&<div className="space-y-2 rounded border border-red-300 p-2"><p className="text-sm font-semibold">Lo rechazado genera una devolución y sigue en el camión.</p>
      <div className="grid grid-cols-3 gap-2">{small(l.id,'Kg rechazados','rkg',l.productName)}{small(l.id,'Aves rechazadas','rbirds',l.productName)}{small(l.id,'Jabas rechazadas','rcrates',l.productName)}</div>
-     <label className="block text-sm">Motivo (obligatorio)<input aria-label={'Motivo del rechazo · '+l.productName} className={field} value={drafts[l.id].reason} onChange={edit(l.id,'reason')}/></label>
+     {drafts[l.id].reasons.map((r,i)=>{const suffix=l.productName+(i?' ('+(i+1)+')':'');return <div key={i} className="grid grid-cols-[1fr_5rem] gap-2">
+      <label className="text-sm">Motivo (obligatorio)<input aria-label={'Motivo del rechazo · '+suffix} className={field} value={r.text} onChange={editReason(l.id,i,'text')}/></label>
+      <label className="text-sm">Cantidad<input aria-label={'Cantidad del motivo · '+suffix} inputMode="decimal" placeholder={i===0&&drafts[l.id].reasons.length===1?'todo':''} className={field} value={r.quantity} onChange={editReason(l.id,i,'quantity')}/></label></div>;})}
+     <div className="flex gap-2"><button type="button" aria-label={'Añadir motivo · '+l.productName} className={btn} onClick={()=>setReasons(l.id,list=>[...list,{text:'',quantity:''}])}>Añadir motivo</button>
+      {drafts[l.id].reasons.length>1&&<button type="button" aria-label={'Quitar motivo · '+l.productName} className={btn} onClick={()=>setReasons(l.id,list=>list.slice(0,-1))}>Quitar último</button>}</div>
+     {drafts[l.id].reasons.length>1&&<p data-f2-reason-total className="text-sm">Motivos: {drafts[l.id].reasons.reduce((n,r)=>n+Math.round((num(r.quantity)??0)*1000),0)/1000} de {num(drafts[l.id].rejected)??0} rechazadas</p>}
      {picker(l.id,'Fotografía del rechazo · '+l.productName,'Fotografías del rechazo (obligatoria)')}</div>}
+    {(num(drafts[l.id].accepted)??0)+(num(drafts[l.id].rejected)??0)!==l.programmedQuantity&&<label className="block text-sm">Motivo de la diferencia con lo programado (propuesto, opcional)<input aria-label={'Motivo de la diferencia · '+l.productName} className={field} value={drafts[l.id].difference} onChange={edit(l.id,'difference')}/><span className="text-xs text-slate-600">Para lo que los motivos de rechazo no explican. Queda en el dispositivo hasta acordar el contrato.</span></label>}
    </fieldset>)}
    {kind==='RETURN'&&<label className="block text-sm">Entrega de origen<select aria-label="Entrega de origen" className={field} value={source} onChange={e=>setSource(e.target.value)}><option value="">Seleccione</option>{delivered.map(o=><option key={o.id} value={o.id}>{o.event.quantity.quantity} {o.event.quantity.unit} · {clock(o.deviceTime)}</option>)}</select></label>}
    {kind==='RELOCATION'&&<><label className="block text-sm">Procedencia<select aria-label="Procedencia" className={field} value={from} onChange={e=>setFrom(e.target.value)}><option value="">Seleccione</option><option value={FROM_LOAD}>Carga inicial</option>{line&&returnSources(ops,line.id).map(s=><option key={s.operation.id} value={s.operation.id}>{(s.operation.returnOrigin?'Rechazo ':'Devolución ')+s.operation.id.slice(0,8)+' · quedan '+s.remaining+' '+line.unit}</option>)}</select></label>

@@ -1,5 +1,5 @@
 import {DRIVER_REPARTO_T2_QA_PROJECTION,driverRepartoT2QaBalance,registerDriverRepartoT2QaRelocation,registerDriverRepartoT2QaReturn,type DriverRepartoT2QaOperation,type DriverRepartoT2QaProjection,type DriverRepartoT2QaQuantity} from '../driverRepartoT2QaModel';
-import type {MobileStore,StoredOperation,StoredPhoto} from './types';
+import type {MobileStore,RejectionReason,StoredOperation,StoredPhoto} from './types';
 
 /** Ruta ficticia del modelo QA existente (DRT2-04) a nombre del usuario local; nunca datos reales. */
 export function projectionFor(owner:{id:string;name:string}):DriverRepartoT2QaProjection{
@@ -7,8 +7,9 @@ export function projectionFor(owner:{id:string;name:string}):DriverRepartoT2QaPr
  return {...base,driver:{id:owner.id,displayName:owner.name},route:{...base.route,driverId:owner.id}};
 }
 
-/** Lo que ocurrió con un producto en la atención. Programado y cargado vienen de la ruta; presentado es opcional. */
-export interface LineAttention{lineId:string;accepted:DriverRepartoT2QaQuantity;presented?:DriverRepartoT2QaQuantity|null;rejected?:DriverRepartoT2QaQuantity|null;reason?:string;photos?:readonly NewPhoto[]}
+/** Lo que ocurrió con un producto en la atención. Programado y cargado vienen de la ruta; lo presentado se calcula.
+ *  `reason` es el atajo para un solo motivo por todo lo rechazado. */
+export interface LineAttention{lineId:string;accepted:DriverRepartoT2QaQuantity;rejected?:DriverRepartoT2QaQuantity|null;reason?:string;reasons?:readonly {text:string;quantity:number|null}[];differenceReason?:string;photos?:readonly NewPhoto[]}
 export type OperationInput=
  |{kind:'DELIVERY';stopId:string;lines:readonly LineAttention[]}
  |{kind:'RETURN';stopId:string;lineId:string;sourceOperationId:string;quantity:DriverRepartoT2QaQuantity;reason?:string}
@@ -36,10 +37,28 @@ const common=(ownerId:string,deviceTime:string)=>({ownerId,deviceTime,state:'pen
 const photosOf=(owner:string,photos:readonly NewPhoto[],deviceTime:string):StoredPhoto[]=>photos.map((p,i)=>({id:owner+'-foto-'+(i+1),operationId:owner,mime:p.mime,size:p.bytes.byteLength,takenAt:p.takenAt??deviceTime,bytes:p.bytes}));
 const validQuantity=(q:DriverRepartoT2QaQuantity,unit:string)=>Number.isFinite(q.quantity)&&q.quantity>=0&&q.unit===unit&&(unit!=='jabas'||Number.isInteger(q.quantity))&&[q.kg,q.birds,q.crates].every(x=>x===null||Number.isFinite(x)&&x>=0)&&(q.crates===null||Number.isInteger(q.crates));
 
+/** Suma exacta a tres decimales, que es la precisión que admite el registro. */
+const milli=(n:number)=>Math.round(n*1000);
+const sum=(list:readonly number[])=>list.reduce((n,x)=>n+milli(x),0)/1000;
+/** Lo presentado: aceptado + rechazado. Una medida opcional solo se suma si ambas partes la informan. */
+function presentedOf(accepted:DriverRepartoT2QaQuantity,rejected:DriverRepartoT2QaQuantity|null):DriverRepartoT2QaQuantity{
+ if(!rejected)return {...accepted};
+ const measure=(a:number|null,b:number|null)=>accepted.quantity===0?b:a===null||b===null?null:sum([a,b]);
+ return {quantity:sum([accepted.quantity,rejected.quantity]),unit:accepted.unit,kg:measure(accepted.kg,rejected.kg),birds:measure(accepted.birds,rejected.birds),crates:measure(accepted.crates,rejected.crates)};
+}
+/** Motivos con cantidad que suman exactamente lo rechazado, o el error. */
+function rejectionReasons(item:LineAttention,total:number,unit:string,product:string):RejectionReason[]|string{
+ const given=(item.reasons??(item.reason?.trim()?[{text:item.reason,quantity:null}]:[])).map(r=>({text:r.text.trim(),quantity:r.quantity}));
+ if(!given.length||given.some(r=>!r.text))return 'Indique el motivo del rechazo de '+product+'.';
+ const list=given.map(r=>({text:r.text,quantity:given.length===1&&r.quantity===null?total:r.quantity??0}));
+ if(list.some(r=>!(r.quantity>0)||!Number.isFinite(r.quantity)||unit==='jabas'&&!Number.isInteger(r.quantity)))return 'Cada motivo de '+product+' necesita una cantidad válida en '+unit+'.';
+ const added=sum(list.map(r=>r.quantity));
+ return milli(added)===milli(total)?list:'Los motivos de '+product+' deben sumar '+total+' '+unit+' rechazadas (suman '+added+').';
+}
+
 /**
  * Una única atención por cliente: todos sus productos en un registro, con las devoluciones de lo rechazado, en una sola transacción.
- * Lo entregado no se limita a lo programado; el único tope es lo que hay en el camión. No se impone relación entre presentado,
- * aceptado y rechazado (pendiente de confirmación funcional).
+ * Lo entregado no se limita a lo programado; el único tope es lo que hay en el camión. Lo presentado es aceptado + rechazado.
  */
 async function registerAttention(store:MobileStore,projection:DriverRepartoT2QaProjection,input:Extract<OperationInput,{kind:'DELIVERY'}>,photos:readonly NewPhoto[],id:string,deviceTime:string):Promise<RegisterResult>{
  const history=await store.list(),events=activeEvents(history),stop=projection.route.stops.find(s=>s.id===input.stopId);
@@ -51,24 +70,26 @@ async function registerAttention(store:MobileStore,projection:DriverRepartoT2QaP
  for(const item of input.lines){
   const line=order.lines.find(l=>l.id===item.lineId);
   if(!line)return {ok:false,error:'El producto no pertenece a la parada.'};
-  const rejected=item.rejected&&item.rejected.quantity!==0?item.rejected:null,reason=item.reason?.trim()||undefined,evidence=item.photos??[];
-  if([item.accepted,rejected,item.presented].some(q=>q&&!validQuantity(q,line.unit)))return {ok:false,error:'Las cantidades de '+line.productName+' deben ser números válidos en '+line.unit+'.'};
-  if(rejected&&!reason)return {ok:false,error:'Indique el motivo del rechazo de '+line.productName+'.'};
+  const rejected=item.rejected&&item.rejected.quantity!==0?item.rejected:null,evidence=item.photos??[],difference=item.differenceReason?.trim()||undefined;
+  if([item.accepted,rejected].some(q=>q&&!validQuantity(q,line.unit)))return {ok:false,error:'Las cantidades de '+line.productName+' deben ser números válidos en '+line.unit+'.'};
+  const reasons=rejected?rejectionReasons(item,rejected.quantity,line.unit,line.productName):[];
+  if(typeof reasons==='string')return {ok:false,error:reasons};
   if(rejected&&!evidence.length)return {ok:false,error:'El rechazo requiere al menos una fotografía de '+line.productName+'.'};
   const offered=item.accepted.quantity+(rejected?.quantity??0),onTruck=driverRepartoT2QaBalance(projection,events,line.id).available;
   if(offered>onTruck)return {ok:false,error:'Lo aceptado más lo rechazado de '+line.productName+' supera lo que hay en el camión ('+onTruck+' '+line.unit+').'};
-  if(offered>0||item.presented)items.push({item,line,rejected,reason,evidence});
+  if(offered>0||difference)items.push({item,line,rejected,reasons,difference:sum([offered,-line.programmedQuantity])===0?undefined:difference,evidence});
  }
  if(!items.some(i=>i.item.accepted.quantity>0||i.rejected))return {ok:false,error:'Indique al menos una cantidad aceptada o rechazada.'};
  const first=await store.nextSeq(),operations:StoredOperation[]=[],stored=photosOf(id,photos,deviceTime);
- for(const {item,line,rejected,reason,evidence} of items){
+ for(const {item,line,rejected,reasons,difference,evidence} of items){
+  const reason=reasons.map(r=>reasons.length>1?r.text+' ('+r.quantity+')':r.text).join(' · ')||undefined;
   const deliveryId=operations.length?crypto.randomUUID():id,returnId=rejected?crypto.randomUUID():null;
   const base={routeId:projection.route.id,stopId:stop.id,orderId:order.id,originLineId:line.id,productCode:line.productCode,timestamp:deviceTime,operatorId:projection.driver.id,reason:reason??null};
-  operations.push({...common(store.ownerId,deviceTime),id:deliveryId,seq:first+operations.length,attentionId:id,presented:item.presented??null,photoIds:deliveryId===id?stored.map(p=>p.id):[],
+  operations.push({...common(store.ownerId,deviceTime),id:deliveryId,seq:first+operations.length,attentionId:id,presented:presentedOf(item.accepted,rejected),...(difference?{differenceReason:difference}:{}),photoIds:deliveryId===id?stored.map(p=>p.id):[],
    event:{...base,id:deliveryId,kind:'DELIVERY',outcome:!rejected?'ENTREGADO':item.accepted.quantity>0?'PARCIAL':'RECHAZADO',quantity:item.accepted,evidenceReference:deliveryId===id?stored[0]?.id??null:null}});
   if(!rejected||!returnId)continue;
   const taken=photosOf(returnId,evidence,deviceTime);stored.push(...taken);
-  operations.push({...common(store.ownerId,deviceTime),id:returnId,seq:first+operations.length,attentionId:id,returnOrigin:'RECHAZO',photoIds:taken.map(p=>p.id),
+  operations.push({...common(store.ownerId,deviceTime),id:returnId,seq:first+operations.length,attentionId:id,returnOrigin:'RECHAZO',reasons,photoIds:taken.map(p=>p.id),
    event:{...base,id:returnId,kind:'RETURN',quantity:rejected,evidenceReference:taken[0].id,sourceDeliveryEventId:deliveryId,staysInVehicle:true,physicalWarehouseReturn:false}});
  }
  const added=await store.add(operations[0],stored,operations.slice(1));
@@ -96,7 +117,12 @@ export async function registerOperation(store:MobileStore,projection:DriverRepar
   if(!from)return {ok:false,error:'La procedencia no es una devolución con saldo de este producto.'};
   if(input.quantity.quantity>from.remaining)return {ok:false,error:'La recolocación excede lo que queda de esa devolución ('+from.remaining+' '+line.unit+').'};
   sourceReturnId=from.operation.id;
- }else if(input.kind==='RELOCATION'&&!input.source)return {ok:false,error:'Indique la procedencia del producto.'};
+ }else if(input.kind==='RELOCATION'){
+  if(!input.source)return {ok:false,error:'Indique la procedencia del producto.'};
+  // Lo devuelto solo sale declarando su devolución: así el historial y los saldos no se descuadran.
+  const free=sum([driverRepartoT2QaBalance(projection,events,line.id).available,-returnsBalance(history,line.id)]);
+  if(input.quantity.quantity>free)return {ok:false,error:'La recolocación desde la carga excede el saldo sin devoluciones ('+Math.max(0,free)+' '+line.unit+'). Lo devuelto se recoloca desde su devolución.'};
+ }
  const stored=photosOf(id,photos,deviceTime);
  const base={stopId:input.stopId,orderId:stop.salesOrderId,originLineId:input.lineId,quantity:input.quantity,reason,evidenceReference:stored[0]?.id,timestamp:deviceTime};
  const done=input.kind==='RETURN'?registerDriverRepartoT2QaReturn(projection,events,{...base,sourceDeliveryEventId:input.sourceOperationId})
@@ -113,3 +139,43 @@ export async function registerOperation(store:MobileStore,projection:DriverRepar
 /** Cantidad rechazada que se registró en devoluciones; sigue en el camión y ya está incluida en el saldo disponible. */
 export const rejectedQuantity=(ops:readonly StoredOperation[],lineId:string)=>ops.filter(o=>o.state!=='rejected'&&o.returnOrigin==='RECHAZO'&&o.event.originLineId===lineId).reduce((n,o)=>n+o.event.quantity.quantity,0);
 export const lineBalance=(projection:DriverRepartoT2QaProjection,ops:readonly StoredOperation[],lineId:string)=>driverRepartoT2QaBalance(projection,activeEvents(ops),lineId);
+
+export const returnsBalance=(ops:readonly StoredOperation[],lineId:string)=>sum(returnSources(ops,lineId).map(s=>s.remaining));
+
+/**
+ * Cantidades y saldos de un producto, calculados desde las operaciones (no hay tabla de saldos).
+ * No presentado = cargado − presentado. «Asignado» es lo que aún espera la atención de su cliente; después de ella,
+ * lo no presentado queda en el camión sin asignar.
+ */
+export function lineSummary(projection:DriverRepartoT2QaProjection,ops:readonly StoredOperation[],lineId:string){
+ const order=projection.orders.find(o=>o.lines.some(l=>l.id===lineId))!,line=order.lines.find(l=>l.id===lineId)!;
+ const live=ops.filter(o=>o.state!=='rejected'),balance=lineBalance(projection,ops,lineId);
+ const attended=live.some(o=>o.event.kind==='DELIVERY'&&o.event.orderId===order.id);
+ const rejected=rejectedQuantity(ops,lineId),presented=sum([balance.delivered,rejected]);
+ const fromLoad=sum(live.filter(o=>o.event.kind==='RELOCATION'&&o.event.originLineId===lineId&&!o.sourceReturnId).map(o=>o.event.quantity.quantity));
+ const returns=returnsBalance(ops,lineId),assigned=attended?0:Math.max(0,sum([balance.loaded,-fromLoad]));
+ return {line,attended,programmed:line.programmedQuantity,loaded:balance.loaded,presented,accepted:balance.delivered,rejected,
+  notPresented:Math.max(0,sum([balance.loaded,-presented])),returnedLater:sum([balance.returnedByCustomer]),relocated:balance.relocated,
+  onTruck:balance.available,assigned,returns,unassigned:Math.max(0,sum([balance.available,-assigned,-returns]))};
+}
+
+/** Historial de cada devolución de un producto: lo devuelto, lo recolocado desde ella y lo que queda. */
+export function returnHistory(ops:readonly StoredOperation[],lineId:string){
+ const live=ops.filter(o=>o.state!=='rejected');
+ return live.filter(o=>o.event.kind==='RETURN'&&o.event.originLineId===lineId).map(o=>{
+  const moves=live.filter(r=>r.sourceReturnId===o.id);
+  return {operation:o,moves,remaining:sum([o.event.quantity.quantity,...moves.map(r=>-r.event.quantity.quantity)])};
+ });
+}
+
+/** Una atención sincronizada no se edita ni se borra: solo se anota la solicitud. No anula nada mientras falten permisos y contrato. */
+export async function requestCorrection(store:MobileStore,id:string,text:string,now:()=>Date=()=>new Date()):Promise<{ok:true}|{ok:false;error:string}>{
+ const op=await store.get(id),reason=text.trim();
+ if(!op||op.state!=='synced')return {ok:false,error:'Solo se solicita corrección de una operación sincronizada.'};
+ if(!reason)return {ok:false,error:'Explique qué hay que corregir.'};
+ const key=op.attentionId??op.id,group=(await store.list()).filter(o=>(o.attentionId??o.id)===key);
+ if(group.some(o=>o.correction))return {ok:false,error:'Esta operación ya tiene una solicitud de corrección.'};
+ const correction={text:reason,requestedAt:now().toISOString()};
+ for(const o of group)await store.update(o.id,{correction});
+ return {ok:true};
+}

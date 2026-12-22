@@ -29,16 +29,23 @@ try{
  // Una sola atención con todos los productos: propone lo programado que hay en el camión.
  const B2='Producto QA B',C3='Producto QA C',val=l=>document.querySelector('[aria-label="'+l+'"]').value;
  await stop('qa-stop-t2-002');await click(button('Entrega'));
- assert.equal(document.querySelectorAll('[data-f2-line]').length,2);assert.deepEqual([val('Aceptado · '+B2),val('Aceptado · '+C3),val('Presentado · '+B2)],['24','12','']);
- await setInput('Presentado · '+B2,'24');await setInput('Kg · '+B2,'61,5');await setInput('Aves · '+B2,'48');await setInput('Jabas · '+B2,'8');
+ assert.equal(document.querySelectorAll('[data-f2-line]').length,2);assert.deepEqual([val('Aceptado · '+B2),val('Aceptado · '+C3)],['24','12']);assert.equal(document.querySelector('[aria-label="Presentado · '+B2+'"]'),null,'lo presentado se calcula, no se escribe');
+ await setInput('Kg · '+B2,'61,5');await setInput('Aves · '+B2,'48');await setInput('Jabas · '+B2,'8');
  await setInput('Aceptado · '+C3,'0');await setInput('Rechazado · '+C3,'12');
  await save();assert.match(document.querySelector('[data-f2-error]').textContent,/motivo del rechazo/);
  await setInput('Motivo del rechazo · '+C3,'Producto fuera de especificación');await save();assert.match(document.querySelector('[data-f2-error]').textContent,/rechazo requiere al menos una fotografía/);
  const PHOTO_C='Fotografía del rechazo · '+C3;
  await attach(2,PHOTO_C);assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,2);
  await click(document.querySelector('[aria-label="Quitar '+PHOTO_C.toLowerCase()+' 2"]'));assert.equal(document.querySelectorAll('[data-f2-draft-photos] img').length,1);
+ assert.match(document.querySelector('[data-f2-line="qa-sales-line-t2-003"] [data-f2-presented]').textContent,/: 12 jabas/);
+ // Varios motivos: deben sumar exactamente lo rechazado.
+ await click(document.querySelector('[aria-label="Añadir motivo · '+C3+'"]'));await setInput('Motivo del rechazo · '+C3+' (2)','Jabas golpeadas');await setInput('Cantidad del motivo · '+C3,'7');await setInput('Cantidad del motivo · '+C3+' (2)','4');
+ await save();assert.match(document.querySelector('[data-f2-error]').textContent,/deben sumar 12 jabas rechazadas \(suman 11\)/);
+ await setInput('Cantidad del motivo · '+C3+' (2)','5');
  await save();assert.match(text(),/Guardado en el dispositivo sin conexión; quedó pendiente de sincronizar/);
- assert.match(text(),/presentado 24 · entregado 24/);assert.match(text(),/rechazado 12/);assert.match(text(),/en el camión 12/);
+ const shown=id=>document.querySelector('[data-f2-summary="'+id+'"]').textContent;
+ assert.match(shown('qa-sales-line-t2-002'),/Programado24Cargado24Presentado24Aceptado24Rechazado0No presentado0En el camión0/);
+ assert.match(shown('qa-sales-line-t2-003'),/Presentado12Aceptado0Rechazado12No presentado0En el camión12Aún asignado0Devoluciones recolocables12Sin asignar0/);
  assert.equal(button('Entrega').disabled,true,'una única atención por cliente');
 
  // Devolución posterior y recolocación con procedencia.
@@ -48,7 +55,8 @@ try{
  await click(button('Recolocación'));await setInput('Producto','qa-sales-line-t2-002');await setInput('Cantidad','2');await setInput('Cliente receptor','qa-customer-t2-003');await setInput('Motivo','Pedido adicional del cliente sur');
  await save();assert.match(document.querySelector('[data-f2-error]').textContent,/procedencia/);
  const from=[...document.querySelectorAll('[aria-label="Procedencia"] option')].find(o=>/Devolución .* quedan 4/.test(o.textContent));await setInput('Procedencia',from.value);await save();assert.match(text(),/quedó pendiente/);
- assert.match(text(),/devuelto 4/);assert.match(text(),/recolocado 2/);assert.match(text(),/en el camión 2/);
+ assert.match(shown('qa-sales-line-t2-002'),/En el camión2Aún asignado0Devoluciones recolocables2Sin asignar0Devuelto después4Recolocado2/);
+ assert.match(shown('qa-sales-line-t2-002'),/: 4 · recolocado 2 a Cliente QA Sur · quedan 2/,'historial de la devolución original');
  await click(button('← Ruta'));assert.match(document.querySelector('[data-f2-stop="qa-stop-t2-002"]').textContent,/Atendido con rechazo · con devolución/);
  assert.match(document.querySelector('[data-f2-pending-count]').textContent,/3 pendiente\(s\)/);
 
@@ -80,7 +88,7 @@ try{
  assert.equal(receiver.receivedFor(A.id).length,2);assert.match(document.querySelector('[data-f2-pending-count]').textContent,/0 pendiente\(s\) · 1 rechazada\(s\)/);
 
  // Rechazo: el saldo local ya no cuenta la recolocación; reintento con el motivo resuelto.
- await click(button('Ruta'));await stop('qa-stop-t2-002');assert.match(text(),/recolocado 0/);
+ await click(button('Ruta'));await stop('qa-stop-t2-002');assert.match(document.querySelector('[data-f2-summary="qa-sales-line-t2-002"]').textContent,/En el camión4Aún asignado0Devoluciones recolocables4/);
  receiver.rejectIf=null;await click(button('Operaciones (5)'));await click(document.querySelector('[data-f2-retry]'));
  assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);await click(button('Sincronizar (1)'));
  assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,5);assert.equal(receiver.receivedFor(A.id).length,3);
@@ -90,6 +98,19 @@ try{
  receiver.loseResponses=1;await save();await tick();
  await click(button('Operaciones (6)'));assert.match(text(),/Último intento: Se perdió la respuesta del servidor/);assert.equal(document.querySelectorAll('[data-f2-state="pending"]').length,1);
  await click(button('Sincronizar (1)'));assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,6);assert.equal(receiver.receivedFor(A.id).length,4,'sin duplicados');
+ // Sincronizada: no se edita ni se borra; solo se solicita corrección, y las cantidades no cambian.
+ assert.equal([...document.querySelectorAll('button')].filter(b=>/Editar|Eliminar|Anular/.test(b.textContent)).length,0);
+ const sentBefore=receiver.receivedFor(A.id).length;
+ await click(document.querySelector('[data-f2-correct]'));await click(document.querySelector('[data-f2-correct-send]'));assert.match(text(),/Explique qué hay que corregir/);
+ await setInput('Qué hay que corregir','La cantidad aceptada no coincide con la guía');await click(document.querySelector('[data-f2-correct-send]'));
+ assert.ok(document.querySelector('[data-f2-correction]'));assert.match(text(),/Sin anulación/);assert.equal(receiver.receivedFor(A.id).length,sentBefore,'la solicitud no se envía');
+ assert.equal(document.querySelectorAll('[data-f2-state="synced"]').length,6);
+ // Cierre de ruta: mismas cantidades, pendientes a la vista y sin cerrar nada.
+ await click(button('Cierre'));
+ assert.equal(document.querySelectorAll('[data-f2-close-line]').length,4);
+ assert.match(document.querySelector('[data-f2-close-pending]').textContent,/Paradas sin atender: 1 · Cliente QA Norte.*Envíos pendientes: 0.*corrección abiertas: 1/);
+ assert.match(document.querySelector('[data-f2-close-line="qa-sales-line-t2-001"]').textContent,/Presentado0.*No presentado—.*En el camión40Aún asignado40/);
+ assert.equal(document.querySelector('[data-f2-close]').disabled,true);
  await act(async()=>root.unmount());
  console.log('F2_RUT01_DELIVERY_UI_PASS: mobile route, offline registration with photos, reopen, per-user view, reconnect sync, rejection and retry');
 }finally{await server.close();}

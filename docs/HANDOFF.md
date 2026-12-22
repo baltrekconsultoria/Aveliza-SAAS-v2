@@ -4,6 +4,18 @@
 
 
 
+## 22/12/2026 — AVZ-RUT-02B: reparto adaptado a las respuestas funcionales (local, sin publicar)
+
+Rama `claude/avz-rut-02-integrado-20261222`. Solo el cliente de reparto (`src/features/driverRepartoT2/mobile/`), que sigue usando ruta ficticia y receptor simulado; no forma parte del build publicado. Despacho y backend de Codex sin cambios.
+
+- Presentado calculado; motivos múltiples con cantidad; cantidades y saldos separados con historial de cada devolución; fotografía obligatoria como antes.
+- Motivo de diferencia (propuesto) y solicitud de corrección: quedan en el dispositivo, no viajan. Cierre de ruta: vista de lectura, botón deshabilitado.
+- Regla que cambia: lo devuelto ya no puede recolocarse como «carga inicial».
+- Pruebas: `rut01Delivery`, `rut01DeliveryUi`, `rut01Idb`, modelo QA y `tsc` acotado, sin fallos.
+- Falta para integrar: contrato estable de Codex (ruta con identidad de cliente, envío, saldo) y acordar la extensión; detalle en la sección 0 de `docs/AVZ-RUT-01-contrato-sincronizacion.md`.
+
+**Elevación temporal del comando de QA** (aceptada con la condición de que no haya alternativa sencilla; ejecución en el proyecto compartido **no** autorizada): comprobado en la pila local que `postgres` lee las tablas privadas pero no puede escribirlas ni darse un permiso sobre ellas (no es su dueño). Sí existe una alternativa más específica: una función `security definer` de `f2_eval_executor` ejecutable solo por `postgres`. Exige instalar un SQL nuevo y mover allí las comprobaciones; no se desarrolló ni se probó. Si la transacción falla, la concesión se revierte con ella.
+
 ## 22/12/2026 — AVZ-ENTREGA-01: candidato integrado listo para validación funcional (sin publicar)
 
 Rama `claude/avz-rut-02-integrado-20261222` (sobre `94830ae` y `79b4511`). Sin push, publicación, permisos ni SQL remoto en este incremento. Funcionalidad congelada salvo un defecto bloqueante corregido.

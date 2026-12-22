@@ -20,14 +20,14 @@ async function envelopeOf(store:MobileStore,group:readonly StoredOperation[]):Pr
   for(const d of group.filter(o=>o.event.kind==='DELIVERY')){
    const r=group.find(o=>o.event.kind==='RETURN'&&o.event.sourceDeliveryEventId===d.event.id);
    lines.push({orderId:d.event.orderId,originLineId:d.event.originLineId,productCode:d.event.productCode,presented:d.presented??null,accepted:{...d.event.quantity},
-    rejection:r?{returnOperationId:r.id,quantity:{...r.event.quantity},reasons:[{text:r.event.reason!,quantity:null}],photos:await photosFor(store,r)}:null});
+    rejection:r?{returnOperationId:r.id,quantity:{...r.event.quantity},reasons:r.reasons?.map(x=>({...x}))??[{text:r.event.reason!,quantity:r.event.quantity.quantity}],photos:await photosFor(store,r)}:null});
   }
   return {...head,lines,photos:await photosFor(store,op)};
  }
  const line={...head,orderId:e.orderId,originLineId:e.originLineId,productCode:e.productCode,quantity:{...e.quantity},photos:await photosFor(store,op)};
  if(e.kind==='RETURN'){
   const source=await store.get(e.sourceDeliveryEventId);
-  return {...line,reasons:[{text:e.reason!,quantity:null}],sourceOperationId:source?envelopeKey(source):e.sourceDeliveryEventId};
+  return {...line,reasons:[{text:e.reason!,quantity:e.quantity.quantity}],sourceOperationId:source?envelopeKey(source):e.sourceDeliveryEventId};
  }
  return {...line,reason:e.reason,source:op.sourceReturnId?{type:'RETURN',returnOperationId:op.sourceReturnId}:{type:'LOAD'},
   receiverCustomerId:e.receiverCustomerId,receiverOrderId:e.receiverOrderId,receiverOrderReference:e.receiverOrderReference,quickOrder:e.quickOrder};

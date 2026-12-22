@@ -49,7 +49,7 @@ try{
  assert.equal(r1.ok,true);assert.equal(r1.operation.event.sourceDeliveryEventId,d1.operation.id);assert.equal(r1.operation.photoIds.length,2);
  // Recolocación: motivo y cliente receptor; pedido rápido con referencia única.
  assert.match(await failure(ops.registerOperation(sA,P,{kind:'RELOCATION',stopId:S2,lineId:L2,source:'CARGA',quantity:q(2,'unidades'),receiverCustomerId:'qa-customer-t2-003'},[])),/motivo de la recolocación/);
- const rel=await ops.registerOperation(sA,P,{kind:'RELOCATION',stopId:S2,lineId:L2,source:'CARGA',quantity:q(3,'unidades'),receiverCustomerId:'qa-customer-t2-003',reason:'Cliente nuevo pidió producto'},[]);
+ const rel=await ops.registerOperation(sA,P,{kind:'RELOCATION',stopId:S2,lineId:L2,source:r1.operation.id,quantity:q(3,'unidades'),receiverCustomerId:'qa-customer-t2-003',reason:'Cliente nuevo pidió producto'},[]);
  assert.equal(rel.ok,true);assert.equal(rel.operation.event.quickOrder,true);assert.match(rel.operation.event.receiverOrderReference,/^RECOLOCACION-[0-9A-F]{8}$/);
  assert.deepEqual((await sA.list()).map(o=>o.seq),[1,2,3,4,5],'orden de registro');
  const bal=ops.lineBalance(P,await sA.list(),L2);assert.deepEqual([bal.loaded,bal.delivered,bal.returnedByCustomer,bal.relocated,bal.available],[24,24,4,3,1]);
@@ -85,11 +85,11 @@ try{
  assert.equal(receiver.receivedFor(A.id).length,3);assert.deepEqual(receiver.receivedFor(A.id).map(r=>r.envelope.seq),[1,4,5],'orden de registro');
  const attention=receiver.receivedFor(A.id)[0].envelope;
  assert.deepEqual([attention.protocol,attention.kind,attention.operationId,attention.lines.length],[2,'DELIVERY',d1.operation.id,2]);
- assert.deepEqual(attention.lines.map(l=>[l.presented?.quantity??null,l.accepted.quantity,l.rejection?.quantity.quantity??null]),[[24,24,null],[null,0,12]]);
- assert.deepEqual([attention.lines[1].rejection.returnOperationId,attention.lines[1].rejection.photos.length,attention.lines[1].rejection.reasons],[back.id,1,[{text:'Producto fuera de especificación',quantity:null}]]);
+ assert.deepEqual(attention.lines.map(l=>[l.presented?.quantity??null,l.accepted.quantity,l.rejection?.quantity.quantity??null]),[[24,24,null],[12,0,12]],'presentado = aceptado + rechazado');
+ assert.deepEqual([attention.lines[1].rejection.returnOperationId,attention.lines[1].rejection.photos.length,attention.lines[1].rejection.reasons],[back.id,1,[{text:'Producto fuera de especificación',quantity:12}]]);
  assert.equal((await sA.photos(back.id)).length,0);assert.equal((await sA.photos(r1.operation.id)).length,0,'ya enviadas: se libera el espacio del dispositivo');
  const sent=receiver.receivedFor(A.id).find(r=>r.envelope.operationId===r1.operation.id).envelope;assert.equal(sent.photos.length,2);assert.equal(sent.photos[0].bytes.byteLength,4096);assert.equal(sent.deviceTime,'2026-12-21T13:30:00.000Z');assert.equal(sent.sourceOperationId,d1.operation.id);
- assert.deepEqual(receiver.receivedFor(A.id)[2].envelope.source,{type:'LOAD'});
+ assert.deepEqual(receiver.receivedFor(A.id)[2].envelope.source,{type:'RETURN',returnOperationId:r1.operation.id});
 
  // 7 · Reenvío de la misma operación: el receptor no duplica.
  const attemptsBefore=receiver.attempts;
@@ -148,9 +148,10 @@ try{
  const original=JSON.stringify(await sC.get(pBack.id)),relocate=(n,source)=>ops.registerOperation(sC,PC,{kind:'RELOCATION',stopId:S3,lineId:L4,source,quantity:q(n,'unidades'),receiverCustomerId:'qa-customer-t2-001',reason:'Otro cliente lo recibe'},[]);
  assert.match(await failure(relocate(9,'CARGA')),/excede el saldo/);assert.match(await failure(relocate(6,pBack.id)),/queda de esa devolución \(5/);assert.match(await failure(relocate(1,'')),/procedencia/);assert.match(await failure(relocate(1,p.operation.id)),/no es una devolución/);
  const fromRejection=await relocate(3,pBack.id);assert.equal(fromRejection.operation.sourceReturnId,pBack.id);
- assert.deepEqual(ops.returnSources(await sC.list(),L4).map(s=>s.remaining),[2]);assert.equal((await relocate(5,'CARGA')).ok,true);assert.equal(ops.lineBalance(PC,await sC.list(),L4).available,0);
+ assert.deepEqual(ops.returnSources(await sC.list(),L4).map(s=>s.remaining),[2]);assert.match(await failure(relocate(5,'CARGA')),/desde la carga excede el saldo sin devoluciones \(3/,'lo devuelto no sale como carga inicial');
+ assert.equal((await relocate(3,'CARGA')).ok,true);assert.equal(ops.lineBalance(PC,await sC.list(),L4).available,2);
  assert.equal(JSON.stringify(await sC.get(pBack.id)),original,'la devolución original no se reescribe al recolocar');
- const later=await ops.registerOperation(sC,PC,{kind:'RETURN',stopId:S3,lineId:L4,sourceOperationId:p.operation.id,quantity:q(1,'unidades'),reason:'Cambio'},[{bytes:bytes(16),mime:'image/jpeg'}]);assert.equal(later.operation.returnOrigin,undefined);assert.equal(ops.lineBalance(PC,await sC.list(),L4).available,1);
+ const later=await ops.registerOperation(sC,PC,{kind:'RETURN',stopId:S3,lineId:L4,sourceOperationId:p.operation.id,quantity:q(1,'unidades'),reason:'Cambio'},[{bytes:bytes(16),mime:'image/jpeg'}]);assert.equal(later.operation.returnOrigin,undefined);assert.equal(ops.lineBalance(PC,await sC.list(),L4).available,3);
  assert.equal(sync.pendingCount(await sC.list()),5);
  const rc=new rx.SimulatedDeliveryReceiver();res=await sync.syncPending(sC,rc.transportFor(C.id));assert.equal(res.synced,5);
  assert.deepEqual(rc.receivedFor(C.id).map(r=>r.envelope.kind),['DELIVERY','DELIVERY','RELOCATION','RELOCATION','RETURN']);assert.deepEqual(rc.receivedFor(C.id)[2].envelope.source,{type:'RETURN',returnOperationId:pBack.id});
@@ -162,6 +163,31 @@ try{
  res=await sync.syncPending(sD2,{send:async()=>({status:'rejected',receiptId:null,reason:'x'})});assert.equal(res.rejected,1);
  assert.ok((await sD2.list()).every(o=>o.state==='rejected'),'la atención y su devolución cambian de estado juntas');assert.equal(ops.lineBalance(PE,await sD2.list(),L2).available,24);
  await sync.retryRejected(sD2,(await sD2.list())[2].id);assert.ok((await sD2.list()).every(o=>o.state==='pending'));
+
+ // 16 · AVZ-RUT-02B: presentado calculado, motivos con cantidad, saldos separados, diferencia de entrega y corrección.
+ const F={id:'qa-driver-t2-006',name:'Chofer QA F'},PF=ops.projectionFor(F),sF=await open(F),reasons=(a,b)=>[{text:'Golpeadas',quantity:a},{text:'Fuera de peso',quantity:b}];
+ const partial=(a,b)=>line(L3,5,'jabas',{rejected:q(4,'jabas'),reasons:reasons(a,b),photos:PHOTO,differenceReason:'El cliente pidió menos'});
+ assert.match(await failure(attend(sF,PF,S2,[partial(3,2)])),/deben sumar 4 jabas rechazadas \(suman 5\)/);
+ assert.match(await failure(attend(sF,PF,S2,[partial(3.5,0.5)])),/cantidad válida en jabas/);
+ assert.match(await failure(attend(sF,PF,S2,[partial(4,null)])),/cantidad válida/);
+ assert.equal((await sF.list()).length,0);
+ assert.equal(ops.lineSummary(PF,[],L3).assigned,12,'antes de atender, lo cargado está asignado a su cliente');
+ const at=await attend(sF,PF,S2,[partial(3,1),line(L2,0,'unidades',{differenceReason:'No se ofreció'})]);assert.equal(at.ok,true);
+ const s3=ops.lineSummary(PF,await sF.list(),L3),s2=ops.lineSummary(PF,await sF.list(),L2);
+ assert.deepEqual([s3.programmed,s3.loaded,s3.presented,s3.accepted,s3.rejected,s3.notPresented,s3.onTruck,s3.assigned,s3.returns,s3.unassigned],[12,12,9,5,4,3,7,0,4,3]);
+ assert.deepEqual([s2.presented,s2.notPresented,s2.onTruck,s2.assigned,s2.unassigned],[0,24,24,0,24]);
+ const rc2=new rx.SimulatedDeliveryReceiver();res=await sync.syncPending(sF,rc2.transportFor(F.id));assert.equal(res.synced,1);
+ const env=rc2.receivedFor(F.id)[0].envelope,l3=env.lines.find(l=>l.originLineId===L3);
+ assert.deepEqual([l3.presented.quantity,l3.rejection.reasons],[9,reasons(3,1)]);
+ assert.doesNotMatch(JSON.stringify(env,(k,v)=>k==='bytes'?0:v),/difference|correction|No se ofreció/,'lo que aún no está en el protocolo no viaja');
+ assert.equal((await rc2.transportFor(F.id).send({...env,operationId:crypto.randomUUID(),stopId:'qa-stop-t2-009',lines:[{...l3,presented:q(10,'jabas')}]})).reason,'Lo presentado no es aceptado más rechazado.');
+ // Corrección: solo sobre sincronizadas, una por atención, sin tocar cantidades.
+ const stamp=JSON.stringify((await sF.list()).map(o=>[o.event,o.state]));
+ assert.equal((await ops.requestCorrection(sF,at.operation.id,' ')).ok,false);
+ assert.equal((await ops.requestCorrection(sF,at.operation.id,'Cantidad equivocada',clockAt('2026-12-22T10:00:00.000Z'))).ok,true);
+ assert.ok((await sF.list()).every(o=>o.correction?.text==='Cantidad equivocada'));assert.match((await ops.requestCorrection(sF,at.operation.id,'Otra')).error,/ya tiene/);
+ assert.equal(JSON.stringify((await sF.list()).map(o=>[o.event,o.state])),stamp);
+ assert.match((await ops.requestCorrection(sA,j.operation.id,'x')).error,/sincronizada/);
 
  // 12 · La cola no guarda credenciales ni identidad de sesión.
  const dump=JSON.stringify([await sA.list(),receiver.receivedFor(A.id).map(r=>({...r.envelope,photos:r.envelope.photos.map(p=>p.id)}))]);

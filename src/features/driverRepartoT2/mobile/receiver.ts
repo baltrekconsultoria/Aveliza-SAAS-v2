@@ -4,7 +4,7 @@
  */
 export interface SyncPhoto{id:string;mime:string;size:number;takenAt:string;bytes:ArrayBuffer}
 export interface SyncQuantity{quantity:number;unit:string;kg:number|null;birds:number|null;crates:number|null}
-/** Varios motivos por producto: pendiente de confirmación funcional. El cliente envía hoy uno solo, sin cantidad propia. */
+/** Varios motivos por producto, cada uno con su cantidad: suman exactamente lo rechazado. */
 export interface SyncReason{text:string;quantity:number|null}
 /** Un producto dentro de la atención. La devolución de lo rechazado va dentro, para guardarse en la misma transacción. */
 export interface SyncAttentionLine{
@@ -75,9 +75,11 @@ export class SimulatedDeliveryReceiver{
     if(!(l.accepted.quantity>=0))return 'Cantidad no válida.';
     if(l.rejection){
      if(!(l.rejection.quantity.quantity>0))return 'Cantidad rechazada no válida.';
-     if(!l.rejection.reasons.some(r=>r.text.trim()))return 'Falta el motivo.';
+     if(!l.rejection.reasons.length||l.rejection.reasons.some(r=>!r.text.trim()))return 'Falta el motivo.';
+     if(Math.round(l.rejection.reasons.reduce((n,r)=>n+(r.quantity??0),0)*1000)!==Math.round(l.rejection.quantity.quantity*1000))return 'Los motivos no suman lo rechazado.';
      if(!l.rejection.photos.length)return 'Falta la fotografía obligatoria.';
     }
+    if(l.presented&&Math.round(l.presented.quantity*1000)!==Math.round((l.accepted.quantity+(l.rejection?.quantity.quantity??0))*1000))return 'Lo presentado no es aceptado más rechazado.';
    }
   }else{
    if(!(e.quantity&&e.quantity.quantity>0))return 'Cantidad no válida.';

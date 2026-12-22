@@ -103,3 +103,23 @@ El esquema distingue demanda (`inventory_demands`), saldos físicos/reservados d
 - La regla de Roberto hace obligatorio `20261222200000_f2_des_ticket_coverage_proposal.sql` en el nuevo flujo: antes de salida, todas las pesadas cargadas deben pertenecer a tickets cerrados y emitidos. El sufijo histórico `proposal` no significa que la regla siga pendiente de aprobación funcional. No instalar hasta resolver el NO-GO.
 
 El contrato de reparto aún no está estabilizado con el frontend integrado: el maestro `f2_drivers` candidato no vincula una identidad de sesión a `driverId`, y no hay contrato acreditado que relacione ruta y paradas de reparto con el cierre y sus líneas. Las rutas `public.routes` y `drivers` observadas son de abastecimiento T1 y no deben sustituirse por T2. La recepción parcial con rechazo también requiere acordar una extensión del sobre para cantidades aceptadas y rechazadas. No crear una ruta, saldo o identidad paralela para sortear estas dependencias; AVZ-RUT-02A empieza en rama independiente tras cerrar y entregar los contratos de despacho a Claude.
+
+## AVZ-INT-04 — resolución local del preflight, 22/12/2026
+
+**Dictamen: GO para preparar una ventana de instalación de evaluación; NO-GO para instalar o ejecutar QA conectado hoy.**
+
+| Bloqueo | Estado local | Falta en el destino |
+|---|---|---|
+| Permisos con `postgres` sin superusuario | Resuelto y certificado: funciones y tablas DES pasan a `f2_eval_executor`; sobre T2 solo ve `SYNTHETIC_QA` y solo cambia columnas de reserva; la API no gana nada | Ensayo en el destino; versión y RLS de `sites`/`site_users` |
+| Recuperación y guardas de cobertura en pantalla | Resuelto: lectura `f2_eval_synthetic_bindings`, sin revinculación automática | QA conectado |
+| Compromisos por fuente | Extensión mínima `20261222235000`: compromiso explícito por bucket y línea; saldo libre = físico − reservado − remanente comprometido | Cargar datos sintéticos; nada se infiere por proveedor o categoría |
+
+Riesgo residual de permisos: `sites` no tiene RLS en el repositorio y el `UPDATE(id)` que exige `FOR SHARE` permite al ejecutor cambiar ese identificador (ninguna función lo hace; las referencias lo limitan). Aprovisionar fuentes QA con `des_qa_provision_source` requiere reabrir la ventana, ejecutar y cerrarla.
+
+**Aislamiento QA.** Una identidad independiente basta para separar datos (la sesión es `(titular, jornada)`), con estas condiciones: titular propio en `day_members` y sus concesiones; vehículos propios (un camión cargado por otra sesión de la sede se rechaza); líneas de pedido fuera de los 13 planes (el saldo confirmado se suma entre sesiones de la jornada), o mejor otra jornada con pedidos verificados; módulo de ticket propio (correlativo por sede y módulo); buckets, fuentes y compromisos sintéticos propios. Sus camiones seguirán visibles en el estado de camiones de la sede.
+
+La identidad **no** aísla las reglas: instalar cambia los triggers de todas las sesiones del proyecto, incluida la compartida del 01/12 (por ejemplo, una pesada en exceso sin fuente acreditada deja de guardarse aunque los indicadores DES estén apagados). Si eso no es aceptable, el destino separado mínimo es un proyecto de evaluación aparte con esta misma cadena y semillas sintéticas; requiere autorización y no se ha creado.
+
+**Pendiente para un GO conectado:** decidir destino (compartido o separado); autorizar instalación; identidad QA con membresía, tarea T2, alcance de salida y límites de línea vigentes; maestros T2; módulo, fuentes y compromisos sintéticos.
+
+No ejecutadas en la pila completa: `f2_des_ticket_exit`, `f2_des_excess_departure` y `f2_des_synthetic_consumption` (anteriores a las guardas nuevas, sus datos ya no son válidos con ellas), ni las pruebas de concurrencia `*.mjs`.

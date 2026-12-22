@@ -2,12 +2,13 @@
 
 Estado: **NO-GO**. No instala ni autoriza intervención. Los hashes corresponden a los bytes de los blobs Git, no a archivos del worktree convertidos por Windows.
 
-Árbol SQL probado: `38561471dbfae2de5e73a4a56c6e903785f04d2d`. Frontend de Claude examinado: `7a097d2c35ac21e84bf1031e2c73b2c4867b6dcf`. Son dos checkpoints distintos: todavía no existe aquí un SHA integrado único que contenga ambos y estos últimos contratos. Claude debe integrarlos y regenerar/verificar este manifiesto contra el SHA integrado antes de cualquier instalación.
+SHA integrado verificado: `010104a4befeb4abfb8f87d0d6d8b936142404cf` (rama `claude/avz-gui-01-02-20261221`, incluye `b0b173b`). Los 15 pares heredados coinciden con sus blobs en ese SHA; se añaden tres candidatos de AVZ-INT-04. Los commits posteriores de la rama que solo cambien documentación no alteran estos blobs.
 
-El orden de la tabla es el orden propuesto de instalación; revertir en orden inverso sin forzar guardas ni borrar historia. `20261222200000` es requisito funcional confirmado, no una activación autorizada.
+El orden de la tabla es el orden de instalación; revertir en orden inverso sin forzar guardas ni borrar historia. `20261219000000` abre la ventana de instalación y `20261222240000` la cierra: no dejarla abierta si la instalación se interrumpe (usar su reversión). `20261222200000` es requisito funcional confirmado, no una activación autorizada. Todos se aplican con el mismo rol `postgres` del destino.
 
 | Candidato | SHA-256 instalación (blob Git) | SHA-256 reversión (blob Git) |
 |---|---|---|
+| 20261219000000_f2_des_hosted_install_window | b9189c662599f39a9ff7fa6794803b96bd8effdd8f07ae4f63b8ba7c06c654fa | df6c2807ab67f5d75ab1ca6f64abdee5a2ff8f478fee4eecd832e31ceb7675ec |
 | 20261219100000_f2_evaluation_confirmed_capture | fc43ca50401c9b28e5233eda91ef999f4494872c390d3f254a7c7f902fac5a7a | 55ba474b6a92b23cf1d11684e2bc000838b69bd88918dd9346e0e32ae8e9288a |
 | 20261221100000_f2_site_capture_lock | d0beac3ad8add3510864d8e8c539c6aea7e67663a69b87b307352155ed2fc465 | 1136ac42d2529ac847ad99223bbdfcd55e26d019976461278c30a82f62ea5e26 |
 | 20261221110000_f2_independent_masters | 6fc1153a0f056eb2d9073bcb181e0b966943716759b49fd5f6fe4e0835b31642 | 15c751cc85fa13f6d40cfb68b6b670147720e539fde2bd60db2d6868398971b3 |
@@ -23,7 +24,9 @@ El orden de la tabla es el orden propuesto de instalación; revertir en orden in
 | 20261222210000_f2_des_synthetic_bindings_read | 8f037d11811c224ac6c78406be0ccbb846df060e3ed3a0e1005ce40d5b4bf3c2 | cd187cfbaa44cabd6ae6bbd19ad6de13e28e873b5257025f9e89662075c6510a |
 | 20261222220000_f2_des_closed_ticket_lists | aa1d830088511c5e908bc6fd0338bc78d02bb9cb517b47a38e25dff88c5f1d9c | 53bab6559e39a260fe24fb48d7987db7dba60aa7c82ea13802902bb76866e18e |
 | 20261222230000_f2_des_ticket_source_guard | 7ecd3cceb0b00c91be988e287b029fff913407e710186f9beddf1a1147e7bf36 | aa99a7c97135fc6c1267319b86243f4bb5b35487aa35005e73dc2f9e475f4a4f |
+| 20261222235000_f2_des_synthetic_commitments | 75582193169f0bcf2baceff8a9c28fad06821545bf666ae2d92aeac81cad016b | 48eb65f1a1bf579bcb2fd641c5486e246b7085ba00ae4748fec918b2fb915084 |
+| 20261222240000_f2_des_hosted_access | 371aa3b61b60110a52b909c991117ca62770cb466ea504d9e91b8d1db77bbc17 | 98d0c60415bf9f0052279d3d70c73f6bd9747aba4de706d9ada3c5d4335c725d |
 
 La discrepancia reportada por Claude corresponde a `20261222190000_f2_des_synthetic_ordinary.rollback.sql`: el blob en `93eec3d` y en `7a097d2` es idéntico (`c39f288cd77796046283e8b909c072cf2a9f6e516f9ae2fb965fe1b0da443255`). La copia mutable exacta observada entonces ya no está disponible para reconstruir su diferencia. En los demás archivos se observaron conversiones CRLF/LF que alteran SHA-256 sin alterar el SQL. En el árbol SQL de este manifiesto el rollback cambió deliberadamente para proteger las dependencias nuevas; el valor de la tabla es el que corresponde a este candidato, no el blob anterior.
 
-Los ensayos locales usaron los archivos del worktree y PostgreSQL sintético; las diferencias de fin de línea se verificaron por normalización, pero no equivalen a un ensayo remoto ni a una certificación binaria del futuro paquete integrado. Revalidar propietarios, privilegios, RLS, aislamiento y huellas exactas en la ventana coordinada.
+Ensayo local con PostgreSQL 18 sintético y `postgres` sin superusuario (`tests/f56a1/f2_des_hosted_topology.mjs`). El destino observado no se ha ensayado: revalidar versión, propietarios, RLS de `sites`/`site_users` y huellas en la ventana coordinada.

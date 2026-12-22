@@ -4,6 +4,14 @@
 
 
 
+## Checkpoint local 22/12/2026 — AVZ-INT-04, consolidación y preflight (rama `claude/avz-gui-01-02-20261221`, sin publicar)
+
+- Base `7a097d2` + merge local `1b781b9` de `b0b173b`; código y SQL en `010104a`. Rama y worktree de Codex sin modificar; RUT-01 independiente en `c6a8a2d`.
+- Cobertura por `f2_eval_synthetic_bindings`, sin almacenamiento local ni revinculación al recargar; reintento solo del operador.
+- SQL nuevo local: ventana de instalación, compromisos por fuente y acceso para `postgres` sin superusuario. No instalado.
+- Validación: `f2Int01Des`, regresiones F2 afectadas y `build:f2-live` en PASS; tipos acotados sin errores; `f2_des_hosted_topology.mjs` en PASS con PostgreSQL 18 local, con y sin RLS en sedes.
+- Dictamen, límites y siguiente acción: sección AVZ-INT-04 de `docs/AVZ-DES-02A-contrato.md`; huellas en `docs/AVZ-INT-PREFLIGHT-manifiesto.md`. Sin autorizaciones remotas vigentes para este frente.
+
 ## Checkpoint local 22/12/2026 — AVZ-INT-03, integración final del despacho T2 (rama `claude/avz-gui-01-02-20261221`, sin publicar)
 
 - Base `9bb4cc4` + merge local `4af9984` del checkpoint de Codex `93eec3d1b151638a20bdfa3790335ba0f3adcfe2` (DES-02A.5), sin modificar su SQL ni su worktree. RUT-01 sin cambios.

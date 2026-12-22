@@ -1,5 +1,7 @@
 # AVZ-INT-03 · paquete para QA conectado (preparado, no ejecutado)
 
+> AVZ-INT-04 sustituye la recuperación por revinculación descrita aquí y responde las solicitudes a Codex. Vigente: sección AVZ-INT-04 del contrato y el manifiesto SQL.
+
 Complementa `docs/AVZ-DES-02A-contrato.md`, sección DES-02A.5, que sigue siendo la referencia de firmas, errores, orden SQL, habilitación sintética, huellas y reversión. Aquí solo figura lo que añade la integración. Nada está instalado, concedido ni publicado.
 
 ## SQL del conjunto integrado

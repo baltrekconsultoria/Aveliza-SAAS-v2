@@ -126,7 +126,7 @@ function CorrectionRequest({onSend}:{onSend:(text:string)=>Promise<string>}){
 /** Cantidades de un producto, cada una por separado. «No presentado» solo se conoce tras la atención. */
 function Quantities({s}:{s:ReturnType<typeof lineSummary>}){
  const item=(label:string,value:number|string,strong=false)=><div className="flex justify-between gap-1 border-b border-slate-200"><dt>{label}</dt><dd className={strong?'font-bold':''}>{value}</dd></div>;
- return <><dl className="grid grid-cols-2 gap-x-3">{item('Programado',s.programmed)}{item('Cargado',s.loaded)}{item('Presentado',s.presented)}{item('Aceptado',s.accepted)}{item('Rechazado',s.rejected)}{item('No presentado',s.attended?s.notPresented:'—')}</dl>
+ return <><dl className="grid grid-cols-2 gap-x-3">{item('Programado',s.programmed)}{s.adjusted!==undefined&&item('Objetivo ajustado',s.adjusted??'No disponible')}{item('Cargado',s.loaded)}{item('Presentado',s.presented)}{item('Aceptado',s.accepted)}{item('Rechazado',s.rejected)}{item('No presentado',s.attended?s.notPresented:'—')}</dl>
   <dl className="mt-1 grid grid-cols-2 gap-x-3 rounded bg-slate-100 px-1">{item('En el camión',s.onTruck,true)}{item('Aún asignado',s.assigned)}{item('Devoluciones recolocables',s.returns)}{item('Sin asignar',s.unassigned)}{s.returnedLater>0&&item('Devuelto después',s.returnedLater)}{s.relocated>0&&item('Recolocado',s.relocated)}</dl></>;
 }
 
@@ -257,7 +257,7 @@ function StopPanel({store,projection,detail,ops,route,now,online,onBack,onSaved,
    {kind!=='DELIVERY'&&lines.length>1&&<label className="block text-sm">Producto<select aria-label="Producto" className={field} value={lineId} onChange={e=>{setLineId(e.target.value);setSource('');setFrom('');}}><option value="">Seleccione</option>{lines.map(l=><option key={l.id} value={l.id}>{l.productName}</option>)}</select></label>}
    {kind==='DELIVERY'&&lines.map(l=>drafts[l.id]&&<fieldset key={l.id} data-f2-line={l.id} className="space-y-2 rounded border border-slate-300 p-2"><legend className="px-1 text-sm font-semibold">{l.productName} ({l.unit})</legend>
     <div className="grid grid-cols-2 gap-2">{small(l.id,'Aceptado','accepted',l.productName)}{small(l.id,'Rechazado','rejected',l.productName)}</div>
-    <p data-f2-presented className="text-sm">Presentado (aceptado + rechazado): <b>{((num(drafts[l.id].accepted)??0)*1000+(num(drafts[l.id].rejected)??0)*1000)/1000}</b> {l.unit} · programado {l.programmedQuantity}</p>
+    <p data-f2-presented className="text-sm">Presentado (aceptado + rechazado): <b>{((num(drafts[l.id].accepted)??0)*1000+(num(drafts[l.id].rejected)??0)*1000)/1000}</b> {l.unit} · programado {l.programmedQuantity}{typeof l.adjustedQuantity==='number'&&l.adjustedQuantity!==l.programmedQuantity?' · objetivo ajustado '+l.adjustedQuantity:''}</p>
     <div className="grid grid-cols-3 gap-2">{small(l.id,'Kg','kg',l.productName)}{small(l.id,'Aves','birds',l.productName)}{small(l.id,'Jabas','crates',l.productName)}</div>
     {drafts[l.id].rejected.trim()!==''&&drafts[l.id].rejected.trim()!=='0'&&<div className="space-y-2 rounded border border-red-300 p-2"><p className="text-sm font-semibold">Lo rechazado genera una devolución y sigue en el camión.</p>
      <div className="grid grid-cols-3 gap-2">{small(l.id,'Kg rechazados','rkg',l.productName)}{small(l.id,'Aves rechazadas','rbirds',l.productName)}{small(l.id,'Jabas rechazadas','rcrates',l.productName)}</div>

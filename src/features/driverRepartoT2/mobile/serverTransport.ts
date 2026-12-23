@@ -15,7 +15,7 @@ export interface ServerStop{stopId:string;orderId:string;customer:string|null;pr
 export interface ServerBalance{captureId:string;loaded:number|null;accepted:number;rejected:number;returned:number;relocated:number;physicalRemaining:number|null}
 export interface ServerRoute{
  routeId:string;qaReady?:boolean;
- closure:{trailer:string;association:{driverName:string;vehicleId:string;plate:string};lines:{orderId:string;lineId:string;assigned?:number;loaded?:number;reason?:string}[]};
+ closure:{trailer:string;association:{driverName:string;vehicleId:string;plate:string};lines:{orderId:string;lineId:string;assigned?:number;loaded?:number;reason?:string;operationalTarget?:number}[]};
  stops:ServerStop[];balances:ServerBalance[];operations:{operationId:string;receiptId:string}[];
  routeClosure:{closedAt:string;pendingWarehouseReceipt:boolean;inventoryApplied:boolean}|null;
  unattended?:{stopId:string;reason:string;receiptId:string;deviceTime:string}[];
@@ -43,7 +43,7 @@ export function projectionFromRoute(day:string,ownerId:string,route:ServerRoute)
    const justified=closed?.reason?.trim()?Number(closed.assigned??0)-Number(closed.loaded??0):0;
    return p.captures.map((c,i)=>({id:c.id,productCode:p.productCode??p.originLineId,originLineId:p.originLineId,groupId:stop.orderId+'|'+p.originLineId,
     productName:(c.assignmentLabel??p.productCode??p.originLineId)+(p.captures.length>1?' · pesada '+(i+1):''),
-    programmedQuantity:Number(p.assignedCrates??0),loadedQuantity:Number(c.crates??0),loadedKg:c.net??null,unit:'jabas',accreditedDifference:justified}));
+    programmedQuantity:Number(p.assignedCrates??0),loadedQuantity:Number(c.crates??0),loadedKg:c.net??null,unit:'jabas',accreditedDifference:justified,adjustedQuantity:closed?.operationalTarget===undefined?null:Number(closed.operationalTarget)}));
   })}));
  return {connected:true,driver:{id:ownerId,displayName:a.driverName},vehicle:{id:a.vehicleId,code:route.closure.trailer,plate:a.plate},
   customers:route.stops.map(s=>({id:s.stopId,displayName:s.customer??'Pedido '+s.orderId,destination:'Pedido '+s.orderId})),orders,

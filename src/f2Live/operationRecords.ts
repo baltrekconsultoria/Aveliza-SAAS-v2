@@ -9,7 +9,9 @@ export type Reception={id:string;rowId:string;routeId:string;route:string;suppli
 export type ReceptionClosure={routeId:string;route:string;guideKg:number;receivedKg:number;at:string};
 export type StockCount={id:string;destination:Destination;supplier:string;product:string;kg:number;birds:number;crates:number;at:string};
 export type LoadAssociation={version:number;driverId:string;driverName:string;vehicleId:string;plate:string;siteId:string;siteCode:string;actorId:string;associatedAt:string};
-export type ClosureLine={assignmentId:string;orderId:string;lineId:string;assigned:number;loaded:number;difference:number;pending:number;reason:string|null};
+export type ClosureLine={assignmentId:string;orderId:string;lineId:string;assigned:number;loaded:number;difference:number;pending:number;reason:string|null;
+ /** AVZ-FUN-04C: objetivo operativo vigente al cerrar; `assigned` sigue siendo la planificación original. */
+ operationalTarget?:number;targetDifference?:number};
 export type LoadClosure={code:string;trailer:string;captureIds:string[];at:string;association?:LoadAssociation;lines?:ClosureLine[]};
 export type IssuedTicket={ticketId:string;identifier:string;correlative?:string;listCode:string;captureIds:string[];trailer:string;moduleCode:string;siteId:string;siteCode:string;actorId:string;at:string};
 export type ExitAuthorization={closureCode:string;trailer:string;siteId:string;actorId:string;at:string};
@@ -33,7 +35,10 @@ const optional=(check:(v:unknown)=>boolean)=>(v:unknown)=>v===undefined||check(v
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const captures=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>text(x))&&new Set(v).size===v.length;
 const association=(v:unknown)=>obj(v)&&v.version===1&&['driverId','driverName','vehicleId','plate','siteId','siteCode','actorId','associatedAt'].every(k=>text(v[k]))&&typeof v.vehicleId==='string'&&v.vehicleId.startsWith('t2:');
-const lines=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>obj(x)&&text(x.assignmentId)&&text(x.orderId)&&text(x.lineId)&&uint(x.assigned)&&uint(x.loaded)&&typeof x.difference==='number'&&Number.isSafeInteger(x.difference)&&x.difference===x.loaded-x.assigned&&uint(x.pending)&&x.pending===Math.max(0,-x.difference)&&(x.difference===0?x.reason===null:text(x.reason,500)));
+const lines=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>obj(x)&&text(x.assignmentId)&&text(x.orderId)&&text(x.lineId)&&uint(x.assigned)&&uint(x.loaded)&&typeof x.difference==='number'&&Number.isSafeInteger(x.difference)&&x.difference===x.loaded-x.assigned&&uint(x.pending)&&x.pending===Math.max(0,-x.difference)
+ &&(x.operationalTarget===undefined?x.targetDifference===undefined:uint(x.operationalTarget)&&x.targetDifference===x.loaded-x.operationalTarget)
+ // El motivo existe cuando lo cargado difiere del plan o del objetivo.
+ &&(x.difference===0&&(x.operationalTarget===undefined||x.targetDifference===0)?x.reason===null:text(x.reason,500)));
 
 type Check=Record<string,(v:unknown)=>boolean>;
 const shapes:Record<keyof OperationRecords,Check>={

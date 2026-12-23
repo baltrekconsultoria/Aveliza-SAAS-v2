@@ -180,7 +180,7 @@ export function lineSummary(projection:DriverRepartoT2QaProjection,ops:readonly 
  const rejected=rejectedQuantity(ops,lineId),presented=sum([balance.delivered,rejected]);
  const fromLoad=sum(live.filter(o=>o.event.kind==='RELOCATION'&&o.event.originLineId===lineId&&!o.sourceReturnId).map(o=>o.event.quantity.quantity));
  const returns=returnsBalance(ops,lineId),assigned=Math.max(0,sum([balance.loaded,-presented,-fromLoad]));
- return {line,attended,programmed:line.programmedQuantity,loaded:balance.loaded,presented,accepted:balance.delivered,rejected,
+ return {line,attended,programmed:line.programmedQuantity,adjusted:line.adjustedQuantity,loaded:balance.loaded,presented,accepted:balance.delivered,rejected,
   notPresented:Math.max(0,sum([balance.loaded,-presented])),returnedLater:sum([balance.returnedByCustomer]),relocated:balance.relocated,
   onTruck:balance.available,assigned,returns,unassigned:Math.max(0,sum([balance.available,-assigned,-returns]))};
 }

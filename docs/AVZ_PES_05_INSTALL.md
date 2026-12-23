@@ -57,8 +57,9 @@ Condiciones que comprueba el script:
 
 - El titular de la jornada tiene habilitación vigente.
 - La recepción es sintética, en jabas y del producto indicado.
-- **El titular leyó los pedidos en los 10 minutos anteriores.** Antes de ejecutarlo, el titular inicia sesión y abre
-  los pedidos de la jornada; si el plazo vence (`FUN04C_SCOPE_LINE_UNVERIFIED`), basta con que vuelva a abrirlos.
+- **Cada línea tiene un límite registrado en los últimos 10 minutos.** Abrir los pedidos no lo registra: se registra
+  cuando el titular **guarda una asignación** que incluye el pedido. Si falta una sola línea, no se guarda ninguna
+  (`FUN04C_SCOPE_LINE_UNVERIFIED`).
 - Cada línea lleva `approved: true`.
 
 Archivo de aprobación, fuera del repositorio:
@@ -69,6 +70,16 @@ Archivo de aprobación, fuera del repositorio:
 ```
 
 `originRowId` debe coincidir con el origen guardado en la asignación; se omite cuando no tiene origen.
+
+Secuencia:
+
+1. El titular asigna los pedidos a sus camiones y pulsa **Guardar evaluación**, todavía **sin confirmar** los camiones.
+2. En los 10 minutos siguientes se ejecuta el script. El archivo lleva solo líneas de pedidos incluidos en ese
+   guardado.
+3. El titular confirma los camiones y se pasa a Pesadas.
+
+Si el plazo vence antes de confirmar, se cambia la asignación de los pedidos afectados y se guarda de nuevo. Con el
+camión ya confirmado la planificación queda fija, por eso el script va antes.
 
 Ensayo (no guarda nada), con PowerShell 7.3 o posterior:
 

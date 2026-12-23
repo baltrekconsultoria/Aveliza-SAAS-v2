@@ -27,7 +27,7 @@ try{
  const fresh=async data=>{saved=null;revision=0;lineData=data;await mount()};
  // Campos independientes: Cantidad no se suma a M/H; vacío significa sin pedido; se rechaza el exceso
  await fresh({quantity:5,male_quantity:3,female_quantity:2});await prepare();await assign({M:9,H:9});assert.match(b.delivery('1').textContent,/5 jabas/,'no se puede escribir más de lo pedido');assert.doesNotMatch(text(),/Inconsistencia/);
- await fresh({quantity:null,male_quantity:null,female_quantity:null});await prepare();assert.equal(b.byLabel('Asignar parcial',' de CLIENTE-QA'),undefined,'sin cantidad pedida no hay nada que asignar');
+ await fresh({quantity:null,male_quantity:null,female_quantity:null});await openDay();assert.equal(document.querySelector('[data-order-card="1"]'),null,'un pedido sin cantidades se oculta');assert.match(document.querySelector('[data-f2-list-count]').textContent,/1 sin cantidades oculto/);assert.equal(b.byLabel('Asignar parcial',' de CLIENTE-QA'),undefined,'sin cantidad pedida no hay nada que asignar');
  // Recorrido completo: Cantidad general y pedidos M/H (Cantidad 0 o no informada)
  for(const [name,data] of [['cantidad',{quantity:5,male_quantity:0,female_quantity:0}],['M/H con cantidad 0',{quantity:0,male_quantity:3,female_quantity:2}],['M/H con cantidad no informada',{quantity:null,male_quantity:3,female_quantity:2}]]){
   const sexed=data.male_quantity>0;

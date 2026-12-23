@@ -4,7 +4,7 @@ import {dispatchTruckTarget} from '../features/warehouseT2/dispatchTruckTarget';
 import {WarehouseT2QaNumericTouchPad} from '../features/warehouseT2/WarehouseT2QaNumericTouchPad';
 import {selectableCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import type {SalesLine,SalesOrder} from './SalesRead';
-import {lineDemand,type SourceUnits} from './lineLimits';
+import {hasRequestedAmount,lineDemand,type SourceUnits} from './lineLimits';
 import {lineCells,type GridState} from './SalesDemandGrid';
 import {zoneLabel,zonePending,type Zones} from './zoneModel';
 import {PARTS,assignedLoad,balanceOf,cratesOf,deliveryOrder,demandOf,loadTotal,noLoad,splitExtra,type ConfirmRequest,type Demand,type LoadChange,type SharedTruck,type TruckPlan} from './t2Assignment';
@@ -30,7 +30,7 @@ const partName=(part:keyof SourceUnits,demand:Demand,line:SalesLine)=>part==='m'
 const itemKey=(i:Item)=>i.kind+':'+i.id+(i.kind==='line'?':'+i.lineId:'');
 
 export function T2AssignmentBoard(p:Props){
- const [zone,setZone]=useState(''),[truck,setTruck]=useState(''),[hide,setHide]=useState(true),[armed,setArmed]=useState<Item|null>(null),[over,setOver]=useState('');
+ const [zone,setZone]=useState(''),[truck,setTruck]=useState(''),[hide,setHide]=useState(true),[showEmpty,setShowEmpty]=useState(false),[armed,setArmed]=useState<Item|null>(null),[over,setOver]=useState('');
  const [sheet,setSheet]=useState<Sheet|null>(null),[confirming,setConfirming]=useState(''),[notice,setNotice]=useState(''),[newTruck,setNewTruck]=useState('');
  const drag=useRef<{item:Item;x:number;y:number;moved:boolean}|null>(null),dragged=useRef(false);
  const selected=p.trucks.includes(truck)?truck:p.trucks[0]??'';
@@ -106,7 +106,13 @@ export function T2AssignmentBoard(p:Props){
  const amounts=(load:SourceUnits,demand:Demand,line:SalesLine,of?:SourceUnits)=>PARTS.filter(k=>(of??load)[k]>0).map(k=><span key={k} className="whitespace-nowrap">{partName(k,demand,line)} <b>{load[k]}</b>{of&&<small>/{of[k]}</small>}{demand.divisor>1&&<small> und</small>}</span>);
  const hensLast=(a:Target,b:Target)=>Number(isHen(a.line))-Number(isHen(b.line));
  const bar=(t:string)=>{const cap=p.capacity(t),n=used(t),over=excess(t);return <span className="block"><span className="block h-2 overflow-hidden rounded bg-zinc-300"><span className={'block h-full '+(over?'bg-red-600':cap&&n>cap*.95?'bg-amber-500':'bg-cyan-700')} style={{width:cap?Math.min(100,n/cap*100)+'%':'0'}}/></span><span className="text-xs">{capacityText(cap)?n+' jabas · '+capacityText(cap):n+' / '+cap+' jabas'+(over?'':' · libre '+(cap!-n))}</span></span>;};
- const visible=orders.filter(o=>!zone||zoneOf(o)===zone).filter(o=>!hide||!done(o)).sort((a,b)=>zoneNames.indexOf(zoneOf(a))-zoneNames.indexOf(zoneOf(b)));
+ // AVZ-FUN-01: vacío solo si ninguna línea pide nada y no tiene carga; lo anulado, lo asignado y lo que tiene cantidades no asignables no lo es.
+ const empty=(o:SalesOrder)=>p.eligible(o)&&!p.plans.some(x=>x.orderId===o.id)&&!o.lines.some(l=>!isKilos(l.unit)&&hasRequestedAmount(l));
+ const presaleOnly=(o:SalesOrder)=>p.eligible(o)&&!empty(o)&&!loadable(o).length&&!blocked(o).length&&o.lines.some(l=>!isKilos(l.unit)&&!!l.presale_quantity);
+ const emptyCount=orders.filter(empty).length,assignedCount=orders.filter(done).length;
+ // La lista y sus contadores (todas, zonas y nota comercial) usan el mismo filtro.
+ const listed=orders.filter(o=>(!hide||!done(o))&&(showEmpty||!empty(o)));
+ const visible=listed.filter(o=>!zone||zoneOf(o)===zone).sort((a,b)=>zoneNames.indexOf(zoneOf(a))-zoneNames.indexOf(zoneOf(b)));
  const deliveries=deliveryOrder(p.plans,selected),own=p.plans.filter(x=>x.trailer===selected);
  const male=own.reduce((n,x)=>n+(x.male??0),0),female=own.reduce((n,x)=>n+(x.female??0),0),isLocked=locked(selected);
 
@@ -120,14 +126,17 @@ export function T2AssignmentBoard(p:Props){
   {p.zoneProblem&&<p role="alert" className="text-sm">{p.zoneProblem} <button type="button" className={button} onClick={p.onRetryZones}>Reintentar zonas</button></p>}
   <div className="f2-t2-columns">
    <div className="f2-t2-column" aria-label="Zonas de despacho"><h3>Zona de despacho</h3>
-    <button type="button" className={button+' mb-1 w-full text-left'} aria-pressed={!zone} onClick={()=>setZone('')}>Todas · {orders.length}</button>
-    {zoneNames.map(name=>{const list=orders.filter(o=>zoneOf(o)===name),waiting=list.some(o=>zonePending(p.zones,o.id));return <div key={name} className="mb-1 flex gap-1"><button type="button" className={handle} aria-label={'Arrastrar zona '+name} {...dragProps({kind:'zone',id:name})}>⠿</button><button type="button" className={button+' flex-1 py-1 text-left'} aria-pressed={zone===name} onClick={()=>setZone(zone===name?'':name)}><b className="block">{name}</b><span className="block text-xs">{waiting&&'Pendiente de clasificación · '}{list.length} pedido(s) · saldo {list.reduce((n,o)=>n+orderBalance(o),0)} de {list.reduce((n,o)=>n+orderCrates(o),0)} jabas</span></button></div>;})}
+    <button type="button" className={button+' mb-1 w-full text-left'} aria-pressed={!zone} onClick={()=>setZone('')}>Todas · {listed.length}</button>
+    {zoneNames.filter(name=>name===zone||orders.some(o=>zoneOf(o)===name&&(showEmpty||!empty(o)))).map(name=>{const list=listed.filter(o=>zoneOf(o)===name),waiting=list.some(o=>zonePending(p.zones,o.id));return <div key={name} className="mb-1 flex gap-1"><button type="button" className={handle} aria-label={'Arrastrar zona '+name} {...dragProps({kind:'zone',id:name})}>⠿</button><button type="button" className={button+' flex-1 py-1 text-left'} aria-pressed={zone===name} onClick={()=>setZone(zone===name?'':name)}><b className="block">{name}</b><span className="block text-xs">{waiting&&'Pendiente de clasificación · '}{list.length} pedido(s) · saldo {list.reduce((n,o)=>n+orderBalance(o),0)} de {list.reduce((n,o)=>n+orderCrates(o),0)} jabas</span></button></div>;})}
    </div>
    <div className="f2-t2-column" aria-label="Pedidos de clientes"><h3 className="flex items-center justify-between gap-2"><span>Pedidos de clientes</span><label className="text-xs font-normal"><input type="checkbox" checked={hide} onChange={e=>setHide(e.target.checked)}/> Ocultar asignados</label></h3>
-    {(()=>{const open=p.orders.filter(o=>isUnconfirmedStatus(o.sales_status)).length,voided=p.orders.filter(o=>!p.eligible(o)).length;return (open>0||voided>0)&&<p data-commercial-note className="rounded border border-amber-400 bg-amber-50 p-1 text-xs">{open>0&&<>{open} de {p.orders.length} pedidos están en preventa o pendientes de confirmación comercial: se pueden asignar y su estado original se muestra como referencia. </>}{voided>0&&<>{voided} anulado(s) o cancelado(s) no se pueden asignar. </>}El estado comercial no es la verificación técnica del pedido ni la confirmación del camión.</p>;})()}
+    <p data-f2-list-count className="text-xs">{listed.length} pedido(s) en la lista{hide&&assignedCount>0?' · '+assignedCount+' asignado(s) oculto(s)':''}{!showEmpty&&emptyCount>0?' · '+emptyCount+' sin cantidades oculto(s)':''}</p>
+    {emptyCount>0&&<label className="flex min-h-11 items-center gap-1 text-xs"><input type="checkbox" checked={showEmpty} onChange={e=>setShowEmpty(e.target.checked)}/> Mostrar pedidos sin cantidades ({emptyCount})</label>}
+    {(()=>{const open=listed.filter(o=>isUnconfirmedStatus(o.sales_status)).length,voided=listed.filter(o=>!p.eligible(o)).length;return (open>0||voided>0)&&<p data-commercial-note className="rounded border border-amber-400 bg-amber-50 p-1 text-xs">{open>0&&<>{open} de {listed.length} pedidos están en preventa o pendientes de confirmación comercial: se pueden asignar y su estado original se muestra como referencia. </>}{voided>0&&<>{voided} anulado(s) o cancelado(s) no se pueden asignar. </>}El estado comercial no es la verificación técnica del pedido ni la confirmación del camión.</p>;})()}
     {!visible.length&&<p className="p-2 text-sm">{p.orders.length?'No quedan pedidos por asignar en esta selección.':'No hay pedidos verificados de esta jornada.'}</p>}
     {visible.map(o=>{const lines=loadable(o).sort(hensLast),name=text(o.customer_name,'Cliente no disponible');return <article key={o.id} data-order-card={o.id} className="mb-1 rounded border border-zinc-400 bg-white p-1">
-     <div className="flex items-center gap-1">{lines.length>0&&<button type="button" className={handle} aria-label={'Arrastrar pedido '+name} {...dragProps({kind:'order',id:o.id})}>⠿</button>}<span className="mr-auto"><b className="block uppercase">{name}</b><span className="block text-xs">{!zone&&zoneOf(o)+' · '}{text(o.display_label,'Sin referencia')}</span></span><span className="rounded bg-zinc-900 px-2 text-center text-white"><b className="block text-lg leading-tight">{orderBalance(o)}</b><span className="block text-[10px]">de {orderCrates(o)} jabas</span></span></div>
+     <div className="flex items-center gap-1">{lines.length>0&&<button type="button" className={handle} aria-label={'Arrastrar pedido '+name} {...dragProps({kind:'order',id:o.id})}>⠿</button>}<span className="mr-auto"><b className="block uppercase">{name}</b><span className="block text-xs">{!zone&&zoneOf(o)+' · '}{text(o.display_label,'Sin referencia')}</span></span>{lines.length?<span className="rounded bg-zinc-900 px-2 text-center text-white"><b className="block text-lg leading-tight">{orderBalance(o)}</b><span className="block text-[10px]">de {orderCrates(o)} jabas</span></span>:<span data-f2-order-kind={empty(o)?'empty':'unassignable'} className="rounded border border-zinc-500 px-2 text-center text-xs font-semibold">{empty(o)?'Sin cantidades':'No asignable'}</span>}</div>
+     {presaleOnly(o)&&<p className="text-xs font-semibold text-amber-900">Solo tiene cantidad en preventa: no es asignable todavía.</p>}
      {!p.eligible(o)&&<p className="text-xs font-semibold text-amber-900">{p.ineligible(o)}</p>}
      {p.eligible(o)&&isUnconfirmedStatus(o.sales_status)&&<p data-commercial-status className="text-xs text-zinc-600">Estado comercial: {statusLabel(o.sales_status)} (referencia; no impide asignar)</p>}
      {lines.map(t=>{const rest=balanceOf(t.demand,p.plans,o.id,t.line.id);return <div key={t.line.id} className={'flex items-center gap-1 border-t border-zinc-300 text-sm'+(loadTotal(rest)?'':' opacity-60')}><button type="button" className={handle} aria-label={'Arrastrar línea '+supplierText(t)+' de '+name} {...dragProps({kind:'line',id:o.id,lineId:t.line.id})}>⠿</button><span className="mr-auto"><span className="block text-xs uppercase">{supplierText(t)}</span><span className="flex flex-wrap gap-2">{amounts(rest,t.demand,t.line,t.demand.load)}</span></span><button type="button" className={button} aria-label={'Asignar parcial '+supplierText(t)+' de '+name} disabled={p.readOnly||!selected||!loadTotal(rest)} onClick={()=>openSheet([t],selected)}>Parcial</button></div>;})}

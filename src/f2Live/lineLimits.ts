@@ -14,6 +14,8 @@ function components(line:SalesLine):{unit:string;quantity:number;male:number;fem
  const male=c.male.value??0,female=c.female.value??0;
  return {unit:c.unit?.trim().toUpperCase()??'',quantity:verifiedGeneral(c.quantity.value??0,male,female,line.product_name,line.bird_type,line.supplier_name),male,female};
 }
+/** AVZ-FUN-01: la fuente trae alguna cantidad, asignable o no (incluye preventa y valores inválidos). Vacío o cero no cuentan. */
+export const hasRequestedAmount=(line:SalesLine)=>[line.quantity,line.male_quantity,line.female_quantity,line.presale_quantity].some(v=>v!==null&&v!==undefined&&v!==0);
 export type LineDemand={load:SourceUnits;divisor:number}|{reason:string};
 /** Lo pedido en una línea, en su unidad de origen. Si no puede cargarse, el motivo; null si no pide nada a los camiones. */
 export function lineDemand(line:SalesLine):LineDemand|null{

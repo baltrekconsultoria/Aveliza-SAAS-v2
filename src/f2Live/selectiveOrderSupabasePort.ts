@@ -2,6 +2,18 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {SelectiveOrderPort} from './selectiveOrderTransport';
 
+// Only server-defined diagnostic codes are exposed; never surface the raw response body.
+const ORDER_409_CODES=new Set(['order_not_verified','candidate_changed']);
+const ORDER_409_REASONS=new Set(['invalid_header_field','blank_header_title','duplicate_header_title','unverified_header_title','unaccredited_detail_association','partial_detail_page','pilot_detail_limit','detail_title_changed','detail_disappeared','source_changed','customer_mismatch','blank_detail_title','orphan_detail_title','other_validation_issue','no_verified_lines','partial_result']);
+export function safeOrder409(value:unknown){
+ const v=typeof value==='object'&&value!==null&&!Array.isArray(value)?value as {code?:unknown;reasons?:unknown}:null;
+ const code=typeof v?.code==='string'&&ORDER_409_CODES.has(v.code)?v.code:null;
+ const reasons=Array.isArray(v?.reasons)?[...new Set(v.reasons.slice(0,20).map((reason:unknown)=>typeof reason==='string'&&ORDER_409_REASONS.has(reason)?reason:'other_validation_issue'))]:[];
+ return {code,reasons};
+}
+export async function readSafeOrder409(context:{clone?:()=>{json?:()=>Promise<unknown>}}|undefined){
+ try{return safeOrder409(await context?.clone?.().json?.());}catch{return safeOrder409(null);}
+}
 export function createSelectiveOrderSupabasePort(client:SupabaseClient,actor:string,enabled=false):SelectiveOrderPort {
  return {actor,enabled,
   session:async()=>{
@@ -16,6 +28,9 @@ export function createSelectiveOrderSupabasePort(client:SupabaseClient,actor:str
    const context=(error as {context?:{status?:unknown;headers?:{get?:(name:string)=>string|null};clone?:()=>{json?:()=>Promise<unknown>}}}).context;
    const status=context?.status;
    const code=typeof status==='number'?status:503;
+   if(code===409){
+    return {status:code,data:null,...await readSafeOrder409(context)};
+   }
    let retryAfter:number|null=null,errorCode:string|null=null;
    if(code===429||code>=500){
     // Seconds asked by the server: header when exposed, else the numeric field of the error body; plus its short cause code.

@@ -4,6 +4,19 @@
 
 
 
+## 23/12/2026 — AVZ-FUN-03 y FUN-06: candidato integrado (sin instalar ni publicar)
+
+- **Rama:** `claude/avz-integrado-20261223`; código `66ca09b`, etiqueta `avz-fun-03-06-candidato`. Incluye los checkpoints de Codex (hasta `8a81846`) y la interfaz FUN-06A. Desde hoy la continuidad la lleva Claude.
+- **FUN-03, completo en local:** caída automática por sede, apertura de jornada, cambios comerciales y recuperación histórica.
+- **FUN-06, completo en local:** pedido adicional guardado en servidor, con acreditación y reserva, anulación, ticket, cierre, salida y ruta. Recorrido en pantalla hasta el ticket y recuperación tras recargar.
+- **Paquetes:** `F2-LIVE-VERCEL/fun0306-66ca09b` (`integrado` y `fun03`, SQL, reversiones y guía). El arranque del paquete compilado no se pudo comprobar en local (el publicado se comporta igual al servirlo así); se comprueba al publicar.
+- **Pruebas:** `--fun03-scope`, `--fun06`, `--fun04d` con FUN-03, pruebas focalizadas y `tsc` PASS. Batería sin base: ninguna falla nueva respecto de `0ed0b9d`.
+- **Instalación:** `docs/AVZ_FUN_03_06_INSTALL.md`. Pendiente de una autorización agrupada: cuatro SQL, cuatro funciones, funciones de pesaje de las cuentas que se indiquen y publicación.
+- **Pendiente del responsable:** qué cuentas reciben función de pesaje y con qué nivel (hoy no hay ninguna vigente).
+- **Después:** habilitar FUN-06 en la evaluación requiere una recepción sintética propia para una jornada (no usar la del 03/12).
+- **No tocado:** publicación vigente FUN-04D (`dpl_Fs34YCXUhFg91msi4q7remJs1tTX`), base y funciones remotas, SharePoint, T1, jornada 03/12.
+- **Siguiente acción:** con la autorización, conectar (`entrega04/conectar.ps1`), instalar en el orden de la guía, verificar y publicar.
+
 ## 23/12/2026 — AVZ-FUN-06A: interfaz de pedido adicional (preparada, sin publicar)
 
 - **Rama:** `claude/avz-fun-06a-20261223`, sobre `c499083`. Detalle: `docs/AVZ_FUN_06A_PEDIDO_ADICIONAL.md`.

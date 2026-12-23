@@ -28,7 +28,8 @@ export function parseVerifiedOrder(x:unknown,headerId:string):{order:SalesOrder;
  if(o.id!==headerId||!text(o.display_label)||!text(o.customer_name)||!(o.zone===undefined||text(o.zone))||!(o.customer_phone===undefined||text(o.customer_phone))||!text(o.sales_status)||!Array.isArray(o.lines)||o.lines.length>20)return null;
  if(!o.lines.every(l=>obj(l)&&typeof l.id==='string'&&l.id.length>0&&text(l.product_name)&&text(l.unit)&&text(l.supplier_name)&&text(l.bird_type)&&number(l.quantity)&&number(l.presale_quantity)))return null;
  if(new Set(o.lines.map(l=>l.id)).size!==o.lines.length)return null;
- return {order:o as SalesOrder,consultedAt:x.consulted_at};
+ if(x.logistics_proof!==undefined&&x.logistics_proof!=='recorded'&&x.logistics_proof!=='unavailable')return null;
+ return {order:{...o,...(x.logistics_proof!==undefined?{logistics_proof:x.logistics_proof}:{})} as SalesOrder,consultedAt:x.consulted_at};
 }
 type Status='idle'|'loading'|'ready'|'denied'|'unverified'|'unavailable'|'timeout'|'error';
 const control='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm disabled:opacity-50';

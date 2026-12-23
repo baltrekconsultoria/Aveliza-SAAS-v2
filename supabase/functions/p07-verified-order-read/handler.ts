@@ -575,8 +575,23 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       }
       // Zona comercial del pedido y telefono del cliente (solo con coincidencia exacta y unica por nombre). Un fallo aqui no invalida el pedido.
       const zone = typeof zoneValue === "string" && zoneValue.trim() ? zoneValue.trim().toUpperCase() : null;
+      // The proof is written only by this trusted Edge Function, after identity, date, zone and all lines are verified.
+      // It is not a client assertion and it expires; the database rechecks the actor's current site and duty on use.
+      let logisticsProof:'recorded'|'unavailable'='unavailable';
+      if(siteOrder){
+        await requireScope();
+        // A verified read remains available when logistics is not enabled for the day. Only the server may attest it.
+        const service=env('SUPABASE_SERVICE_ROLE_KEY')?.trim();
+        if(service){
+          try{
+            const proof=await budgetedFetch(supabase+'/rest/v1/rpc/f2_eval_attest_site_order',{method:'POST',headers:{Authorization:'Bearer '+service,apikey:service,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_day:day,p_order:headerId,p_site:siteScope?.siteId,p_zone:verifiedZone,p_snapshot:{id:order.externalId,deliveryDate:order.delivery_date,status:order.salesStatus,lines:order.lines.map(line=>({id:line.externalLineId,quantity:line.quantity,male:line.maleQuantity,female:line.femaleQuantity,unit:line.unit,product:line.productName})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)}})});
+            if(proof.ok)logisticsProof='recorded';
+          }catch{/* The verified commercial read does not authorize logistics without a server proof. */}
+        }
+        await requireScope();
+      }
       const customerPhone = await readPhone(order.customerName);
-      return reply(200, { source: "sharepoint_live", consulted_at: new Date().toISOString(), complete: true,
+      return reply(200, { source: "sharepoint_live", ...(siteOrder?{logistics_proof:logisticsProof}:{}), consulted_at: new Date().toISOString(), complete: true,
         order: { id: order.externalId, display_label: order.displayLabel, customer_name: order.customerName, zone, customer_phone: customerPhone, sales_status: order.salesStatus, delivery_date: order.delivery_date, delivery_date_status: order.delivery_date_status,
           lines: order.lines.map(line => ({ id: line.externalLineId, product_name: line.productName, unit: line.unit,
             supplier_name: line.supplierName, bird_type: line.birdType, quantity: line.quantity, presale_quantity: line.presaleQuantity,

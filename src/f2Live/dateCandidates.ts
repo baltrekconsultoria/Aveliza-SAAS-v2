@@ -1,5 +1,5 @@
 type DateCandidate={header_id:string;sales_status:'confirmed'|'presale'|'unknown'};
-export function parseDateCandidates(value:unknown,source:'sharepoint_date_candidates'|'authorized_order_ids'='sharepoint_date_candidates'):{candidates:DateCandidate[];coverage:'partial'|'unverified'}|null{
+export function parseDateCandidates(value:unknown,source:'sharepoint_date_candidates'|'sharepoint_site_date_candidates'|'authorized_order_ids'='sharepoint_date_candidates'):{candidates:DateCandidate[];coverage:'partial'|'unverified'}|null{
  if(!value||typeof value!=='object')return null;const v=value as Record<string,unknown>;
  if(v.source!==source||v.complete_orders!==false||!['partial','unverified'].includes(String(v.coverage))||!Number.isInteger(v.pages)||Number(v.pages)<0||Number(v.pages)>3||!Number.isInteger(v.excluded_dates)||Number(v.excluded_dates)<0||!Array.isArray(v.candidates)||v.candidates.length>300)return null;
  const entries=v.candidates as Record<string,unknown>[];

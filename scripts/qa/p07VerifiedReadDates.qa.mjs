@@ -41,7 +41,7 @@ for(const failure of failures){
 }
 // Lista por fecha: sin concesion de la base no se llama a Microsoft; con ella solo salen numeros y estado.
 const id='00000000-0000-4000-8000-000000000000';
-const msEnv=name=>({SUPABASE_URL:url,SUPABASE_ANON_KEY:'synthetic',WAREHOUSE_T2_MS_SITE_ID:'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f',
+const msEnv=name=>({SUPABASE_URL:url,SUPABASE_ANON_KEY:'synthetic',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service',WAREHOUSE_T2_MS_SITE_ID:'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f',
   WAREHOUSE_T2_MS_TENANT_ID:'e23d103f-a1b0-4e29-bde4-49d1d7547022',WAREHOUSE_T2_MS_CLIENT_ID:'a96b3a8e-be15-402e-841b-716d7ac18f56',WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'}[name]);
 let allowed,microsoft=0;
 const msFetch=async target=>{
@@ -113,12 +113,13 @@ hdr='30';upstream=503;[status,value]=await read();assert.equal(status,503);asser
 for(const other of [500,403,502]){hdr='30';upstream=other;[status,value]=await read();assert.equal(value.retry_after_s,undefined,'solo 429/503');assert.equal(value.order,undefined);}
 throttle=null;[status,value]=await read();assert.equal(status,200);assert.equal(value.retry_after_s,undefined);
 // Acceso por sede: no depende de una concesión individual; nunca consulta líneas de otra sede.
-let detailReads=0,scopeVersion=0,zoneScope=['SJL'],switchScope=false;
-const siteFetch=async(target,init)=>{if(String(target).includes('35088a16')&&String(target).includes('/items'))detailReads++;return orderFetch(target,init);};
+let detailReads=0,scopeVersion=0,zoneScope=['SJL'],switchScope=false,proofCalls=0,proofFail=false;
+const siteFetch=async(target,init)=>{if(String(target).endsWith('/rpc/f2_eval_attest_site_order')){proofCalls++;const p=JSON.parse(init.body);assert.equal(p.p_actor,id);assert.equal(p.p_order,'5');assert.equal(p.p_zone,'SJL');return new Response(null,{status:proofFail?503:204});}if(String(target).includes('35088a16')&&String(target).includes('/items'))detailReads++;return orderFetch(target,init);};
 const siteAccess=async()=>{scopeVersion++;return {day:'2027-01-05',siteId:switchScope&&scopeVersion>1?'5a000000-0000-4000-8000-000000000002':'5a000000-0000-4000-8000-000000000001',zones:zoneScope};};
 const bySite=createQaReadHandler(msEnv,siteFetch,async()=>false,undefined,undefined,siteAccess);
 const readBySite=async()=>{const r=await bySite(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2027-01-05',header_id:'5',scope:'site'})}));return [r.status,await r.json()];};
-master=[];scopeVersion=0;[status,value]=await readBySite();assert.equal(status,200,JSON.stringify(value));assert.equal(value.order.zone,'SJL');assert.equal(value.order.lines[0].male_quantity,3);
+master=[];scopeVersion=0;[status,value]=await readBySite();assert.equal(status,200,JSON.stringify(value));assert.equal(value.order.zone,'SJL');assert.equal(value.logistics_proof,'recorded');assert.equal(value.order.lines[0].male_quantity,3);
 zoneScope=['ATE'];scopeVersion=0;detailReads=0;[status,value]=await readBySite();assert.equal(status,403);assert.equal(detailReads,0);assert.equal(value.order,undefined);
 zoneScope=['SJL'];scopeVersion=0;switchScope=true;[status,value]=await readBySite();assert.equal(status,403);assert.equal(value.order,undefined);
+zoneScope=['SJL'];scopeVersion=0;switchScope=false;proofFail=true;[status,value]=await readBySite();assert.equal(status,200);assert.equal(value.logistics_proof,'unavailable');assert.equal(value.order.zone,'SJL');assert.ok(proofCalls>0);
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

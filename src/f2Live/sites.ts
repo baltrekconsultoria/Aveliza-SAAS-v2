@@ -12,10 +12,10 @@ export const sites:readonly Site[]=[
 export const operationalSite=sites[0];
 export const belongsToSite=(site:Site,destinationId:string)=>site.destinationIds.includes(destinationId.toLowerCase());
 
-/** Pedidos de la sede por zona comercial. Zona vacía = sin asignar (no se infiere). Si la lectura no informa zona (undefined) no se puede clasificar y se conserva. */
+/** Pedidos de la sede por zona comercial. Zona vacía = sin asignar (no se infiere). Si la lectura no informa zona, el pedido queda sin sede determinada. */
 export function ordersOfSite<T extends {zone?:string|null|undefined}>(site:Site,orders:readonly T[]):{orders:T[];unassigned:number;other:number}{
  const zones=new Set(site.commercialZones),mine:T[]=[];let unassigned=0,other=0;
- for(const o of orders){if(o.zone===undefined){mine.push(o);continue;}const z=o.zone?.trim().toUpperCase()??'';if(!z)unassigned++;else if(zones.has(z))mine.push(o);else other++;}
+ for(const o of orders){if(o.zone===undefined){unassigned++;continue;}const z=o.zone?.trim().toUpperCase()??'';if(!z)unassigned++;else if(zones.has(z))mine.push(o);else other++;}
  return {orders:mine,unassigned,other};
 }
 

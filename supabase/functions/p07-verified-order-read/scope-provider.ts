@@ -37,3 +37,16 @@ export function createGrantedIdsProvider(supabaseUrl:string,publishableKey:strin
     return value;
   };
 }
+
+/** Scoped, read-only T2 commercial context. Null means unavailable or denied; never grants an order. */
+export function createCommercialSiteScopeProvider(supabaseUrl:string,publishableKey:string,requestFetch:typeof fetch=fetch,timeoutMs=5000) {
+ const endpoint=new URL('/rest/v1/rpc/f2_commercial_site_scope',supabaseUrl);
+ if(endpoint.protocol!=='https:'||!publishableKey)throw new Error('invalid_scope_configuration');
+ return async(input:{authorization:string;day:string;signal?:AbortSignal}):Promise<{day:string;siteId:string;zones:string[]}|null>=>{
+  const response=await requestFetch(endpoint,{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:input.authorization,apikey:publishableKey,'Content-Type':'application/json'},body:JSON.stringify({p_day:input.day}),signal:input.signal?AbortSignal.any([input.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs)});
+  if(!response.ok)return null;
+  const value=await response.json().catch(()=>null);
+  if(!value||value.day!==input.day||typeof value.siteId!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.siteId)||!Array.isArray(value.zones)||value.zones.some((z:unknown)=>typeof z!=='string'||!z||z!==z.trim().toUpperCase())||new Set(value.zones).size!==value.zones.length)return null;
+  return {day:value.day,siteId:value.siteId,zones:[...value.zones].sort()};
+ };
+}

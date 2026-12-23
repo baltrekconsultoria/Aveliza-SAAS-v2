@@ -147,7 +147,8 @@ export function conservativeDeliveryDate(value: unknown): Delivery {
 type ScopeCheck = (context: { actor: string; authorization: string; module: 'sales'; day: string; headerId: string | null; signal?:AbortSignal }) => Promise<boolean>;
 type GrantedIds = (context:{authorization:string;day:string;cursor:string|null;signal?:AbortSignal})=>Promise<{ids:string[];has_more:boolean;next_cursor:string|null}>;
 type DayListCheck = (context:{authorization:string;day:string;signal?:AbortSignal})=>Promise<boolean>;
-export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds, canListDay?:DayListCheck) {
+type CommercialSiteScope = (context:{authorization:string;day:string;signal?:AbortSignal})=>Promise<{day:string;siteId:string;zones:string[]}|null>;
+export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch, scopeCheck?: ScopeCheck, grantedIds?:GrantedIds, canListDay?:DayListCheck, commercialSiteScope?:CommercialSiteScope) {
   // Por instancia: credencial de aplicacion y columnas ya verificadas. El acceso del usuario y cada pedido
   // se siguen comprobando en cada solicitud; aqui no se guarda ningun dato comercial.
   let appToken: { value: string; until: number } | null = null;
@@ -212,20 +213,30 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       if (inputText.length > 256) throw new QaReadError(400, "invalid_input");
       let input: JsonRecord | null = null;
       try { input = asRecord(JSON.parse(inputText)); } catch { throw new QaReadError(400, "invalid_input"); }
-      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date' && key !== 'cursor' && key !== 'list')) throw new QaReadError(400, "invalid_input");
+      if (!input || Object.keys(input).some(key => key !== 'header_id' && key !== 'delivery_date' && key !== 'cursor' && key !== 'list' && key !== 'scope')) throw new QaReadError(400, "invalid_input");
       const headerId = typeof input.header_id === "string" && ITEM_ID.test(input.header_id) ? input.header_id : null;
       const dateInput = typeof input.delivery_date === "string" ? input.delivery_date : null;
       const dateCheck = dateInput === null ? null : conservativeDeliveryDate(dateInput);
       const day = dateInput && /^(?:19\d{2}|20\d{2})-\d{2}-\d{2}$/.test(dateInput) && dateCheck?.delivery_date_status === "available" ? dateInput : null;
       if (!day || (Object.hasOwn(input, 'header_id') && !headerId)) throw new QaReadError(400, 'invalid_input');
       // list:'day' pide los numeros de pedido de una fecha; solo lo concede la base al nivel superior con lectura del listado.
-      const listDay = input.list === 'day';
+      const siteOrder = input.scope === 'site';
+      if(input.scope!==undefined&&(!siteOrder||!headerId||input.list!==undefined))throw new QaReadError(400,'invalid_input');
+      let zoneChecked=false,verifiedZone='';
+      const siteDay = input.list === 'site-day';
+      const listDay = input.list === 'day' || siteDay;
+      let siteScope:{day:string;siteId:string;zones:string[]}|null=null;
       if (input.list !== undefined && (!listDay || headerId || input.cursor !== undefined)) throw new QaReadError(400, 'invalid_input');
       const cursor=input.cursor===undefined?null:typeof input.cursor==='string'&&ITEM_ID.test(input.cursor)?input.cursor:null;
       if ((input.cursor!==undefined&&cursor===null)||(headerId&&cursor!==null)) throw new QaReadError(400,'invalid_input');
       const scope = { actor: user.id as string, authorization, module: 'sales' as const, day, headerId,signal:requestDeadlineSignal };
       const requireScope = async () => {
         // The database is the only authority on which delivery dates and orders are readable.
+        if (siteDay || siteOrder) {
+          const next=commercialSiteScope?await commercialSiteScope({authorization,day,signal:requestDeadlineSignal}):null;
+          if(!next||(siteScope&&JSON.stringify(siteScope)!==JSON.stringify(next))||(siteOrder&&zoneChecked&&(!verifiedZone||!next.zones.includes(verifiedZone))))throw new QaReadError(403,'forbidden');
+          siteScope=next;return;
+        }
         if (listDay) {
           if (!canListDay || await canListDay({authorization,day,signal:requestDeadlineSignal}) !== true) throw new QaReadError(403, 'forbidden');
           return;
@@ -350,21 +361,23 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         nextDay.setUTCDate(nextDay.getUTCDate() + 1);
         const end = nextDay.toISOString().slice(0, 10);
         const filter = "fields/FechaEntrega ge '" + searchDate + "T00:00:00Z' and fields/FechaEntrega lt '" + end + "T00:00:00Z'";
-        let result = await projectedGraph(header, "/items", "FechaEntrega,Estado_venta", { $filter: filter, $top: "100" });
+        const candidateFields=siteDay?"FechaEntrega,Estado_venta,zona":"FechaEntrega,Estado_venta";
+        let result = await projectedGraph(header, "/items", candidateFields, { $filter: filter, $top: "100" });
         const expectedPath = new URL("/v1.0/sites/" + encodeURIComponent(siteId) + "/lists/" + header.id + "/items", WAREHOUSE_T2_GRAPH_ORIGIN).pathname;
         const candidates: { header_id: string; sales_status: "confirmed" | "presale" | "unknown" }[] = [];
         const seen = new Set<string>();
-        let pages = 0, rejected = 0, continuation: string | null = null;
+        let pages = 0, rejected = 0, unknownSite = 0, continuation: string | null = null;
         for (;;) {
           pages++;
           requireProjection(result, ["@odata.context", "@odata.nextLink", "value"]);
           if (!Array.isArray(result.value) || result.value.length > 100) throw new QaReadError(502, "query_shape_invalid");
           for (const value of result.value) {
-            const row = projectedItem(value, "FechaEntrega,Estado_venta");
+            const row = projectedItem(value, candidateFields);
             if (seen.has(row.id)) throw new QaReadError(409, "candidate_changed");
             seen.add(row.id);
             const parsed = conservativeDeliveryDate(row.fields.FechaEntrega);
             if (parsed.delivery_date_status === "available" && parsed.delivery_date === searchDate) {
+              if(siteDay){const zone=typeof row.fields.zona==="string"?row.fields.zona.trim().toUpperCase():"";if(!zone){unknownSite++;continue;}if(!siteScope?.zones.includes(zone))continue;}
               const s = typeof row.fields.Estado_venta === "string" ? row.fields.Estado_venta.trim().toLowerCase() : "";
               candidates.push({ header_id: row.id, sales_status: s === "confirmado" ? "confirmed" : s === "pre-venta" ? "presale" : "unknown" });
             }
@@ -389,7 +402,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           result = await readJson(response, "incomplete_data");
         }
         await requireScope();
-        return reply(200, { source: "sharepoint_date_candidates", delivery_date: searchDate, complete_orders: false,
+        return reply(200, { source: siteDay ? "sharepoint_site_date_candidates" : "sharepoint_date_candidates", ...(siteDay?{site_id:siteScope?.siteId,unknown_site_count:unknownSite}:{}), delivery_date: searchDate, complete_orders: false,
           coverage: continuation ? "partial" : "unverified", pages, excluded_dates: rejected, candidates });
       }
 
@@ -444,6 +457,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
       const readOrder = async (id: string): Promise<ReadOrder> => {
         const item = await getItem(header, id, HEADER_FIELDS);
         zoneValue = item.fields.zona;
+        if(siteOrder){verifiedZone=typeof zoneValue==='string'?zoneValue.trim().toUpperCase():'';zoneChecked=true;}
         const headerDay = conservativeDeliveryDate(item.fields.FechaEntrega);
         if (headerDay.delivery_date_status !== 'available' || headerDay.delivery_date !== day) throw new QaReadError(403, 'forbidden');
         await requireScope();

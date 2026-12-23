@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {createQaReadHandler} from '../../supabase/functions/p07-verified-order-read/handler.ts';
+import {createCommercialSiteScopeProvider} from '../../supabase/functions/p07-verified-order-read/scope-provider.ts';
+const base='https://synthetic.example',env=name=>({SUPABASE_URL:base,SUPABASE_ANON_KEY:'synthetic',WAREHOUSE_T2_MS_SITE_ID:'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f',WAREHOUSE_T2_MS_TENANT_ID:'e23d103f-a1b0-4e29-bde4-49d1d7547022',WAREHOUSE_T2_MS_CLIENT_ID:'a96b3a8e-be15-402e-841b-716d7ac18f56',WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'}[name]);
+let calls=0,scopeCalls=0,scope={day:'2050-01-05',siteId:'5a000000-0000-4000-8000-000000000001',zones:['ATE','SJL']},mutate=false;
+const graph=async target=>{const u=String(target);if(u.endsWith('/auth/v1/user'))return Response.json({id:'70000000-0000-4000-8000-000000000002',role:'authenticated',is_anonymous:false});calls++;if(u.includes('/oauth2/'))return Response.json({access_token:'synthetic'});if(u.includes('/columns'))return Response.json({value:[{name:'FechaEntrega',indexed:true}]});return Response.json({value:[{id:'1',fields:{FechaEntrega:'2050-01-05T12:00:00Z',Estado_venta:'Pre-venta',zona:'ate'}},{id:'2',fields:{FechaEntrega:'2050-01-05T12:00:00Z',Estado_venta:'Confirmado',zona:'ICA'}},{id:'3',fields:{FechaEntrega:'2050-01-05T12:00:00Z',Estado_venta:'Confirmado',zona:null}}]});};
+const access=async()=>{scopeCalls++;return mutate&&scopeCalls>1?{...scope,siteId:'5a000000-0000-4000-8000-000000000002'}:scope;};
+const handler=createQaReadHandler(env,graph,undefined,undefined,undefined,access);
+const read=async()=>{const r=await handler(new Request(base+'/p07',{method:'POST',headers:{Authorization:'Bearer synthetic',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2050-01-05',list:'site-day'})}));return {status:r.status,body:await r.json()};};
+let result=await read();assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.source,'sharepoint_site_date_candidates');assert.deepEqual(result.body.candidates,[{header_id:'1',sales_status:'presale'}]);assert.equal(result.body.unknown_site_count,1);assert.equal(result.body.complete_orders,false);
+scopeCalls=0;mutate=true;result=await read();assert.equal(result.status,403);assert.equal(result.body.candidates,undefined);
+scopeCalls=0;mutate=false;scope=null;const before=calls;result=await read();assert.equal(result.status,403);assert.equal(calls,before,'sin autorizacion no se consulta Graph');
+let scopeReply=Response.json({day:'2050-01-05',siteId:'5a000000-0000-4000-8000-000000000001',zones:['SJL','ATE']});
+const provider=createCommercialSiteScopeProvider(base,'synthetic',async()=>scopeReply);
+assert.deepEqual((await provider({authorization:'Bearer synthetic',day:'2050-01-05'})).zones,['ATE','SJL']);
+scopeReply=Response.json({day:'2050-01-05',siteId:'5a000000-0000-4000-8000-000000000001',zones:['ate']});assert.equal(await provider({authorization:'Bearer synthetic',day:'2050-01-05'}),null);
+scopeReply=new Response('{}',{status:403});assert.equal(await provider({authorization:'Bearer synthetic',day:'2050-01-05'}),null);
+console.log('P07_SITE_DAY_PASS');

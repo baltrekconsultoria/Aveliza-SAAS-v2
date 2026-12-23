@@ -24,8 +24,8 @@ try{
  assert.equal(searches,0,'una vista oculta no consulta la jornada predeterminada');
  await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{...props,active:true,date:''}));await new Promise(r=>setTimeout(r,20));});
  assert.equal(searches,0,'sin jornada seleccionada no se consulta');
- await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{...props,active:true,date:'2026-12-02'}));await new Promise(r=>setTimeout(r,20));});
- assert.equal(searches,0,'otra jornada no se consulta durante esta evaluación');
+ await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{...props,active:true,date:'2026-02-30'}));await new Promise(r=>setTimeout(r,20));});
+ assert.equal(searches,0,'una fecha inválida no se consulta');
  await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{actor,active:true,date:'2026-12-01',invalidation,onOrder:o=>received.push(o.id),onInvalidate:()=>denied++}));await new Promise(r=>setTimeout(r,2));});
  session.access_token='renewed';await act(async()=>{listener('TOKEN_REFRESHED',session);await new Promise(r=>setTimeout(r,70));});
  assert.match(document.body.textContent,/Pedido 3: motivo no disponible/);assert.equal(searches,1);assert.equal(calls.includes('4'),false);assert.equal(peak,2);assert.deepEqual(received.sort(),['1','2']);assert.equal(denied,0);assert.match(document.body.textContent,/3\/3 · 2 completos · 1 no verificados · 0 errores/);assert.match(document.body.textContent,/1 preventas/);const btn=[...document.querySelectorAll('button')].find(b=>b.textContent==='Consultar preventas');await act(async()=>{btn.click()});await act(async()=>{await new Promise(r=>setTimeout(r,40))});assert.ok(calls.includes('4'));
@@ -45,5 +45,9 @@ try{
  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async()=>({error:{context:{status:503}}})}});
  await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{actor,active:true,date:'2026-12-01',invalidation,accessEpoch:0,onOrder:o=>received.push(o.id),onInvalidate:()=>denied++}));await new Promise(r=>setTimeout(r,20));});assert.match(document.body.textContent,/No se pudo consultar candidatos/);assert.equal(denied,1);
+ await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
+ let requestedFuture=0;Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(_,{body})=>{assert.equal(body.delivery_date,'2050-12-31');requestedFuture++;return {error:{context:{status:403}}};}}});
+ await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{...props,active:true,date:'2050-12-31'}));await new Promise(r=>setTimeout(r,30));});
+ assert.equal(requestedFuture,1,'la consulta no depende de una jornada de despacho habilitada');assert.equal(denied,2,'el servidor sigue decidiendo la autorizacion');
  console.log('F2_AUTOMATIC_ORDERS_PASS: bounded concurrency, verified identity, partial rejection and token renewal');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close();}

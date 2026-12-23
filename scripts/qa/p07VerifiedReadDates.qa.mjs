@@ -112,4 +112,13 @@ for(const [h,expected] of [['7',7],['120',120],[null,undefined],['abc',undefined
 hdr='30';upstream=503;[status,value]=await read();assert.equal(status,503);assert.equal(value.retry_after_s,30);
 for(const other of [500,403,502]){hdr='30';upstream=other;[status,value]=await read();assert.equal(value.retry_after_s,undefined,'solo 429/503');assert.equal(value.order,undefined);}
 throttle=null;[status,value]=await read();assert.equal(status,200);assert.equal(value.retry_after_s,undefined);
+// Acceso por sede: no depende de una concesión individual; nunca consulta líneas de otra sede.
+let detailReads=0,scopeVersion=0,zoneScope=['SJL'],switchScope=false;
+const siteFetch=async(target,init)=>{if(String(target).includes('35088a16')&&String(target).includes('/items'))detailReads++;return orderFetch(target,init);};
+const siteAccess=async()=>{scopeVersion++;return {day:'2027-01-05',siteId:switchScope&&scopeVersion>1?'5a000000-0000-4000-8000-000000000002':'5a000000-0000-4000-8000-000000000001',zones:zoneScope};};
+const bySite=createQaReadHandler(msEnv,siteFetch,async()=>false,undefined,undefined,siteAccess);
+const readBySite=async()=>{const r=await bySite(new Request(url+'/p07',{method:'POST',headers:{Authorization:'Bearer x',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2027-01-05',header_id:'5',scope:'site'})}));return [r.status,await r.json()];};
+master=[];scopeVersion=0;[status,value]=await readBySite();assert.equal(status,200,JSON.stringify(value));assert.equal(value.order.zone,'SJL');assert.equal(value.order.lines[0].male_quantity,3);
+zoneScope=['ATE'];scopeVersion=0;detailReads=0;[status,value]=await readBySite();assert.equal(status,403);assert.equal(detailReads,0);assert.equal(value.order,undefined);
+zoneScope=['SJL'];scopeVersion=0;switchScope=true;[status,value]=await readBySite();assert.equal(status,403);assert.equal(value.order,undefined);
 console.log('P07_VERIFIED_READ_DATES_PASS: database decides dates; rejection stays 403');

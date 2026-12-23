@@ -14,9 +14,10 @@ export const DES_ORDER=['20261219000000','20261219100000','20261221100000','2026
 /** Delivery chain (AVZ-ENTREGA-02). Needs the DES chain installed. */
 export const RUT_ORDER=['20261223000000','20261223010000','20261223020000','20261223030000','20261223040000','20261223050000','20261223060000','20261223070000','20261223080000','20261223090000'];
 const dir=resolve(import.meta.dirname,'../../supabase/candidates');
-/** AVZ-FUN-04/04B/02: accreditation, excess preparation and operational targets. Needs the delivery chain installed.
- * Additive only. The adjustments rollback refuses once adjustments have been recorded. */
-export const FUN_ORDER=['20261223100000','20261223110000','20261223120000'];
+/** AVZ-FUN-04/04B/02/04C: accreditation, excess preparation, operational targets and adjusted closure. Needs the delivery chain installed.
+ * 04C patches the body of f2_eval_close_load and keeps the previous definition for its rollback.
+ * Rollbacks refuse once their history exists (adjusted closures, adjustments, scopes). */
+export const FUN_ORDER=['20261223100000','20261223110000','20261223120000','20261223130000'];
 function installChain(name,order,apply){
  const applied=[];
  try{for(const version of order){apply(desCandidate(version));applied.push(version);}}

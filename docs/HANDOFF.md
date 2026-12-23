@@ -4,13 +4,19 @@
 
 
 
-## 23/12/2026 — AVZ-FUN-04D: relaciones QA sin plazo de diez minutos (candidato, sin instalar)
+## 23/12/2026 — AVZ-FUN-04D: instalado y publicado
 
-- **Aprobación:** doce relaciones sintéticas de pollo para la jornada 03/12 y `QA-DEMO-E4`; no es homologación comercial. Sin gallina ni líneas sin cantidades. Las 200 jabas no cambian. El archivo aprobado es privado (fuera del repositorio) y sus 12 líneas coinciden con la lectura del servidor.
-- **Candidato:** rama `claude/avz-fun-04d-20261223`; SQL `20261223140000`, script `f2FunQaApprovals.sql`, aviso previo en Pesadas. Se activa dentro de `f2_eval_record_order_limits`; sin disparador nuevo. Guía: `docs/AVZ_FUN_04D_INSTALL.md`.
-- **Pruebas:** base local `--fun04d` PASS (preparación, guardado, activación, confirmación, acreditación, ticket, cambios de línea, revocación, falta de aprobación, saldo insuficiente, vigencia, reversión y reinstalación); recorrido en la aplicación local hasta ticket emitido sin comandos administrativos; `avzFun04d` y `tsc` PASS. En el servidor de evaluación solo se comprobó, con lectura, que los puntos de enganche existen.
-- **No instalado ni publicado.** No se tocaron operaciones del 03/12.
-- **Siguiente acción:** autorización y conexión administrativa para instalar el SQL y registrar las aprobaciones. El SQL basta con la aplicación publicada; publicar añade el aviso.
+- **Autorización:** activación agrupada del responsable (instalar, registrar doce relaciones, publicar y verificar). Código `0ed0b9d`, etiqueta `avz-fun-04d-candidato`, paquete `fun04d-0ed0b9d`.
+- **Instalado** `20261223140000` en el proyecto de evaluación, sin usuarios registrando (último guardado 09:43 Lima; 03/12 sin sesiones).
+- **Registradas** doce relaciones para el 03/12 y `QA-DEMO-E4`, pendientes, sin origen de ruta, vigentes hasta el 25/12 16:00 Lima. Compatibilidades activas: ninguna hasta que el operador guarde o confirme.
+- **Comprobado en el servidor, en transacción revertida:** verificación válida → 12 activas; cambio de producto, ave, unidad o proveedor → bloqueada (4 de 4); cambio de cantidad → sigue activa y el límite se actualiza; línea no aprobada → ignorada; sin reservas. Tras revertir: 12 pendientes, sin límites ni sesiones del 03/12.
+- **Sin cambios:** historial y sesiones (misma huella), inventario y reservas, miembros de `f2_eval_executor`, sin `create` residual. Funciones nuevas: 3 (242→245).
+- **Publicado** `dpl_Fs34YCXUhFg91msi4q7remJs1tTX` en avelizafase2; 8 de 8 archivos coinciden con el manifiesto; la pantalla de acceso carga sin errores; la API expone `f2_eval_qa_relations` y rechaza llamadas anónimas.
+- **No comprobado en la publicación:** el recorrido con sesión y el aviso en Pesadas (validados en local); la lectura del aviso solo admite una sesión real de la aplicación.
+- **Recuperación:** reversión `20261223140000` del paquete (vuelve a las funciones de PES-05, conserva aprobaciones e historial) y, si hace falta, `dpl_ESaYLGHx183nFAXmEa6mMsLy7sv2`. La interfaz PES-05 funciona con o sin este SQL.
+- **Conexión administrativa:** cerrada y archivo de contraseña eliminado.
+- **Límites:** no pesar más de 200 jabas en total (las doce relaciones suman 203), no pesar gallina ni asignar con origen de ruta. Cambios en SharePoint posteriores a la última verificación no se detectan.
+- **Fuera de alcance:** caída automática de pedidos y pedidos adicionales, a cargo de Codex.
 
 ## 23/12/2026 — AVZ-PES-05: activado y publicado
 

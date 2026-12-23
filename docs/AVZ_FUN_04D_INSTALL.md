@@ -1,6 +1,6 @@
 # AVZ-FUN-04D: compatibilidades QA sin plazo de diez minutos
 
-**Candidato, sin instalar.** Sustituye el paso 3 de `AVZ_PES_05_INSTALL.md` (script dentro de los diez minutos).
+**Instalado y publicado el 23/12/2026** (ver HANDOFF). Sustituye el paso 3 de `AVZ_PES_05_INSTALL.md` (script dentro de los diez minutos).
 
 ## Cómo funciona
 

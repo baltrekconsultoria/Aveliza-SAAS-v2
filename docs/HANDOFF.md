@@ -4,11 +4,24 @@
 
 
 
+## 23/12/2026 — AVZ-PES-03: experiencia operativa de Pesadas (candidato, sin publicar)
+
+- **Código:** rama `claude/avz-est-02-20261223`, `ba6a2f4` (archivos técnicos de Codex `ff310e4d`) y `70b7876` (interfaz). La rama de Codex no se publicó.
+- **Pesadas:** selector «Camión confirmado» + botón **LISTA** junto a Proveedores/Módulos; panel flotante con clientes en orden de entrega y, por cliente, cada línea por separado (jabas, producto, sexo, envase/tara, densidad, proveedor y programado/pesado/pendiente/exceso). «Pesar esta línea» la lleva a la estación. Usa las asignaciones confirmadas existentes.
+- **Precarga:** ave y densidad solo si la densidad está acreditada y la línea es de un único sexo (o gallina roja/doble). Sin dato no se preselecciona; el envase ausente se pide antes de agregar.
+- **Espacio de trabajo:** encabezados y avisos compactados en Pesadas; aviso «N pesada(s) sin acreditar» visible con el desplegable cerrado.
+- **Acreditación:** «Consultar recepciones» (`p_receipt` nulo) y «Acreditar pesada» sobre `f2_eval_accredit_qa_capture`; solo por acción del operador; la cobertura y el saldo se releen del servidor. Si la función no está instalada lo indica y sigue disponible «Vincular fuente».
+- **Ajustes:** espacio de conciliación (planificado / pesado / diferencia) con «Solicitar ajuste» deshabilitado hasta el contrato de Codex. El camión confirmado no se desbloquea.
+- **Pruebas:** `avzPes03` (nueva) y focalizadas de Pesadas/asignación/evaluación en verde; `desEvalStack --fun04` `FUN04_PASS`; comprobación visual 1366×768 en entorno local sintético (selector, lista, detalle, pesada, guardado, acreditación con la función ausente e instalada). `f2LiveContinuity` falla igual que antes de estos cambios (línea 36).
+- **Paquete:** `F2-LIVE-VERCEL/pes03-70b7876`, `MANIFEST.sha256` = `b6d543c94f3272c5d04e21f6c0662b5a84f82c81d221d6c93282089a1f3b651f`. Etiqueta `avz-pes-03-candidato`. **No publicado** (la autorización del 23/12 cubre `fun01-3c76cf6`).
+- **Pendiente con Codex:** (1) instalar `20261223100000_f2_fun_qa_accredit.sql` (no está en el orden de instalación ni en el paquete) y aprovisionar `authorizedLines` para la jornada de Roberto; (2) la acreditación previa de excesos: la función acredita pesadas ya guardadas, y la pesada en exceso exige la fuente antes de capturarla; (3) contrato de ajuste operativo. `scripts/ops/f2DesQaSetup.sql` cambia respecto de lo instalado (bloque opcional `authorizedLines`).
+- **Límites:** sin SQL remoto; la precarga con densidad real no se comprobó visualmente (los datos locales no la traen).
+
 ## 23/12/2026 — AVZ-FUN-01: pedidos vacíos y puntos de integración
 
-- **Cambio (`d46aaa8`, sin publicar):** en «Pedidos de clientes» se ocultan por defecto los pedidos sin ninguna cantidad (ni preventa) y sin carga asignada; casilla «Mostrar pedidos sin cantidades (N)». Siguen visibles los anulados, los de unidad sin equivalencia, densidad pendiente, cantidad inválida o solo preventa («No asignable», con motivo). «Todas», las zonas y la nota comercial cuentan lo que la lista muestra. La grilla de ventas y los datos comerciales no cambian.
+- **Cambio (`d46aaa8`, publicado):** en «Pedidos de clientes» se ocultan por defecto los pedidos sin ninguna cantidad (ni preventa) y sin carga asignada; casilla «Mostrar pedidos sin cantidades (N)». Siguen visibles los anulados, los de unidad sin equivalencia, densidad pendiente, cantidad inválida o solo preventa («No asignable», con motivo). «Todas», las zonas y la nota comercial cuentan lo que la lista muestra. La grilla de ventas y los datos comerciales no cambian.
 - **Candidato:** `F2-LIVE-VERCEL/fun01-3c76cf6` (incluye EST-03; etiqueta `avz-fun-01-candidato`), `MANIFEST.sha256` = `dac4df4f209ff3d9338945f874cc21ad8a437798d0c56e9285eac4560aceed93`. SQL idéntico.
-- **Publicación de `estab03-06a5dc9`:** autorizada el 23/12 con la condición de que Roberto no esté registrando. **Pendiente**: los registros del servidor mostraban actividad hasta las 10:03 (Lima). Recuperación: `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` (`766ee8c`).
+- **Publicado el 23/12 (10:36 Lima):** `fun01-3c76cf6` (incluye EST-03), despliegue `dpl_D8SP8XtPe2HtEvKov8hbRGUf15CF`, sin actividad desde las 10:03; los 8 archivos publicados coinciden con el manifiesto. Los paquetes anteriores no se publican. Recuperación compatible: `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` (`766ee8c`).
 - **Pruebas:** tipos; `avzFun01`, `f2T2Board`, `f2IntegratedOrders`, `f2WeighingFlow` (ajustada: un pedido sin cantidades ya no aparece), `f2Int01Des`, `f2PhysicalCrate`, `f2T2Masters`, `avzEst02`, `f2AutomaticOrders`, `f2SelectiveOrdersMounted`, `rut01DeliveryUi`. `f2LiveContinuity` falla igual sin este cambio (línea 36).
 
 ### Puntos de integración del frontend (no implementados; usar los contratos existentes)

@@ -1,5 +1,7 @@
 # AVZ-FUN-06A: pedido adicional desde Pesadas (interfaz preparada)
 
+> **Actualización 23/12 (FUN-06):** la interfaz quedó conectada al servidor y cada pesada se guarda, acredita y reserva al registrarla. El borrador local descrito abajo se reemplazó. Contrato, instalación y límites vigentes: [AVZ_FUN_03_06_INSTALL.md](AVZ_FUN_03_06_INSTALL.md).
+
 **Sin publicar y sin persistencia.** Se activa solo con `VITE_F2_ADDITIONAL_ORDER=true`, que ninguna compilación
 publicada define. Sin esa opción no aparece el botón y el panel no entra en el paquete.
 
@@ -46,7 +48,7 @@ La lectura existente es `AutomaticVerifiedOrders`; no hace falta otro lector. Ca
 ## Pruebas
 
 ```powershell
-node scripts/qa/avzFun06a.qa.mjs
+node scripts/qa/f2AdditionalOrder.qa.mjs
 ```
 
 Recorrido local: `DES_DEMO_ADDITIONAL=true` con `node scripts/qa/desEvalStack.qa.mjs --fun04d --serve`.

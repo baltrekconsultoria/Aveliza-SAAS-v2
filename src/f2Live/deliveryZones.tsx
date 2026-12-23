@@ -15,7 +15,7 @@ export function useDeliveryZones(orders:readonly SalesOrder[],day:string,paused=
   if(cache.current.day!==day||!key)cache.current={day,found:new Map()};
   const known=cache.current.found;setZones(new Map(known));
   if(!key||!day||paused)return;
-  const ids=key.split(',').filter(id=>!known.has(id));if(!ids.length)return;
+  const ids=key.split(',').filter(id=>/^\d+$/.test(id)&&!known.has(id));if(!ids.length)return;
   // Wait until the progressive order load settles before asking once for all of them.
   const timer=window.setTimeout(async()=>{
    const found=new Map<string,ZoneInfo>();

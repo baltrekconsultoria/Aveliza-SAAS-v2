@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {supabase} from '../lib/supabase';
-import {describeChange,parseCommercialChanges,type CommercialChange} from './historicOrders';
+import {describeChange,isAdditionalOrder,parseCommercialChanges,type CommercialChange} from './historicOrders';
 
 /** Confirmed loads against the commercial order as verified now. It only informs: nothing in the session changes. */
 export function CommercialChanges({day,revision,busy}:{key?:string;day:string;revision:number|null;busy:boolean}){
@@ -12,7 +12,7 @@ export function CommercialChanges({day,revision,busy}:{key?:string;day:string;re
   }).catch(()=>{if(live){setFailed(true);setChanges(null);}});
   return()=>{live=false;};
  },[day,revision,busy,attempt]);
- const relevant=(changes??[]).filter(c=>c.state!=='unchanged');
+ const relevant=(changes??[]).filter(c=>c.state!=='unchanged'&&!isAdditionalOrder(c.orderId));
  if(!failed&&!relevant.length)return null;
  const changed=relevant.filter(c=>c.state==='changed');
  return <details data-f2-commercial-changes open={changed.length>0} className={'rounded border p-2 text-sm '+(changed.length?'border-amber-500 bg-amber-50':'border-zinc-300 bg-white')}>

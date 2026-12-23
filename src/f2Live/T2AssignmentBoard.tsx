@@ -11,7 +11,7 @@ import {PARTS,assignedLoad,balanceOf,cratesOf,deliveryOrder,demandOf,loadTotal,n
 import {isKilos} from './crateEquivalence';
 import {isUnconfirmedStatus,statusLabel} from './commercialStatus';
 
-type Props={orders:readonly SalesOrder[];zones:Zones;zoneProblem:string;onRetryZones:()=>void;grid:GridState;plans:readonly TruckPlan[];
+type Props={orders:readonly SalesOrder[];additionalNames?:ReadonlyMap<string,string>;zones:Zones;zoneProblem:string;onRetryZones:()=>void;grid:GridState;plans:readonly TruckPlan[];
  trucks:readonly string[];fictitious:readonly string[];capacity:(truck:string)=>number|undefined;confirmed:ReadonlyMap<string,string>;confirmationEnabled:boolean;readOnly:boolean;
  eligible:(order:SalesOrder)=>boolean;ineligible:(order:SalesOrder)=>string;crate:string;onCrate:(code:string)=>void;
  onLoads:(changes:LoadChange[])=>string;onMove:(orderId:string,from:string,to:string)=>string;onTrucks:(names:string[])=>void;onDeliveries:(truck:string,orderIds:string[])=>void;onConfirm:(truck:string)=>void;
@@ -166,7 +166,7 @@ export function T2AssignmentBoard(p:Props){
     {p.sharedProblem&&<p role="alert" className="text-xs font-semibold">{p.sharedProblem}</p>}
     {p.onRefreshShared&&<button type="button" className={button} onClick={p.onRefreshShared}>Actualizar camiones</button>}
     {!deliveries.length&&<p className="p-2 text-sm">Suelte aquí una zona, un pedido o una línea para cargar {selected}.</p>}
-    {deliveries.map((orderId,i)=>{const o=orderById.get(orderId),mine=own.filter(x=>x.orderId===orderId),targets=o?loadable(o).filter(t=>mine.some(x=>x.lineId===t.line.id)).sort(hensLast):[],name=text(o?.customer_name,'Pedido no cargado');return <article key={orderId} data-delivery={orderId} className="mt-1 rounded border border-zinc-400 bg-white p-1">
+    {deliveries.map((orderId,i)=>{const o=orderById.get(orderId),mine=own.filter(x=>x.orderId===orderId),targets=o?loadable(o).filter(t=>mine.some(x=>x.lineId===t.line.id)).sort(hensLast):[],name=p.additionalNames?.get(orderId)??text(o?.customer_name,'Pedido no cargado');return <article key={orderId} data-delivery={orderId} className="mt-1 rounded border border-zinc-400 bg-white p-1">
      <div className="flex items-center gap-1"><button type="button" className={handle} aria-label={'Cambiar orden de entrega de '+name} {...dragProps({kind:'delivery',id:orderId})} aria-pressed={undefined} disabled={p.readOnly||isLocked}>≡</button><span className="mr-auto"><b className="block uppercase">{i+1}ª entrega · {name}</b><span className="block text-xs">{o?zoneOf(o):''}</span></span><b>{mine.reduce((n,x)=>n+x.crates,0)} jabas</b>
       <button type="button" className={button} aria-label={'Entregar antes '+name} disabled={p.readOnly||isLocked||i===0} onClick={()=>p.onDeliveries(selected,reorder(deliveries,orderId,deliveries[i-1])!)}>▲</button><button type="button" className={button} aria-label={'Entregar después '+name} disabled={p.readOnly||isLocked||i===deliveries.length-1} onClick={()=>p.onDeliveries(selected,reorder(deliveries,orderId,deliveries[i+1])!)}>▼</button></div>
      {targets.map(t=><div key={t.line.id} className="border-t border-zinc-300 text-sm"><span className="block text-xs uppercase">{supplierText(t)}</span><span className="flex flex-wrap gap-2">{amounts(assignedLoad(p.plans,orderId,t.line.id,t.demand,selected),t.demand,t.line)}</span></div>)}

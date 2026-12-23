@@ -29,6 +29,18 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  const service=sign({role:'service_role',aud:'authenticated',exp:Math.floor(Date.now()/1000)+43200});
  const anon=sign({role:'anon',aud:'authenticated',exp:Math.floor(Date.now()/1000)+43200});
 
+ // FUN-06: the real customer search handler; only the SharePoint master behind it is synthetic.
+ const master=[{id:'501',name:'Cliente QA Adicional'},{id:'502',name:'Cliente QA Mostrador'}];
+ const searchEnv=name=>({SUPABASE_URL:'http://local.qa',SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service,WAREHOUSE_T2_MS_SITE_ID:'baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f',WAREHOUSE_T2_MS_TENANT_ID:'e23d103f-a1b0-4e29-bde4-49d1d7547022',WAREHOUSE_T2_MS_CLIENT_ID:'a96b3a8e-be15-402e-841b-716d7ac18f56',WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'}[name]);
+ const searchFetch=async(target,init)=>{const u=new URL(String(target));
+  if(u.hostname==='local.qa')return fetch(u.pathname.startsWith('/auth/v1')?authUrl+u.pathname.slice(8):restUrl+u.pathname.slice(8),init);
+  if(u.hostname==='login.microsoftonline.com')return Response.json({access_token:'synthetic',expires_in:3600});
+  if(u.pathname.endsWith('/columns'))return Response.json({value:[{name:'Title',indexed:true}]});
+  const one=/\/items\/(\d+)$/.exec(u.pathname);
+  if(one){const c=master.find(x=>x.id===one[1]);return c?Response.json({id:c.id,fields:{Title:c.name}}):new Response('',{status:404});}
+  const prefix=(/'(.*)'\)$/.exec(u.searchParams.get('$filter')??'')?.[1]??'').toLocaleLowerCase('es');
+  return Response.json({value:master.filter(c=>c.name.toLocaleLowerCase('es').startsWith(prefix)).map(c=>({id:c.id,fields:{Title:c.name}}))});};
+ let search;
  const functions={name:'des-synthetic-order-reader',configureServer(server){server.middlewares.use('/functions/v1',(req,res)=>{
   let text='';req.on('data',c=>text+=c);req.on('end',async()=>{
    const reply=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
@@ -37,6 +49,11 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
     const user=token&&await fetch(authUrl+'/user',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null);
     if(!user?.id)return reply(401,{code:'unauthorized'});
     const body=JSON.parse(text||'{}'),name=req.url.replace(/^\//,'').split('?')[0];
+    if(name==='f2-customer-search'){
+     search??=(await server.ssrLoadModule('/supabase/functions/f2-customer-search/handler.ts')).createCustomerSearchHandler(searchEnv,searchFetch);
+     const out=await search(new Request('http://local.qa/search',{method:'POST',headers:{Authorization:req.headers.authorization,Origin:'https://avelizafase2.vercel.app'},body:text}));
+     return reply(out.status,await out.json());
+    }
     if(name==='p07-verified-order-read'){
      if(body.header_id){const found=orders.find(o=>o.id===body.header_id);return found?reply(200,{source:'sharepoint_live',complete:true,consulted_at:new Date().toISOString(),order:found}):reply(404,{code:'not_found'});}
      const same=body.delivery_date===day;

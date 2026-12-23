@@ -50,6 +50,12 @@ export function createCustomerSearchHandler(env:Env,requestFetch:typeof fetch=fe
    const customers:{id:string;name:string}[]=[],seen=new Set<string>();
    for(const rawRow of rows){const row=obj(rawRow),fields=obj(row?.fields);if(!row||typeof row.id!=='string'||!ITEM.test(row.id)||seen.has(row.id)||!fields)throw new Failure(502,'invalid_source');seen.add(row.id);const name=fields.Title;if(typeof name!=='string'||!name.trim())continue;if(mode==='id'&&row.id!==query)throw new Failure(502,'invalid_source');if(mode==='name'&&!name.trim().toLocaleUpperCase('es-PE').startsWith(query.toLocaleUpperCase('es-PE')))continue;customers.push({id:row.id,name:name.trim()});}
    if(await scope()!==siteId)throw new Failure(403,'forbidden');
+   // FUN-06: only a customer returned by the master can name an additional order; the server keeps this proof for a short time.
+   if(customers.length){
+    const service=need('SUPABASE_SERVICE_ROLE_KEY');
+    const proof=await call(supabase+'/rest/v1/rpc/f2_eval_attest_customers',{method:'POST',headers:{Authorization:'Bearer '+service,apikey:service,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_day:day,p_site:siteId,p_customers:customers})});
+    if(!proof.ok)throw new Failure(503,'attestation_unavailable');
+   }
    return reply(200,{source:'sharepoint_customer_master',day,siteId,customers,hasMore});
   }catch(error){if(error instanceof Failure)return reply(error.status,{code:error.code});return reply(503,{code:'upstream_unavailable'});}
  };

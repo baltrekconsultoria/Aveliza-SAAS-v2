@@ -4,13 +4,13 @@
  */
 export const desActionsEnabled=()=>import.meta.env.VITE_F2_DES_ACTIONS==='true'&&import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true'&&import.meta.env.VITE_F2_T2_MASTERS==='true';
 
-export type DesRpc='f2_eval_close_load'|'f2_eval_emit_ticket'|'f2_eval_authorize_departure'|'f2_eval_adjust_load';
+export type DesRpc='f2_eval_close_load'|'f2_eval_emit_ticket'|'f2_eval_authorize_departure'|'f2_eval_adjust_load'|'f2_eval_additional_weighing';
 /** `args` son los parámetros propios del RPC; `p_day`, `p_expected` y `p_request` los pone el canal de persistencia. */
 export type DesCommand={id:number;rpc:DesRpc;args:Record<string,unknown>};
 export type DesResult={id:number;rpc:DesRpc;state:'ok'|'rejected'|'uncertain';message:string};
 export type ExcessSource={id:string;originRef:string;originId:string|null;available:number;version:number};
 
-const success:Record<DesRpc,string>={f2_eval_close_load:'Carga cerrada en el servidor.',f2_eval_emit_ticket:'Ticket emitido por el servidor.',f2_eval_authorize_departure:'Salida autorizada en el servidor.',f2_eval_adjust_load:'Ajuste de carga registrado en el servidor.'};
+const success:Record<DesRpc,string>={f2_eval_close_load:'Carga cerrada en el servidor.',f2_eval_emit_ticket:'Ticket emitido por el servidor.',f2_eval_authorize_departure:'Salida autorizada en el servidor.',f2_eval_adjust_load:'Ajuste de carga registrado en el servidor.',f2_eval_additional_weighing:'Pesada guardada, acreditada y reservada en el pedido adicional.'};
 export const desSuccess=(rpc:DesRpc,replayed:boolean)=>success[rpc]+(replayed?' (ya estaba registrada; no se duplicó)':'');
 
 const reasons:Record<string,string>={
@@ -65,6 +65,13 @@ const reasons:Record<string,string>={
  FUN02_COVERAGE_INVALID:'Una pesada de la línea tiene una reserva que no coincide con sus jabas; revise la cobertura.',
  FUN02_REQUEST_CONFLICT:'La solicitud de ajuste se reutilizó con otros datos.',
  DES_ACTION_REQUEST_CONFLICT:'La solicitud se reutilizó con otros datos.',
+ FUN06_NO_AVAILABILITY:'Sin disponibilidad acreditada suficiente para ese producto: no se guardó la pesada.',
+ FUN06_CUSTOMER_UNVERIFIED:'La verificación del cliente venció o no existe: búsquelo y selecciónelo de nuevo.',
+ FUN06_TRUCK_NOT_OPEN:'El camión no está confirmado y abierto: no admite pedidos adicionales.',
+ FUN06_ORDER_UNKNOWN:'El pedido adicional no corresponde a este camión y jornada.',
+ FUN06_DENIED:'Su usuario no puede registrar pedidos adicionales en esta jornada y sede.',
+ FUN06_INVALID:'Pesada incompleta: revise producto, envase, jabas y peso.',
+ FUN06_REQUEST_CONFLICT:'La solicitud se reutilizó con otros datos.',
  DES_EXIT_DENIED:'Su usuario no tiene habilitación vigente para autorizar salidas.',
  DES_EXIT_CLOSURE_REQUIRED:'La salida exige la carga cerrada con chofer T2 en esta sede.',
  DES_EXIT_ALREADY_AUTHORIZED:'La salida de este camión ya está autorizada.',
@@ -81,6 +88,7 @@ export const desRejection=(code:string)=>(reasons[code]??'El servidor rechazó l
 
 /** Rechazos del guardado de evaluación propios de DES-02A. */
 export const desSaveRejection:Record<string,string>={
+ FUN06_ADDITIONAL_ONLY:'No se guardó: las pesadas de un pedido adicional solo se registran desde «Pedido adicional». [FUN06_ADDITIONAL_ONLY]',
  DES_SOURCE_COMMITTED:'No se guardó: la fuente del exceso tiene saldo comprometido con otros pedidos. [DES_SOURCE_COMMITTED]',
  DES_LIST_NOT_CLOSED:'No se guardó: una lista nueva debe quedar cerrada con fecha. [DES_LIST_NOT_CLOSED]',
  DES_EXCESS_AVAILABILITY_UNVERIFIED:'No se guardó: la fuente del exceso no tiene disponibilidad suficiente. Sus pesadas siguen en pantalla; anule la pesada en exceso o elija otra fuente. [DES_EXCESS_AVAILABILITY_UNVERIFIED]',

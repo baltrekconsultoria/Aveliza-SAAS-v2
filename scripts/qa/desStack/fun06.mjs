@@ -4,16 +4,28 @@ import {randomUUID} from 'node:crypto';
 
 const CHAIN=['20261223100000_f2_fun_qa_accredit','20261223110000_f2_fun_qa_excess','20261223120000_f2_fun_load_adjustments','20261223130000_f2_fun_adjusted_closure','20261223140000_f2_fun_qa_preapproved'];
 const NEW='supabase/candidates/20261223170000_f2_additional_orders';
-
-export async function fun06({psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET,SITE,installRut,root,resolve}){
+const install=({psql,read,installRut,root,resolve,SITE,orders})=>{
  installRut(file=>psql(read(resolve(root,file)),'postgres'));
  for(const name of CHAIN)psql(read(`supabase/candidates/${name}.sql`),'postgres');
  psql(`create table public.site_commercial_zones(zone_value text primary key,site_id uuid not null);alter table public.site_commercial_zones enable row level security;
   insert into public.site_commercial_zones values('ATE','${SITE}');
   create or replace function persist07_sales_api.can_read_verified_orders() returns boolean language sql stable security definer set search_path='' as $$select auth.uid() is not null$$;
   grant execute on function persist07_sales_api.can_read_verified_orders() to f2_eval_executor;
-  create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','p')$$;`,'postgres');
+  create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in (${orders})$$;`,'postgres');
  for(const name of ['20261223141000_f2_commercial_site_scope','20261223150000_f2_commercial_site_order_proof'])psql(read(`supabase/candidates/${name}.sql`),'postgres');
+};
+const available=({psql,day,SITE,BUCKET})=>psql(`insert into f2_eval_private.fun06_availability(day,site_id,product,bucket_id,receipt_key,product_ref,category) values('${day}','${SITE}','VIVO','${BUCKET}','eval-receipt','PRODUCT-QA','QA-CAT');`);
+
+/** Para el recorrido en la aplicación local: cadena instalada y disponibilidad sintética explícita para pedidos adicionales. */
+export async function fun06Demo(context){
+ install({...context,orders:"'o','101','102','103'"});
+ context.psql(context.read(`${NEW}.sql`),'postgres');
+ available(context);
+}
+
+export async function fun06(context){
+ const {psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET,SITE}=context;
+ install({...context,orders:"'o','p'"});
  const guards=['f2_eval_private.require_order_scopes(date,jsonb)','f2_eval_private.des_require_orders_readonly(date,jsonb)','f2_eval_private.fun03_planning_guard()','f2_eval_private.truck_confirmation_trigger()'];
  const hashes=()=>guards.map(f=>psql(`select md5(replace(pg_get_functiondef('${f}'::regprocedure),chr(13),''));`)).join();
  const members=()=>psql(`select md5(coalesce(string_agg(m::text,',' order by m.roleid,m.member,m.grantor),'')) from pg_auth_members m;`);
@@ -43,7 +55,7 @@ export async function fun06({psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BU
  assert.equal(psql('select count(*) from f2_eval_private.fun06_orders;'),'0');
  step('rejected without an open confirmed truck, a server-verified customer or accredited availability; nothing is left behind');
 
- psql(`insert into f2_eval_private.fun06_availability(day,site_id,product,bucket_id,receipt_key,product_ref,category) values('${day}','${SITE}','VIVO','${BUCKET}','eval-receipt','PRODUCT-QA','QA-CAT');`);
+ available(context);
  assert.ok((await weigh({},outsider)).status>=400);
  const reserved=()=>Number(psql(`select reserved_qty from t2.inventory_buckets where id='${BUCKET}';`));
  const zero=reserved(),request=randomUUID(),expected=await rev();

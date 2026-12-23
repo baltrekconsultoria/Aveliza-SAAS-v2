@@ -4,13 +4,13 @@
  */
 export const desActionsEnabled=()=>import.meta.env.VITE_F2_DES_ACTIONS==='true'&&import.meta.env.VITE_ENABLE_F2_EVAL_PERSISTENCE==='true'&&import.meta.env.VITE_F2_T2_MASTERS==='true';
 
-export type DesRpc='f2_eval_close_load'|'f2_eval_emit_ticket'|'f2_eval_authorize_departure';
+export type DesRpc='f2_eval_close_load'|'f2_eval_emit_ticket'|'f2_eval_authorize_departure'|'f2_eval_adjust_load';
 /** `args` son los parámetros propios del RPC; `p_day`, `p_expected` y `p_request` los pone el canal de persistencia. */
 export type DesCommand={id:number;rpc:DesRpc;args:Record<string,unknown>};
 export type DesResult={id:number;rpc:DesRpc;state:'ok'|'rejected'|'uncertain';message:string};
 export type ExcessSource={id:string;originRef:string;originId:string|null;available:number;version:number};
 
-const success:Record<DesRpc,string>={f2_eval_close_load:'Carga cerrada en el servidor.',f2_eval_emit_ticket:'Ticket emitido por el servidor.',f2_eval_authorize_departure:'Salida autorizada en el servidor.'};
+const success:Record<DesRpc,string>={f2_eval_close_load:'Carga cerrada en el servidor.',f2_eval_emit_ticket:'Ticket emitido por el servidor.',f2_eval_authorize_departure:'Salida autorizada en el servidor.',f2_eval_adjust_load:'Ajuste de carga registrado en el servidor.'};
 export const desSuccess=(rpc:DesRpc,replayed:boolean)=>success[rpc]+(replayed?' (ya estaba registrada; no se duplicó)':'');
 
 const reasons:Record<string,string>={
@@ -57,6 +57,13 @@ const reasons:Record<string,string>={
  DES_TICKET_REQUEST_CONFLICT:'La solicitud de ticket se reutilizó con otros datos.',
  DES_TICKET_INVALID:'Solicitud de ticket no válida.',
  DES_EXCESS_DENIED:'Sin autorización para consultar fuentes adicionales.',
+ FUN02_DENIED:'Su usuario no tiene habilitación vigente de pesador para ajustar la carga en esta jornada y sede.',
+ FUN02_INVALID:'Ajuste incompleto: indique el objetivo y un motivo de hasta 500 caracteres.',
+ FUN02_BELOW_CAPTURED:'El objetivo no puede ser menor que lo ya pesado.',
+ FUN02_LOAD_FROZEN:'La carga ya tiene ticket, cierre o salida: no admite nuevos ajustes.',
+ FUN02_ASSIGNMENT_INVALID:'La asignación no pertenece a un camión confirmado y guardado.',
+ FUN02_COVERAGE_INVALID:'Una pesada de la línea tiene una reserva que no coincide con sus jabas; revise la cobertura.',
+ FUN02_REQUEST_CONFLICT:'La solicitud de ajuste se reutilizó con otros datos.',
  DES_ACTION_REQUEST_CONFLICT:'La solicitud se reutilizó con otros datos.',
  DES_EXIT_DENIED:'Su usuario no tiene habilitación vigente para autorizar salidas.',
  DES_EXIT_CLOSURE_REQUIRED:'La salida exige la carga cerrada con chofer T2 en esta sede.',

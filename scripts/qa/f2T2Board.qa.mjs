@@ -167,7 +167,7 @@ try{
  await view('weighing');assert.match(weighingClients(),/CLIENTE-1/,'confirmación reconocida alimenta la estación');await view('dispatch');
  await b.selectTruck('Ficticio 2');await b.selectTruck('Ficticio 1');assert.ok(b.text('Deshacer última asignación').disabled);
  await b.drag(b.byLabel('Cambiar orden de entrega de CLIENTE-1'),b.truckCard('Ficticio 2'));assert.ok(b.delivery('1'),'un camión confirmado no cede entregas');assert.match(body(),/confirmado/);
- await b.press(b.byLabel('Arrastrar pedido CLIENTE-2'),'pedido');await b.selectTruck('Ficticio 1');assert.match(body(),/Ficticio 1 está confirmado y no admite cambios/);
+ await b.press(b.byLabel('Arrastrar pedido CLIENTE-2'),'pedido');await b.selectTruck('Ficticio 1');assert.match(body(),/Ficticio 1 está confirmado: la planificación no se modifica aquí; los ajustes de cantidad los registra el pesador autorizado/);
  // Otro camión sigue disponible: la entrega completa puede trasladarse entre camiones sin confirmar.
  // La selección sigue armada: tocar un camión abierto asigna.
  await b.selectTruck('Ficticio 2');

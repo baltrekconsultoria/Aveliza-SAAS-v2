@@ -53,7 +53,7 @@ export function T2AssignmentBoard(p:Props){
  const capacityText=(cap:number|undefined)=>cap===undefined?'Capacidad no consultable con su usuario':cap===0?'Capacidad no configurada':'';
  const locked=(t:string)=>p.confirmed.has(t);
  const taken=(t:string)=>!locked(t)&&!!p.shared?.get(t)?.confirmed;
- const closedTo=(t:string)=>locked(t)?t+' está confirmado y no admite cambios.':taken(t)?'Otro operador confirmó '+t+': no admite más carga.':'';
+ const closedTo=(t:string)=>locked(t)?t+' está confirmado: la planificación no se modifica aquí; los ajustes de cantidad los registra el pesador autorizado en Pesadas.':taken(t)?'Otro operador confirmó '+t+': no admite más carga.':'';
  const overload=(t:string)=>'Excede la capacidad: nominal '+p.capacity(t)+' jabas, asignadas '+used(t)+', exceso '+excess(t)+'.';
  const extraNote=(n:number)=>n>0&&<span className="block text-xs font-semibold text-amber-900">+{n} jaba(s) adicional(es) por redondeo al repartir entre camiones.</span>;
 
@@ -174,7 +174,7 @@ export function T2AssignmentBoard(p:Props){
      {!isLocked&&o&&<div className="flex gap-1"><button type="button" className={button} disabled={p.readOnly} aria-label={'Ajustar pedido de '+name} onClick={()=>openSheet(targets,selected)}>{taken(selected)?'Ajustar (no disponible)':'Ajustar'}</button><button type="button" className={button} disabled={p.readOnly} aria-label={'Quitar pedido de '+name} onClick={()=>setNotice(p.onLoads(targets.map(t=>({trailer:selected,orderId,line:t.line,load:noLoad()}))))}>Quitar</button></div>}
     </article>;})}
     {p.confirmError?.truck===selected&&!isLocked&&<p role="alert" className="mt-1 rounded border border-red-700 bg-red-50 p-2 text-sm font-semibold text-red-900">{p.confirmError.reason}</p>}
-    {isLocked?<p role="status" className="mt-1 rounded bg-emerald-100 p-2 text-sm font-bold">Camión confirmado el {p.confirmed.get(selected)}. No admite cambios.</p>
+    {isLocked?<p role="status" className="mt-1 rounded bg-emerald-100 p-2 text-sm font-bold">Camión confirmado el {p.confirmed.get(selected)}. La planificación queda fija; los ajustes operativos de cantidad corresponden al pesador autorizado, desde Pesadas.</p>
      :p.confirmRequest?<div role="status" className="mt-1 rounded border-2 border-amber-600 bg-amber-50 p-2 text-sm font-bold">Confirmando {p.confirmRequest.truck}…{p.confirmRequest.status==='uncertain'&&<><p className="font-normal">Sin respuesta del servidor. Se consulta lo guardado antes de permitir otra confirmación.</p><button type="button" className={button} onClick={()=>p.onCheckConfirm?.()}>Consultar estado</button></>}</div>
      :!p.confirmationEnabled?<p className="mt-1 rounded border border-zinc-400 bg-white p-2 text-xs">Confirmación no habilitada: falta comprobar la protección en el servidor.</p>
      :taken(selected)?<p role="status" className="mt-1 rounded bg-amber-100 p-2 text-sm font-bold">Confirmado por otro operador. Retire o traslade sus asignaciones de este camión.</p>

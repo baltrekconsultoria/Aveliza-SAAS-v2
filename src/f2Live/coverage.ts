@@ -6,7 +6,7 @@
  */
 import {useEffect,useRef,useState} from 'react';
 import {supabase} from '../lib/supabase';
-import {desRejection} from './desContract';
+import {desRejection,type ExcessSource} from './desContract';
 
 export type CoverageCapture={id:string;assignmentId:string;trailer:string;crates:number;originId?:string|null};
 export type CoverageState='cubierta'|'pendiente'|'comprobando'|'sin_guardar'|'sin_lectura';
@@ -18,9 +18,23 @@ const none:Read={scope:'',by:null,error:''};
 export type ReceiptOption={receipt:string;product:string;category:string};
 export type AccreditReply={options:ReceiptOption[];message:string;missing:boolean};
 const notInstalled=(error:{code?:string;message?:string})=>error.code==='PGRST202'||/could not find the function/i.test(error.message??'');
-const denial:Record<string,string>={FUN04_CAPTURE_INVALID:'La pesada no admite acreditación: debe estar guardada, vigente y en un camión confirmado sin salida.',FUN04_RECEIPT_DENIED:'La recepción elegida no está habilitada para esta pesada.',FUN04_RECEIPT_UNAVAILABLE:'La recepción no tiene saldo disponible.',FUN04_ORIGIN_UNACCREDITED:'El origen de la pesada no está acreditado.',FUN04_DENIED:'Su usuario no tiene permiso para acreditar en esta jornada.'};
-const why=(code:string|undefined)=>denial[code??'']??(known(code)||code?.startsWith('FUN04_')?desRejection(code!):'No se pudo completar la acreditación.');
+const denial:Record<string,string>={FUN04_CAPTURE_INVALID:'La pesada no admite acreditación: debe estar guardada, vigente y en un camión confirmado sin salida.',FUN04_RECEIPT_DENIED:'La recepción elegida no está habilitada para esta pesada.',FUN04_RECEIPT_UNAVAILABLE:'La recepción no tiene saldo disponible.',FUN04_ORIGIN_UNACCREDITED:'El origen de la pesada no está acreditado.',FUN04_DENIED:'Su usuario no tiene permiso para acreditar en esta jornada.',FUN04B_ASSIGNMENT_INVALID:'La asignación no admite preparar un exceso: debe estar guardada, confirmada y sin carga cerrada ni salida.',FUN04B_ORIGIN_UNACCREDITED:'Guarde la evaluación con el origen antes de preparar la fuente.',FUN04B_RECEIPT_DENIED:'La recepción elegida no está habilitada para esta línea.',FUN04B_NO_AVAILABLE_BALANCE:'La recepción no tiene saldo disponible.',FUN04B_DENIED:'Su usuario no tiene permiso para preparar fuentes en esta jornada.'};
+const why=(code:string|undefined)=>denial[code??'']??(known(code)||code?.startsWith('FUN04')?desRejection(code!):'No se pudo completar la acreditación.');
 const known=(code:string|undefined)=>!!code&&(code.startsWith('DES_')||code.startsWith('EVAL_'));
+
+/** AVZ-FUN-04B · prepara la fuente de un exceso antes de pesar. No reserva: la reserva ocurre al guardar la pesada. */
+export type PrepareReply={options:ReceiptOption[];source:ExcessSource|null;message:string;missing:boolean};
+export async function prepareExcess(day:string,assignmentId:string,originId:string|null,receipt:string|null):Promise<PrepareReply>{
+ const empty={options:[],source:null,missing:false};
+ try{
+  const reply=await supabase.rpc('f2_eval_prepare_qa_excess' as never,{p_day:day,p_assignment:assignmentId,p_origin:originId,p_receipt:receipt} as never).abortSignal(new AbortController().signal);
+  if(reply.error){if(notInstalled(reply.error))return {...empty,missing:true,message:'La preparación de fuentes todavía no está instalada en el servidor.'};return {...empty,message:why(reply.error.message)};}
+  const data=reply.data as {options?:unknown;source?:ExcessSource}|null;
+  if(receipt===null){const options=Array.isArray(data?.options)?data!.options as ReceiptOption[]:[];return {...empty,options,message:options.length?'':'No hay recepciones habilitadas para esta línea.'};}
+  const source=data?.source;
+  return source&&typeof source.id==='string'&&typeof source.available==='number'?{...empty,source,message:'Fuente preparada: '+source.originRef+' · disponibles '+source.available+'. Todavía no hay reserva.'}:{...empty,message:'No se pudo confirmar la fuente; vuelva a prepararla.'};
+ }catch{return {...empty,message:'No se pudo preparar la fuente. Puede repetir la acción: no se duplica.'};}
+}
 
 /** Parte ordinaria y excedente de cada pesada vigente, con el mismo reparto por asignación que aplica el servidor. */
 export function splitOrdinary(captures:readonly CoverageCapture[],limit:(assignmentId:string)=>number){

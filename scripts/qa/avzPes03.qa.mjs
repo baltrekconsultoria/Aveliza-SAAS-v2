@@ -27,9 +27,40 @@ try{
  assert.match(panel(),/Programado 8 · Pesado 1 · Pendiente 7/);
  await click(q('[data-f2-client="o-Centro"]'));
  assert.match(panel(),/Macho 2 jaba\(s\) · Hembra 2 jaba\(s\)/);assert.match(panel(),/sin definir/);assert.match(panel(),/no informada/);assert.match(panel(),/Proveedor QA/);
- assert.equal(button('Solicitar ajuste (aún no disponible)').disabled,true);
+ assert.match(panel(),/El ajuste de carga no está disponible en esta vista/);assert.equal(button('Guardar ajuste'),undefined,'sin contrato no se ofrece ajustar');
  await click(button('Pesar esta línea'));
  assert.equal(selected.at(-1),'b');assert.equal(q('[data-f2-truck-list]'),null,'la lista se cierra al elegir la línea');
  await act(async()=>root.unmount());
- console.log('AVZ_PES03_PASS: confirmed truck selector, floating list, order detail, safe preloading, no unlock of confirmed load');
+ // AVZ-PES-04: objetivo ajustado, historial, bloqueo del servidor, pesadas sin reserva y preparación del exceso.
+ const events=[{assignmentId:'a',trailer:'T-1',originalCrates:4,previousCrates:4,newCrates:2,capturedCrates:1,reservedCrates:1,pendingCoverage:0,reason:'Cliente redujo el pedido',at:'2026-12-01T15:00:00Z',revision:7}];
+ const sent=[],prepared=[];let blockedText='';
+ const adjust={state:'leidos',error:'',blocked:()=>blockedText,busy:false,result:null,onAdjust:(...a)=>sent.push(a),onRefresh:nothing};
+ const coverage={rows:[{capture:captures[0],ordinary:1,excess:0,state:'pendiente',detail:'',requested:null,held:[]}],onAccredit:async()=>({options:[],message:'',missing:false})};
+ const source={id:'s-1',originRef:'QA:R1',originId:null,available:5,version:1};
+ const prepare=async(...a)=>{prepared.push(a);return a[2]===null?{options:[{receipt:'R1',product:'P',category:'C'}],source:null,message:'',missing:false}:{options:[],source,message:'Fuente preparada: QA:R1',missing:false};};
+ const second=createRoot(document.getElementById('root'));
+ const board=()=>React.createElement(WeighingBoard,{day:'2026-12-01',plans:[{...plans[0],target:2,history:events},plans[1]],captures,annulled:new Set(),listed:new Set(),lists:[],readings:[],simulatorOn:false,onToggleSimulator:nothing,onCapture:()=>null,canAnnul:false,onAnnul:nothing,onCloseList:nothing,supply:[],adjustments:[],origins:[],originId:'',onOrigin:nothing,selectedPlan:null,onSelectPlan:nothing,onExit:nothing,ranges:{},adjust:{...adjust},coverage,prepare,excessSources:async()=>[]});
+ await act(async()=>second.render(board()));
+ const type=(el,value)=>act(async()=>{const proto=el.tagName==='SELECT'?window.HTMLSelectElement.prototype:window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});
+ assert.equal(q('[aria-label="Camión confirmado"]').options[0].textContent,'T-1 · 6 jabas','el objetivo ajustado alimenta el selector');
+ await click(button('LISTA'));
+ assert.match(panel(),/Objetivo 6 \(plan 8\) · Pesado 1 · Pendiente 5/);
+ await click(q('[data-f2-client="o-Norte"]'));
+ assert.match(panel(),/2 jaba\(s\) objetivo ajustado · plan original 4/);assert.match(panel(),/Planificación original4Objetivo operativo2Pesado1Reservado0Pendiente1/);
+ assert.match(panel(),/4 → 2 jabas · Cliente redujo el pedido/);assert.match(panel(),/1 pesada\(s\) sin disponibilidad reservada/);
+ const target=()=>q('[aria-label="Nuevo objetivo de Norte Pollo Brasa"]'),why=()=>q('[aria-label="Motivo del ajuste de Norte Pollo Brasa"]');
+ await type(target(),'0');await type(why(),'prueba');await click(button('Guardar ajuste'));assert.match(panel(),/No se puede reducir por debajo de lo pesado/);
+ await type(target(),'3');await type(why(),' ');await click(button('Guardar ajuste'));assert.match(panel(),/El motivo es obligatorio/);assert.equal(sent.length,0);
+ await type(why(),'Cliente repone una jaba');await click(button('Guardar ajuste'));assert.deepEqual(sent,[['a',3,'Cliente repone una jaba']]);
+ blockedText='El camión ya tiene tickets emitidos: no se admiten nuevos ajustes.';await act(async()=>second.render(board()));
+ assert.match(panel(),/ya tiene tickets emitidos/);assert.equal(button('Guardar ajuste'),undefined);
+ await click(button('Cerrar lista'));
+ // Exceso sobre la planificación original (4): 1 pesada + 4 nuevas.
+ await click(button('4'));
+ assert.match(q('[data-f2-excess]').textContent,/sobre la planificación original \(4\).*Objetivo operativo: 2/s);
+ await click(button('Consultar recepciones para el exceso'));
+ await type(q('[aria-label="Recepción para el exceso"]'),'R1');await click(button('Preparar fuente (no reserva)'));
+ assert.deepEqual(prepared,[['a',null,null],['a',null,'R1']]);assert.equal(q('[aria-label="Fuente del exceso"]').value,'s-1','la fuente preparada queda seleccionada para la captura');
+ await act(async()=>second.unmount());
+ console.log('AVZ_PES03_PASS: confirmed truck selector, floating list, order detail, safe preloading, operational targets, excess preparation');
 }finally{await server.close();}

@@ -7,14 +7,14 @@ const labels={cubierta:'Cobertura acreditada',pendiente:'Pendiente de cobertura'
  * AVZ-INT-03/04 · estado de cobertura por pesada y vinculación de su fuente. Las fuentes se obtienen con `f2_eval_excess_sources`,
  * la única lectura del contrato sobre las mismas fuentes que acepta la vinculación; se filtran por el origen de la pesada.
  */
-function Accredit({capture,onAccredit}:{capture:string;onAccredit:(captureId:string,receipt:string|null)=>Promise<AccreditReply>}){
+export function Accredit({capture,onAccredit}:{capture:string;onAccredit:(captureId:string,receipt:string|null)=>Promise<AccreditReply>}){
  const [reply,setReply]=useState<AccreditReply|null>(null),[receipt,setReceipt]=useState(''),[busy,setBusy]=useState(false);
  const run=(chosen:string|null)=>{setBusy(true);void onAccredit(capture,chosen).then(next=>{setReply(cur=>chosen===null?next:{...next,options:cur?.options??[]});setBusy(false);});};
  const button='min-h-11 rounded border border-cyan-800 bg-white px-3 text-sm font-semibold text-cyan-950 disabled:text-zinc-400';
  return <span data-f2-accredit className="flex w-full flex-wrap items-center gap-2">
   <button type="button" className={button} disabled={busy||reply?.missing} onClick={()=>run(null)}>Consultar recepciones</button>
   {!!reply?.options.length&&<><select aria-label={'Recepción para la pesada '+capture} className="min-h-11 rounded border p-1" value={receipt} onChange={e=>setReceipt(e.target.value)}><option value="">Seleccione recepción</option>{reply.options.map(o=><option key={o.receipt} value={o.receipt}>{o.receipt} · {o.product} · {o.category}</option>)}</select>
-   <button type="button" className={button+' bg-sky-100'} disabled={busy||!receipt} onClick={()=>run(receipt)}>Acreditar pesada</button></>}
+   <button type="button" className={button+' bg-sky-100'} disabled={busy||!receipt} onClick={()=>run(receipt)}>Acreditar pesada (reserva ahora)</button></>}
   {busy?<span>Consultando al servidor…</span>:reply?.message&&<span role="status" className="font-semibold">{reply.message}</span>}
  </span>;
 }

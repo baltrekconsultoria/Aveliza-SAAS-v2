@@ -11,9 +11,9 @@ import {customerOf,type VehicleInfo} from './dispatchDocs';
 export type DepartureStage='sin_pesadas'|'pesando'|'pesadas_sin_ticket'|'lista_para_cerrar_carga'|'carga_cerrada';
 export type DepartureCustomer={customer:string;tickets:string[];openWeighings:number;openCrates:number;crates:number};
 /** Lo asignado a un camión (plan de asignación, solo lectura). */
-export type AssignedLoad={id:string;trailer:string;order:string;customer:string;assigned:number};
+export type AssignedLoad={id:string;trailer:string;order:string;customer:string;assigned:number;target?:number};
 /** `pending`: saldo por cargar (asignado − cargado, nunca negativo). Es saldo, no entrega. `reason`: motivo escrito para justificar la diferencia. */
-export type Reconciliation={id:string;order:string;customer:string;assigned:number;loaded:number;diff:number;pending:number;reason:string|null;justified:boolean;state:'conciliado'|'faltan'|'excede'|'sin_asignacion'};
+export type Reconciliation={id:string;order:string;customer:string;assigned:number;target:number;loaded:number;diff:number;pending:number;reason:string|null;justified:boolean;state:'conciliado'|'faltan'|'excede'|'sin_asignacion'};
 export type DepartureOptions={driverRequired?:boolean;reasons?:Readonly<Record<string,string>>};
 export type TruckDeparture={trailer:string;stage:DepartureStage;customers:DepartureCustomer[];tickets:string[];weighings:number;crates:number;pendingCrates:number;openWeighings:number;load:string|null;blockers:string[];ready:boolean;plate:string|null;driver:string|null;reconciliation:Reconciliation[];unreconciled:number;unjustified:number;canPrepare:boolean};
 
@@ -42,11 +42,11 @@ export function truckDeparture(trailer:string,captures:readonly EvaluationCaptur
  if(own.length&&options.driverRequired&&!vehicle?.driver)blockers.push('Falta el chofer T2: es obligatorio para el cierre definitivo de la carga.');
  const stage:DepartureStage=!own.length?'sin_pesadas':load?'carga_cerrada':pendingCrates>0?'pesando':openWeighings>0?'pesadas_sin_ticket':'lista_para_cerrar_carga';
  // Asignado frente a cargado, por asignación. Las diferencias se informan; no bloquean mientras la regla no esté definida.
- const reasons=options.reasons??{},line=(r:Pick<Reconciliation,'id'|'order'|'customer'|'assigned'|'loaded'|'diff'|'state'>):Reconciliation=>{const reason=reasons[r.id]?.trim()||null;return {...r,pending:Math.max(0,-r.diff),reason,justified:r.diff===0||!!reason};};
- const mine=assignments.filter(a=>a.trailer===trailer),reconciliation:Reconciliation[]=mine.map(a=>{const loaded=own.filter(c=>c.assignmentId===a.id).reduce((n,c)=>n+c.crates,0),diff=loaded-a.assigned;return line({id:a.id,order:a.order,customer:a.customer,assigned:a.assigned,loaded,diff,state:diff===0?'conciliado':diff<0?'faltan':'excede'});});
+ const reasons=options.reasons??{},line=(r:Pick<Reconciliation,'id'|'order'|'customer'|'assigned'|'target'|'loaded'|'diff'|'state'>):Reconciliation=>{const reason=reasons[r.id]?.trim()||null;return {...r,pending:Math.max(0,r.target-r.loaded),reason,justified:r.diff===0||!!reason};};
+ const mine=assignments.filter(a=>a.trailer===trailer),reconciliation:Reconciliation[]=mine.map(a=>{const loaded=own.filter(c=>c.assignmentId===a.id).reduce((n,c)=>n+c.crates,0),diff=loaded-a.assigned,target=a.target??a.assigned;return line({id:a.id,order:a.order,customer:a.customer,assigned:a.assigned,target,loaded,diff,state:loaded===target?'conciliado':loaded<target?'faltan':'excede'});});
  const known=new Set(mine.map(a=>a.id));
  // Sin plan de asignación disponible no hay con qué comparar: no se inventan diferencias.
- for(const id of assignments.length?new Set(own.map(c=>c.assignmentId)):[])if(!known.has(id)){const items=own.filter(c=>c.assignmentId===id),n=items.reduce((t,c)=>t+c.crates,0);reconciliation.push(line({id,order:'—',customer:customerOf(items[0]),assigned:0,loaded:n,diff:n,state:'sin_asignacion'}));}
+ for(const id of assignments.length?new Set(own.map(c=>c.assignmentId)):[])if(!known.has(id)){const items=own.filter(c=>c.assignmentId===id),n=items.reduce((t,c)=>t+c.crates,0);reconciliation.push(line({id,order:'—',customer:customerOf(items[0]),assigned:0,target:0,loaded:n,diff:n,state:'sin_asignacion'}));}
  return {trailer,plate:vehicle?.plate??null,driver:vehicle?.driver??null,reconciliation,unreconciled:reconciliation.filter(r=>r.state!=='conciliado').length,unjustified:reconciliation.filter(r=>!r.justified).length,canPrepare:blockers.length===0&&reconciliation.every(r=>r.justified),stage,customers,tickets,weighings:own.length,crates:own.reduce((n,c)=>n+c.crates,0),pendingCrates,openWeighings,load,blockers,ready:blockers.length===0};
 }
 

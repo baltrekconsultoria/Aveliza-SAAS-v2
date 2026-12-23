@@ -4,6 +4,18 @@
 
 
 
+## 23/12/2026 — AVZ-PES-04: integración operativa de Pesadas (candidato único, sin instalar ni publicar)
+
+- **Código:** rama `claude/avz-est-02-20261223`, `fae2d01`. Archivos técnicos de Codex `bf2430c`/`b3fbedf` integrados en `0b9a47a` (sin documentación; su rama no se publicó ni modificó).
+- **Excesos:** en el bloque de exceso, «Consultar recepciones para el exceso» y «Preparar fuente (no reserva)» (`f2_eval_prepare_qa_excess`); la fuente devuelta queda seleccionada y la reserva ocurre al guardar la pesada. La acreditación ordinaria sigue siendo posterior al guardado («Acreditar pesada (reserva ahora)»), también desde el detalle de la línea.
+- **Ajustes:** en LISTA → cliente → línea: planificación original, objetivo, pesado, reservado, pendiente, diferencia, historial y «Guardar ajuste» con motivo (`f2_eval_adjust_load`, `f2_eval_load_adjustments`). El objetivo alimenta lista, progreso, pendientes, conciliación y cierre; el plan no cambia. Bloqueado con tickets, carga cerrada o salida.
+- **Recorrido local real** (interfaz, Auth, PostgREST y SQL; datos sintéticos del 01/12): camión confirmado y cliente; pesada de 2 jabas acreditada; rechazo de objetivo 1; ajuste 3→2 recuperado tras recargar e iniciar sesión; 3 jabas acreditadas + 1 en exceso con fuente preparada; ajuste 3→4; dos tickets, cierre con motivos del ajuste, salida autorizada y ajuste bloqueado. Stock 500→494 sin reservas pendientes.
+- **Otras pruebas:** tipos y focalizadas en verde; `desEvalStack --fun04` `FUN04_PASS`, `--fun04-setup` `FUN04_SETUP_PASS`, `--setup` con los tres SQL añadidos `QA_SETUP_PASS`.
+- **`f2LiveContinuity`:** no era una regresión. Desde AVZ-PES-01 (`eb50b25`) la estación solo recibe camiones confirmados y la prueba nunca confirmaba uno. Se cambió ese paso; las comprobaciones posteriores (renovación de sesión, error de red, denegación, cierre de sesión) pasan.
+- **Paquete:** `F2-LIVE-VERCEL/pes04-fae2d01`, `MANIFEST.sha256` = `9f9950b2100d3d218fff6ede95cfa68941ef0d819cac6218512ed6d150479846`. Etiqueta `avz-pes-04-candidato`. Orden SQL, compatibilidades QA, publicación y recuperación: [AVZ_PES_04_INSTALL](AVZ_PES_04_INSTALL.md) (copiado como `INSTALL.md` en el paquete).
+- **Pendiente con Codex:** que `f2_eval_close_load` y la regla de exceso consideren el objetivo operativo; hoy comparan contra la planificación original y el chofer ve ese plan como «Programado».
+- **Siguiente acción:** autorización para instalar los tres SQL, preparar `authorizedLines` de la jornada y publicar en una ventana sin usuarios registrando.
+
 ## 23/12/2026 — AVZ-PES-03: experiencia operativa de Pesadas (candidato, sin publicar)
 
 - **Código:** rama `claude/avz-est-02-20261223`, `ba6a2f4` (archivos técnicos de Codex `ff310e4d`) y `70b7876` (interfaz). La rama de Codex no se publicó.

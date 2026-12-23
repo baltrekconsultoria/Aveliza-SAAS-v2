@@ -84,12 +84,20 @@ export async function fun06(context){
  assert.equal(reserved(),zero+3);assert.equal((await payload()).captures.length,2);
  step('a normal save cannot add to the additional order or to the confirmed truck; over the balance nothing is stored');
 
+ const third=await ok(weigh({orderId:first.orderId,crates:1,gross:30}));assert.equal(reserved(),zero+4);
  stored=await payload();
- stored.lists=[{code:'L-ADC',customer:'CLIENTE QA',captureIds:stored.captures.map(c=>c.id),closedAt:'2026-12-01T12:00:00Z'}];
+ stored.annulments=[...(stored.annulments??[]),{captureId:third.captureId,reason:'Pesada equivocada en QA',at:'2026-12-01T11:00:00Z'}];
+ await ok(save(stored));
+ assert.equal(reserved(),zero+3,'the reservation of the annulled weighing is released');
+ assert.equal((await payload()).captures.length,3,'the annulled weighing stays in history');
+ step('an additional weighing is annulled with the existing rule: it stays in history and its reservation is released');
+
+ stored=await payload();
+ stored.lists=[{code:'L-ADC',customer:'CLIENTE QA',captureIds:stored.captures.filter(c=>c.id!==third.captureId).map(c=>c.id),closedAt:'2026-12-01T12:00:00Z'}];
  await ok(save(stored));
  const ticket=await ok(rpc('f2_eval_emit_ticket',{p_day:day,p_expected:await rev(),p_request:randomUUID(),p_list:'L-ADC',p_module:'M1'},token));
  assert.match(ticket.ticket.identifier,/^A-M1-\d+$/);
- await ok(rpc('f2_eval_close_load',{p_day:day,p_expected:await rev(),p_request:randomUUID(),p_truck:'T2-A',p_driver:DRIVER,p_reasons:{'a':'Pedido sin pesar en QA'}},token));
+ await ok(rpc('f2_eval_close_load',{p_day:day,p_expected:await rev(),p_request:randomUUID(),p_truck:'T2-A',p_driver:DRIVER,p_reasons:{'a':'Pedido sin pesar en QA',[stored.plans.at(-1).id]:'Pesada anulada en QA'}},token));
  psql(`insert into f2_eval_private.des_exit_scope(actor,day,expires_at) values('${uid(2)}','${day}',now()+interval '10 minutes') on conflict do nothing;`);
  await ok(rpc('f2_eval_authorize_departure',{p_day:day,p_expected:await rev(),p_request:randomUUID(),p_truck:'T2-A'},token));
  await refused(weigh({orderId:first.orderId,crates:1,gross:30}),'FUN06_TRUCK_NOT_OPEN');

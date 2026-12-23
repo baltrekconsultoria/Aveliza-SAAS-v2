@@ -25,5 +25,10 @@ try{
  const order=h.additionalStandIn('ADC-1','2026-12-01','CLIENTE QA',[{id:'ADC-1:1',product:'VIVO'}]);
  assert.equal(order.historic,true);assert.equal(order.lines[0].quantity,null,'no commercial quantity is invented');
  assert.equal(h.isAdditionalOrder('ADC-1'),true);assert.equal(h.isAdditionalOrder('101'),false);
+ const plan=(id,orderId,extra)=>({id,orderId,trailer:'T2',product:'VIVO',crates:2,male:2,female:0,...extra});
+ const merged=m.mergeAdditional([plan('p1','101'),plan('p2','ADC-1'),plan('p3','ADC-1',{crates:1,male:1}),plan('p4','ADC-1',{product:'GALLINA'}),plan('p5','101')],
+  [{id:'c1',assignmentId:'p2'},{id:'c2',assignmentId:'p3'},{id:'c3',assignmentId:'p1'}],h.isAdditionalOrder);
+ assert.deepEqual(merged.plans.map(x=>[x.id,x.crates]),[['p1',2],['p2',3],['p4',2],['p5',2]],'one column per additional order and product; commercial lines untouched');
+ assert.deepEqual(merged.captures.map(c=>[c.id,c.assignmentId]),[['c1','p2'],['c2','p2'],['c3','p1']]);
  console.log('FUN06_ADDITIONAL_ORDER_PASS');
 }finally{await server.close();}

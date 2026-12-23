@@ -25,6 +25,18 @@ export function parseCustomers(value:unknown,day:string):{customers:AdditionalCu
  return {customers:value.customers as AdditionalCustomer[],hasMore:value.hasMore};
 }
 /** Camiones confirmados que siguen abiertos: sin carga cerrada ni salida autorizada. */
+/** Cada pesada de un pedido adicional guarda su propia línea: el tablero las muestra juntas, una columna por pedido y producto.
+    Es solo de presentación; las capturas guardadas no cambian. */
+export function mergeAdditional<P extends {id:string;orderId?:string;trailer:string;product:string;crates:number;male:number|null;female:number|null},C extends {assignmentId:string}>(plans:readonly P[],captures:readonly C[],isAdditional:(orderId:string)=>boolean):{plans:P[];captures:C[]}{
+ const heads=new Map<string,P>(),moved=new Map<string,string>(),merged:P[]=[],sum=(a:number|null,b:number|null)=>a===null&&b===null?null:(a??0)+(b??0);
+ for(const plan of plans){
+  if(!plan.orderId||!isAdditional(plan.orderId)){merged.push(plan);continue;}
+  const key=plan.orderId+'|'+plan.trailer+'|'+plan.product,head=heads.get(key);
+  if(!head){const first={...plan};heads.set(key,first);merged.push(first);continue;}
+  head.crates+=plan.crates;head.male=sum(head.male,plan.male);head.female=sum(head.female,plan.female);moved.set(plan.id,head.id);
+ }
+ return {plans:merged,captures:captures.map(c=>moved.has(c.assignmentId)?{...c,assignmentId:moved.get(c.assignmentId)!}:c)};
+}
 export function openTrucks(confirmed:readonly string[],closed:ReadonlySet<string>,departed:ReadonlySet<string>):string[]{
  return [...new Set(confirmed)].filter(t=>!closed.has(t)&&!departed.has(t));
 }

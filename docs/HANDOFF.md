@@ -4,6 +4,14 @@
 
 
 
+## 22/12/2026 — AVZ-ENTREGA-05: jornada 03/12 habilitada para Roberto
+
+- **Aplicado:** 10 pedidos en solo lectura para Roberto y la cuenta de evaluación; Roberto operador/pesador (titular de la sesión) y supervisor; cuenta de evaluación supervisor; salida autorizable por Roberto; «Sheldon chofer», `QA-T2-E3`, `bambues-M2`, recepción sintética `QA-DEMO-E4` (200 jabas). Vence 25/12 16:00 (Lima). Sin asignaciones ni pesadas. Elevación temporal restaurada.
+- **Conservado:** 01/12 (revisión 40, misma huella) y 02/12 (revisión 14, ruta cerrada). Sin cambios de código ni republicación. URL: https://avelizafase2.vercel.app
+- **Fuentes, cuando Roberto confirme su camión y guarde:** `F2-LIVE-VERCEL/entrega05/acreditar-fuentes-20261203.ps1` (pide la contraseña y la borra; envoltorio no ejecutado todavía). Máximo 200 jabas.
+- **Cierre, al terminar toda la evaluación:** `--close` de 03/12 y 02/12 más `AVELIZA_PRIVATE/entrega05/roberto-supervisor-20261203.revoke.sql`; `--close` desactiva módulo, camión, chofer y vínculo compartidos, así que no cerrar 02/12 antes.
+- **Verificado en la web** con la cuenta de evaluación: 03/12 con 10 de 10 pedidos completos, 0 confirmados, revisión 0. El ingreso de Roberto a esta jornada no se probó.
+
 ## 22/12/2026 — AVZ-ENTREGA-04: instalado, publicado y recorrido conectado validado
 
 - **Instalado** en el proyecto compartido (autorizado): cadenas DES y reparto de `766ee8c`, `DES_INSTALL_DONE` y `RUT_INSTALL_DONE`. Conexión por el pooler `aws-1-us-west-2`, rol `postgres`; contraseña escrita por el responsable.

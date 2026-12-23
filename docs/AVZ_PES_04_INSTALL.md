@@ -75,9 +75,10 @@ npx --offline vercel@68.5.0 rollback dpl_D8SP8XtPe2HtEvKov8hbRGUf15CF --scope al
 ```
 
 - **Compatibilidad de `fun01` con el SQL nuevo:** los tres candidatos solo añaden objetos; con ellos instalados, el
-  recorrido local completo de contratos existentes (sesión, excesos, tickets, cierre, salida y entrega) pasa. Por eso
-  el SQL puede quedar instalado al volver a `fun01`, que no lo llama. Los ajustes registrados quedan guardados, pero
-  `fun01` muestra la planificación original.
+  recorrido local de sesión, tickets, cierre, salida y entrega (`desEvalStack --setup`) pasa. Ese recorrido no incluye
+  excesos; su guardado usa la misma función existente, que no cambia. No se ejecutó la interfaz de `fun01` contra el
+  SQL nuevo. El SQL puede quedar instalado al volver a `fun01`, que no lo llama. Los ajustes registrados quedan
+  guardados, pero `fun01` muestra la planificación original.
 - **SQL (solo si hace falta retirarlo):** reversión en orden inverso (`120000`, `110000`, `100000`, archivos
   `.rollback.sql`). La de ajustes **se niega** si ya hay ajustes registrados (`FUN02_HISTORY_EXISTS`): en ese caso se
   deja instalada.

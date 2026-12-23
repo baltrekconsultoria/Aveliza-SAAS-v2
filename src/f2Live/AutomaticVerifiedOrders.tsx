@@ -24,7 +24,7 @@ import {parseDateCandidates} from './dateCandidates';
 export {parseDateCandidates} from './dateCandidates';
 
 /** Session-only convenience reads; candidates are never treated as complete orders. */
-export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch,onBusy,policy,resumeWaitMs}:{key?:string;onBusy?:(busy:boolean)=>void;policy?:RetryPolicy;resumeWaitMs?:number;actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
+export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,invalidation,accessEpoch,onBusy,onSettled,policy,resumeWaitMs}:{key?:string;onBusy?:(busy:boolean)=>void;onSettled?:(day:string)=>void;policy?:RetryPolicy;resumeWaitMs?:number;actor:string;active:boolean;date:string;onOrder:(order:SalesOrder)=>void;onInvalidate:()=>void;invalidation:{current:number};accessEpoch:number}){
  const [siteDiagnostic,setSiteDiagnostic]=useState<SiteDayDiagnostic|null>(null),[proofUnavailable,setProofUnavailable]=useState(0);
  const unattested=useRef(new Set<string>());
  useEffect(()=>{setSiteDiagnostic(null);unattested.current.clear();setProofUnavailable(0);},[actor,date]);
@@ -42,6 +42,7 @@ export function AutomaticVerifiedOrders({actor,active,date,onOrder,onInvalidate,
  const clearAuto=()=>{if(autoTimer.current!==null){window.clearTimeout(autoTimer.current);autoTimer.current=null;}setAutoPending(false);};
  useEffect(()=>()=>{if(autoTimer.current!==null)window.clearTimeout(autoTimer.current);if(blockTimer.current!==null)window.clearTimeout(blockTimer.current);},[]);
  useEffect(()=>{onBusy?.(progress.phase==='loading'||autoPending);},[progress.phase,autoPending,onBusy]);
+ useEffect(()=>{onSettled?.(!autoPending&&['done','error','cancelled'].includes(progress.phase)?`${actor}:${date}`:'');},[progress.phase,autoPending,onSettled,actor,date]);
  const started=useRef(''),generation=useRef(0),callbacks=useRef({onOrder,onInvalidate});callbacks.current={onOrder,onInvalidate};
  useEffect(()=>{if(accessEpoch>0){generation.current++;loadedIds.current.clear();setUnverified({key:'',items:[]});setNextCursor(null);setHasMore(false);setProgress(p=>({...p,phase:'denied'}));}},[accessEpoch]);
  useEffect(()=>()=>{generation.current++;},[]);

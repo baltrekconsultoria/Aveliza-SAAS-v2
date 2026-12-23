@@ -1,6 +1,7 @@
 /** Explicit opt-in adapter; never mounted by the current workspace. */
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {SelectiveOrderPort} from './selectiveOrderTransport';
+import {noteOrderProof} from './orderProofs';
 
 // Only server-defined diagnostic codes are exposed; never surface the raw response body.
 const ORDER_409_CODES=new Set(['order_not_verified','candidate_changed']);
@@ -24,7 +25,10 @@ export function createSelectiveOrderSupabasePort(client:SupabaseClient,actor:str
   invoke:async(body,signal)=>{
    if(!enabled||signal.aborted)return {status:403,data:null};
    const {data,error}=await client.functions.invoke('p07-verified-order-read',{body,signal});
-   if(!error)return {status:200,data};
+   if(!error){
+    if(body.header_id&&body.delivery_date&&(data as {logistics_proof?:unknown}|null)?.logistics_proof==='recorded')noteOrderProof(actor,body.delivery_date,body.header_id);
+    return {status:200,data};
+   }
    const context=(error as {context?:{status?:unknown;headers?:{get?:(name:string)=>string|null};clone?:()=>{json?:()=>Promise<unknown>}}}).context;
    const status=context?.status;
    const code=typeof status==='number'?status:503;

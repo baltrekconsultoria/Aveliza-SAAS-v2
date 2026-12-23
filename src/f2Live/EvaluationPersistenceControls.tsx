@@ -4,7 +4,7 @@ import {isCurrentEvaluationDay} from './authorizedDayScope';
 import {desRejection,desSaveRejection,desSuccess,type DesCommand,type DesResult} from './desContract';
 
 type Snapshot={plans:unknown[];captures:unknown[];history:unknown[];trailers:string[];origins?:unknown[];loadAdjustments?:unknown[];gridDistribution?:import("./SalesDemandGrid").GridState;annulments?:unknown[];trailerEvents?:unknown[];lists?:unknown[];trailerCapacity?:Record<string,number>;trailerVehicles?:Record<string,string>}&Partial<import('./operationRecords').OperationRecords>;
-type Props={actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void;command?:DesCommand|null;onCommand?:(result:DesResult)=>void;onRevision?:(revision:number|null,savedCaptureIds:readonly string[])=>void};
+type Props={ordersReady?:boolean;actor:string;day:string;pristine:boolean;snapshot:Snapshot;onRestore:(payload:unknown)=>boolean;onDenied:()=>void;auto?:boolean;ordersKey?:number;onSaved?:(saved:boolean)=>void;onTrailers?:(status:TrailerSync)=>void;recoverSignal?:number;onRecovered?:(lost:unknown[])=>void;saveSignal?:number;onGrid?:(status:GridSync)=>void;boardSignal?:number;confirm?:ConfirmRequest|null;onConfirm?:(result:ConfirmResult)=>void;checkSignal?:number;onConfirmedSnapshot?:(payload:unknown)=>void;command?:DesCommand|null;onCommand?:(result:DesResult)=>void;onRevision?:(revision:number|null,savedCaptureIds:readonly string[])=>void};
 /** Estado de la grilla frente a lo confirmado por el servidor. */
 export type GridSync={dirty:boolean;busy:boolean;failed:boolean;restoring:boolean;notice:string};
 /** Cuántos registros de tráiler confirmó el servidor y si el último guardado de los demás falló. */
@@ -17,6 +17,9 @@ const unsavedWork=(snapshot:Snapshot,saved:unknown)=>{
 const button='min-h-10 rounded border border-cyan-800 bg-white px-3 py-1 text-sm font-semibold text-cyan-950 disabled:opacity-50';
 const originRejection:Record<string,string>={EVAL_CAPTURE_DENIED:'No se guardó la pesada: la autorización o la sede ya no corresponde a esta jornada. Consulte nuevamente la sesión.',EVAL_CAPTURE_NOT_CONFIRMED:'No se guardó la pesada: la asignación no pertenece a un camión confirmado en la revisión guardada.',EVAL_RECORD_IMMUTABLE:'No se guardó: una lista, carga o registro ya guardado no se puede retirar ni modificar. Consulte y recupere la última revisión.',EVAL_LIST_LOCKED:'No se guardó: una pesada de una lista o carga cerrada no se puede anular sin Supervisor Logístico.',EVAL_TARE:'No se guardó: la tara de una pesada no corresponde al catálogo de envases.',EVAL_LOAD_CLOSED:'No se guardó: la carga de ese camión está cerrada y no admite pesadas.',EVAL_RECEPTION_CLOSED:'No se guardó: la recepción de esa ruta está cerrada.',EVAL_RETURN_LIMIT:'No se guardó: la devolución supera las jabas entregadas.',EVAL_INVALID_RECORD:'No se guardó: un registro de recepción, cierre o devolución está incompleto.',EVAL_RETURN_DEPENDENT:'No se guardó: la pesada tiene devoluciones registradas y no se puede anular.',EVAL_DUPLICATE_RECORD:'No se guardó: hay un registro repetido.',EVAL_CLOSURE_MISMATCH:'No se guardó: el peso recibido del cierre no coincide con las pesadas vigentes de la ruta.',EVAL_ANNULMENT_IMMUTABLE:'No se guardó: una anulación ya guardada no se puede retirar ni modificar. Consulte y recupere la última revisión.',EVAL_INVALID_ANNULMENT:'No se guardó: una anulación no tiene motivo válido o no corresponde a una pesada registrada.',EVAL_ORDER_UNVERIFIED:'No se guardó: el servidor no pudo verificar un pedido asignado. Reintente; si persiste, actualice los pedidos.',EVAL_ORDER_LIMIT:'No se guardó: una asignación o distribución supera lo pedido en el pedido comercial.',EVAL_ORIGIN_DESTINATION:'No se guardó: un origen no corresponde a una ruta con destino Bambúes. Quítelo y vuelva a agregarlo.',EVAL_ORIGIN_ROUTE_CANCELLED:'No se guardó: la ruta de un origen está cancelada o anulada.',EVAL_ORIGIN_ROUTE_VERSION:'No se guardó: la ruta de un origen cambió de versión. Actualice las rutas T1 y vuelva a agregar el origen.'};
 import {changedOrders} from './changedOrders';
+import {createSelectiveOrderSupabasePort} from './selectiveOrderSupabasePort';
+import {referencedOrderIds,renewOrderProofs,staleOrderIds,verifiedOrderIds} from './orderProofs';
+const proofsUnavailable='No se pudo actualizar la verificación de los pedidos. No se envió nada; vuelva a intentarlo en unos segundos.',ordersLoading='Espere a que terminen de cargar los pedidos de la jornada.';
 import {CONFIRM_ACTION,type ConfirmEntry,type ConfirmRequest,type ConfirmResult} from './t2Assignment';
 const confirmRejection:Record<string,string>={EVAL_CONFIRM_BALANCE:'No se confirmó: otro operador ya confirmó parte de estas cantidades y el pedido no tiene saldo suficiente.',EVAL_TRUCK_CONFIRMED:'No se guardó: la planificación de un camión confirmado no se modifica; los ajustes de cantidad los registra el pesador autorizado en Pesadas. Recupere la última revisión.',EVAL_CONFIRM_DENIED:'No se confirmó: su usuario no es operador ni supervisor asignado a esta jornada y sede.',EVAL_VEHICLE_UNKNOWN:'No se guardó: el vehículo ya no está activo en el maestro.',EVAL_VEHICLE_DUPLICATE:'No se guardó: el mismo vehículo figura con dos referencias.',EVAL_TRUCK_TAKEN:'No se guardó ni confirmó: otro operador ya confirmó ese camión. Retire o traslade sus asignaciones a otro.',EVAL_TRUCK_SHARED:'No se confirmó: otro operador tiene asignaciones en este camión; deben retirarse o trasladarse antes.',EVAL_TRUCK_EMPTY:'No se confirmó: el camión no tiene pedidos asignados.',EVAL_ORDER_UNITS:'No se guardó: las jabas no corresponden a las unidades asignadas.'};
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
@@ -24,7 +27,7 @@ const obj=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null
 const stable=(v:unknown):string=>Array.isArray(v)?'['+v.map(stable).join(',')+']':obj(v)?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v)??'null';
 const trailersOf=(payload:unknown):unknown[]=>obj(payload)&&Array.isArray(payload.trailerEvents)?payload.trailerEvents:[];
 /** Evaluation only. The flag remains off until a separately reviewed server contract is installed. */
-export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot,command=null,onCommand,onRevision}:Props){
+export function EvaluationPersistenceControls({ordersReady=true,actor,day,pristine,snapshot,onRestore,onDenied,auto=false,ordersKey=0,onSaved,onTrailers,recoverSignal=0,onRecovered,saveSignal=0,onGrid,boardSignal=0,confirm=null,onConfirm,checkSignal=0,onConfirmedSnapshot,command=null,onCommand,onRevision}:Props){
  // Una sola petición a la vez; la confirmación en curso conserva exactamente lo que se envió.
  const inFlight=useRef<AbortController|null>(null),held=useRef<{payload:Snapshot;entry:ConfirmEntry;trailers:string[]}|null>(null),confirmSent=useRef(0),confirmLoaded=useRef(0),receiptTried=useRef(0),onConfirmRef=useRef(onConfirm);
  onConfirmRef.current=onConfirm;
@@ -48,10 +51,15 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous){epoch.current++;abort.current?.abort();sessionStorage.removeItem(storageKey);setPending(null);setRevision(null);held.current=null;inFlight.current=null;onDenied();}
   else if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){epoch.current++;abort.current?.abort();inFlight.current=null;settle('uncertain');setRevision(null);setBusy(false);setNotice('La sesión cambió. Vuelva a consultar la revisión.');}
  });return()=>subscription.unsubscribe();},[actor,enabled,onDenied,storageKey]);
+ // FUN-03: each order verification expires; what the server will check is read again before it does.
+ const proofsOn=enabled&&import.meta.env.VITE_F2_SITE_DAY_READ==='true';
+ const renew=(ids:string[],signal:AbortSignal)=>renewOrderProofs(createSelectiveOrderSupabasePort(supabase,actor,true),actor,day,ids,signal);
  const call=async(kind:'load'|'save'|'receipt'|'recover',confirming?:ConfirmRequest)=>{
   if(!enabled||!isCurrentEvaluationDay(day)||busy||inFlight.current)return;
   if(kind==='save'&&(revision===null||pending)){setNotice('Consulte primero la revisión o el recibo pendiente.');return;}
   if(kind==='receipt'&&!pending)return;
+  const reads=kind==='load'||kind==='recover';
+  if(reads&&!ordersReady){setNotice(ordersLoading);return;}
   let outgoing=snapshot;
   if(confirming){const entry:ConfirmEntry={sequence:snapshot.history.length+1,action:CONFIRM_ACTION,before:null,after:null,reason:confirming.truck,at:new Date().toISOString()};outgoing={...snapshot,trailers:confirming.trailers,history:[...snapshot.history,entry]};held.current={payload:outgoing,entry,trailers:confirming.trailers};}
   const revisionOnly=kind==='load'&&!pristineRef.current,generation=epoch.current,snapshotVersion=snapshotRef.current.version,controller=new AbortController();abort.current=controller;inFlight.current=controller;setBusy(true);setNotice('');let sent=false,requestId=pending,confirmed=false,rejected=false;
@@ -59,6 +67,17 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   try{
    const before=await supabase.auth.getSession();const s=before.data.session;
    if(before.error||!s||s.user.id!==actor||s.user.role!=='authenticated'||s.user.is_anonymous||!s.access_token){onDenied();setNotice('Sesión no autorizada.');return;}
+   if(proofsOn){
+    // A stored session of another person may refer to any order of the day, so a read renews every loaded order.
+    const ids=[...referencedOrderIds(savedRef.current,held.current?.payload,kind==='save'?outgoing:null),...(reads?verifiedOrderIds(actor,day):[])];
+    if(staleOrderIds(actor,day,ids).length){
+     setNotice('Actualizando la verificación de los pedidos…');
+     const renewed=await renew(ids,controller.signal);
+     if(controller.signal.aborted||epoch.current!==generation)return;
+     if(!renewed){rejected=true;setNotice(proofsUnavailable);return;}
+     setNotice('');
+    }
+   }
    if(kind==='save'){requestId=crypto.randomUUID();sessionStorage.setItem(storageKey,requestId);setPending(requestId);}
    // El servidor lee por sí mismo los pedidos asignados antes de validar sus límites; no recibe cantidades.
    let unread=0;
@@ -113,11 +132,19 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
  useEffect(()=>{const held=waiting.current;if(!held||!pristine||!restoreRef.current(held.payload))return;
   waiting.current=null;savedRef.current=held.payload as Parameters<typeof changedOrders>[0];storedTrailers.current=trailersOf(held.payload).length;setRevision(held.revision);baseRef.current=held.revision;setNotice('Revisión de evaluación consultada.');
  },[ordersKey,pristine]);
- const ready=auto&&enabled&&isCurrentEvaluationDay(day)&&!busy&&!pending&&!confirm;
+ const ready=auto&&enabled&&isCurrentEvaluationDay(day)&&!busy&&!pending&&!confirm&&(ordersReady||revision!==null);
  useEffect(()=>{if(!ready)return;
   if(revision===null){if(pristine&&autoLoaded.current!==actor+day){autoLoaded.current=actor+day;void call('load');}return;}
   if(trailers>storedTrailers.current)void call('save');
  },[ready,revision,trailers,pristine,actor,day]);
+ // Keeps the orders of the stored session verified while the page is open, for the actions of other panels too.
+ useEffect(()=>{if(!proofsOn||!isCurrentEvaluationDay(day))return;
+  const abort=new AbortController();let running=false;
+  const tick=async()=>{if(running)return;running=true;try{await renew(referencedOrderIds(savedRef.current),abort.signal);}finally{running=false;}};
+  const timer=window.setInterval(()=>void tick(),60_000),visible=()=>{if(document.visibilityState==='visible')void tick();};
+  document.addEventListener('visibilitychange',visible);
+  return()=>{abort.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+ },[actor,day,proofsOn]);
  // Lo visible coincide con lo conservado en el servidor: cambiar de jornada no pierde nada.
  const saved=auto&&enabled&&!busy&&!pending&&!!savedRef.current&&stable(snapshot)===stable(savedRef.current);
  useEffect(()=>{onSaved?.(saved);},[saved,onSaved]);
@@ -136,6 +163,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   const refuse=(reason:string)=>{confirmSent.current=confirm.id;onConfirmRef.current?.({state:'rejected',reason});};
   if(!enabled||!isCurrentEvaluationDay(day))return refuse('No se confirmó: la persistencia no está disponible para esta jornada.');
   if(pending)return refuse('No se confirmó: hay un guardado sin comprobar. Use «Consultar recibo pendiente».');
+  if(revision===null&&!ordersReady)return refuse('No se confirmó: '+ordersLoading.toLowerCase());
   if(revision===null){if(confirmLoaded.current===confirm.id)return refuse('No se confirmó: no se pudo consultar la revisión guardada.');confirmLoaded.current=confirm.id;void call('load');return;}
   confirmSent.current=confirm.id;void call('save',confirm);
  },[confirm,busy,pending,revision,enabled]);
@@ -164,6 +192,8 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   try{
    const session=(await supabase.auth.getSession()).data.session;
    if(!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous)return report('rejected','Sesión no autorizada o vencida. Sus datos siguen en pantalla.');
+   if(proofsOn&&!await renew(referencedOrderIds(savedRef.current),controller.signal)){if(epoch.current!==generation)return;return report('rejected',proofsUnavailable);}
+   if(epoch.current!==generation)return;
    // Ante respuesta incierta se conservan identificador y revisión: el servidor reconoce la repetición.
    const all=read(),held=all[signature]??{request:crypto.randomUUID(),expected:revision as number};
    sessionStorage.setItem(key,JSON.stringify({...all,[signature]:held}));
@@ -187,6 +217,7 @@ export function EvaluationPersistenceControls({actor,day,pristine,snapshot,onRes
   const refuse=(message:string)=>{commandSent.current=command.id;setNotice(message);onCommand?.({id:command.id,rpc:command.rpc,state:'rejected',message});};
   if(!enabled||!isCurrentEvaluationDay(day))return refuse('La persistencia no está disponible para esta jornada.');
   if(pending)return refuse('Hay un guardado sin comprobar. Use «Consultar recibo pendiente».');
+  if(revision===null&&!ordersReady)return refuse(ordersLoading);
   if(revision===null){if(commandLoaded.current===command.id)return refuse('No se pudo consultar la revisión guardada.');commandLoaded.current=command.id;void call('load');return;}
   commandSent.current=command.id;void runCommand(command);
  },[command,busy,pending,revision,enabled]);

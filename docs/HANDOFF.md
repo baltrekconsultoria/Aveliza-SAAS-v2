@@ -4,6 +4,17 @@
 
 
 
+## 23/12/2026 — AVZ-PES-05: cierre ajustado y autonomía de Pesadas (candidato, sin instalar ni publicar)
+
+- **Candidato:** `pes05-2890c8d` (tag `avz-pes-05-candidato`), huella del manifiesto `4c9b3c3ff254310691ff2db020f68dc5e92cd7b8e913b5e716824fa685027dbb`. Sustituye a PES-04. Guía: `docs/AVZ_PES_05_INSTALL.md`.
+- **Cambios:** FUN-04C de Codex (`d5482fa`, solo archivos técnicos). El cierre conserva planificación, carga y diferencias y añade objetivo operativo y diferencia contra objetivo; el motivo se exige por cualquiera de las dos. El validador de la aplicación admite esos cierres. Pesadas muestra ambas diferencias; el chofer ve Programado, Objetivo ajustado (si difiere) y Cargado.
+- **Pruebas (local, sintético):** tipos, pruebas focalizadas (`avzPes05` nueva), `desEvalStack --fun04`, y recorrido en pantalla: dos ajustes, pesada y acreditación, dos tickets, cierre, salida, recarga de la jornada y ruta del chofer.
+- **Preparación QA pendiente:** ninguna relación pedido–línea–categoría–origen está acreditada para la jornada 03/12. No hay límites de línea registrados y las líneas no se han leído: requiere que un usuario autorizado inicie sesión y abra los pedidos. La recepción mantiene 200 jabas.
+- **Condición del script de compatibilidades:** el titular de la jornada debe haber leído los pedidos en los 10 minutos anteriores. Las habilitaciones y concesiones vigentes vencen el 25/12 a las 16:00 (Lima).
+- **Límite de recuperación:** `fun01` no puede recuperar una jornada con un cierre igual al plan pero distinto del objetivo ajustado.
+- **Siguiente acción:** leer los pedidos del 03/12, proponer las relaciones para aprobación técnica agrupada y, con autorización, instalar y publicar.
+- **No incluido:** interfaz de pedidos adicionales y backend comercial (Codex).
+
 ## 23/12/2026 — AVZ-PES-04: integración operativa de Pesadas (candidato único, sin instalar ni publicar)
 
 - **Código:** rama `claude/avz-est-02-20261223`, `fae2d01`. Archivos técnicos de Codex `bf2430c`/`b3fbedf` integrados en `0b9a47a` (sin documentación; su rama no se publicó ni modificó).

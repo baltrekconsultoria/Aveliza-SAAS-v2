@@ -7,6 +7,7 @@ do $restore$ declare r record;begin for r in select definition from f2_eval_priv
 drop trigger f2_eval_fun03_confirmed_snapshot on f2_eval_private.session_current;
 drop trigger f2_eval_fun03_planning_guard on f2_eval_private.session_current;
 drop function public.f2_eval_commercial_changes(date);
+drop function public.f2_eval_site_order_readable(date,text);
 drop function public.f2_eval_attest_site_order(uuid,date,text,uuid,text,jsonb);
 drop function f2_eval_private.fun03_confirmed_snapshot();
 drop function f2_eval_private.fun03_planning_guard();

@@ -24,6 +24,11 @@ begin
   where a.actor=me and a.day=p_day and a.order_id=p_order and a.site_id=site and a.expires_at>statement_timestamp());
 end$$;
 revoke all on function f2_eval_private.fun03_site_order_allowed(date,text) from public,anon,authenticated,service_role;
+-- Lets the delivery-zone read accept an order the server has just verified for the caller's own site.
+create function public.f2_eval_site_order_readable(p_day date,p_order text) returns boolean
+language sql stable security definer set search_path='' as $$select f2_eval_private.fun03_site_order_allowed(p_day,p_order)$$;
+revoke all on function public.f2_eval_site_order_readable(date,text) from public,anon,authenticated,service_role;
+grant execute on function public.f2_eval_site_order_readable(date,text) to authenticated;
 create function public.f2_eval_attest_site_order(p_actor uuid,p_day date,p_order text,p_site uuid,p_zone text,p_snapshot jsonb) returns void
 language plpgsql volatile security definer set search_path='' as $$
 begin

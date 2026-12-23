@@ -77,13 +77,16 @@ export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch)
       const headerIds = ids as string[];
 
       // Every order must pass the same server scope that protects the order read itself.
-      const checks = await inBatches(headerIds, 8, async id => {
-        const response = await call(supabase + '/rest/v1/rpc/p07_verified_order_scope_v1', {
-          method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ p_delivery_date: day, p_header_id: id }),
+      const allows = async (rpc: string, body: Json) => {
+        const response = await call(supabase + '/rest/v1/rpc/' + rpc, {
+          method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
         return response.ok && await response.json().catch(() => false) === true;
-      });
+      };
+      // Either the previous per-order scope or a recent verification of the same order for the caller's site.
+      // Where the second one is not installed the call fails and the order stays refused.
+      const checks = await inBatches(headerIds, 8, async id => await allows('p07_verified_order_scope_v1', { p_delivery_date: day, p_header_id: id })
+        || await allows('f2_eval_site_order_readable', { p_day: day, p_order: id }));
       if (checks.some(ok => !ok)) throw new Failure(403, 'forbidden');
 
       if (need('WAREHOUSE_T2_MS_SITE_ID') !== SITE) throw new Failure(503, 'configuration_error');

@@ -3,9 +3,25 @@
 -- shared session is that of the same operational site. Existing rows are never changed (revocations and expiries stay).
 begin;set local lock_timeout='5s';set local statement_timeout='30s';
 do $$begin
- if to_regprocedure('public.f2_commercial_site_scope(date)') is null or to_regprocedure('public.f2_t2_duty_holders()') is null
+ if to_regprocedure('public.f2_commercial_site_scope(date)') is null or to_regclass('t2.operational_duties') is null
    or to_regclass('f2_eval_private.day_members') is null then raise exception 'FUN03_OPEN_PREREQUISITE';end if;
 end$$;
+-- The duty reader is the one defined with the operational days (20261216280000). Where that change is not installed
+-- only the reader is added: no date window, no order grants and no other role is touched.
+do $duties$begin
+ if to_regprocedure('public.f2_t2_duty_holders()') is null then
+  create function public.f2_t2_duty_holders() returns table(actor uuid,level text)
+  language sql stable security definer set search_path='' as $reader$
+   select d.profile_id,case when bool_or(d.duty_code='T2_SUPERIOR') then 'superior' when bool_or(d.duty_code='T2_SUPERVISOR') then 'supervisor' else 'operador' end
+     from t2.operational_duties d join public.profiles p on p.id=d.profile_id
+    where p.is_active and d.duty_code in ('T2_PESADOR','T2_SUPERVISOR','T2_SUPERIOR') and d.revoked_at is null and (d.valid_until is null or d.valid_until>statement_timestamp())
+    group by d.profile_id
+  $reader$;
+  revoke all on function public.f2_t2_duty_holders() from public,anon,authenticated,service_role;
+  grant execute on function public.f2_t2_duty_holders() to f2_eval_executor;
+  comment on function public.f2_t2_duty_holders() is 'AVZ-FUN-03';
+ end if;
+end $duties$;
 grant create on schema public to f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 set role f2_eval_executor;

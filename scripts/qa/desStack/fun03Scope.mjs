@@ -23,6 +23,8 @@ export async function fun03Scope({psql,read,rpc,ok,login,uid,step,SITE,TRUCK}){
  assert.equal(await ok(rpc('p07_verified_order_scope_v1',{p_delivery_date:proof.p_day,p_header_id:proof.p_order},a)),false);
  psql(`set role service_role;select public.f2_eval_attest_site_order('${uid(2)}','2050-12-31','123','${SITE}','ATE','${JSON.stringify(proof.p_snapshot)}'::jsonb);`);
  assert.equal(await ok(rpc('p07_verified_order_scope_v1',{p_delivery_date:proof.p_day,p_header_id:proof.p_order},a)),false,'a cached logistics proof never grants legacy commercial reads');
+ const readable=token=>ok(rpc('f2_eval_site_order_readable',{p_day:proof.p_day,p_order:proof.p_order},token));
+ assert.equal(await readable(a),true);assert.equal(await readable(b),false,'only the verified caller and site can read its zone');
  assert.equal(await ok(rpc('p07_verified_order_scope_v1',{p_delivery_date:proof.p_day,p_header_id:proof.p_order},b)),false);
  psql(`update public.site_commercial_zones set site_id='5a000000-0000-4000-8000-000000000002' where zone_value='ATE';`);
  assert.equal(await ok(rpc('p07_verified_order_scope_v1',{p_delivery_date:proof.p_day,p_header_id:proof.p_order},a)),false);
@@ -57,14 +59,16 @@ export async function fun03Scope({psql,read,rpc,ok,login,uid,step,SITE,TRUCK}){
  assert.equal(psql("select count(*) from f2_eval_private.fun03_confirmed_commercial where assignment_id='plan-123';"),'0');
  changes=await ok(rpc('f2_eval_commercial_changes',{p_day:day},a));assert.equal(changes.changes[0].state,'baseline_unavailable');
  // Automatic opening: two different days without any per-person preparation or order grant.
- // The fixture does not carry the T2 duty registry: add it with the installed definition of the duty reader.
- if(psql("select to_regprocedure('public.f2_t2_duty_holders()') is null;")==='t'){
-  const source=read('supabase/candidates/20261216280000_t2_operational_days.sql').replace(/\r\n/g,'\n'),from=source.indexOf('create function public.f2_t2_duty_holders()'),to=source.indexOf('grant execute on function public.f2_t2_duty_holders() to f2_eval_executor;');
-  assert.ok(from>0&&to>from);
-  psql(`create table if not exists t2.operational_duties(profile_id uuid not null,duty_code text not null,valid_until timestamptz,revoked_at timestamptz);
-   ${source.slice(from,to)}grant execute on function public.f2_t2_duty_holders() to f2_eval_executor;`,'postgres');
- }
- psql(`insert into t2.operational_duties(profile_id,duty_code) values('${uid(2)}','T2_PESADOR'),('${uid(5)}','T2_PESADOR');`,'postgres');
+ // The fixture does not carry the T2 duty registry. The opening installs the duty reader when it is missing.
+ psql(`create table if not exists t2.operational_duties(id uuid primary key default gen_random_uuid(),profile_id uuid not null,duty_code text not null,assigned_by uuid,assigned_at timestamptz not null default now(),valid_until timestamptz,revoked_at timestamptz,revoked_by uuid,reason text);
+  create unique index if not exists t2_duty_one_unrevoked_idx on t2.operational_duties(profile_id,duty_code) where revoked_at is null;`,'postgres');
+ // The registration script used on the installed database: simulation by default, one dated duty per account.
+ const duty=(apply,email='qa2@des-eval.test')=>psql(`\\set email ${email}\n\\set duty T2_PESADOR\n\\set until ${psql("select (now() at time zone 'America/Lima')::date+8;")}\n\\set admin qa5@des-eval.test\n${apply?'\\set apply true\n':''}${read('scripts/ops/f2OperationalDuties.sql').replace(/\r\n/g,'\n')}`,'postgres');
+ const duties=()=>psql(`select count(*) from t2.operational_duties where profile_id='${uid(2)}' and revoked_at is null;`);
+ duty(false);assert.equal(duties(),'0','a simulation registers nothing');
+ duty(true);duty(true);assert.equal(duties(),'1','registering twice keeps one duty');
+ assert.throws(()=>duty(true,'nobody@des-eval.test'),/FUN03_DUTY_ACCOUNT/);
+ psql(`insert into t2.operational_duties(profile_id,duty_code) values('${uid(5)}','T2_PESADOR');`,'postgres');
  psql(read('supabase/candidates/20261223160000_f2_commercial_day_open.sql'),'postgres');psql("notify pgrst,'reload schema';");await new Promise(r=>setTimeout(r,1000));
  const today=psql("select (now() at time zone 'America/Lima')::date;"),plus=n=>psql(`select date '${today}'+${n};`),open=(d,t)=>rpc('f2_eval_ensure_day',{p_day:d},t);
  const rows=d=>psql(`select (select count(*) from f2_eval_private.actor_scope where actor='${uid(2)}' and day='${d}')||'/'||(select count(*) from f2_eval_private.day_members where actor='${uid(2)}' and day='${d}');`);

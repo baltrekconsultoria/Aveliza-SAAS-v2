@@ -4,12 +4,13 @@ import {createZonesHandler} from '../../supabase/functions/f2-delivery-zones-rea
 const uuid='11111111-1111-4111-8111-111111111111',site='baltrek.sharepoint.com,98f47bfa-d1d6-41d1-8a79-fe8289f7b6c9,84397a7c-45fd-49e7-92d8-baa51abf699f';
 const env=name=>({SUPABASE_URL:'https://db.test',SUPABASE_ANON_KEY:'anon',WAREHOUSE_T2_MS_SITE_ID:site,WAREHOUSE_T2_MS_TENANT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_ID:uuid,WAREHOUSE_T2_MS_CLIENT_SECRET:'synthetic'})[name];
 const customers={'1':"CLIENTE O'UNO",'2':'CLIENTE DOS','3':'','4':'CLIENTE CUATRO'};
-const calls=[];let denied=null;
+const calls=[];let denied=null,verified=null;
 const answer=body=>new Response(JSON.stringify(body),{status:200});
 const fetcher=async(input,init={})=>{
   const url=new URL(input);calls.push({url,method:init.method});
   if(url.pathname==='/auth/v1/user')return answer({id:uuid,role:'authenticated'});
   if(url.pathname.includes('p07_verified_order_scope_v1'))return answer(JSON.parse(init.body).p_header_id!==denied);
+  if(url.pathname.includes('f2_eval_site_order_readable'))return answer(JSON.parse(init.body).p_order===verified);
   if(url.hostname==='login.microsoftonline.com')return answer({access_token:'token'});
   assert.equal(init.method,'GET');
   const header=url.pathname.match(/aad2d504[^/]*\/items\/(\d+)$/);
@@ -29,6 +30,7 @@ assert.doesNotMatch(JSON.stringify(payload),/CLIENTE/);
 calls.length=0;denied='2';
 const blocked=await run({delivery_date:'2026-12-01',header_ids:['1','2']});
 assert.equal(blocked.status,403);assert.ok(!calls.some(c=>c.url.hostname!=='db.test'),'no Microsoft call without scope');
+verified='2';assert.equal((await run({delivery_date:'2026-12-30',header_ids:['1','2']})).status,200,'an order verified for the caller site is readable outside the old scope');verified=null;
 denied=null;
 assert.equal((await run({delivery_date:'2026-12-01',header_ids:[]})).status,400);
 assert.equal((await run({delivery_date:'2026-12-01',header_ids:['1'],extra:1})).status,400);

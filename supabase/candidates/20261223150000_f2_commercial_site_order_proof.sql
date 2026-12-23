@@ -100,11 +100,19 @@ begin
  prior:=coalesce(prior,'{}'::jsonb);
  for p in select x from jsonb_array_elements(coalesce(new.payload->'plans','[]'::jsonb)) x
   where not exists(select 1 from jsonb_array_elements(coalesce(prior->'plans','[]'::jsonb)) o where o=x) loop
-  order_id:=p->>'orderId';if not f2_eval_private.fun03_site_order_allowed(new.day,order_id) then raise exception 'FUN03_PLANNING_PROOF_REQUIRED' using errcode='23514';end if;
+  order_id:=p->>'orderId';
+  -- A verification of a cancelled order never authorizes new planning. An existing order grant keeps working as before.
+  if exists(select 1 from f2_eval_private.fun03_site_order_proofs q where q.actor=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid
+      and q.day=new.day and q.order_id=p->>'orderId' and coalesce(q.snapshot->>'status','') ~* 'anulad|cancelad') then raise exception 'FUN03_ORDER_CANCELLED' using errcode='23514';end if;
+  if f2_eval_private.fun03_site_order_allowed(new.day,order_id) is not true and public.p07_verified_order_scope_v1(new.day,order_id) is distinct from true then raise exception 'FUN03_PLANNING_PROOF_REQUIRED' using errcode='23514';end if;
  end loop;
  for p in select x from jsonb_array_elements(coalesce(new.payload->'gridDistribution'->'cells','[]'::jsonb)) x
   where not exists(select 1 from jsonb_array_elements(coalesce(prior->'gridDistribution'->'cells','[]'::jsonb)) o where o=x) loop
-  order_id:=p->>'orderId';if not f2_eval_private.fun03_site_order_allowed(new.day,order_id) then raise exception 'FUN03_PLANNING_PROOF_REQUIRED' using errcode='23514';end if;
+  order_id:=p->>'orderId';
+  -- A verification of a cancelled order never authorizes new planning. An existing order grant keeps working as before.
+  if exists(select 1 from f2_eval_private.fun03_site_order_proofs q where q.actor=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid
+      and q.day=new.day and q.order_id=p->>'orderId' and coalesce(q.snapshot->>'status','') ~* 'anulad|cancelad') then raise exception 'FUN03_ORDER_CANCELLED' using errcode='23514';end if;
+  if f2_eval_private.fun03_site_order_allowed(new.day,order_id) is not true and public.p07_verified_order_scope_v1(new.day,order_id) is distinct from true then raise exception 'FUN03_PLANNING_PROOF_REQUIRED' using errcode='23514';end if;
  end loop;
  return new;
 end$$;

@@ -12,6 +12,8 @@ import {
 } from "../_shared/warehouseT2SharePointSpike.ts";
 
 const MAX_DETAIL_CANDIDATES = 20;
+const MAX_SITE_DATE_PAGES = 20;
+const SITE_PAGE_RESERVE_MS = 4_000;
 const MAX_PILOT_LINES = 20;
 const MAX_TITLE_CANDIDATES = 2;
 const MAX_GRAPH_GETS = 10 + MAX_PILOT_LINES;
@@ -367,6 +369,8 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         const candidates: { header_id: string; sales_status: "confirmed" | "presale" | "unknown" }[] = [];
         const seen = new Set<string>();
         let pages = 0, rejected = 0, unknownSite = 0, continuation: string | null = null;
+        // The site listing follows every page of the day. What cannot be read is reported as partial coverage, never as complete.
+        const pageLimit = siteDay ? MAX_SITE_DATE_PAGES : 3;
         for (;;) {
           pages++;
           requireProjection(result, ["@odata.context", "@odata.nextLink", "value"]);
@@ -386,20 +390,25 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
           const next = result["@odata.nextLink"];
           if (next === undefined) { continuation = null; break; }
           if (typeof next !== "string" || !next) throw new QaReadError(502, "invalid_continuation");
-          if (pages >= 3) { continuation = "pending"; break; }
+          if (pages >= pageLimit || (siteDay && performance.now() >= deadline - SITE_PAGE_RESERVE_MS)) { continuation = "pending"; break; }
           let url: URL;
           try { url = new URL(next); } catch { throw new QaReadError(502, "invalid_continuation"); }
           let samePath = false;
           try { samePath = decodeURIComponent(url.pathname) === decodeURIComponent(expectedPath); } catch { throw new QaReadError(502, "invalid_continuation"); }
           if (url.origin !== WAREHOUSE_T2_GRAPH_ORIGIN || !samePath || url.username || url.password || url.hash) throw new QaReadError(502, "invalid_continuation");
-          if (++graphGets > MAX_GRAPH_GETS) throw new QaReadError(502, "graph_request_budget_exceeded");
+          if (!siteDay && ++graphGets > MAX_GRAPH_GETS) throw new QaReadError(502, "graph_request_budget_exceeded");
           stage = "header_date_page";
-          const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
-          if (!response.ok) {
-            if (response.status === 429 || response.status === 503) retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
-            throw new QaReadError(503, "graph_page_unavailable");
+          try {
+            const response = await budgetedFetch(url, { method: "GET", headers: { Authorization: "Bearer " + token } });
+            if (!response.ok) {
+              if (response.status === 429 || response.status === 503) retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
+              throw new QaReadError(503, "graph_page_unavailable");
+            }
+            result = await readJson(response, "incomplete_data");
+          } catch (error) {
+            if (!siteDay) throw error;
+            continuation = "pending"; break;
           }
-          result = await readJson(response, "incomplete_data");
         }
         await requireScope();
         return reply(200, { source: siteDay ? "sharepoint_site_date_candidates" : "sharepoint_date_candidates", ...(siteDay?{site_id:siteScope?.siteId,unknown_site_count:unknownSite}:{}), delivery_date: searchDate, complete_orders: false,
@@ -584,7 +593,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
         const service=env('SUPABASE_SERVICE_ROLE_KEY')?.trim();
         if(service){
           try{
-            const proof=await budgetedFetch(supabase+'/rest/v1/rpc/f2_eval_attest_site_order',{method:'POST',headers:{Authorization:'Bearer '+service,apikey:service,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_day:day,p_order:headerId,p_site:siteScope?.siteId,p_zone:verifiedZone,p_snapshot:{id:order.externalId,deliveryDate:order.delivery_date,status:order.salesStatus,lines:order.lines.map(line=>({id:line.externalLineId,quantity:line.quantity,male:line.maleQuantity,female:line.femaleQuantity,unit:line.unit,product:line.productName})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)}})});
+            const proof=await budgetedFetch(supabase+'/rest/v1/rpc/f2_eval_attest_site_order',{method:'POST',headers:{Authorization:'Bearer '+service,apikey:service,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_day:day,p_order:headerId,p_site:siteScope?.siteId,p_zone:verifiedZone,p_snapshot:{id:order.externalId,deliveryDate:order.delivery_date,status:order.salesStatus,customer:order.customerName,label:order.displayLabel,lines:order.lines.map(line=>({id:line.externalLineId,quantity:line.quantity,male:line.maleQuantity,female:line.femaleQuantity,unit:line.unit,product:line.productName})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)}})});
             if(proof.ok)logisticsProof='recorded';
           }catch{/* The verified commercial read does not authorize logistics without a server proof. */}
         }

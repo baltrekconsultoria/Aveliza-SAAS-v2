@@ -21,6 +21,17 @@ export async function fun04d(context){
  const members=()=>psql(`select md5(coalesce(string_agg(m::text,',' order by m.roleid,m.member,m.grantor),'')) from pg_auth_members m;`);
  const before=hashes(),roles=members();
  psql(read(`${NEW}.sql`),'postgres');
+ // Compatibility with FUN-03: the whole walkthrough runs again with the site scope, proofs and day opening installed.
+ if(process.env.F2_WITH_FUN03==='true'){
+  const {SITE}=context;
+  psql(`create table public.site_commercial_zones(zone_value text primary key,site_id uuid not null);alter table public.site_commercial_zones enable row level security;
+   insert into public.site_commercial_zones values('ATE','${SITE}');
+   create or replace function persist07_sales_api.can_read_verified_orders() returns boolean language sql stable security definer set search_path='' as $$select auth.uid() is not null$$;
+   grant execute on function persist07_sales_api.can_read_verified_orders() to f2_eval_executor;
+   create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','p','q')$$;`,'postgres');
+  for(const name of ['20261223141000_f2_commercial_site_scope','20261223150000_f2_commercial_site_order_proof'])psql(read(`supabase/candidates/${name}.sql`),'postgres');
+  psql("notify pgrst,'reload schema';");step('FUN-03 candidates installed over FUN-04D');
+ }
  psql(`create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','p','q')$$;
   update t2.inventory_buckets set physical_qty=10 where id='${BUCKET}';notify pgrst,'reload schema';`);
  await new Promise(r=>setTimeout(r,1500));

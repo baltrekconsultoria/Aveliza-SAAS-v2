@@ -48,6 +48,7 @@ try{
  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
  let requestedFuture=0;Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(_,{body})=>{assert.equal(body.delivery_date,'2050-12-31');requestedFuture++;return {error:{context:{status:403}}};}}});
  await act(async()=>{root.render(React.createElement(AutomaticVerifiedOrders,{...props,active:true,date:'2050-12-31'}));await new Promise(r=>setTimeout(r,30));});
- assert.equal(requestedFuture,1,'la consulta no depende de una jornada de despacho habilitada');assert.equal(denied,2,'el servidor sigue decidiendo la autorizacion');
+ // Sin la lectura por sede se conserva la compuerta publicada: una fecha no habilitada no se pide ni reinicia la sesion (ver f2SiteDayReader).
+ assert.equal(requestedFuture,0);assert.equal(denied,1);assert.match(document.body.textContent,/Seleccione la jornada autorizada/);
  console.log('F2_AUTOMATIC_ORDERS_PASS: bounded concurrency, verified identity, partial rejection and token renewal');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close();}

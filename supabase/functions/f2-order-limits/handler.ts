@@ -41,10 +41,15 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
       const requested = [...new Set(ids as string[])], cached = requested.filter(id => known.has(id)), unique = requested.filter(id => !known.has(id));
       for (let i = 0; i < unique.length; i += 4) {
         await Promise.all(unique.slice(i, i + 4).map(async id => {
-          const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id, delivery_date: day, scope: 'site' }) }).catch((): null => null);
-          const data = response?.ok ? record(await response.json().catch((): null => null)) : null;
+          const read = async (extra: Record<string, string>) => {
+            const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id, delivery_date: day, ...extra }) }).catch((): null => null);
+            return response?.ok ? record(await response.json().catch((): null => null)) : null;
+          };
+          // Site verification leaves the server proof. Without it only a read covered by an explicit order grant counts.
+          let data = await read({ scope: 'site' });
+          if (data?.logistics_proof !== 'recorded') data = await read({});
           const order = record(data?.order);
-          if (data?.source !== 'sharepoint_live' || data.logistics_proof !== 'recorded' || data.complete !== true || !order || order.id !== id || order.delivery_date !== day || !Array.isArray(order.lines)) { failed.push(id); return; }
+          if (data?.source !== 'sharepoint_live' || data.complete !== true || !order || order.id !== id || order.delivery_date !== day || !Array.isArray(order.lines)) { failed.push(id); return; }
           for (const raw of order.lines) {
             const line = record(raw);
             if (line && typeof line.id === 'string') lines.push({ orderId: id, lineId: line.id, unit: line.unit, quantity: line.quantity ?? null, male: line.male_quantity ?? null, female: line.female_quantity ?? null, product: line.product_name, birdType: line.bird_type,

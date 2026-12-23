@@ -56,6 +56,34 @@ export async function fun03Scope({psql,read,rpc,ok,login,uid,step,SITE,TRUCK}){
  psql("delete from f2_eval_private.fun03_confirmed_commercial where assignment_id='plan-123';");await save();
  assert.equal(psql("select count(*) from f2_eval_private.fun03_confirmed_commercial where assignment_id='plan-123';"),'0');
  changes=await ok(rpc('f2_eval_commercial_changes',{p_day:day},a));assert.equal(changes.changes[0].state,'baseline_unavailable');
+ // Automatic opening: two different days without any per-person preparation or order grant.
+ // The fixture does not carry the T2 duty registry: add it with the installed definition of the duty reader.
+ if(psql("select to_regprocedure('public.f2_t2_duty_holders()') is null;")==='t'){
+  const source=read('supabase/candidates/20261216280000_t2_operational_days.sql').replace(/\r\n/g,'\n'),from=source.indexOf('create function public.f2_t2_duty_holders()'),to=source.indexOf('grant execute on function public.f2_t2_duty_holders() to f2_eval_executor;');
+  assert.ok(from>0&&to>from);
+  psql(`create table if not exists t2.operational_duties(profile_id uuid not null,duty_code text not null,valid_until timestamptz,revoked_at timestamptz);
+   ${source.slice(from,to)}grant execute on function public.f2_t2_duty_holders() to f2_eval_executor;`,'postgres');
+ }
+ psql(`insert into t2.operational_duties(profile_id,duty_code) values('${uid(2)}','T2_PESADOR'),('${uid(5)}','T2_PESADOR');`,'postgres');
+ psql(read('supabase/candidates/20261223160000_f2_commercial_day_open.sql'),'postgres');psql("notify pgrst,'reload schema';");await new Promise(r=>setTimeout(r,1000));
+ const today=psql("select (now() at time zone 'America/Lima')::date;"),plus=n=>psql(`select date '${today}'+${n};`),open=(d,t)=>rpc('f2_eval_ensure_day',{p_day:d},t);
+ const rows=d=>psql(`select (select count(*) from f2_eval_private.actor_scope where actor='${uid(2)}' and day='${d}')||'/'||(select count(*) from f2_eval_private.day_members where actor='${uid(2)}' and day='${d}');`);
+ assert.ok((await open(plus(3),unauthorized)).status>=400);assert.ok((await open(plus(3))).status>=400);
+ for(const d of [plus(3),plus(4)]){assert.equal(rows(d),'0/0');assert.equal((await ok(open(d,a))).open,true);assert.equal((await ok(open(d,a))).open,true);assert.equal(rows(d),'1/1');}
+ for(const d of ['2026-01-05',plus(30)]){assert.equal((await ok(open(d,a))).open,false);assert.equal(rows(d),'0/0','past and far days are consultation only');}
+ psql(`update f2_eval_private.actor_scope set revoked_at=now() where actor='${uid(2)}' and day='${plus(4)}';`);assert.equal((await ok(open(plus(4),a))).open,false,'a revocation is never undone');
+ const fresh=plus(3),line={id:'456',quantity:3,male:null,female:0,unit:'JABAS',product:'VIVO'},value={id:'321',deliveryDate:fresh,status:'Preventa',customer:'C',label:'321',lines:[line]};
+ const attestOn=v=>psql(`set role service_role;select public.f2_eval_attest_site_order('${uid(2)}','${fresh}','321','${SITE}','ATE','${JSON.stringify(v)}'::jsonb);`);
+ attestOn(value);
+ psql(`select public.f2_eval_record_order_limits('${uid(2)}','${fresh}','["321"]','[{"orderId":"321","lineId":"456","unit":"JABAS","quantity":3,"male":null,"female":0,"product":"VIVO"}]');`);
+ const freshDoc={plans:[{id:'fresh-1',orderId:'321',lineId:'456',trailer:'T2-A',crates:2,male:null,female:null}],captures:[],origins:[],trailers:['T2-A'],history:[],trailerVehicles:{'T2-A':`t2:${TRUCK}`}};
+ const put=async doc=>rpc('f2_eval_session_save',{p_day:fresh,p_expected:(await ok(rpc('f2_eval_session_load',{p_day:fresh},a))).revision,p_request:randomUUID(),p_payload:doc},a);
+ await ok(put(freshDoc));
+ attestOn({...value,status:'Anulado'});
+ assert.equal((await put({...freshDoc,plans:[...freshDoc.plans,{...freshDoc.plans[0],id:'fresh-2',crates:1}]})).data?.message,'FUN03_ORDER_CANCELLED');
+ assert.deepEqual((await ok(rpc('f2_eval_session_load',{p_day:fresh},a))).payload,freshDoc,'the existing assignment stays');
+ psql(read('supabase/candidates/20261223160000_f2_commercial_day_open.rollback.sql'),'postgres');
+ step('FUN-03: an authorized operator opens current days without preparation and saves a verified assignment');
  // Delete only the fixture's own synthetic evidence, to exercise the empty rollback in the disposable database.
  psql('delete from f2_eval_private.fun03_confirmed_commercial;delete from f2_eval_private.fun03_site_order_proofs;');
  psql(read('supabase/candidates/20261223150000_f2_commercial_site_order_proof.rollback.sql'),'postgres');

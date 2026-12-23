@@ -15,4 +15,14 @@ const provider=createCommercialSiteScopeProvider(base,'synthetic',async()=>scope
 assert.deepEqual((await provider({authorization:'Bearer synthetic',day:'2050-01-05'})).zones,['ATE','SJL']);
 scopeReply=Response.json({day:'2050-01-05',siteId:'5a000000-0000-4000-8000-000000000001',zones:['ate']});assert.equal(await provider({authorization:'Bearer synthetic',day:'2050-01-05'}),null);
 scopeReply=new Response('{}',{status:403});assert.equal(await provider({authorization:'Bearer synthetic',day:'2050-01-05'}),null);
+// More than three pages of one day are followed to the end; a page that fails leaves the coverage declared partial.
+scope={day:'2050-01-05',siteId:'5a000000-0000-4000-8000-000000000001',zones:['ATE']};
+const PAGE='https://graph.microsoft.com/v1.0/sites/'+encodeURIComponent(env('WAREHOUSE_T2_MS_SITE_ID'))+'/lists/aad2d504-bf05-4cef-a14b-17dc69068aa5/items';
+const row=id=>({id:String(id),fields:{FechaEntrega:'2050-01-05T12:00:00Z',Estado_venta:'Pre-venta',zona:'ATE'}});
+let failAt=0;
+const paged=async target=>{const u=new URL(String(target));if(u.pathname.endsWith('/auth/v1/user'))return Response.json({id:'70000000-0000-4000-8000-000000000002',role:'authenticated',is_anonymous:false});if(u.href.includes('/oauth2/'))return Response.json({access_token:'synthetic'});if(u.pathname.endsWith('/columns'))return Response.json({value:[{name:'FechaEntrega',indexed:true}]});const page=Number(u.searchParams.get('$skiptoken')??1);if(page===failAt)return new Response('{}',{status:429,headers:{'Retry-After':'5'}});return Response.json({value:[row(page*10),row(page*10+1)],...(page<6?{'@odata.nextLink':PAGE+'?$skiptoken='+(page+1)}:{})});};
+const many=createQaReadHandler(env,paged,undefined,undefined,undefined,async()=>scope);
+const list=async()=>(await (await many(new Request(base+'/p07',{method:'POST',headers:{Authorization:'Bearer synthetic',Origin:'https://avelizafase2.vercel.app'},body:JSON.stringify({delivery_date:'2050-01-05',list:'site-day'})}))).json());
+let all=await list();assert.equal(all.pages,6,JSON.stringify(all));assert.equal(all.candidates.length,12);assert.equal(all.coverage,'unverified');
+failAt=5;all=await list();assert.equal(all.coverage,'partial');assert.equal(all.pages,4);assert.equal(all.candidates.length,8);
 console.log('P07_SITE_DAY_PASS');

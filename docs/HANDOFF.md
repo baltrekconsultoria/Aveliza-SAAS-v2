@@ -4,6 +4,53 @@
 
 
 
+## 23/12/2026 — AVZ-EST-02: estabilización y cierre de entrega (documento vigente para la evaluación)
+
+### Versión publicada
+- **URL:** https://avelizafase2.vercel.app · despliegue `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` · código `766ee8c` (etiqueta `avz-entrega-05-publicado`).
+- Verificado el 23/12: recompilar el código reproduce el paquete `entrega03-766ee8c/evaluacion` y los 8 archivos publicados, byte a byte.
+- **No se republicó.** Las correcciones de abajo no están en la web.
+
+### Jornada para Roberto: 03/12
+10 pedidos en solo lectura; Roberto operador, pesador y supervisor; chofer «Sheldon chofer» (en pantalla «Chofer QA»); camión `QA-T2-E3` (100 jabas); módulo `bambues-M2`; recepción sintética `QA-DEMO-E4` (200 jabas); vence 25/12 16:00 (Lima). No usarla para pruebas técnicas. Las rutas del 02/12 y las jornadas anteriores se conservan.
+
+### Guía del recorrido (versión publicada)
+1. Ingresar como operador, elegir la jornada **03/12**, asignar pedidos a `QA-T2-E3` y confirmar el camión.
+2. Pesar (balanzas simuladas) y pulsar **Guardar evaluación**.
+3. Acreditar las fuentes (comando de abajo). Cambiar de pestaña y volver a **Pesadas**; vincular una fuente a cada pesada.
+4. Cerrar las listas. Volver a ingresar para que aparezcan los módulos; emitir los tickets con `M2`.
+5. Guardar evaluación, elegir «Chofer QA», cerrar la carga y autorizar la salida.
+6. Ingresar como chofer, elegir **03/12** (cada vez que se ingrese), registrar entregas, rechazos con foto o «No atendida», y **Finalizar ruta**.
+
+### Acreditación de fuentes (la ejecuta quien tiene la contraseña de la base)
+```powershell
+& 'C:\Users\jama2\Downloads\Trabajo\Baltrek\Aveliza\Antigravity\F2-LIVE-VERCEL\entrega05\acreditar-fuentes-20261203.ps1'
+```
+Borra el archivo de contraseña al terminar. Solo se comprobó su sintaxis; el comando que invoca funcionó el 22/12.
+
+### Correcciones preparadas (`b011d1e`, sin publicar)
+- Ruta del chofer: distingue consulta, sin ruta, acceso denegado, error del servidor, error de conexión y sin conexión, con «Volver a consultar».
+- Jornada del chofer recordada por usuario en el dispositivo (el ingreso sigue siendo obligatorio), con «Ir a hoy» y aviso de registros sin enviar de otra jornada.
+- Aviso de registros sin enviar, rechazados o enviados.
+- Módulos de ticket: se releen al cambiar de vista o cerrar listas, al volver a la ventana y con «Actualizar módulos».
+- **Pruebas:** tipos; `avzEst02`, `rut01DeliveryUi`, `f2DispatchDocs`, `f2Int01Des`; pila local sintética a 375 px sin desborde: sin ruta, registro sin conexión, recarga, reingreso, jornada recuperada, pendiente visible desde otra jornada y enviado. No se repitió la certificación de despacho y reparto. Los módulos de ticket se probaron con un doble, no en la pila.
+- **Paquete:** `F2-LIVE-VERCEL/estab02-b011d1e` (`MANIFEST.sha256` = `c77c7e3a177db4053b583d295e97c4464abf91188bfe02fff203601b5c75d0d3`). El SQL es idéntico al instalado.
+
+### Publicación futura (coordinar con los cambios de Codex; no durante una evaluación)
+Verificar el manifiesto y, desde `estab02-b011d1e/evaluacion`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`. No ejecutado.
+
+### Limitaciones conocidas
+QA sintético; `integrationReady: false`; un dispositivo por ruta; sin correcciones ni anulaciones; una atención por parada; devolución pendiente de recepción en almacén; errores 400 y 409 en consola en investigación (Codex); un pedido del 02/12 quedó «no verificado».
+
+### Recuperación
+- Versión actual → anterior: `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`.
+- Tras una futura publicación, el retorno es a `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H`. El SQL instalado se conserva.
+- Cierre de la evaluación: `f2DesQaSetup.mjs --close` para 03/12 y 02/12 juntos, más `AVELIZA_PRIVATE/entrega05/roberto-supervisor-20261203.revoke.sql`.
+
+### Estado del repositorio
+- GitHub: `claude/avz-rut-02-integrado-20261222` hasta `78d8c65`; etiqueta `avz-entrega-05-publicado` en `766ee8c`; trabajo vigente en `claude/avz-est-02-20261223`. Sin fusión a `main`.
+- Los commits locales `fdbc997`–`26303cf` no se subieron porque incluyen números de pedido; su contenido, sin ellos, está en `0f3bb5a`.
+
 ## 22/12/2026 — AVZ-ENTREGA-05: jornada 03/12 habilitada para Roberto
 
 - **Aplicado:** 10 pedidos en solo lectura para Roberto y la cuenta de evaluación; Roberto operador/pesador (titular de la sesión) y supervisor; cuenta de evaluación supervisor; salida autorizable por Roberto; «Sheldon chofer», `QA-T2-E3`, `bambues-M2`, recepción sintética `QA-DEMO-E4` (200 jabas). Vence 25/12 16:00 (Lima). Sin asignaciones ni pesadas. Elevación temporal restaurada.

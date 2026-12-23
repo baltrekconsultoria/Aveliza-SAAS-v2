@@ -43,6 +43,7 @@ try{
  await save();assert.match(document.querySelector('[data-f2-error]').textContent,/deben sumar 12 jabas rechazadas \(suman 11\)/);
  await setInput('Cantidad del motivo · '+C3+' (2)','5');
  await save();assert.match(text(),/Guardado en el dispositivo sin conexión; quedó pendiente de sincronizar/);
+ assert.equal(document.querySelector('[data-f2-queue]').getAttribute('data-f2-queue'),'pending','lo guardado sin enviar se anuncia');assert.match(document.querySelector('[data-f2-queue]').textContent,/sin enviar\. Se enviarán al recuperar la conexión/);
  const shown=id=>document.querySelector('[data-f2-summary="'+id+'"]').textContent;
  assert.match(shown('qa-sales-line-t2-002'),/Programado24Cargado24Presentado24Aceptado24Rechazado0No presentado0En el camión0/);
  assert.match(shown('qa-sales-line-t2-003'),/Presentado12Aceptado0Rechazado12No presentado0En el camión12Aún asignado0Devoluciones recolocables12Sin asignar0/);

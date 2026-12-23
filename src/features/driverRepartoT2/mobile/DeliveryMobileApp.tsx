@@ -31,7 +31,7 @@ function Thumbs({store,op}:{store:MobileStore;op:StoredOperation}){
 
 /** Ruta conectada: cierre real y aviso tras sincronizar. Sin esto la pantalla es la demostración local. */
 export interface RouteServer{closed:boolean;settle:(store:MobileStore)=>Promise<void>;synced:()=>void|Promise<void>}
-export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline,now,projection:given,server}:{owner:Owner;openStore:(ownerId:string)=>Promise<MobileStore>;transport:SyncTransport;online?:boolean;now?:()=>Date;projection?:DriverRepartoT2QaProjection;server?:RouteServer}){
+export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline,now,projection:given,server,onQueue}:{onQueue?:(pending:number,rejected:number)=>void;owner:Owner;openStore:(ownerId:string)=>Promise<MobileStore>;transport:SyncTransport;online?:boolean;now?:()=>Date;projection?:DriverRepartoT2QaProjection;server?:RouteServer}){
  const projection=useMemo(()=>given??projectionFor(owner),[owner,given]),stops=useMemo(()=>driverRepartoT2QaStopDetails(projection),[projection]);
  const [store,setStore]=useState<MobileStore|null>(null),[ops,setOps]=useState<StoredOperation[]>([]),[screen,setScreen]=useState<'route'|'stop'|'ops'|'close'>('route'),[stopId,setStopId]=useState(''),[notice,setNotice]=useState(''),[syncing,setSyncing]=useState(false);
  const [browserOnline,setBrowserOnline]=useState(typeof navigator==='undefined'?true:navigator.onLine),online=forcedOnline??browserOnline;
@@ -62,6 +62,8 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
 
  const pending=pendingCount(ops)+route.unattended.filter(u=>u.state==='pending').length+(route.finish?.state==='pending'?1:0),rejected=ops.filter(o=>o.state==='rejected').length;
  const detail=stops.find(s=>s.stop.id===stopId)??null;
+ // Solo con el almacén abierto: antes de leerlo, cero no significa que no haya nada pendiente.
+ useEffect(()=>{if(store)onQueue?.(pending,rejected);},[store,pending,rejected,onQueue]);
  const statusOf=(id:string)=>{
   const own=ops.filter(o=>o.state!=='rejected'&&o.event.stopId===id),delivered=own.filter(o=>o.event.kind==='DELIVERY'),mark=unattendedOf(route,id);
   // La atención posterior resuelve la parada; la visita fallida queda como antecedente.
@@ -80,6 +82,7 @@ export function DeliveryMobileApp({owner,openStore,transport,online:forcedOnline
    <div className="mt-2 flex items-center gap-2"><button type="button" data-f2-sync className={btn+' flex-1'} disabled={!store||syncing||!online||pending===0} onClick={()=>store&&void runSync(store)}>{syncing?'Sincronizando…':'Sincronizar ('+pending+')'}</button>
     <span data-f2-pending-count className="text-sm">{pending} pendiente(s){rejected>0&&<b className="text-red-800"> · {rejected} rechazada(s)</b>}</span></div>
    <nav aria-label="Secciones" className="mt-2 grid grid-cols-3 gap-2"><button type="button" aria-pressed={screen==='route'||screen==='stop'} className={btn} onClick={()=>setScreen('route')}>Ruta</button><button type="button" aria-pressed={screen==='ops'} className={btn+' px-1'} onClick={()=>setScreen('ops')}>Operaciones ({ops.length})</button><button type="button" aria-pressed={screen==='close'} className={btn} onClick={()=>setScreen('close')}>Cierre</button></nav>
+   {store&&(pending>0||rejected>0||ops.length>0||route.unattended.length>0||!!route.finish)&&<p role="status" data-f2-queue={pending>0?'pending':rejected>0?'rejected':'sent'} className={'mt-2 rounded border p-2 text-sm font-semibold '+(pending>0?'border-amber-500 bg-amber-50 text-amber-950':rejected>0?'border-red-700 bg-red-50 text-red-900':'border-emerald-700 bg-emerald-50 text-emerald-950')}>{pending>0?pending+' registro(s) solo en este dispositivo, sin enviar. '+(syncing?'Enviando…':online?'Pulse «Sincronizar» para enviarlos.':'Se enviarán al recuperar la conexión.'):rejected>0?rejected+' registro(s) rechazado(s) por el servidor: revise «Operaciones».':'Todo lo registrado en este dispositivo está enviado.'}</p>}
   </header>
   {notice&&<p role="status" data-f2-notice className="m-3 rounded border border-slate-400 bg-white p-2 text-sm">{notice}</p>}
   {!store&&<p role="status" className="m-3 text-sm">Abriendo el almacén local…</p>}

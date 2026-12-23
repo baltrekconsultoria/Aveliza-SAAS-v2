@@ -2,13 +2,16 @@
  * AVZ-INT-03 · módulos de despacho autorizados para el usuario, la sede y la jornada (`f2_eval_ticket_modules`, DES-02A.5).
  * Solo se ofrecen los que devuelve el servidor. Sin respuesta o con lista vacía no se puede emitir: no hay valores de respaldo.
  */
-import {useEffect,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {desRejection} from './desContract';
 
 export type TicketModules={modules:readonly string[];status:string};
 const NONE:readonly string[]=[];
-export function useTicketModules(day:string,enabled:boolean):TicketModules{
+/** `trigger` cambia cuando conviene releer (vista, listas cerradas); también se relee al volver a la ventana o a pedido. */
+export function useTicketModules(day:string,enabled:boolean,trigger=''):TicketModules&{refresh:()=>void}{
+ const [asked,setAsked]=useState(0),refresh=useCallback(()=>setAsked(n=>n+1),[]);
+ useEffect(()=>{if(!enabled)return;const back=()=>{if(document.visibilityState!=='hidden')refresh();};window.addEventListener('focus',back);document.addEventListener('visibilitychange',back);return()=>{window.removeEventListener('focus',back);document.removeEventListener('visibilitychange',back);};},[enabled,refresh]);
  const [state,setState]=useState<{key:string;modules:readonly string[];status:string}>({key:'',modules:NONE,status:''}),key=enabled&&day?day:'';
  useEffect(()=>{if(!key)return;let live=true;
   void (async()=>{
@@ -21,6 +24,6 @@ export function useTicketModules(day:string,enabled:boolean):TicketModules{
    }catch{if(live)setState({key,modules:NONE,status:'No se pudieron leer los módulos autorizados.'});}
   })();
   return()=>{live=false;};
- },[key]);
- return state.key===key&&key?state:{modules:NONE,status:key?'Consultando módulos autorizados…':''};
+ },[key,trigger,asked]);
+ return state.key===key&&key?{...state,refresh}:{modules:NONE,status:key?'Consultando módulos autorizados…':'',refresh};
 }

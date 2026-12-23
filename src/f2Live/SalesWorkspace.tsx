@@ -274,7 +274,7 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
  // La categoría sale del origen (código original). Placa y chofer solo de los maestros T2: la ruta T1 no los acredita.
  const ticketDetail=(c:EvaluationCapture)=>{const row=supplyRows.find(r=>r.id===origins.find(o=>o.id===c.originId)?.rowId);return row?{category:row.priceCategory}:{};};
  const t2Masters=import.meta.env.VITE_F2_T2_MASTERS==='true',desOn=desActionsEnabled(),{drivers:t2Drivers,error:driversError}=useT2Drivers(operationalDate,desOn);
- const ticketModules=useTicketModules(operationalDate,desOn);
+ const ticketModules=useTicketModules(operationalDate,desOn,view+'|'+lists.length);
  const driverGate:DriverGate|undefined=t2Masters?{drivers:t2Drivers,selected:driverPick,onSelect:(t,id)=>setDriverPick(cur=>({...cur,[t]:id}))}:undefined;
  // Tras el cierre, placa y chofer son los que acreditó el servidor en la asociación.
  const identityOf=(t:string)=>{const a=operations.loadClosures.find(l=>l.trailer===t)?.association;return a?{vehicleId:a.vehicleId,plate:a.plate,driver:a.driverName}:t2Identity(t,truckVehicles,fleet,driverGate);};
@@ -290,7 +290,7 @@ export function SalesWorkspace({actor,role='',view,canPlan,onNavigate,routeRows:
  const coverage=useCoverage({enabled:desOn,actor,site:site.id,day:operationalDate,revision:savedRevision,captures:validCaptures,limit:id=>plans.find(p=>p.id===id)?.crates??0,saved:new Set(savedCaptures),authorized:t=>operations.exitAuthorizations.some(x=>x.trailer===t)});
  // La pantalla anticipa la guarda del servidor: sin cobertura de todas sus pesadas no se emite el ticket definitivo.
  const emitBlocked=(code:string)=>{const ids=new Set(lists.find(l=>l.code===code)?.captureIds),n=coverage.rows.filter(r=>ids.has(r.capture.id)&&r.state!=='cubierta').length;return n?'Falta acreditar la fuente de '+n+' pesada(s) antes de emitir.':null;};
- const serverTickets=desOn?{busy:desBusy,modules:ticketModules.modules,modulesStatus:ticketModules.status,blocked:emitBlocked,onEmit:(list:string,moduleCode:string)=>runDes('f2_eval_emit_ticket',{p_list:list,p_module:moduleCode})}:undefined;
+ const serverTickets=desOn?{busy:desBusy,modules:ticketModules.modules,modulesStatus:ticketModules.status,onRefreshModules:ticketModules.refresh,blocked:emitBlocked,onEmit:(list:string,moduleCode:string)=>runDes('f2_eval_emit_ticket',{p_list:list,p_module:moduleCode})}:undefined;
  const identifierOf=(list:{code:string})=>{const t=operations.issuedTickets.find(x=>x.listCode===list.code);if(!t)return null;const n=t.correlative??t.identifier;/* Seis dígitos: solo presentación documental propuesta. */return {site:t.siteCode,module:t.moduleCode,correlative:/^\d+$/.test(n)?n.padStart(6,'0'):n,full:t.identifier};};
  const excessSources=desOn?async(assignmentId:string):Promise<ExcessSource[]>=>{const reply=await supabase.rpc('f2_eval_excess_sources' as never,{p_day:operationalDate,p_assignment:assignmentId} as never).abortSignal(new AbortController().signal);if(reply.error)throw new Error('No se pudieron consultar las fuentes adicionales'+(reply.error.message?' ['+reply.error.message+']':'')+'.');return Array.isArray(reply.data)?reply.data as ExcessSource[]:[];}:undefined;
  const truckSheet:TruckSheetContext={detail:ticketDetail,slot:c=>{const p=plans.find(x=>x.id===c.assignmentId);return p?{position:plans.filter(x=>x.trailer===p.trailer).indexOf(p)+1,order:p.order.display_label??p.order.id}:null;},vehicle:identityOf};

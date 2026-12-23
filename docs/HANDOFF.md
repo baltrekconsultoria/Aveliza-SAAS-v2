@@ -4,6 +4,16 @@
 
 
 
+## 23/12/2026 — AVZ-FUN-01: pedidos vacíos y puntos de integración
+
+- **Cambio (`d46aaa8`, sin publicar):** en «Pedidos de clientes» se ocultan por defecto los pedidos sin ninguna cantidad (ni preventa) y sin carga asignada; casilla «Mostrar pedidos sin cantidades (N)». Siguen visibles los anulados, los de unidad sin equivalencia, densidad pendiente, cantidad inválida o solo preventa («No asignable», con motivo). «Todas», las zonas y la nota comercial cuentan lo que la lista muestra. La grilla de ventas y los datos comerciales no cambian.
+- **Pruebas:** tipos; `avzFun01`, `f2T2Board`, `f2IntegratedOrders`, `f2WeighingFlow` (ajustada: un pedido sin cantidades ya no aparece), `f2Int01Des`, `f2PhysicalCrate`, `f2T2Masters`, `avzEst02`, `f2AutomaticOrders`, `f2SelectiveOrdersMounted`, `rut01DeliveryUi`. `f2LiveContinuity` falla igual sin este cambio (línea 36).
+
+### Puntos de integración del frontend (no implementados; usar los contratos existentes)
+1. **Cambiar la carga tras confirmar el camión:** el bloqueo en pantalla sale de `confirmedTrucks(history)` (`SalesWorkspace.tsx`, `confirmedMap`) y se aplica en `T2AssignmentBoard` (`locked`, `closedTo`); la confirmación la decide el servidor vía `f2_eval_session_save` y `f2_eval_truck_status`. La pantalla de pesadas no tiene hoy una acción para editar asignaciones de un camión confirmado: necesita contrato del servidor (quién, hasta cuándo, con qué motivo) antes de habilitarla.
+2. **Acreditar disponibilidad desde la aplicación:** `coverage.ts` ya lee `f2_eval_synthetic_bindings` y vincula con `f2_eval_bind_synthetic_source`; `CoveragePanel` lista las fuentes (`f2_eval_excess_sources`). Falta un contrato para **crear** la fuente: hoy solo lo hace `scripts/ops/f2DesQaProvision.mjs` con la contraseña de la base. El punto natural es una acción en `CoveragePanel`.
+3. **Incorporar pedidos comerciales:** `AutomaticVerifiedOrders` y `DayAssignments` consultan `p07-verified-order-read`, que solo entrega los identificadores que autoriza `p07_verified_order_scope_v1` para la jornada. El cambio habitual es de ese alcance en el servidor; la pantalla ya carga todo lo autorizado.
+
 ## 23/12/2026 — AVZ-EST-03: integración de estabilización
 
 - **Integrado:** sobre `claude/avz-est-02-20261223` (`aad9357`) se trasladaron solo los 6 archivos técnicos de `codex/avz-est-01-20261223` (`b5e04dd`) en `4506caf`, idénticos a los de Codex. No se trasladó su historial ni se subió su rama.

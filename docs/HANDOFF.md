@@ -4,6 +4,15 @@
 
 
 
+## 23/12/2026 — AVZ-FUN-03 y FUN-06: instalado y publicado (verificación con usuario pendiente)
+
+- **Autorización:** el responsable autorizó la instalación agrupada («Autorizo todo») y registrar las dos funciones de pesaje.
+- **SQL instalado:** `141000`, `150000`, `160000`, `170000`. Sesiones guardadas y membresías sin cambios; sin acceso anónimo. Contraseña local eliminada.
+- **Funciones desplegadas:** `p07-verified-order-read`, `f2-order-limits`, `f2-delivery-zones-read` y `f2-customer-search` (nueva); las cuatro responden.
+- **Funciones de pesaje:** `juan.mendez+net09` supervisor y Roberto pesador, hasta el 31/12.
+- **Publicado:** paquete `fun0306-66ca09b/integrado`, despliegue `dpl_CkpE4hNFEQsmkmKVggoDo2nqHgFW`. Anterior: `dpl_Fs34YCXUhFg91msi4q7remJs1tTX`.
+- **Sin habilitar:** disponibilidad de FUN-06 (no hay pesadas adicionales hasta declarar una recepción sintética propia).
+
 ## 23/12/2026 — AVZ-FUN-03 y FUN-06: candidato integrado (sin instalar ni publicar)
 
 - **Rama:** `claude/avz-integrado-20261223`; código `66ca09b`, etiqueta `avz-fun-03-06-candidato`. Incluye los checkpoints de Codex (hasta `8a81846`) y la interfaz FUN-06A. Desde hoy la continuidad la lleva Claude.

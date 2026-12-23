@@ -33,7 +33,7 @@ const optional=(check:(v:unknown)=>boolean)=>(v:unknown)=>v===undefined||check(v
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const captures=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>text(x))&&new Set(v).size===v.length;
 const association=(v:unknown)=>obj(v)&&v.version===1&&['driverId','driverName','vehicleId','plate','siteId','siteCode','actorId','associatedAt'].every(k=>text(v[k]))&&typeof v.vehicleId==='string'&&v.vehicleId.startsWith('t2:');
-const lines=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>obj(x)&&text(x.assignmentId)&&text(x.orderId)&&text(x.lineId)&&uint(x.assigned)&&uint(x.loaded)&&typeof x.difference==='number'&&Number.isSafeInteger(x.difference)&&x.difference===x.loaded-x.assigned&&uint(x.pending)&&x.pending===Math.max(0,-x.difference)&&(x.difference===0?x.reason===null:text(x.reason,500)));
+const lines=(v:unknown)=>Array.isArray(v)&&v.length>0&&v.every(x=>obj(x)&&text(x.assignmentId)&&text(x.orderId)&&text(x.lineId)&&uint(x.assigned)&&uint(x.loaded)&&typeof x.difference==='number'&&Number.isSafeInteger(x.difference)&&x.difference===x.loaded-x.assigned&&uint(x.pending)&&x.pending===Math.max(0,-x.difference)&&(x.operationalTarget===undefined?x.targetDifference===undefined:uint(x.operationalTarget)&&x.targetDifference===(x.loaded as number)-(x.operationalTarget as number))&&(x.difference===0&&(x.operationalTarget===undefined||x.targetDifference===0)?x.reason===null:text(x.reason,500)));
 
 type Check=Record<string,(v:unknown)=>boolean>;
 const shapes:Record<keyof OperationRecords,Check>={

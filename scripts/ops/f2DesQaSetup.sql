@@ -10,7 +10,7 @@ declare
  v_day date:=(c->>'day')::date; v_until timestamptz:=(c->>'expiresAt')::timestamptz; v_site uuid:=(c->>'siteId')::uuid;
  ids jsonb:='{}'; k text; v text; n int; u uuid; done jsonb:='[]'; warn jsonb:='[]';
  op uuid; sup uuid; drv uuid; adm uuid; veh uuid; chofer uuid; bucket uuid; r record; prior record; transient boolean:=false;
- v_key text:=c->'receipt'->>'key'; v_product text:=c->'receipt'->>'product'; v_crates int:=(c->'receipt'->>'crates')::int;
+ v_line jsonb; v_key text:=c->'receipt'->>'key'; v_product text:=c->'receipt'->>'product'; v_crates int:=(c->'receipt'->>'crates')::int;
  tables text[]:=array['actor_scope','supervisor_scope','day_members','des_exit_scope','des_ticket_modules'];
 begin
  if mode not in ('apply','close') or v_day is null or v_site is null then raise exception 'QA_SETUP_ARGUMENTS';end if;
@@ -106,6 +106,17 @@ begin
    insert into t2.inventory_arrivals(arrival_ref,bucket_id,lot_ref,created_by) values(v_key||':arrival',bucket,v_key,op);
    insert into t2.inventory_receipts(business_key,arrival_ref,bucket_id,quantity,received_by,request_key) values(v_key,v_key||':arrival',bucket,v_crates,op,md5('des-qa-receipt|'||v_key)::uuid);
    done:=done||jsonb_build_object('item','receipt','status','created','bucketId',bucket,'free',v_crates);
+  end if;
+  -- Explicit, preapproved synthetic receipt-to-order/line/category/origin scope. Never inferred from the order.
+  if c->'receipt' ? 'authorizedLines' then
+   if to_regclass('f2_eval_private.des_qa_receipt_scopes') is null or jsonb_typeof(c->'receipt'->'authorizedLines')<>'array' then raise exception 'QA_SETUP_RECEIPT_SCOPES_REQUIRED';end if;
+   for v_line in select value from jsonb_array_elements(c->'receipt'->'authorizedLines') loop
+    if coalesce(btrim(v_line->>'orderId'),'')='' or coalesce(btrim(v_line->>'lineId'),'')='' or coalesce(btrim(v_line->>'category'),'')='' then raise exception 'QA_SETUP_RECEIPT_SCOPE_INVALID';end if;
+    insert into f2_eval_private.des_qa_receipt_scopes(owner,day,site_id,order_id,line_id,bucket_id,receipt_key,product_ref,category,origin_row_id)
+     values(op,v_day,v_site,v_line->>'orderId',v_line->>'lineId',bucket,v_key,v_product,v_line->>'category',coalesce(v_line->>'originRowId','')) on conflict do nothing;
+    if not exists(select 1 from f2_eval_private.des_qa_receipt_scopes a where a.owner=op and a.day=v_day and a.site_id=v_site and a.order_id=v_line->>'orderId' and a.line_id=v_line->>'lineId' and a.bucket_id=bucket and a.receipt_key=v_key and a.product_ref=v_product and a.category=v_line->>'category' and a.origin_row_id=coalesce(v_line->>'originRowId','') and a.active) then raise exception 'QA_SETUP_RECEIPT_SCOPE_CONFLICT';end if;
+   end loop;
+   done:=done||jsonb_build_object('item','receipt_scopes','status','configured','count',jsonb_array_length(c->'receipt'->'authorizedLines'));
   end if;
  end if;
 

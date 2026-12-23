@@ -423,13 +423,14 @@ async function walkthrough(){
 
 // Removes what the fixture seeds for the day and configures it only with the administrative command, as `postgres`.
 async function configure(context){
- installRut(file=>psql(read(resolve(root,file)),'postgres'));
+ if(!process.argv.includes('--fun04-setup'))installRut(file=>psql(read(resolve(root,file)),'postgres'));
  psql(`delete from f2_eval_private.day_members where day='${day}';delete from f2_eval_private.actor_scope where day='${day}';delete from f2_eval_private.supervisor_scope where day='${day}';
   delete from f2_eval_private.des_ticket_modules;delete from public.f2_vehicle_sites;delete from public.f2_driver_sites;delete from public.f2_vehicles;delete from public.f2_drivers;
   update public.site_users set site_id='${SITE}' where profile_id='${uid(5)}';update public.profiles set role='driver',is_active=false where id='${uid(3)}';
   update public.profiles set role='net09_viewer' where id in ('${uid(2)}','${uid(5)}') and role is null;`);
  const config={...JSON.parse(read('scripts/ops/f2DesQaSetup.example.json')),expiresAt:new Date(Date.now()+12*3600_000).toISOString(),siteId:SITE,
   operator:email(2),supervisor:email(5),admin:uid(1),driverAccount:email(3)};
+ if(process.argv.includes('--fun04-setup'))config.receipt.authorizedLines=[{orderId:'o',lineId:'j',category:'QA-CAT'}];
  const run=(options,user='postgres')=>parseReport(psql(setupScript({config,transientRole:true,...options}),user));
  const state=()=>psql(`select (select count(*) from f2_eval_private.actor_scope)||':'||(select count(*) from public.f2_vehicles)||':'||(select count(*) from t2.inventory_receipts)||':'||(select count(*) from public.f2_rut_driver_links)
   ||':'||(select md5(coalesce(string_agg(m::text,',' order by m.roleid,m.member,m.grantor),'')) from pg_auth_members m);`);
@@ -445,9 +446,11 @@ try{
  console.log('local evaluation stack:',Object.values(images).map(i=>i.split('/').at(-1)).join(' · '));
  await platform();schema();await services();
   const proposal=process.argv.includes('--rut-unattended'),setup=process.argv.includes('--setup'),demo=process.argv.includes('--demo'),delivery=setup||proposal||process.argv.includes('--rut'),context={psql,read,rpc,ok,login,uid,day,step,TRUCK,DRIVER,BUCKET};
-  if(setup||demo)await configure(context);
+  if(process.argv.includes('--fun04-setup')){installRut(file=>psql(read(resolve(root,file)),'postgres'));psql(read('supabase/candidates/20261223100000_f2_fun_qa_accredit.sql'),'postgres');await configure(context);assert.equal(psql("select count(*) from f2_eval_private.des_qa_receipt_scopes where order_id='o' and line_id='j' and category='QA-CAT';"),'1');console.log('FUN04_SETUP_PASS');}
+  else if(process.argv.includes('--fun04')){await(await import('./desStack/fun04.mjs')).fun04({...context,SITE,installRut,root,resolve});}
+  else if(setup||demo)await configure(context);
   if(delivery&&!demo)Object.assign(context,await rutFixture(context));
-  if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET:context.BUCKET,delivery:delivery||demo,receipt:context.receipt});
+  if(process.argv.includes('--fun04')||process.argv.includes('--fun04-setup')){} else if(process.argv.includes('--serve'))await(await import('./desStack/serve.mjs')).serve({psql,sign,authUrl,restUrl,password:userPassword,email,uid,day,SITE,BUCKET:context.BUCKET,delivery:delivery||demo,receipt:context.receipt});
   else if(setup){await rutWalkthrough(context);
    const status=parseReport(psql(statusScript(day),'supabase_admin'));assert.equal(status.routeClosures,1);assert.equal(status.deliveryOperations.DELIVERY,2);step('the read-only status reports the closed route');
    context.run({close:true,apply:true});const token=await login(2);await refused(rpc('f2_eval_session_load',{p_day:day},token));await refused(rpc('f2_rut_route',{p_day:day},await login(3)),'RUT_ROUTE_DENIED');

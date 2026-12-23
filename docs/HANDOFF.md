@@ -12,6 +12,8 @@
 - **Funciones de pesaje:** `juan.mendez+net09` supervisor y Roberto pesador, hasta el 31/12.
 - **Publicado:** paquete `fun0306-66ca09b/integrado`, despliegue `dpl_CkpE4hNFEQsmkmKVggoDo2nqHgFW`. Anterior: `dpl_Fs34YCXUhFg91msi4q7remJs1tTX`.
 - **Verificado con sesión real (solo consulta), 23/12:** jornada 23/12 abierta desde la web; 305 pedidos autorizados, 295 verificados, 10 sin líneas, 0 errores; zonas de despacho agrupan. Búsqueda de clientes responde (200, 12 resultados). Sin disponibilidad, «Guardar pesada» queda deshabilitado. No se guardaron asignaciones ni pesadas.
+- **Disponibilidad FUN-06 (autorizada):** jornada 24/12, sede Bambúes, producto `VIVO`, recepción `QA-DEMO-E3` (155 libres), categoría `QA-CAT`. No incluye `VIVO PELADO`. `QA-DEMO-E4` intacta. La web devuelve y ofrece `VIVO`; aún sin camiones confirmados ni pesada de prueba.
+- **Equipo de trabajo:** el DNS local falló dos veces durante la verificación («Failed to fetch» en la web); con un DNS público los nombres sí resolvían.
 - **Observado:** 64 pedidos sin zona quedan fuera de la sede (regla: no inferir sede); completar la carga tarda unos 4–5 minutos porque cada pedido se verifica por separado.
 - **Sin habilitar:** disponibilidad de FUN-06 (no hay pesadas adicionales hasta declarar una recepción sintética propia).
 

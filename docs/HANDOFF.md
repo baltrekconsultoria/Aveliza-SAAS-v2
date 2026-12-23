@@ -6,13 +6,13 @@
 
 ## 23/12/2026 — AVZ-PES-05: cierre ajustado y autonomía de Pesadas (candidato, sin instalar ni publicar)
 
-- **Candidato:** `pes05-2890c8d` (tag `avz-pes-05-candidato`), huella del manifiesto `4c9b3c3ff254310691ff2db020f68dc5e92cd7b8e913b5e716824fa685027dbb`. Sustituye a PES-04. Guía: `docs/AVZ_PES_05_INSTALL.md`.
+- **Candidato:** `pes05-8ce1ebb` (tag `avz-pes-05-candidato-r2`), huella del manifiesto `c6888c03412a6b4f01457923e272341387b7a61f51f34e95dfc3b1d3683865c4`. Sustituye a PES-04 y a `pes05-2890c8d` (mismo código; la guía de este decía mal cómo se registran los límites). Guía: `docs/AVZ_PES_05_INSTALL.md`.
 - **Cambios:** FUN-04C de Codex (`d5482fa`, solo archivos técnicos). El cierre conserva planificación, carga y diferencias y añade objetivo operativo y diferencia contra objetivo; el motivo se exige por cualquiera de las dos. El validador de la aplicación admite esos cierres. Pesadas muestra ambas diferencias; el chofer ve Programado, Objetivo ajustado (si difiere) y Cargado.
 - **Pruebas (local, sintético):** tipos, pruebas focalizadas (`avzPes05` nueva), `desEvalStack --fun04`, y recorrido en pantalla: dos ajustes, pesada y acreditación, dos tickets, cierre, salida, recarga de la jornada y ruta del chofer.
-- **Preparación QA pendiente:** ninguna relación pedido–línea–categoría–origen está acreditada para la jornada 03/12. No hay límites de línea registrados y las líneas no se han leído: requiere que un usuario autorizado inicie sesión y abra los pedidos. La recepción mantiene 200 jabas.
-- **Condición del script de compatibilidades:** el titular de la jornada debe haber leído los pedidos en los 10 minutos anteriores. Las habilitaciones y concesiones vigentes vencen el 25/12 a las 16:00 (Lima).
+- **Preparación QA pendiente:** pedidos del 03/12 leídos el 23/12 sin guardar nada. Ninguna relación está aprobada. La propuesta por línea está en la carpeta privada del equipo, fuera del repositorio. La recepción está en jabas de un producto sintético, así que toda relación es una correspondencia que se aprueba expresamente; las líneas en unidades no se proponen y las de un pedido sin cantidades no se pueden habilitar. La demanda en jabas supera las 200 de la recepción, que no se incrementa.
+- **Condición del script de compatibilidades:** cada línea necesita un límite registrado en los últimos 10 minutos, y eso ocurre al **guardar una asignación**, no al abrir los pedidos. Orden: asignar y guardar, ejecutar el script, confirmar camiones. Las habilitaciones y concesiones vigentes vencen el 25/12 a las 16:00 (Lima).
 - **Límite de recuperación:** `fun01` no puede recuperar una jornada con un cierre igual al plan pero distinto del objetivo ajustado.
-- **Siguiente acción:** leer los pedidos del 03/12, proponer las relaciones para aprobación técnica agrupada y, con autorización, instalar y publicar.
+- **Siguiente acción:** aprobación técnica agrupada de las relaciones propuestas y, con autorización, instalar y publicar.
 - **No incluido:** interfaz de pedidos adicionales y backend comercial (Codex).
 
 ## 23/12/2026 — AVZ-PES-04: integración operativa de Pesadas (candidato único, sin instalar ni publicar)

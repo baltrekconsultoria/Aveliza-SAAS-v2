@@ -30,6 +30,8 @@ function installChain(name,order,apply){
 }
 export const installRut=apply=>installChain('RUT',RUT_ORDER,apply);
 export const installFun=apply=>installChain('FUN',FUN_ORDER,apply);
+export const FUN04D_ORDER=['20261223140000'];
+export const installFun04d=apply=>installChain('FUN04D',FUN04D_ORDER,apply);
 export function desCandidate(version,rollback=false){
  const found=readdirSync(dir).filter(n=>n.startsWith(version+'_')&&!n.includes('.verify')&&n.endsWith('.rollback.sql')===rollback);
  if(found.length!==1)throw new Error(`Candidate ${version}${rollback?' rollback':''}: ${found.length} files.`);
@@ -54,7 +56,7 @@ export function installDes(apply){
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const args=process.argv.slice(2),host=args[args.indexOf('--host')+1];
- const [name,order,install]=args.includes('--fun')?['FUN',FUN_ORDER,installFun]:args.includes('--rut')?['RUT',RUT_ORDER,installRut]:['DES',DES_ORDER,installDes];
+ const [name,order,install]=args.includes('--fun04d')?['FUN04D',FUN04D_ORDER,installFun04d]:args.includes('--fun')?['FUN',FUN_ORDER,installFun]:args.includes('--rut')?['RUT',RUT_ORDER,installRut]:['DES',DES_ORDER,installDes];
  if(!args.includes('--apply')){console.log(order.map(v=>desCandidate(v)).join('\n'));console.log('Dry run: nothing was applied.');}
  else{
   if(!args.includes('--host')||!process.env.PGHOST||host!==process.env.PGHOST)throw new Error('Refused: --host must repeat PGHOST.');

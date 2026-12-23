@@ -33,3 +33,5 @@
 | Data y funcional | Fuente y contrato comercial de SharePoint para la integración operativa, incluidos mapeo, cantidades y elegibilidad. |
 
 Registra cambios futuros con fecha, alcance, rol que confirma, evidencia saneada y documento que la decisión actualiza. Conserva las aprobaciones técnicas y de ejecución en su propio contexto.
+
+- 23/12, AVZ-FUN-04D: aprobadas doce relaciones de pollo como correspondencias sintéticas de la jornada 03/12 contra `QA-DEMO-E4`. No constituyen homologación comercial; no incluyen gallina ni líneas sin cantidades.

@@ -4,6 +4,14 @@
 
 
 
+## 23/12/2026 — AVZ-FUN-04D: relaciones QA sin plazo de diez minutos (candidato, sin instalar)
+
+- **Aprobación:** doce relaciones sintéticas de pollo para la jornada 03/12 y `QA-DEMO-E4`; no es homologación comercial. Sin gallina ni líneas sin cantidades. Las 200 jabas no cambian. El archivo aprobado es privado (fuera del repositorio) y sus 12 líneas coinciden con la lectura del servidor.
+- **Candidato:** rama `claude/avz-fun-04d-20261223`; SQL `20261223140000`, script `f2FunQaApprovals.sql`, aviso previo en Pesadas. Se activa dentro de `f2_eval_record_order_limits`; sin disparador nuevo. Guía: `docs/AVZ_FUN_04D_INSTALL.md`.
+- **Pruebas:** base local `--fun04d` PASS (preparación, guardado, activación, confirmación, acreditación, ticket, cambios de línea, revocación, falta de aprobación, saldo insuficiente, vigencia, reversión y reinstalación); recorrido en la aplicación local hasta ticket emitido sin comandos administrativos; `avzFun04d` y `tsc` PASS. En el servidor de evaluación solo se comprobó, con lectura, que los puntos de enganche existen.
+- **No instalado ni publicado.** No se tocaron operaciones del 03/12.
+- **Siguiente acción:** autorización y conexión administrativa para instalar el SQL y registrar las aprobaciones. El SQL basta con la aplicación publicada; publicar añade el aviso.
+
 ## 23/12/2026 — AVZ-PES-05: activado y publicado
 
 - **Publicado:** `pes05-8ce1ebb` en avelizafase2, despliegue `dpl_ESaYLGHx183nFAXmEa6mMsLy7sv2` (12:21 Lima). Anterior: `dpl_D8SP8XtPe2HtEvKov8hbRGUf15CF` (FUN-01). Los 8 archivos servidos coinciden con el manifiesto; la pantalla de acceso carga sin errores. No se hizo un recorrido con sesión en la versión publicada.

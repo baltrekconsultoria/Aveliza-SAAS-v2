@@ -47,7 +47,7 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
     if(name==='f2-order-limits'){
      const found=orders.filter(o=>(body.header_ids??[]).includes(o.id));
      const saved=await fetch(restUrl+'/rpc/f2_eval_record_order_limits',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+service},
-      body:JSON.stringify({p_actor:user.id,p_day:body.delivery_date,p_orders:found.map(o=>o.id),p_lines:found.flatMap(o=>o.lines.map(l=>({orderId:o.id,lineId:l.id,unit:l.unit,quantity:l.quantity,male:l.male_quantity,female:l.female_quantity,product:l.product_name,bird:l.bird_type,supplier:l.supplier_name})))})});
+      body:JSON.stringify({p_actor:user.id,p_day:body.delivery_date,p_orders:found.map(o=>o.id),p_lines:found.flatMap(o=>o.lines.map(l=>({orderId:o.id,lineId:l.id,unit:l.unit,quantity:l.quantity,male:l.male_quantity,female:l.female_quantity,product:l.product_name,birdType:l.bird_type,supplier:l.supplier_name})))})});
      return saved.ok?reply(200,{recorded:found.map(o=>o.id),failed:[]}):reply(502,{code:'record_failed'});
     }
     return reply(404,{code:'not_available_in_local_qa'});

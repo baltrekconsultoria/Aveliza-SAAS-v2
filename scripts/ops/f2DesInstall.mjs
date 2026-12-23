@@ -1,7 +1,7 @@
 // AVZ-INT-04B: applies the DES candidates and never leaves the temporary install window behind.
 // On a failure it rolls back, in reverse order, what this run applied and then closes the window.
 // Connection through the usual PG* variables (role `postgres`); this script reads no password.
-// Dry run: node scripts/ops/f2DesInstall.mjs            (add --rut for the delivery chain)
+// Dry run: node scripts/ops/f2DesInstall.mjs            (add --rut for the delivery chain, --fun for accreditation and adjustments)
 // The destination already has 20261222236000: the DES chain uses 20261222236100, which leaves session_save alone.
 // Apply (requires prior authorization): node scripts/ops/f2DesInstall.mjs --apply --host <value of PGHOST>
 import {spawnSync} from 'node:child_process';
@@ -14,16 +14,21 @@ export const DES_ORDER=['20261219000000','20261219100000','20261221100000','2026
 /** Delivery chain (AVZ-ENTREGA-02). Needs the DES chain installed. */
 export const RUT_ORDER=['20261223000000','20261223010000','20261223020000','20261223030000','20261223040000','20261223050000','20261223060000','20261223070000','20261223080000','20261223090000'];
 const dir=resolve(import.meta.dirname,'../../supabase/candidates');
-export function installRut(apply){
+/** AVZ-FUN-04/04B/02: accreditation, excess preparation and operational targets. Needs the delivery chain installed.
+ * Additive only. The adjustments rollback refuses once adjustments have been recorded. */
+export const FUN_ORDER=['20261223100000','20261223110000','20261223120000'];
+function installChain(name,order,apply){
  const applied=[];
- try{for(const version of RUT_ORDER){apply(desCandidate(version));applied.push(version);}}
+ try{for(const version of order){apply(desCandidate(version));applied.push(version);}}
  catch(cause){
-  const failed=RUT_ORDER[applied.length];let left=' Everything applied by this run was rolled back.';
+  const failed=order[applied.length];let left=' Everything applied by this run was rolled back.';
   for(const version of [...applied].reverse()){try{apply(desCandidate(version,true));}catch{left=` Rollback incomplete at: ${version}.`;break;}}
-  throw new Error(`RUT_INSTALL_FAILED at ${failed}.${left}\n${cause.message}`,{cause});
+  throw new Error(`${name}_INSTALL_FAILED at ${failed}.${left}\n${cause.message}`,{cause});
  }
  return applied;
 }
+export const installRut=apply=>installChain('RUT',RUT_ORDER,apply);
+export const installFun=apply=>installChain('FUN',FUN_ORDER,apply);
 export function desCandidate(version,rollback=false){
  const found=readdirSync(dir).filter(n=>n.startsWith(version+'_')&&!n.includes('.verify')&&n.endsWith('.rollback.sql')===rollback);
  if(found.length!==1)throw new Error(`Candidate ${version}${rollback?' rollback':''}: ${found.length} files.`);
@@ -47,7 +52,8 @@ export function installDes(apply){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const args=process.argv.slice(2),host=args[args.indexOf('--host')+1],rut=args.includes('--rut'),order=rut?RUT_ORDER:DES_ORDER,install=rut?installRut:installDes;
+ const args=process.argv.slice(2),host=args[args.indexOf('--host')+1];
+ const [name,order,install]=args.includes('--fun')?['FUN',FUN_ORDER,installFun]:args.includes('--rut')?['RUT',RUT_ORDER,installRut]:['DES',DES_ORDER,installDes];
  if(!args.includes('--apply')){console.log(order.map(v=>desCandidate(v)).join('\n'));console.log('Dry run: nothing was applied.');}
  else{
   if(!args.includes('--host')||!process.env.PGHOST||host!==process.env.PGHOST)throw new Error('Refused: --host must repeat PGHOST.');
@@ -57,6 +63,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    if(r.status!==0)throw new Error((r.stderr||r.stdout||String(r.error)).slice(-800));
    console.log('applied',file.replaceAll('\\','/').split('/').at(-1));
   });
-  console.log(rut?'RUT_INSTALL_DONE':'DES_INSTALL_DONE');
+  console.log(name+'_INSTALL_DONE');
  }
 }

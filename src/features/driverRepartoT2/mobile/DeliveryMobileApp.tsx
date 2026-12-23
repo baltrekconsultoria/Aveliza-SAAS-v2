@@ -126,7 +126,7 @@ function CorrectionRequest({onSend}:{onSend:(text:string)=>Promise<string>}){
 /** Cantidades de un producto, cada una por separado. «No presentado» solo se conoce tras la atención. */
 function Quantities({s}:{s:ReturnType<typeof lineSummary>}){
  const item=(label:string,value:number|string,strong=false)=><div className="flex justify-between gap-1 border-b border-slate-200"><dt>{label}</dt><dd className={strong?'font-bold':''}>{value}</dd></div>;
- return <><dl className="grid grid-cols-2 gap-x-3">{item('Programado',s.programmed)}{s.adjusted!==undefined&&item('Objetivo ajustado',s.adjusted??'No disponible')}{item('Cargado',s.loaded)}{item('Presentado',s.presented)}{item('Aceptado',s.accepted)}{item('Rechazado',s.rejected)}{item('No presentado',s.attended?s.notPresented:'—')}</dl>
+ return <><dl className="grid grid-cols-2 gap-x-3">{item('Programado',s.programmed)}{s.adjusted===null&&item('Objetivo operativo','No disponible')}{typeof s.adjusted==='number'&&s.adjusted!==s.programmed&&item('Objetivo ajustado',s.adjusted)}{item('Cargado',s.loaded)}{item('Presentado',s.presented)}{item('Aceptado',s.accepted)}{item('Rechazado',s.rejected)}{item('No presentado',s.attended?s.notPresented:'—')}</dl>
   <dl className="mt-1 grid grid-cols-2 gap-x-3 rounded bg-slate-100 px-1">{item('En el camión',s.onTruck,true)}{item('Aún asignado',s.assigned)}{item('Devoluciones recolocables',s.returns)}{item('Sin asignar',s.unassigned)}{s.returnedLater>0&&item('Devuelto después',s.returnedLater)}{s.relocated>0&&item('Recolocado',s.relocated)}</dl></>;
 }
 

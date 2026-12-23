@@ -4,7 +4,16 @@
 
 
 
-## 23/12/2026 — AVZ-PES-05: cierre ajustado y autonomía de Pesadas (candidato, sin instalar ni publicar)
+## 23/12/2026 — AVZ-PES-05: activado y publicado
+
+- **Publicado:** `pes05-8ce1ebb` en avelizafase2, despliegue `dpl_ESaYLGHx183nFAXmEa6mMsLy7sv2` (12:21 Lima). Anterior: `dpl_D8SP8XtPe2HtEvKov8hbRGUf15CF` (FUN-01). Los 8 archivos servidos coinciden con el manifiesto; la pantalla de acceso carga sin errores. No se hizo un recorrido con sesión en la versión publicada.
+- **SQL instalado** en el proyecto de evaluación, en orden: `20261223100000`, `110000`, `120000`, `130000`. DES y reparto no se reinstalaron. Las cuatro funciones nuevas solo las ejecuta `authenticated`; las tres tablas nuevas tienen RLS y ningún acceso desde la API; la membresía de `f2_eval_executor` no cambió. Sesiones, historial e inventario quedaron idénticos. Sin guardados de usuarios en las dos horas y media previas.
+- **Relaciones aplicadas: ninguna.** El ensayo pasó titular, sede y recepción y se detuvo por falta de aprobación; recepción intacta (200 jabas, 0 reservadas).
+- **Vigencia:** habilitaciones y concesiones del 03/12 hasta el 25/12 a las 16:00 (Lima).
+- **Conexión administrativa:** cerrada; archivo de contraseña eliminado.
+- **Antes del recorrido:** sin relaciones aplicadas no se puede acreditar y el servidor no emite tickets. Orden: aprobar el detalle privado, abrir la conexión, el titular asigna solo líneas acreditables y guarda sin confirmar, ejecutar el script en 10 minutos, confirmar camiones. No pesar líneas sin acreditación (bloquean el ticket del cliente). Como la demanda supera la recepción, bajar el objetivo con un ajuste antes de pesar lo que no tenga cobertura.
+
+## 23/12/2026 — AVZ-PES-05: cierre ajustado y autonomía de Pesadas (preparación)
 
 - **Candidato:** `pes05-8ce1ebb` (tag `avz-pes-05-candidato-r2`), huella del manifiesto `c6888c03412a6b4f01457923e272341387b7a61f51f34e95dfc3b1d3683865c4`. Sustituye a PES-04 y a `pes05-2890c8d` (mismo código; la guía de este decía mal cómo se registran los límites). Guía: `docs/AVZ_PES_05_INSTALL.md`.
 - **Cambios:** FUN-04C de Codex (`d5482fa`, solo archivos técnicos). El cierre conserva planificación, carga y diferencias y añade objetivo operativo y diferencia contra objetivo; el motivo se exige por cualquiera de las dos. El validador de la aplicación admite esos cierres. Pesadas muestra ambas diferencias; el chofer ve Programado, Objetivo ajustado (si difiere) y Cargado.
@@ -16,7 +25,7 @@
 - **Comprobaciones previas:** huellas correctas, puntos de modificación del cierre presentes en el servidor, sin objetos FUN instalados, sin guardados en la última hora al momento de revisar.
 - **Recuperación compatible:** `recuperacion-pes05-eee19c1` (tag `avz-pes-05-recuperacion`), probada en local: recupera una jornada ajustada, cierra, autoriza la salida y vuelve a recuperar. No acredita ni ajusta.
 - **Autonomía:** queda un paso administrativo (script de compatibilidades tras guardar el titular). Cambio mínimo propuesto, sin implementar, en `docs/AVZ_PES_05_INSTALL.md`.
-- **Siguiente acción:** abrir la conexión administrativa (contraseña) para instalar y publicar.
+- **Siguiente acción:** ver la sección de activación.
 - **No incluido:** interfaz de pedidos adicionales y backend comercial (Codex).
 
 ## 23/12/2026 — AVZ-PES-04: integración operativa de Pesadas (candidato único, sin instalar ni publicar)

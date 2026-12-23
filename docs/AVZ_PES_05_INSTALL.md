@@ -1,7 +1,7 @@
 # AVZ-PES-05 · instalación, preparación y recuperación
 
-Paquete único con FUN-01, PES-03, FUN-04, FUN-04B, FUN-02 y FUN-04C (cierre ajustado). **Nada está instalado ni
-publicado.** Cada paso requiere la autorización que corresponda a la evaluación compartida. Sustituye a PES-04.
+Paquete único con FUN-01, PES-03, FUN-04, FUN-04B, FUN-02 y FUN-04C (cierre ajustado). Sustituye a PES-04.
+**SQL instalado y aplicación publicada el 23/12; las compatibilidades QA (paso 3) siguen sin aplicar.**
 
 ## Contenido
 
@@ -140,6 +140,10 @@ npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects
   - `100000`: compatibilidades registradas (`FUN04_QA_SCOPES_EXIST`).
 
 ## Límites que conviene conocer antes de operar
+
+- **Sin compatibilidades aplicadas no hay tickets:** el servidor no emite el ticket si una pesada no está acreditada.
+  Una sola pesada sin acreditar bloquea el ticket de su cliente y, con él, el cierre. No pesar líneas no acreditables;
+  si la carga supera la recepción, bajar el objetivo con un ajuste.
 
 1. El exceso se mide contra la planificación original, aunque se haya subido el objetivo: esas jabas piden fuente
    acreditada y motivo.

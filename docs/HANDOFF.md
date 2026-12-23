@@ -4,6 +4,14 @@
 
 
 
+## 23/12/2026 — AVZ-FUN-06A: interfaz de pedido adicional (preparada, sin publicar)
+
+- **Rama:** `claude/avz-fun-06a-20261223`, sobre `c499083`. Detalle: `docs/AVZ_FUN_06A_PEDIDO_ADICIONAL.md`.
+- **Hecho:** botón y panel en Pesadas tras `VITE_F2_ADDITIONAL_ORDER`; borrador en pantalla con cliente, camión confirmado y abierto, pesadas y cantidades. Sin persistencia, SQL, RPC ni identificadores nuevos.
+- **Pruebas:** `avzFun06a`, `avzFun04d` y `tsc` PASS; recorrido local (dos pesadas, resumen, quitar, descartar; listas comerciales sin cambios). Compilación con las opciones de publicación: el panel no se incluye; queda el texto del botón, que no se dibuja.
+- **No tocado:** publicación vigente (FUN-04D), SQL remoto y jornada 03/12.
+- **Pendiente del contrato (Codex):** registro, maestro de clientes completo, disponibilidad, ticket, vínculo con la carga y recuperación. Puntos de la caída automática anotados en el documento.
+
 ## 23/12/2026 — AVZ-FUN-04D: instalado y publicado
 
 - **Autorización:** activación agrupada del responsable (instalar, registrar doce relaciones, publicar y verificar). Código `0ed0b9d`, etiqueta `avz-fun-04d-candidato`, paquete `fun04d-0ed0b9d`.

@@ -23,12 +23,14 @@ type Props={day:string;plans:readonly BoardPlan[];captures:readonly EvaluationCa
  readings:readonly ScaleReading[];simulatorOn:boolean;onToggleSimulator:()=>void;excessSources?:(assignmentId:string)=>Promise<ExcessSource[]>;onCapture:(planId:string,reading:ScaleReading,crates:number,tare:number,extra:BoardExtra)=>string|null;
  canAnnul:boolean;onAnnul:(captureId:string,reason:string)=>void;onCloseList:(list:DispatchList)=>void;supply:readonly PurchaseRow[];adjustments:readonly LoadAdjustment[];
  origins:readonly {id:string;label:string;rowId:string}[];originId:string;onOrigin:(id:string)=>void;selectedPlan:string|null;onSelectPlan:(id:string)=>void;onExit:()=>void;ranges:WeightRanges;
- adjust?:AdjustControl;coverage?:LoadCoverage;prepare?:(assignmentId:string,originId:string|null,receipt:string|null)=>Promise<PrepareReply>};
+ adjust?:AdjustControl;coverage?:LoadCoverage;prepare?:(assignmentId:string,originId:string|null,receipt:string|null)=>Promise<PrepareReply>;
+ /** AVZ-FUN-06A: abre el pedido adicional; ausente mientras la función no esté habilitada. */
+ onAdditionalOrder?:()=>void};
 
 const SLOTS=7;
 const keys=[1,2,3,4,5,6,7,0,10,11,12] as const;
-const crateButtons=['M','JC','JR','C','JA','CI','JM'] as const;
-const birds=['M7','M8','M6','H9','H8','H6','R10','D6','H10'] as const;
+export const crateButtons=['M','JC','JR','C','JA','CI','JM'] as const;
+export const birds=['M7','M8','M6','H9','H8','H6','R10','D6','H10'] as const;
 /** Ave y densidad que se precargan: solo con densidad conocida y la línea entera de un solo sexo o de un solo tipo de gallina. */
 export function presetBird(plan:BoardPlan|undefined):string{
  if(!plan?.perCrate)return '';
@@ -151,6 +153,7 @@ export function WeighingBoard(p:Props){
     </div>;})}
    <div className="flex w-28 shrink-0 flex-col gap-2 bg-white p-1">
     <button type="button" className={small+' min-h-12'} onClick={()=>setPanel(panel==='clients'?'':'clients')}>CLIENTES</button>
+    {p.onAdditionalOrder&&<button type="button" className="min-h-12 rounded bg-violet-700 px-1 text-xs font-bold text-white" onClick={p.onAdditionalOrder}>PEDIDO ADICIONAL</button>}
     <button type="button" className="min-h-12 rounded bg-sky-800 text-xs font-bold text-white" onClick={close}>GRABAR REGISTRO</button>
     <button type="button" className={small+' min-h-12'} onClick={()=>setPanel(panel==='records'?'':'records')}>Consulta Registros</button>
     <button type="button" className="min-h-12 rounded bg-red-600 text-xs font-bold text-white disabled:opacity-40" disabled={!p.canAnnul||!row||p.annulled.has(row)||p.listed.has(row)} onClick={()=>{setAnnulling(true);setReason('');}}>QUITAR PESADA</button>

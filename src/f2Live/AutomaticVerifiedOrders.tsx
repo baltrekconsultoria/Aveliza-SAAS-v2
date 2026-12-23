@@ -10,7 +10,7 @@ import {createSiteOrderPort,type SiteDayDiagnostic} from './siteOrderPort';
 
 type Progress={phase:'idle'|'loading'|'done'|'cancelled'|'denied'|'error';total:number;checked:number;verified:number;rejected:number;errors:number;coverage:string;pending:number;retries:number;waitUntil:number|null};
 // Se cargan todos los pedidos autorizados de la jornada; el listado admite como máximo 1000.
-const ALL_AUTHORIZED=1000,PARALLEL_DETAILS=6;
+const ALL_AUTHORIZED=1000,PARALLEL_DETAILS=10;
 const unverifiedReason:Record<string,string>={
  invalid_header_field:'datos de cabecera no válidos',blank_header_title:'referencia de cabecera vacía',duplicate_header_title:'referencia de cabecera duplicada',
  unverified_header_title:'no se acreditó una cabecera única',unaccredited_detail_association:'asociación de líneas no acreditada',partial_detail_page:'lectura de líneas incompleta',

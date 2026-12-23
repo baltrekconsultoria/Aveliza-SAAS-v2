@@ -7,6 +7,8 @@
 ## 23/12/2026 — AVZ-FUN-01: pedidos vacíos y puntos de integración
 
 - **Cambio (`d46aaa8`, sin publicar):** en «Pedidos de clientes» se ocultan por defecto los pedidos sin ninguna cantidad (ni preventa) y sin carga asignada; casilla «Mostrar pedidos sin cantidades (N)». Siguen visibles los anulados, los de unidad sin equivalencia, densidad pendiente, cantidad inválida o solo preventa («No asignable», con motivo). «Todas», las zonas y la nota comercial cuentan lo que la lista muestra. La grilla de ventas y los datos comerciales no cambian.
+- **Candidato:** `F2-LIVE-VERCEL/fun01-3c76cf6` (incluye EST-03; etiqueta `avz-fun-01-candidato`), `MANIFEST.sha256` = `dac4df4f209ff3d9338945f874cc21ad8a437798d0c56e9285eac4560aceed93`. SQL idéntico.
+- **Publicación de `estab03-06a5dc9`:** autorizada el 23/12 con la condición de que Roberto no esté registrando. **Pendiente**: los registros del servidor mostraban actividad hasta las 10:03 (Lima). Recuperación: `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` (`766ee8c`).
 - **Pruebas:** tipos; `avzFun01`, `f2T2Board`, `f2IntegratedOrders`, `f2WeighingFlow` (ajustada: un pedido sin cantidades ya no aparece), `f2Int01Des`, `f2PhysicalCrate`, `f2T2Masters`, `avzEst02`, `f2AutomaticOrders`, `f2SelectiveOrdersMounted`, `rut01DeliveryUi`. `f2LiveContinuity` falla igual sin este cambio (línea 36).
 
 ### Puntos de integración del frontend (no implementados; usar los contratos existentes)

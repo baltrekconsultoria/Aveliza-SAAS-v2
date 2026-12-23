@@ -6,6 +6,18 @@
 .warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) .f2-live-sales-workspace > [data-f2-session-banner],
 .warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] { padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
 
+/* AVZ-PES-03 · Pesadas: el encabezado y los avisos ceden altura; los avisos siguen visibles y legibles. */
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main { padding: .25rem .5rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main > header { display: none; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main > nav { padding: .25rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-content { margin-top: .25rem; padding: .25rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-sales-workspace > [data-f2-session-banner],
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] { padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
+
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Persistencia de evaluación"] { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .5rem; padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Persistencia de evaluación"] > * { margin: 0; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Historial de programación en sesión"] { padding: 0 .5rem; font-size: .6875rem; margin-top: .125rem; }
+
 /* Tablero T2: cuatro columnas con desplazamiento propio. */
 .f2-t2-columns { display: grid; gap: .375rem; grid-template-columns: minmax(0,1fr); }
 @media (min-width: 1000px) {

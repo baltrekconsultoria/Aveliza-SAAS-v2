@@ -14,6 +14,12 @@ export type CoverageRow={capture:CoverageCapture;ordinary:number;excess:number;s
 type Binding={captureId:string;ordinaryQuantity:number|null;ordinarySourceId:string|null;excessQuantity:number|null;excessSourceId:string|null;status:'pending'|'covered'|'consumed'};
 type Read={scope:string;by:Record<string,Binding>|null;error:string};
 const none:Read={scope:'',by:null,error:''};
+/** AVZ-FUN-04 · recepciones habilitadas para acreditar una pesada. Sin recepción la función solo consulta; con ella acredita y reserva. */
+export type ReceiptOption={receipt:string;product:string;category:string};
+export type AccreditReply={options:ReceiptOption[];message:string;missing:boolean};
+const notInstalled=(error:{code?:string;message?:string})=>error.code==='PGRST202'||/could not find the function/i.test(error.message??'');
+const denial:Record<string,string>={FUN04_CAPTURE_INVALID:'La pesada no admite acreditación: debe estar guardada, vigente y en un camión confirmado sin salida.',FUN04_RECEIPT_DENIED:'La recepción elegida no está habilitada para esta pesada.',FUN04_RECEIPT_UNAVAILABLE:'La recepción no tiene saldo disponible.',FUN04_ORIGIN_UNACCREDITED:'El origen de la pesada no está acreditado.',FUN04_DENIED:'Su usuario no tiene permiso para acreditar en esta jornada.'};
+const why=(code:string|undefined)=>denial[code??'']??(known(code)||code?.startsWith('FUN04_')?desRejection(code!):'No se pudo completar la acreditación.');
 const known=(code:string|undefined)=>!!code&&(code.startsWith('DES_')||code.startsWith('EVAL_'));
 
 /** Parte ordinaria y excedente de cada pesada vigente, con el mismo reparto por asignación que aplica el servidor. */
@@ -67,5 +73,21 @@ export function useCoverage({enabled,actor,site,day,revision,captures,limit,save
   if(sending.includes(key)||!found)return row('comprobando','Consultando al servidor…');
   return row('pendiente',note?.message||'Falta vincular una fuente.');
  }):[];
- return {rows,bind,refresh};
+ /** Acción del operador, nunca en segundo plano: sin `receipt` devuelve las opciones; con él acredita y se vuelve a leer la cobertura. */
+ async function accredit(captureId:string,receipt:string|null):Promise<AccreditReply>{
+  const at=scope,key=at+':'+captureId,none={options:[],missing:false};
+  if(!at||!saved.has(captureId))return {...none,message:'Guarde la evaluación antes de acreditar.'};
+  if(busy.current.has(key))return {...none,message:'Hay una solicitud en curso para esta pesada.'};
+  busy.current.add(key);let sent=false;
+  try{
+   sent=receipt!==null;
+   const reply=await supabase.rpc('f2_eval_accredit_qa_capture' as never,{p_day:day,p_capture:captureId,p_receipt:receipt} as never).abortSignal(new AbortController().signal);
+   if(reply.error){if(notInstalled(reply.error))return {options:[],missing:true,message:'La acreditación desde la aplicación todavía no está instalada en el servidor. La vinculación de fuentes sigue disponible.'};return {...none,message:why(reply.error.message)};}
+   const data=reply.data as {captureId?:unknown;options?:unknown;status?:unknown;quantity?:unknown;product?:unknown;category?:unknown}|null;
+   if(receipt===null){const options=Array.isArray(data?.options)?data!.options as ReceiptOption[]:[];return {options,missing:false,message:options.length?'':'No hay recepciones habilitadas para esta pesada.'};}
+   return {...none,message:data?.captureId===captureId&&data.status==='reserved'?'Acreditada: '+String(data.quantity??'')+' jaba(s) reservadas de '+receipt+'.':'Resultado incierto: revise la cobertura antes de reintentar.'};
+  }catch{return {...none,message:sent?'Resultado incierto: revise la cobertura antes de reintentar.':'No se pudo consultar las recepciones.'};}
+  finally{busy.current.delete(key);if(sent&&current.current===at)refresh();}
+ }
+ return {rows,bind,refresh,accredit};
 }

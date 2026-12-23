@@ -96,6 +96,22 @@ psql -v ON_ERROR_STOP=1 -v "args=$(Get-Content -Raw <json privado>)" -v apply=tr
 Es idempotente. La recepción conserva su disponibilidad: el script no la aumenta. Después de este paso, ajustar,
 preparar fuente, pesar, acreditar, emitir ticket, cerrar y dar salida se hace entero desde la aplicación.
 
+## Paso administrativo pendiente y mejora propuesta (no implementada)
+
+El único paso administrativo que queda por jornada es ejecutar el script de compatibilidades dentro de los 10 minutos
+posteriores a que el titular guarde las asignaciones. Con los mecanismos actuales no se puede adelantar: los límites
+solo se registran con la sesión del titular, al guardar o confirmar, y sustituirlos a mano anularía la verificación.
+
+Cambio mínimo de servidor para quitarlo:
+
+1. Una tabla privada de relaciones aprobadas (titular, jornada, pedido, línea, categoría, origen, recepción,
+   referencia y vigencia), que el administrador carga una vez, en cualquier momento.
+2. Un disparador sobre los límites de línea: cuando se registra el límite de una línea aprobada y vigente, inserta su
+   compatibilidad, con las mismas comprobaciones de recepción sintética y habilitación que hace el script.
+
+No añade funciones públicas, no cambia la aplicación ni usa credenciales en el navegador, y nunca relaciona por
+nombre: solo activa filas aprobadas expresamente.
+
 ## Lectura del cierre
 
 Cada línea del cierre conserva `assigned` (planificación original), `loaded`, `difference` y `pending` (contra la
@@ -106,16 +122,17 @@ Objetivo ajustado (cuando difiere) y Cargado. Los cierres anteriores a FUN-04C m
 
 ## Recuperación
 
-- **Aplicación:** volver a `fun01-3c76cf6`.
+- **Aplicación:** publicar `recuperacion-pes05-eee19c1` (tag `avz-pes-05-recuperacion`, huella del manifiesto
+  `57534756a86eac36b2162d087e9bedd5d7ffff4297d2fc7216b587f288b4ee16`), desde su carpeta `evaluacion/`. Es FUN-01
+  capaz de recuperar y cerrar cargas con objetivo ajustado.
 
 ```powershell
-npx --offline vercel@68.5.0 rollback dpl_D8SP8XtPe2HtEvKov8hbRGUf15CF --scope alexiscasasrs-projects
+npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects
 ```
 
-- **Límite de esa vuelta:** `fun01` no puede recuperar una jornada con un cierre en el que lo cargado coincida con la
-  planificación y difiera del objetivo (lleva motivo sin diferencia, y esa versión lo rechaza). Solo ocurre tras usar
-  ajustes. Sin ajustes, el cierre nuevo cumple las reglas anteriores. No se ejecutó la interfaz de `fun01` contra el
-  SQL nuevo.
+- **Límite de la recuperación:** no acredita pesadas nuevas ni ajusta cargas. En el cierre muestra un campo de motivo
+  en cada línea; si el servidor lo pide, hubo un ajuste en esa línea.
+- **No usar `fun01-3c76cf6` sin más:** no recupera una jornada con un cierre igual al plan y distinto del objetivo.
 - **SQL (solo si hace falta retirarlo):** reversión en orden inverso (`130000`, `120000`, `110000`, `100000`,
   archivos `.rollback.sql`). Cada una se niega cuando ya existe su historial, y entonces se deja instalada:
   - `130000`: cualquier carga cerrada después de instalarlo (`FUN04C_CLOSURE_HISTORY_EXISTS`).

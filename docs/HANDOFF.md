@@ -12,7 +12,11 @@
 - **Preparación QA pendiente:** pedidos del 03/12 leídos el 23/12 sin guardar nada. Ninguna relación está aprobada. La propuesta por línea está en la carpeta privada del equipo, fuera del repositorio. La recepción está en jabas de un producto sintético, así que toda relación es una correspondencia que se aprueba expresamente; las líneas en unidades no se proponen y las de un pedido sin cantidades no se pueden habilitar. La demanda en jabas supera las 200 de la recepción, que no se incrementa.
 - **Condición del script de compatibilidades:** cada línea necesita un límite registrado en los últimos 10 minutos, y eso ocurre al **guardar una asignación**, no al abrir los pedidos. Orden: asignar y guardar, ejecutar el script, confirmar camiones. Las habilitaciones y concesiones vigentes vencen el 25/12 a las 16:00 (Lima).
 - **Límite de recuperación:** `fun01` no puede recuperar una jornada con un cierre igual al plan pero distinto del objetivo ajustado.
-- **Siguiente acción:** aprobación técnica agrupada de las relaciones propuestas y, con autorización, instalar y publicar.
+- **Autorización (23/12):** instalar FUN-04 → 04B → 02 → 04C y publicar `pes05-8ce1ebb`, sin usuarios registrando. Las 12 relaciones sintéticas requieren además que se revise y apruebe el detalle privado; no incluir gallina ni pedidos sin cantidades; no incrementar la recepción.
+- **Comprobaciones previas:** huellas correctas, puntos de modificación del cierre presentes en el servidor, sin objetos FUN instalados, sin guardados en la última hora al momento de revisar.
+- **Recuperación compatible:** `recuperacion-pes05-eee19c1` (tag `avz-pes-05-recuperacion`), probada en local: recupera una jornada ajustada, cierra, autoriza la salida y vuelve a recuperar. No acredita ni ajusta.
+- **Autonomía:** queda un paso administrativo (script de compatibilidades tras guardar el titular). Cambio mínimo propuesto, sin implementar, en `docs/AVZ_PES_05_INSTALL.md`.
+- **Siguiente acción:** abrir la conexión administrativa (contraseña) para instalar y publicar.
 - **No incluido:** interfaz de pedidos adicionales y backend comercial (Codex).
 
 ## 23/12/2026 — AVZ-PES-04: integración operativa de Pesadas (candidato único, sin instalar ni publicar)

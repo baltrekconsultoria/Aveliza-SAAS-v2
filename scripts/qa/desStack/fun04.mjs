@@ -6,6 +6,9 @@ export async function fun04({psql,read,rpc,ok,login,uid,day,step,TRUCK,BUCKET,SI
  psql(read('supabase/candidates/20261223100000_f2_fun_qa_accredit.sql'),'postgres');
  psql(read('supabase/candidates/20261223110000_f2_fun_qa_excess.sql'),'postgres');
  psql(read('supabase/candidates/20261223120000_f2_fun_load_adjustments.sql'),'postgres');
+ psql(read('supabase/candidates/20261223130000_f2_fun_adjusted_closure.sql'),'postgres');
+ psql(read('supabase/candidates/20261223130000_f2_fun_adjusted_closure.rollback.sql'),'postgres');
+ psql(read('supabase/candidates/20261223130000_f2_fun_adjusted_closure.sql'),'postgres');
  psql("notify pgrst,'reload schema';");
  await new Promise(r=>setTimeout(r,1000));
  const token=await login(2),outsider=await login(5);
@@ -18,7 +21,12 @@ export async function fun04({psql,read,rpc,ok,login,uid,day,step,TRUCK,BUCKET,SI
  doc.captures=[{id:'c1',assignmentId:'a',trailer:'T2-A',orderId:'o',lineId:'j',crates:3,source:'simulator'}];await save();
  assert.deepEqual((await ok(call(null))).options,[]);
  r=await call('eval-receipt');assert.equal(r.data?.message,'FUN04_RECEIPT_DENIED');
- psql(`insert into f2_eval_private.des_qa_receipt_scopes(owner,day,site_id,order_id,line_id,bucket_id,receipt_key,product_ref,category) values('${uid(2)}','${day}','${SITE}','o','j','${BUCKET}','eval-receipt','PRODUCT-QA','QA-CAT');`);
+ const args={owner:uid(2),day,siteId:SITE,receipt:'eval-receipt',product:'PRODUCT-QA',approvalRef:'TEST-APPROVED',authorizedLines:[{orderId:'o',lineId:'j',category:'QA-CAT',approved:true}]};
+ const scopes=(value,apply=false)=>psql(`\\set args '${JSON.stringify(value)}'\n\\set apply ${apply?'true':'false'}\n${read('scripts/ops/f2FunQaScopes.sql')}`,'postgres');
+ assert.throws(()=>scopes({...args,authorizedLines:[{orderId:'o',lineId:'j',category:'QA-CAT'}]}),/FUN04C_SCOPE_LINE_NOT_APPROVED/);
+ scopes(args);assert.equal(psql('select count(*) from f2_eval_private.des_qa_receipt_scopes;'),'0');
+ scopes(args,true);scopes(args,true);assert.equal(psql('select count(*) from f2_eval_private.des_qa_receipt_scopes;'),'1');
+ assert.throws(()=>scopes({...args,authorizedLines:[{orderId:'o',lineId:'j',category:'OTHER',approved:true}]},true),/FUN04C_SCOPE_CONFLICT/);
  // Configured product and origin must match the receipt and the capture.
  psql(`update f2_eval_private.des_qa_receipt_scopes set product_ref='OTHER' where receipt_key='eval-receipt';`);
  assert.deepEqual((await ok(call(null))).options,[]);r=await call('eval-receipt');assert.ok(r.status>=400);
@@ -81,6 +89,18 @@ export async function fun04({psql,read,rpc,ok,login,uid,day,step,TRUCK,BUCKET,SI
  doc.lists=[{code:'L-FUN',customer:'QA',captureIds:['c1','c2'],closedAt:'2026-12-01T12:00:00Z'}];await save();
  await ok(rpc('f2_eval_emit_ticket',{p_day:day,p_expected:await rev(),p_request:randomUUID(),p_list:'L-FUN',p_module:'M1'},token));
  r=await adjust(await rev(),randomUUID(),8);assert.equal(r.data?.message,'FUN02_LOAD_FROZEN');
+ const closeArgs={p_day:day,p_expected:await rev(),p_request:randomUUID(),p_truck:'T2-A',p_driver:'91000000-0000-4000-8000-000000000001',p_reasons:{}};
+ r=await rpc('f2_eval_close_load',closeArgs,token);assert.equal(r.data?.message,'DES_DIFFERENCE_REASON_REQUIRED');
+ closeArgs.p_reasons={a:'Diferencia QA'};const closed=await ok(rpc('f2_eval_close_load',closeArgs,token));
+ const line=closed.closure.lines[0],target=readback.adjustments.at(-1).newCrates;
+ assert.equal(line.assigned,3);assert.equal(line.loaded,4);assert.equal(line.operationalTarget,target);assert.equal(line.targetDifference,4-target);
+ assert.throws(()=>psql(read('supabase/candidates/20261223130000_f2_fun_adjusted_closure.rollback.sql'),'postgres'),/FUN04C_CLOSURE_HISTORY_EXISTS/);
+ const exitArgs={p_day:day,p_expected:await rev(),p_request:randomUUID(),p_truck:'T2-A'};
+ const exit=await ok(rpc('f2_eval_authorize_departure',exitArgs,token));assert.equal(exit.authorization.trailer,'T2-A');
+ assert.equal((await ok(rpc('f2_eval_authorize_departure',exitArgs,token))).replayed,true);
+ assert.equal(psql(`select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='${BUCKET}';`),'7:0');
+ assert.equal(psql(`select physical_qty||':'||reserved_qty from t2.inventory_buckets where id='${B2}';`),'4:0');
+ step('FUN-04C: closure snapshots original and operational target; rollback preserves closure history');
  step('FUN-02: authorized versioned adjustments preserve capture reservations; tickets freeze changes');
  step('FUN-04B: prepare before capture, reject others commitments, concurrent replay, reserve excess at capture');
  step('FUN-04: scopes, confirmation, isolation, atomic reservation, concurrent replay and reload');

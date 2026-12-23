@@ -4,7 +4,16 @@
 
 
 
-## 23/12/2026 — AVZ-EST-02: estabilización y cierre de entrega (documento vigente para la evaluación)
+## 23/12/2026 — AVZ-EST-03: integración de estabilización
+
+- **Integrado:** sobre `claude/avz-est-02-20261223` (`aad9357`) se trasladaron solo los 6 archivos técnicos de `codex/avz-est-01-20261223` (`b5e04dd`) en `4506caf`, idénticos a los de Codex. No se trasladó su historial ni se subió su rama.
+- **Qué añade:** los pedidos no verificados (409) muestran el número autorizado y motivos admitidos en texto legible, sin el cuerpo de la respuesta; siguen sin poder seleccionarse. No cambia permisos, servidor ni SQL.
+- **Diagnóstico de Codex:** la causa concreta de los 409 del 22/12 no está acreditada (no se conservó el cuerpo ni el pedido). El 400 observado en `driver_my_routes` es `driver.profile_not_linked`, del chofer T1; no se acredita que sea del reparto T2.
+- **Comprobación conjunta:** tipos y 8 pruebas focalizadas (incluidas las 3 de Codex). Pila local real (Auth, PostgREST, SQL; lector de pedidos sintético con un 409 forzado solo en la prueba): el pedido rechazado muestra su motivo y no se puede seleccionar; «Actualizar módulos» y el regreso a la ventana releen `f2_eval_ticket_modules` sin cerrar sesión. Los estados de ruta, la jornada recordada y la sincronización offline se comprobaron en la pila local en EST-02 (ese código no cambió) y en `avzEst02`/`rut01DeliveryUi`. No se emitió un ticket con el módulo nuevo ni se repitió despacho y reparto.
+- **Publicación:** candidato único preparado y **no publicado**. En una ventana breve sin evaluación activa: comprobar el manifiesto y, desde la carpeta `evaluacion` del paquete, `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`. Después, quien tenga la aplicación abierta debe recargarla. No requiere SQL.
+- **Recuperación principal:** `766ee8c`, que funciona con el SQL instalado: `npx --offline vercel@68.5.0 rollback dpl_27wTz6wruSPNHwURyXrQVUdMRo9H --scope alexiscasasrs-projects` (paquete de respaldo `F2-LIVE-VERCEL/entrega03-766ee8c`, etiqueta `avz-entrega-05-publicado`). `eca2964` (`dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij`) **no** está verificado como recuperación segura con las jornadas actuales.
+
+## 23/12/2026 — AVZ-EST-02: estabilización y cierre de entrega (guía vigente para la evaluación; paquete y recuperación: ver AVZ-EST-03)
 
 ### Versión publicada
 - **URL:** https://avelizafase2.vercel.app · despliegue `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H` · código `766ee8c` (etiqueta `avz-entrega-05-publicado`).
@@ -36,15 +45,11 @@ Borra el archivo de contraseña al terminar. Solo se comprobó su sintaxis; el c
 - **Pruebas:** tipos; `avzEst02`, `rut01DeliveryUi`, `f2DispatchDocs`, `f2Int01Des`; pila local sintética a 375 px sin desborde: sin ruta, registro sin conexión, recarga, reingreso, jornada recuperada, pendiente visible desde otra jornada y enviado. No se repitió la certificación de despacho y reparto. Los módulos de ticket se probaron con un doble, no en la pila.
 - **Paquete:** `F2-LIVE-VERCEL/estab02-b011d1e` (`MANIFEST.sha256` = `c77c7e3a177db4053b583d295e97c4464abf91188bfe02fff203601b5c75d0d3`). El SQL es idéntico al instalado.
 
-### Publicación futura (coordinar con los cambios de Codex; no durante una evaluación)
-Verificar el manifiesto y, desde `estab02-b011d1e/evaluacion`: `npx --offline vercel@68.5.0 deploy --prod --yes --scope alexiscasasrs-projects`. No ejecutado.
-
 ### Limitaciones conocidas
 QA sintético; `integrationReady: false`; un dispositivo por ruta; sin correcciones ni anulaciones; una atención por parada; devolución pendiente de recepción en almacén; errores 400 y 409 en consola en investigación (Codex); un pedido del 02/12 quedó «no verificado».
 
 ### Recuperación
-- Versión actual → anterior: `npx --offline vercel@68.5.0 rollback dpl_DnfeCCkp3wJB4uqog5VDi8DHbtij --scope alexiscasasrs-projects`.
-- Tras una futura publicación, el retorno es a `dpl_27wTz6wruSPNHwURyXrQVUdMRo9H`. El SQL instalado se conserva.
+- Ver «Recuperación principal» en AVZ-EST-03. El SQL instalado se conserva.
 - Cierre de la evaluación: `f2DesQaSetup.mjs --close` para 03/12 y 02/12 juntos, más `AVELIZA_PRIVATE/entrega05/roberto-supervisor-20261203.revoke.sql`.
 
 ### Estado del repositorio

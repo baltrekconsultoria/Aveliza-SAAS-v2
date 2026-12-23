@@ -4,13 +4,15 @@
 
 
 
-## 23/12/2026 — AVZ-FUN-03 y FUN-06: instalado y publicado (verificación con usuario pendiente)
+## 23/12/2026 — AVZ-FUN-03 y FUN-06: instalado, publicado y verificado en consulta
 
 - **Autorización:** el responsable autorizó la instalación agrupada («Autorizo todo») y registrar las dos funciones de pesaje.
 - **SQL instalado:** `141000`, `150000`, `160000`, `170000`. Sesiones guardadas y membresías sin cambios; sin acceso anónimo. Contraseña local eliminada.
 - **Funciones desplegadas:** `p07-verified-order-read`, `f2-order-limits`, `f2-delivery-zones-read` y `f2-customer-search` (nueva); las cuatro responden.
 - **Funciones de pesaje:** `juan.mendez+net09` supervisor y Roberto pesador, hasta el 31/12.
 - **Publicado:** paquete `fun0306-66ca09b/integrado`, despliegue `dpl_CkpE4hNFEQsmkmKVggoDo2nqHgFW`. Anterior: `dpl_Fs34YCXUhFg91msi4q7remJs1tTX`.
+- **Verificado con sesión real (solo consulta), 23/12:** jornada 23/12 abierta desde la web; 305 pedidos autorizados, 295 verificados, 10 sin líneas, 0 errores; zonas de despacho agrupan. Búsqueda de clientes responde (200, 12 resultados). Sin disponibilidad, «Guardar pesada» queda deshabilitado. No se guardaron asignaciones ni pesadas.
+- **Observado:** 64 pedidos sin zona quedan fuera de la sede (regla: no inferir sede); completar la carga tarda unos 4–5 minutos porque cada pedido se verifica por separado.
 - **Sin habilitar:** disponibilidad de FUN-06 (no hay pesadas adicionales hasta declarar una recepción sintética propia).
 
 ## 23/12/2026 — AVZ-FUN-03 y FUN-06: candidato integrado (sin instalar ni publicar)

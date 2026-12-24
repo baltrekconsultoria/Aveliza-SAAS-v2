@@ -35,7 +35,8 @@ Vercel → proyecto `avelizafase2` → Deployments → elegir el despliegue → 
 
 | Despliegue | Contenido |
 | --- | --- |
-| `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD` | `08b07e3`, **vigente** |
+| `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` | `b43554d`, **vigente** |
+| `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD` | `08b07e3`, con el aviso comercial duplicado en Pesadas |
 | `dpl_2icMvNRMFhQnr6GR2D5ecvuPCKth` | `fba8403`, anterior a este cierre |
 | `dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR` | `f6b3668` |
 

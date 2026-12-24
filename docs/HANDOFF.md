@@ -1,8 +1,8 @@
 # Continuidad por frente
 
-## 24/12/2026 (tarde) — Estabilización: CANDIDATO listo, sin instalar ni publicar
+## 24/12/2026 (tarde) — Estabilización: web PUBLICADA (autorizada), SQL pendiente
 
-- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea sigue `b43554d`** (`dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`); base sin cambios.
+- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (~12:55, archivos servidos idénticos al paquete). Para volver: `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`). Base sin cambios todavía.
 - **Decisión funcional:** Roberto Sheldon confirmó el 24/12/2026 que **el pesador autoriza la salida del camión** (AVZ-DES-06).
 - **SQL pendiente:** `20261224180000_f2_eval_exit_by_duty.sql` (con `.rollback.sql`). La función en la base es la que el parche espera (leído a las 12:45).
 - **Jornadas (AVZ-EST-04):** la apertura se espera antes de consultar lo que depende de ella; distingue «abriendo», «sin autorización» y «error de conexión» (con «Reintentar»).

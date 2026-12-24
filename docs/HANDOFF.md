@@ -1,5 +1,19 @@
 # Continuidad por frente
 
+## 24/12/2026 (tarde) — Estabilización: CANDIDATO listo, sin instalar ni publicar
+
+- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea sigue `b43554d`** (`dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`); base sin cambios.
+- **Decisión funcional:** Roberto Sheldon confirmó el 24/12/2026 que **el pesador autoriza la salida del camión** (AVZ-DES-06).
+- **SQL pendiente:** `20261224180000_f2_eval_exit_by_duty.sql` (con `.rollback.sql`). La función en la base es la que el parche espera (leído a las 12:45).
+- **Jornadas (AVZ-EST-04):** la apertura se espera antes de consultar lo que depende de ella; distingue «abriendo», «sin autorización» y «error de conexión» (con «Reintentar»).
+- **Pendientes (AVZ-EST-05):** ante un error se conserva la captura; una copia en el navegador (`sessionStorage`, por cuenta y jornada) permite «Recuperar pendiente» si nadie guardó encima. Con revocación efectiva se limpia la pantalla.
+- **Cambiar jornada (AVZ-EST-06):** botón propio; pide guardar o descartar; no exige cerrar sesión.
+- **Sesión al recargar (AVZ-EST-07):** es configuración deliberada, no defecto: `vite.f2-live.config.ts` hereda `VITE_T1_EPHEMERAL_SESSION='true'` (`persistSession:false`), anotado en `docs/f2/INT_F03_7_NET09_RO.md`. No se cambió. Si se decide conservarla, la opción acotada es guardarla por pestaña (`sessionStorage`) con el mecanismo estándar de Supabase Auth.
+- **Carga (AVZ-REND-01):** medido en los registros del 24/12: ~3,3 s por pedido (mediana). Tras cuatro rechazos 503 simultáneos el navegador quedaba en 2 lecturas paralelas el resto de la carga (de ~13 a ~3 pedidos cada 5 s). Corregido: una ráfaga reduce una sola vez y el ritmo se recupera. En simulación, 400 pedidos: 687 s → 225 s. **No medido con SharePoint real.**
+- **Táctil (AVZ-UX-02):** la estación entra completa a 1600×900 y 1920×1080; motivos, devoluciones y anulaciones usan teclado en pantalla. Chofer revisado a 375×812.
+- **Pruebas locales:** `tsc`; 18 pruebas de pantalla y transporte; `desEvalStack` completo y `--des06`; recorrido en navegador con datos sintéticos. **Nada de esto se ha visto en línea.**
+- **Siguiente:** con autorización, instalar el SQL y publicar el paquete `cierre2412-3151cdc`; después, comprobar con sesión que una jornada nueva abre sin recargar.
+
 ## 24/12/2026 — Recorrido en línea y corrección (PUBLICADA, autorizada)
 
 - **Última revisión en la versión vigente** (jornada de Juan 23/12, sin guardar; base sin cambios, 11:57 Lima): listas completas en pantalla a 1600×900; precarga al vincular un origen (ave y aves/jaba fijadas, envase libre porque no se informa); aviso de sexo incompatible; «Selección libre»; teclado en pantalla; vista de lista; pedido adicional informa que no hay camiones abiertos (carga cerrada). El origen de prueba se quitó. **Sin ver en línea:** el aviso comercial con datos (solo aparece en otra fecha); la repetición se comprobó con prueba automática.

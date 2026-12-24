@@ -2,6 +2,8 @@
 
 https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** (las físicas no están activas).
 
+> Esta guía describe la versión publicada el 24/12 a las 11:50. Si ya se publicó el candidato de estabilización (`3151cdc`): se cambia de fecha con **«Cambiar jornada»** sin recargar, lo no guardado se ofrece en **«Recuperar pendiente»** y, con su SQL instalado, el pesador autoriza la salida.
+
 ## Antes (5 minutos, idealmente el mismo día temprano)
 
 1. Ingresar y elegir la jornada. Con datos ya cargados: **03/12** (tiene asignaciones y rutas T1). Para cambiar de jornada hay que recargar e ingresar de nuevo.
@@ -33,4 +35,4 @@ https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simulad
 
 ## Lo que no se muestra todavía
 
-Balanzas físicas, inventario real, facturación y condiciones de pago; salida de camiones en jornadas nuevas (falta definir quién la autoriza).
+Balanzas físicas, inventario real, facturación y condiciones de pago; salida de camiones en jornadas nuevas (la autoriza el pesador, confirmado el 24/12; requiere instalar `20261224180000`).

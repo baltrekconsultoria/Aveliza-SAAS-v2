@@ -46,6 +46,18 @@ Volver de `08b07e3` a `fba8403` es compatible: no hay cambios de datos ni de SQL
 
 Este cierre no instala SQL. Los anteriores se aplican con `psql` como `postgres` desde `supabase/candidates/`, uno por archivo, y cada uno tiene su `.rollback.sql` (leer la cabecera: algunos se niegan a revertir si hay historial). La continuidad de jornadas se instaló con `supabase/candidates/cierre06.install.psql`. No escribir la contraseña en comandos ni archivos del repositorio.
 
+### Pendiente de instalar: salida por el pesador (AVZ-DES-06)
+
+Ensayado solo en la pila local (instalar, revertir e instalar). Como `postgres`:
+```powershell
+psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/20261224180000_f2_eval_exit_by_duty.sql
+```
+Reversión (no borra autorizaciones ni salidas registradas):
+```powershell
+psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/20261224180000_f2_eval_exit_by_duty.rollback.sql
+```
+La web no necesita cambios para usarlo.
+
 ## Recuperar una jornada de trabajo
 
 1. Recargar e ingresar con la misma cuenta.

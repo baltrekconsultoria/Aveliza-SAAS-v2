@@ -6,7 +6,8 @@
 - **Función T2** (`t2.operational_duties`): `T2_PESADOR`, `T2_SUPERVISOR`, `T2_SUPERIOR`. Necesaria para abrir jornadas y escribir en ellas. No hay pantalla para asignarla: es SQL.
 - **Jornada** (`f2_eval_private.actor_scope`): se abre y renueva sola al elegir la fecha (hoy a hoy+7 para las nuevas).
 - **Lectura de rutas T1** (`net09_t1_private.route_grants`): se concede sola al abrir la jornada, solo destino de la sede.
-- **Salida de camiones** (`f2_eval_private.des_exit_scope`): por persona y jornada; **no es automática**.
+- **Salida de camiones** (`f2_eval_private.des_exit_scope`): hoy, por persona y jornada; **no es automática**.
+  **Decisión del 24/12/2026, confirmada por Roberto Sheldon: la autoriza el pesador.** El candidato `20261224180000` la deriva de la función vigente (pesador o supervisión); **aún no está instalado**.
 
 ## Matriz
 
@@ -14,7 +15,9 @@
 | --- | --- | --- | --- | --- |
 | Juan | `net09_viewer` | Supervisor, sin vencimiento | 01, 02, 03, 23, 24 y 26/12 (hasta 28/12 00:00; se renuevan al abrirlas) | 02/12 y 24/12, hasta 25/03/2027 |
 | Roberto | `administrator` | Pesador, sin vencimiento | 02 y 03/12 (hasta 25/12 16:00; se renuevan al abrirlas) | 03/12, hasta 25/03/2027 |
-| Alexis | `administrator` | Pesador, sin vencimiento (asignada el 24/12) | Se abren al elegirlas | Ninguna |
+| Alexis (cuenta administradora) | `administrator` | Pesador, sin vencimiento (asignada el 24/12) | Se abren al elegirlas | Ninguna |
+
+Comprobado en la base el 24/12 a las 12:40. Solo la cuenta `administrator` de Alexis tiene función T2; sus otras cuentas no.
 
 Alexis recibió el 24/12 la función mínima para operar (Pesador), con autorización de Juan y sin autorización de salida. Misma sede que Roberto. Falta que ingrese y abra una jornada.
 
@@ -35,7 +38,9 @@ where profile_id='<uuid de la cuenta>' and duty_code='T2_PESADOR' and revoked_at
 
 ### Salida en una jornada nueva
 
-La reunión **no definió quién autoriza las salidas** de jornadas nuevas; no conceder a todos los pesadores. Cuando se defina (plantilla **no ensayada**; probar primero con `rollback` en lugar de `commit`):
+**Con `20261224180000` instalado** no hace falta ninguna concesión: basta la función de pesador o supervisión, en jornadas desde ayer. Siguen exigidos camión confirmado, chofer, carga cerrada, pesadas acreditadas, tickets, diferencias justificadas, disponibilidad, jornada y sede. Revocar la función retira la salida. Una concesión individual revocada sigue negando. Los **ajustes de carga** siguen exigiendo concesión individual: pendiente de decisión.
+
+**Mientras no esté instalado**, para una jornada concreta (plantilla **no ensayada**; probar primero con `rollback` en lugar de `commit`):
 ```sql
 begin;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;

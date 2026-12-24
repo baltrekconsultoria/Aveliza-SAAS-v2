@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {loadDraftPurchaseScope,type DraftPurchaseLoadResult} from './loadPurchaseDraft';
 import {PurchaseBalanceDraft} from './PurchaseBalanceDraft';
+import {syncT1Reads} from './syncT1Reads';
 
 type State={status:'loading'|'unavailable'}|DraftPurchaseLoadResult;
 /** Read only through the existing individual authenticated session. */
@@ -19,10 +20,10 @@ export function PurchaseBalanceConnected({actor,role,date}:{actor:string;role:st
   const onVisible=()=>{if(document.visibilityState==='visible')refresh();};document.addEventListener('visibilitychange',onVisible);
   const timer=window.setTimeout(refresh,60000);
   setState({status:'loading'});
-  void loadDraftPurchaseScope(actor,date,{
+  void syncT1Reads(supabase,date).then(()=>loadDraftPurchaseScope(actor,date,{
    session:async()=>{const {data,error}=await supabase.auth.getSession(),s=data.session;if(error||!s)return null;return {actor:s.user.id,role:s.user.role??'',isAnonymous:s.user.is_anonymous===true,accessToken:s.access_token};},
    readPage:async(day,offset,signal)=>{const {data,error,status}=await supabase.rpc('t1_ro_purchase_items_by_date_candidate' as never,{p_date:day,p_limit:20,p_offset:offset} as never).abortSignal(signal);return {data,status:error?(error.code==='42501'||error.code==='PGRST301'?403:status||500):status};}
-  },abort.signal).then(result=>{if(active&&!abort.signal.aborted)setState(result);});
+  },abort.signal)).then(result=>{if(active&&!abort.signal.aborted)setState(result);});
   return()=>{active=false;abort.abort();subscription.unsubscribe();document.removeEventListener('visibilitychange',onVisible);window.clearTimeout(timer);};
  },[actor,role,date,attempt]);
  return <section aria-label="Compras consolidadas T1" className="mt-1 text-xs">

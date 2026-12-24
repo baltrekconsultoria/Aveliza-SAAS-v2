@@ -27,7 +27,7 @@ Observaciones de Roberto, publicadas en dos entregas autorizadas, solo de web.
 
 No se recibió ningún AVZ-PES-16.
 
-### AVZ-PES-19 (17:17–17:35): candidato listo, sin publicar
+### AVZ-PES-19 (17:17–17:32): candidato listo, sin publicar
 
 - **Causa:** la condición de camión confirmado bloqueaba también la preparación de listas, no solo el pesaje. Los permisos de la jornada 02/12 están vigentes y no explican el fallo.
 - **Candidato `f97a817` (solo web):** un cliente de un camión sin confirmar ya se puede poner en una lista, marcada «SIN CONFIRMAR», sin desplazar las de pedidos confirmados. Capturas, agregar, registro, origen y exceso siguen bloqueados.

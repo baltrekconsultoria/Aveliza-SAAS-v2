@@ -1,6 +1,6 @@
 # Continuidad por frente
 
-## 24/12/2026 (~17:35) — AVZ-PES-19: preparar listas sin confirmar (CANDIDATO, sin publicar)
+## 24/12/2026 (~17:32) — AVZ-PES-19: preparar listas sin confirmar (CANDIDATO, sin publicar)
 
 - **Rama / código:** `claude/avz-integrado-20261223` · `f97a817`; paquete `cierre2412-f97a817`. **En línea sigue `f3cdef6`** (`dpl_6g8g1i6vMDWaKC8SmfZakK4DwsZd`). Para publicar hace falta autorización. Solo web: sin SQL, permisos ni Edge Functions.
 - **Diagnóstico:** la confirmación sí bloqueaba la preparación. En Pesadas los clientes de un camión sin confirmar no se podían pulsar y solo lo confirmado entraba en una lista. En el 02/12 las dos cuentas con acceso tienen permiso vigente (hasta el 25/12 16:00 y el 26/12 16:44): los permisos no explican el fallo. Lectura en la base, sin escribir.

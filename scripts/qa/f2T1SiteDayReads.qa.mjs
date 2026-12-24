@@ -64,7 +64,12 @@ try{
  assert.match(raw(as(1,'2026-12-03')).stderr,/T1_READ_DENIED/);
  assert.match(raw(`set role anon;select public.f2_eval_sync_t1_reads('2026-12-03');`).stderr,/permission denied/);
  assert.match(raw(`set role authenticated;select net09_t1_private.grant_site_day_reads('${u(1)}','2026-12-03');`).stderr,/permission denied/);
- console.log('F2_T1_SITE_DAY_READS_PASS');
+ // La pantalla abre la jornada antes de pedir la lectura, y un fallo de apertura no impide consultar.
+{const {syncT1Reads}=await import('../../src/f2Live/syncT1Reads.ts');const calls=[];
+ await syncT1Reads({rpc:async name=>{calls.push(name);if(name==='f2_eval_ensure_day')throw Error('denied');}},'2026-12-24',true);
+ assert.deepEqual(calls,['f2_eval_ensure_day','f2_eval_sync_t1_reads']);calls.length=0;
+ await syncT1Reads({rpc:async name=>{calls.push(name);}},'2026-12-24');assert.deepEqual(calls,['f2_eval_sync_t1_reads']);}
+console.log('F2_T1_SITE_DAY_READS_PASS');
 }finally{
  if(started)run('pg_ctl.exe',['-D',data,'-m','fast','-w','stop'],undefined,'ignore');
  rmSync(dir,{recursive:true,force:true});

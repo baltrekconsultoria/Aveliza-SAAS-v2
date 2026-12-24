@@ -23,7 +23,7 @@ export function T1SupplyContext({actor,role,date,onRows,site=operationalSite}:{a
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session||session.user.id!==actor||session.user.role!=='authenticated'||session.user.is_anonymous===true){active=false;abort.abort();setState({status:'unavailable',rows:[],routes:0,partial:false});}else if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){active=false;abort.abort();setState({status:'loading',rows:[],routes:0,partial:false});setAttempt(n=>n+1);}});
   setState({status:'loading',rows:[],routes:0,partial:false});
   void (async()=>{try{
-   await syncT1Reads(supabase,date);if(!active)return;
+   await syncT1Reads(supabase,date,import.meta.env.VITE_F2_SITE_DAY_READ==='true');if(!active)return;
    const page=await source.list(date,0,abort.signal);const rows:PurchaseRow[]=[];const seen=new Map<string,PurchaseRow>();
    // Solo se muestran las rutas cuyo destino, leído ruta por ruta, es el de la sede; sin destino verificado no se muestran.
    const destinations=createRouteSupplyPort(supabase,actor,true);

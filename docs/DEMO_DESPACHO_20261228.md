@@ -2,7 +2,7 @@
 
 https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** (las físicas no están activas).
 
-> Versión vigente desde la tarde del 24/12 (`3151cdc`): se cambia de fecha con **«Cambiar jornada»** sin recargar, lo no guardado se ofrece en **«Recuperar pendiente»** y el pesador autoriza la salida. Donde abajo se indique recargar para cambiar de jornada, ya no hace falta.
+> Versión vigente desde la tarde del 24/12 (`f144a03`): se cambia de fecha con **«Cambiar jornada»** sin recargar, lo no guardado se ofrece en **«Recuperar pendiente»** y el pesador autoriza la salida. Donde abajo se indique recargar para cambiar de jornada, ya no hace falta.
 
 ## Antes (5 minutos, idealmente el mismo día temprano)
 

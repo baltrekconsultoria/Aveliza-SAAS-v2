@@ -35,7 +35,8 @@ Vercel → proyecto `avelizafase2` → Deployments → elegir el despliegue → 
 
 | Despliegue | Contenido |
 | --- | --- |
-| `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` | `3151cdc`, **vigente** (estabilización) |
+| `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` | `f144a03`, **vigente** |
+| `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` | `3151cdc`, estabilización sin la corrección de un aviso |
 | `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` | `b43554d`, anterior |
 | `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD` | `08b07e3`, con el aviso comercial duplicado en Pesadas |
 | `dpl_2icMvNRMFhQnr6GR2D5ecvuPCKth` | `fba8403`, anterior a este cierre |

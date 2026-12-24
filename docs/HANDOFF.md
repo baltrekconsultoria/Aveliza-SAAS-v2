@@ -2,7 +2,7 @@
 
 ## 24/12/2026 (tarde) — Estabilización: web PUBLICADA y SQL INSTALADO (autorizados)
 
-- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (~12:55, archivos servidos idénticos al paquete). Para volver: `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`). La base solo cambió por el SQL de salida.
+- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`, ~13:05; archivos servidos idénticos al paquete). Para volver: `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (`3151cdc`, igual salvo un aviso) o `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`, antes de la estabilización). La base solo cambió por el SQL de salida.
 - **Decisión funcional:** Roberto Sheldon confirmó el 24/12/2026 que **el pesador autoriza la salida del camión** (AVZ-DES-06).
 - **SQL instalado** (~12:58): `20261224180000_f2_eval_exit_by_duty.sql` (reversión: `.rollback.sql`). Historial, sesiones, cierres, acciones, autorizaciones y miembros del rol ejecutor idénticos antes y después. En transacción deshecha: Juan, Roberto y Alexis (cuenta administradora) pueden autorizar salidas hoy y el 28/12, no en el 20/12; una cuenta sin función no puede. **Ninguna salida real autorizada todavía.** Conexión administrativa: archivo de contraseña eliminado.
 - **Jornadas (AVZ-EST-04):** la apertura se espera antes de consultar lo que depende de ella; distingue «abriendo», «sin autorización» y «error de conexión» (con «Reintentar»).
@@ -12,7 +12,7 @@
 - **Carga (AVZ-REND-01):** medido en los registros del 24/12: ~3,3 s por pedido (mediana). Tras cuatro rechazos 503 simultáneos el navegador quedaba en 2 lecturas paralelas el resto de la carga (de ~13 a ~3 pedidos cada 5 s). Corregido: una ráfaga reduce una sola vez y el ritmo se recupera. En simulación, 400 pedidos: 687 s → 225 s. **Medido después en la web:** 208 pedidos en 110 s y 309 en 148 s, con tres 503 en cada carga y ritmo recuperado (por la mañana, 218 en ~3 min y 300 en ~5 min, en otras jornadas).
 - **Táctil (AVZ-UX-02):** la estación entra completa a 1600×900 y 1920×1080; motivos, devoluciones y anulaciones usan teclado en pantalla. Chofer revisado a 375×812.
 - **Pruebas locales:** `tsc`; 18 pruebas de pantalla y transporte; `desEvalStack` completo y `--des06`; recorrido en navegador con datos sintéticos. **En línea** (sesión de Juan, ~13:00, sin guardar; historial y huella idénticos): la jornada nueva 27/12 abrió sin ningún 4xx; «Cambiar jornada» de 23/12 a 27/12 sin cerrar sesión; Pesadas sin errores.
-- **Visto en línea:** en el 01/12 (sin asignación para esa cuenta) la lectura se rechaza y el aviso decía «no guardó nada… vuelva a guardar». Corregido en `f144a03`, paquete `cierre2412-f144a03`, **sin publicar**.
+- **Visto en línea:** en el 01/12 (sin asignación para esa cuenta) la lectura se rechaza y el aviso decía «no guardó nada… vuelva a guardar». Corregido y **publicado** (autorizado) en `f144a03`; el texto nuevo se probó en local, no en línea.
 - **Sin ver en línea:** recuperar un pendiente tras un error, salida por el pesador y Pesadas con camión confirmado (sin camiones, el aviso «falta camión confirmado» deja la estación ~35 px bajo el borde).
 
 ## 24/12/2026 — Recorrido en línea y corrección (PUBLICADA, autorizada)

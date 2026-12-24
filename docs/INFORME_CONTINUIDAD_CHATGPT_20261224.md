@@ -12,7 +12,7 @@ Para pegar en el chat orquestador del proyecto (equipo de Data). No contiene sec
 
 ## 2. Tarde: mandato de estabilización (PUBLICADO e INSTALADO con autorización)
 
-Vigente: `3151cdc`, `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (anterior `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`). SQL `20261224180000` instalado, datos intactos.
+Vigente: `f144a03`, `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (antes de la estabilización: `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`). SQL `20261224180000` instalado, datos intactos.
 
 | Frente | Resultado |
 | --- | --- |
@@ -34,7 +34,7 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 
 ## 4. Pendientes y hallazgos
 
-1. Corrección menor de un aviso (`f144a03`) preparada, sin publicar.
+1. Corrección menor de un aviso publicada (`f144a03`).
 2. **Decisión:** ¿los ajustes de carga también los hace el pesador sin concesión por jornada? Hoy la exigen.
 3. **Decisión:** ¿conservar la sesión al recargar (por pestaña)?
 4. El único vehículo y el único chofer registrados son de prueba y no hay relación chofer–vehículo: registrar los reales antes del lunes.

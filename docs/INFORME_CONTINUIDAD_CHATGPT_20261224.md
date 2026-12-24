@@ -20,11 +20,11 @@ Vigente: `3151cdc`, `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (anterior `dpl_3TvFsVSRHu
 | EST-05 trabajo pendiente | Se conserva ante errores; copia por cuenta y jornada en el navegador con «Recuperar pendiente»; revocación limpia la pantalla |
 | EST-06 cambio de jornada | Botón «Cambiar jornada» con guardar o descartar; sin cerrar sesión |
 | EST-07 sesión al recargar | Configuración deliberada heredada de la entrada QA (`persistSession:false`), no defecto. No se cambió |
-| REND-01 carga | ~3,3 s por pedido. Una ráfaga de 503 dejaba la carga en 2 lecturas paralelas; corregido (simulación: 687 s → 225 s con 400 pedidos). No medido con SharePoint real |
+| REND-01 carga | ~3,3 s por pedido. Una ráfaga de 503 dejaba la carga en 2 lecturas paralelas; corregido (simulación: 687 s → 225 s con 400 pedidos). Medido en la web: 208 pedidos en 110 s y 309 en 148 s (antes 218 en ~3 min y 300 en ~5 min, otras jornadas) |
 | UX-02 táctil | Estación completa a 1600×900 y 1920×1080; motivos y devoluciones con teclado en pantalla; chofer correcto en teléfono |
 | DES-06 salida | Instalado: la autoriza el pesador (confirmado por Roberto el 24/12). Sin salidas reales todavía |
 
-Pruebas: `tsc`, pruebas de pantalla y transporte, pila local completa y modo de salida, recorrido en navegador con datos sintéticos. **Nada verificado en línea.**
+Pruebas: `tsc`, pruebas de pantalla y transporte, pila local completa y modo de salida, recorrido en navegador con datos sintéticos. En línea (sesión de Juan, sin guardar): jornada nueva sin errores, cambio de jornada sin cerrar sesión y carga medida. Sin ver en línea: recuperar pendiente y salida por el pesador.
 
 No aplicado: en la función de verificación de pedidos hay una comprobación de sede duplicada (~0,2 s de ~3,3 s por pedido); quitarla exige redesplegarla y se dejó documentado.
 
@@ -34,7 +34,7 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 
 ## 4. Pendientes y hallazgos
 
-1. Comprobación en línea de la versión nueva: en curso.
+1. Corrección menor de un aviso (`f144a03`) preparada, sin publicar.
 2. **Decisión:** ¿los ajustes de carga también los hace el pesador sin concesión por jornada? Hoy la exigen.
 3. **Decisión:** ¿conservar la sesión al recargar (por pestaña)?
 4. El único vehículo y el único chofer registrados son de prueba y no hay relación chofer–vehículo: registrar los reales antes del lunes.

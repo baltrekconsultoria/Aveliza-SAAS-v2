@@ -4,6 +4,26 @@
 
 
 
+## 24/12/2026 — Cierre funcional: compras T1, modo Pesadas y camiones (preparado, sin instalar ni publicar)
+
+Rama `claude/avz-integrado-20261223`. Publicado sigue siendo `f6b3668` (`dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR`).
+
+**Causa de «no cargan las compras» (acreditada por lectura):** todas las concesiones individuales de ruta (`net09_t1_private.route_grants`) vencieron el 23/12 a las 23:59. Con `net09_viewer`, `t1_ro_routes_by_date_v1` responde 200 vacío; con `administrator` sin concesión vigente, todas las lecturas T1 responden `NET09_DENIED`; `t1_ro_purchase_items_by_date_candidate` responde 403. Los datos existen: 03/12 tiene 7 rutas (5 a Bambúes, 3 compras). FUN-03 abrió la planificación comercial, no las concesiones T1.
+
+**Corrección:**
+- `supabase/candidates/20261224100000_f2_eval_t1_site_day_reads.sql` (no instalado): `f2_eval_sync_t1_reads(fecha)` concede a la propia persona, con función T2 y jornada autorizada, las rutas de esa fecha con destino a su sede, hasta el vencimiento de esa autorización. No revive revocadas. Al instalar concede lo de las jornadas ya vigentes. Reversión en la cabecera.
+- La pantalla llama esa función antes de consultar rutas y compras; sin la función se comporta como antes.
+
+**Pesadas:** pantalla completa con «Salir de Pesadas» (pide confirmación solo si hay un peso capturado sin agregar); incidencias de disponibilidad en una línea desplegable y filtrable, con aviso propio en la línea seleccionada; líneas T1 y cambios comerciales cerrados. Comprobado en demostración local sintética a 1366×768 y 1366×650.
+
+**Camiones:** la sesión 03/12 de Roberto tiene 31 asignaciones en Ficticio 1–3, sin vehículo y sin confirmaciones. Ahora se vincula un vehículo del maestro al camión existente, sin rehacer la carga. **Límite de datos:** el maestro T2 de Bambúes tiene 1 vehículo disponible; para confirmar tres camiones faltan dos (se registran en «Maestros T2», rol administrator).
+
+**Permisos de Roberto (solo lectura):** pesador hasta el 31/12; jornadas vigentes 02 y 03/12 hasta el 25/12 16:00 (la 24/12 se abre al elegirla); salida solo en 03/12. Sin sesión iniciada desde el 22/12 17:21.
+
+**Pruebas:** `tsc`; `f2T1SiteDayReads` (PostgreSQL temporal local); 14 pruebas de pantalla afectadas, todas correctas. `f2LiveWeighingLists` ya fallaba en la base.
+
+**Siguiente:** autorización única para instalar el SQL y publicar el paquete web.
+
 ## 23/12/2026 — AVZ-FUN-03 y FUN-06: instalado, publicado y verificado en consulta
 
 - **Autorización:** el responsable autorizó la instalación agrupada («Autorizo todo») y registrar las dos funciones de pesaje.

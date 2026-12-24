@@ -27,7 +27,7 @@ try{
  // Saving renews what it refers to; without the source nothing is sent and it can be retried.
  const changed={...props,ordersReady:true,pristine:false,snapshot:{...snapshot,plans:[{id:'p1',orderId:'12'}]}};
  await render(changed);down=true;events.length=0;await click('Guardar evaluación');
- assert.deepEqual(events,['read:12']);assert.equal(sessionStorage.length,0,'no receipt is left pending');assert.match(document.body.textContent,/No se envió nada/);
+ assert.deepEqual(events,['read:12']);assert.equal(Object.keys(sessionStorage).filter(k=>k.startsWith('aveliza:eval-receipt:')).length,0,'no receipt is left pending');assert.ok(sessionStorage.getItem(`aveliza:eval-draft:${actor}:${day}`),'the unsaved work is kept');assert.match(document.body.textContent,/No se envió nada/);
  down=false;events.length=0;await click('Guardar evaluación');assert.deepEqual(events.slice(0,2),['read:12','f2_eval_session_save']);
  console.log('F2_ORDER_PROOFS_MOUNTED_PASS');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

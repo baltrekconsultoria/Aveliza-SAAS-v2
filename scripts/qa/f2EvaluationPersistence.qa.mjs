@@ -19,6 +19,10 @@ try{
  await act(async()=>root.render(React.createElement(EvaluationPersistenceControls,{...props,pristine:false})));await click('Consultar revisión');
  assert.match(document.body.textContent,/Hay cambios guardados que esta pantalla no tiene/);assert.equal(save().disabled,true);
  supabase.rpc=baseRpc;await act(async()=>root.render(React.createElement(EvaluationPersistenceControls,props)));await click('Consultar y recuperar');
- denied=true;await click('Guardar evaluación');assert.equal(deniedCalls,1);assert.equal(sessionStorage.length,0);assert.match(document.body.textContent,/Sin autorización/);
+ // Un rechazo con la jornada aún autorizada no vacía la pantalla; la autorización retirada sí.
+ const okRpc=supabase.rpc,days=reply=>(name,args)=>name==='f2_eval_days'?Promise.resolve(reply):okRpc(name,args);
+ denied=true;supabase.rpc=days({data:[day],error:null,status:200});await click('Guardar evaluación');assert.equal(deniedCalls,0);assert.equal(sessionStorage.length,0);assert.match(document.body.textContent,/no guardó nada/);
+ assert.equal(save().disabled,false,'se puede volver a guardar');
+ supabase.rpc=days({data:null,error:{code:'42501'},status:403});await click('Guardar evaluación');assert.equal(deniedCalls,1);assert.equal(sessionStorage.length,0);assert.match(document.body.textContent,/autorización de esta jornada terminó/);
  console.log('F2_EVALUATION_PERSISTENCE_UI_PASS: explicit load, revision, save and denial');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

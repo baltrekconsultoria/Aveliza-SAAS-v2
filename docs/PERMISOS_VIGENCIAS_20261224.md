@@ -7,7 +7,7 @@
 - **Jornada** (`f2_eval_private.actor_scope`): se abre y renueva sola al elegir la fecha (hoy a hoy+7 para las nuevas).
 - **Lectura de rutas T1** (`net09_t1_private.route_grants`): se concede sola al abrir la jornada, solo destino de la sede.
 - **Salida de camiones** (`f2_eval_private.des_exit_scope`): hoy, por persona y jornada; **no es automática**.
-  **Decisión del 24/12/2026, confirmada por Roberto Sheldon: la autoriza el pesador.** El candidato `20261224180000` la deriva de la función vigente (pesador o supervisión); **aún no está instalado**.
+  **Decisión del 24/12/2026, confirmada por Roberto Sheldon: la autoriza el pesador.** El candidato `20261224180000` la deriva de la función vigente (pesador o supervisión); **instalado el 24/12** (hoy rige en jornadas desde ayer).
 
 ## Matriz
 
@@ -38,9 +38,9 @@ where profile_id='<uuid de la cuenta>' and duty_code='T2_PESADOR' and revoked_at
 
 ### Salida en una jornada nueva
 
-**Con `20261224180000` instalado** no hace falta ninguna concesión: basta la función de pesador o supervisión, en jornadas desde ayer. Siguen exigidos camión confirmado, chofer, carga cerrada, pesadas acreditadas, tickets, diferencias justificadas, disponibilidad, jornada y sede. Revocar la función retira la salida. Una concesión individual revocada sigue negando. Los **ajustes de carga** siguen exigiendo concesión individual: pendiente de decisión.
+Con `20261224180000` (instalado) no hace falta ninguna concesión: basta la función de pesador o supervisión, en jornadas desde ayer. Siguen exigidos camión confirmado, chofer, carga cerrada, pesadas acreditadas, tickets, diferencias justificadas, disponibilidad, jornada y sede. Revocar la función retira la salida. Una concesión individual revocada sigue negando. Los **ajustes de carga** siguen exigiendo concesión individual: pendiente de decisión.
 
-**Mientras no esté instalado**, para una jornada concreta (plantilla **no ensayada**; probar primero con `rollback` en lugar de `commit`):
+**Solo si se revierte ese SQL**, para una jornada concreta (plantilla **no ensayada**; probar primero con `rollback` en lugar de `commit`):
 ```sql
 begin;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;

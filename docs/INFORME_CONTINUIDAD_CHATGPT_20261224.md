@@ -10,9 +10,9 @@ Para pegar en el chat orquestador del proyecto (equipo de Data). No contiene sec
 - Precarga desde el abastecimiento T1 (solo lo que el registro trae), origen T1 y camiones T2 a la vez, listas fijas, «Carga Nº», pedido adicional y chofer desde el camión, teclados en pantalla, estación compactada.
 - Web vigente: `b43554d`, `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`. Recorrida con sesión, sin guardar.
 
-## 2. Tarde: mandato de estabilización (CANDIDATO, sin instalar ni publicar)
+## 2. Tarde: mandato de estabilización (PUBLICADO e INSTALADO con autorización)
 
-Código `3151cdc`. Paquete local `cierre2412-3151cdc`.
+Vigente: `3151cdc`, `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (anterior `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`). SQL `20261224180000` instalado, datos intactos.
 
 | Frente | Resultado |
 | --- | --- |
@@ -22,7 +22,7 @@ Código `3151cdc`. Paquete local `cierre2412-3151cdc`.
 | EST-07 sesión al recargar | Configuración deliberada heredada de la entrada QA (`persistSession:false`), no defecto. No se cambió |
 | REND-01 carga | ~3,3 s por pedido. Una ráfaga de 503 dejaba la carga en 2 lecturas paralelas; corregido (simulación: 687 s → 225 s con 400 pedidos). No medido con SharePoint real |
 | UX-02 táctil | Estación completa a 1600×900 y 1920×1080; motivos y devoluciones con teclado en pantalla; chofer correcto en teléfono |
-| DES-06 salida | SQL candidato: la autoriza el pesador (confirmado por Roberto el 24/12) |
+| DES-06 salida | Instalado: la autoriza el pesador (confirmado por Roberto el 24/12). Sin salidas reales todavía |
 
 Pruebas: `tsc`, pruebas de pantalla y transporte, pila local completa y modo de salida, recorrido en navegador con datos sintéticos. **Nada verificado en línea.**
 
@@ -34,7 +34,7 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 
 ## 4. Pendientes y hallazgos
 
-1. **Autorización pendiente:** instalar `20261224180000` y publicar `3151cdc`.
+1. Comprobación en línea de la versión nueva: en curso.
 2. **Decisión:** ¿los ajustes de carga también los hace el pesador sin concesión por jornada? Hoy la exigen.
 3. **Decisión:** ¿conservar la sesión al recargar (por pestaña)?
 4. El único vehículo y el único chofer registrados son de prueba y no hay relación chofer–vehículo: registrar los reales antes del lunes.

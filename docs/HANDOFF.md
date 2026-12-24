@@ -1,10 +1,10 @@
 # Continuidad por frente
 
-## 24/12/2026 (tarde) — Estabilización: web PUBLICADA (autorizada), SQL pendiente
+## 24/12/2026 (tarde) — Estabilización: web PUBLICADA y SQL INSTALADO (autorizados)
 
-- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (~12:55, archivos servidos idénticos al paquete). Para volver: `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`). Base sin cambios todavía.
+- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (~12:55, archivos servidos idénticos al paquete). Para volver: `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`). La base solo cambió por el SQL de salida.
 - **Decisión funcional:** Roberto Sheldon confirmó el 24/12/2026 que **el pesador autoriza la salida del camión** (AVZ-DES-06).
-- **SQL pendiente:** `20261224180000_f2_eval_exit_by_duty.sql` (con `.rollback.sql`). La función en la base es la que el parche espera (leído a las 12:45).
+- **SQL instalado** (~13:05): `20261224180000_f2_eval_exit_by_duty.sql` (reversión: `.rollback.sql`). Historial, sesiones, cierres, acciones, autorizaciones y miembros del rol ejecutor idénticos antes y después. En transacción deshecha: Juan, Roberto y Alexis (cuenta administradora) pueden autorizar salidas hoy y el 28/12, no en el 20/12; una cuenta sin función no puede. **Ninguna salida real autorizada todavía.** Conexión administrativa: archivo de contraseña eliminado.
 - **Jornadas (AVZ-EST-04):** la apertura se espera antes de consultar lo que depende de ella; distingue «abriendo», «sin autorización» y «error de conexión» (con «Reintentar»).
 - **Pendientes (AVZ-EST-05):** ante un error se conserva la captura; una copia en el navegador (`sessionStorage`, por cuenta y jornada) permite «Recuperar pendiente» si nadie guardó encima. Con revocación efectiva se limpia la pantalla.
 - **Cambiar jornada (AVZ-EST-06):** botón propio; pide guardar o descartar; no exige cerrar sesión.
@@ -12,7 +12,7 @@
 - **Carga (AVZ-REND-01):** medido en los registros del 24/12: ~3,3 s por pedido (mediana). Tras cuatro rechazos 503 simultáneos el navegador quedaba en 2 lecturas paralelas el resto de la carga (de ~13 a ~3 pedidos cada 5 s). Corregido: una ráfaga reduce una sola vez y el ritmo se recupera. En simulación, 400 pedidos: 687 s → 225 s. **No medido con SharePoint real.**
 - **Táctil (AVZ-UX-02):** la estación entra completa a 1600×900 y 1920×1080; motivos, devoluciones y anulaciones usan teclado en pantalla. Chofer revisado a 375×812.
 - **Pruebas locales:** `tsc`; 18 pruebas de pantalla y transporte; `desEvalStack` completo y `--des06`; recorrido en navegador con datos sintéticos. **Nada de esto se ha visto en línea.**
-- **Siguiente:** con autorización, instalar el SQL y publicar el paquete `cierre2412-3151cdc`; después, comprobar con sesión que una jornada nueva abre sin recargar.
+- **Siguiente:** comprobar con sesión que una jornada nueva abre sin recargar.
 
 ## 24/12/2026 — Recorrido en línea y corrección (PUBLICADA, autorizada)
 

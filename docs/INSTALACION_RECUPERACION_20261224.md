@@ -45,11 +45,11 @@ Volver de `08b07e3` a `fba8403` es compatible: no hay cambios de datos ni de SQL
 
 ## SQL
 
-Este cierre no instala SQL. Los anteriores se aplican con `psql` como `postgres` desde `supabase/candidates/`, uno por archivo, y cada uno tiene su `.rollback.sql` (leer la cabecera: algunos se niegan a revertir si hay historial). La continuidad de jornadas se instaló con `supabase/candidates/cierre06.install.psql`. No escribir la contraseña en comandos ni archivos del repositorio.
+El cierre de la mañana no instaló SQL; el de la tarde, solo el de salida (abajo). Los anteriores se aplican con `psql` como `postgres` desde `supabase/candidates/`, uno por archivo, y cada uno tiene su `.rollback.sql` (leer la cabecera: algunos se niegan a revertir si hay historial). La continuidad de jornadas se instaló con `supabase/candidates/cierre06.install.psql`. No escribir la contraseña en comandos ni archivos del repositorio.
 
-### Pendiente de instalar: salida por el pesador (AVZ-DES-06)
+### Instalado el 24/12: salida por el pesador (AVZ-DES-06)
 
-Ensayado solo en la pila local (instalar, revertir e instalar). Como `postgres`:
+Ensayado en la pila local (instalar, revertir e instalar) e instalado en la base. Para reinstalar tras una reversión, como `postgres`:
 ```powershell
 psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/20261224180000_f2_eval_exit_by_duty.sql
 ```

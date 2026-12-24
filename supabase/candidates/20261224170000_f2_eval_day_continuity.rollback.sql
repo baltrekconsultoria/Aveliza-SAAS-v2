@@ -3,6 +3,14 @@ begin;set local lock_timeout='5s';set local statement_timeout='30s';
 grant create on schema public to f2_eval_executor;
 do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
 set role f2_eval_executor;
+drop trigger f2_eval_0_write_authority on f2_eval_private.session_current;
+drop trigger f2_eval_0_write_authority on f2_eval_private.des_action_requests;
+drop trigger f2_eval_0_write_authority on f2_eval_private.des_close_requests;
+drop trigger f2_eval_0_write_authority on f2_eval_private.des_operational_adjustments;
+drop trigger f2_eval_0_write_authority on f2_eval_private.des_excess_sources;
+drop trigger f2_eval_0_write_authority on f2_eval_private.des_synthetic_ordinary_sources;
+drop trigger f2_eval_0_write_authority on f2_eval_private.fun06_captures;
+drop function f2_eval_private.write_authority_guard();
 create or replace function public.f2_eval_ensure_day(p_day date) returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare me uuid:=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid;
  today date:=(statement_timestamp() at time zone 'America/Lima')::date;site uuid;duty text;until timestamptz;shared uuid;

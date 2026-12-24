@@ -1,6 +1,7 @@
 -- AVZ-CIERRE-06. Continuidad: las funciones operativas no vencen y la autorización de cada jornada se renueva en el servidor
 -- al consultarla, solo mientras sigan vigentes perfil, función, sede y la fila no esté revocada. No crea jornadas pasadas,
--- no sube niveles, no toca salida, QA ni credenciales. Reversión: el archivo .rollback.sql.
+-- no sube niveles, no toca salida, QA ni credenciales. Añade la guarda de escritura: función vigente y jornadas pasadas en
+-- solo consulta salvo autorización explícita. No modifica las guardas de cierre ni de salida. Reversión: .rollback.sql.
 begin;set local lock_timeout='5s';set local statement_timeout='30s';
 do $$begin
  if coalesce((select prosrc from pg_proc where oid=to_regprocedure('public.f2_eval_ensure_day(date)')),'') not like '%Past and far days are only consulted%'
@@ -43,11 +44,32 @@ begin
     where m.actor=me and m.day=p_day and m.expires_at<statement_timestamp()+interval '1 day';
   end if;
  end if;
- -- A lowered duty applies at once; a level is never raised on an existing membership.
- update f2_eval_private.day_members m set level=duty where m.actor=me and m.day=p_day and m.revoked_at is null
-  and array_position(array['operador','supervisor','superior'],duty)<array_position(array['operador','supervisor','superior'],m.level);
  return jsonb_build_object('day',p_day,'open',exists(select 1 from f2_eval_private.actor_scope a where a.actor=me and a.day=p_day and a.revoked_at is null and a.expires_at>clock_timestamp()));
 end$$;
+-- One write guard for every operation: the caller still holds a duty, and a day older than yesterday is only consulted
+-- unless it keeps an explicit authorization (synthetic evaluation of the day, or the caller's own exit authorization).
+create function f2_eval_private.write_authority_guard() returns trigger language plpgsql security definer set search_path='' as $$
+declare me uuid:=(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid;duty text;
+begin
+ if me is null then return new;end if;
+ select h.level into duty from public.f2_t2_duty_holders() h where h.actor=me;
+ if duty is null then raise exception 'EVAL_DUTY_REVOKED' using errcode='42501';end if;
+ if new.day<(statement_timestamp() at time zone 'America/Lima')::date-1
+    and not exists(select 1 from f2_eval_private.des_qa_receipt_scopes q where q.day=new.day and q.expires_at>statement_timestamp())
+    and not exists(select 1 from f2_eval_private.des_exit_scope x where x.actor=me and x.day=new.day and x.revoked_at is null and x.expires_at>statement_timestamp()) then
+  raise exception 'EVAL_DAY_READ_ONLY' using errcode='23514';end if;
+ update f2_eval_private.day_members m set level=duty where m.actor=me and m.day=new.day and m.revoked_at is null
+  and array_position(array['operador','supervisor','superior'],duty)<array_position(array['operador','supervisor','superior'],m.level);
+ return new;
+end$$;
+revoke all on function f2_eval_private.write_authority_guard() from public;
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.session_current for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.des_action_requests for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.des_close_requests for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.des_operational_adjustments for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.des_excess_sources for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.des_synthetic_ordinary_sources for each row execute function f2_eval_private.write_authority_guard();
+create trigger f2_eval_0_write_authority before insert or update on f2_eval_private.fun06_captures for each row execute function f2_eval_private.write_authority_guard();
 reset role;
 do $$begin execute format('revoke f2_eval_executor from %I',current_user);end$$;
 revoke create on schema public from f2_eval_executor;

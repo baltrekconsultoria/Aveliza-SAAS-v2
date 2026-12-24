@@ -18,7 +18,7 @@ Rama `claude/avz-integrado-20261223`, código `08b07e3`, documentos a continuaci
 
 ## 2. Estado de publicación
 
-**Pendiente:** publicar `08b07e3` en Vercel (hoy en línea `fba8403`). Actualizar esta línea tras publicar.
+**Publicado** el 24/12 (~11:30): `08b07e3`, despliegue `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD`. Anterior para recuperar: `fba8403`. En línea no se ha hecho un recorrido con sesión.
 
 ## 3. Datos del cliente que no estaban en tu mandato
 
@@ -27,7 +27,7 @@ Rama `claude/avz-integrado-20261223`, código `08b07e3`, documentos a continuaci
 
 ## 4. Hallazgos que condicionan lo que sigue
 
-1. La cuenta de Alexis es `administrator` pero **no tiene función T2**: no puede abrir jornadas ni pesar hasta que se le asigne (SQL).
+1. La cuenta de Alexis no tenía función T2 vigente; el 24/12 se le asignó **Pesador sin vencimiento** (sin autorización de salida).
 2. Nadie autoriza salidas en jornadas nuevas; la reunión no definió el responsable.
 3. La recepción no registra tipo de jaba en las jornadas productivas: la precarga de envase no tendrá dato hasta que se registre.
 4. Solo hay un vehículo (QA, 100 jabas) y un chofer activo en el maestro T2, sin relaciones: la columna de destino exige camiones confirmados.

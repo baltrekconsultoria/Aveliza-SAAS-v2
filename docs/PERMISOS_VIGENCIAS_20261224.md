@@ -14,9 +14,9 @@
 | --- | --- | --- | --- | --- |
 | Juan | `net09_viewer` | Supervisor, sin vencimiento | 01, 02, 03, 23, 24 y 26/12 (hasta 28/12 00:00; se renuevan al abrirlas) | 02/12 y 24/12, hasta 25/03/2027 |
 | Roberto | `administrator` | Pesador, sin vencimiento | 02 y 03/12 (hasta 25/12 16:00; se renuevan al abrirlas) | 03/12, hasta 25/03/2027 |
-| Alexis | `administrator` | **Ninguna** | Ninguna | Ninguna |
+| Alexis | `administrator` | Pesador, sin vencimiento (asignada el 24/12) | Se abren al elegirlas | Ninguna |
 
-**Acción pendiente para Alexis:** sin función T2 no puede abrir jornadas ni pesar. Se propuso darle Pesador sin vencimiento (la función mínima para operar; sin autorización de salida); ver HANDOFF para saber si se autorizó y aplicó.
+Alexis recibió el 24/12 la función mínima para operar (Pesador), con autorización de Juan y sin autorización de salida. Misma sede que Roberto. Falta que ingrese y abra una jornada.
 
 `supervisor_scope` (02 y 03/12) vence el 25/12 y no se prolonga; es del esquema anterior por jornada.
 

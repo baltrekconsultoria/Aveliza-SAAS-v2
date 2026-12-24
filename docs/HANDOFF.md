@@ -1,5 +1,11 @@
 # Continuidad por frente
 
+## 24/12/2026 — Recorrido en línea y corrección (candidato, sin publicar)
+
+- **Recorrido con la sesión de Juan** en `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD`, sin guardar (historial y huella de sesiones iguales antes y después; 11:31 → 11:42 Lima). Verificado: recuperar una jornada propia, estación de Pesadas, origen T1 con 7 líneas, camión confirmado con clientes, orden de carga, chofer del cierre y botón de pedido adicional. **No verificado en línea:** precarga al vincular un origen, teclado en pantalla y lista nueva (la recarga cierra la sesión).
+- **Fallo encontrado:** el aviso de comparación comercial se duplica al cambiar de vista (claves de React repetidas); empuja las listas bajo el borde.
+- **Corrección:** claves distintas y, en Pesadas, guardado, carga de pedidos y comparación comercial en una sola fila. Prueba `f2WorkspaceKeys.qa.mjs`; lint y pruebas de pantalla en verde. Medido en local a 1600×900 y 1366×768. Sin SQL.
+
 ## 24/12/2026 — Cierre antes de vacaciones: despacho (PUBLICADO, autorizado)
 
 **Empezar por [ESTADO_20261224.md](ESTADO_20261224.md)**, con instalación, permisos, balanzas y guía del 28/12.

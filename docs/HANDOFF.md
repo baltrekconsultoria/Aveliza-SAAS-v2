@@ -1,12 +1,12 @@
 # Continuidad por frente
 
-## 24/12/2026 (~17:32) — AVZ-PES-19: preparar listas sin confirmar (CANDIDATO, sin publicar)
+## 24/12/2026 (~17:32) — AVZ-PES-19: preparar listas sin confirmar (PUBLICADO, autorizado)
 
-- **Rama / código:** `claude/avz-integrado-20261223` · `f97a817`; paquete `cierre2412-f97a817`. **En línea sigue `f3cdef6`** (`dpl_6g8g1i6vMDWaKC8SmfZakK4DwsZd`). Para publicar hace falta autorización. Solo web: sin SQL, permisos ni Edge Functions.
+- **Rama / código:** `claude/avz-integrado-20261223` · `f97a817`; paquete `cierre2412-f97a817`. **En línea:** `dpl_FH2xoBHXsHFjvhdKCJ782xcsZL9M` (17:32; 7/7 archivos servidos idénticos al paquete; ingreso sin errores de consola). Para volver: `dpl_6g8g1i6vMDWaKC8SmfZakK4DwsZd` (`f3cdef6`). **Antes de publicar:** ningún guardado en los 60 minutos anteriores. Solo web: sin SQL, permisos ni Edge Functions.
 - **Diagnóstico:** la confirmación sí bloqueaba la preparación. En Pesadas los clientes de un camión sin confirmar no se podían pulsar y solo lo confirmado entraba en una lista. En el 02/12 las dos cuentas con acceso tienen permiso vigente (hasta el 25/12 16:00 y el 26/12 16:44): los permisos no explican el fallo. Lectura en la base, sin escribir.
 - **Cambio:** tocar un cliente de un camión sin confirmar (en Destino o en «Clientes») lo pone en una lista marcada «SIN CONFIRMAR». No desplaza listas de pedidos confirmados. Quedan bloqueados captura, «Agregar», grabar registro, origen T1, exceso, «Lista» y pedido adicional. No cambia ninguna regla del servidor.
 - **Límite:** las listas son una preferencia de pantalla guardada en ese navegador; no viajan con «Guardar evaluación» ni se ven en otra pantalla. Por eso prepararlas no modifica registros, tampoco en jornadas pasadas.
-- **Pruebas locales:** `tsc`, 18 pruebas de pantalla (nueva `avzPes19`: un camión confirmado y dos sin confirmar) y navegador a 1600×900 con tres sin confirmar en una fecha pasada. **Sin ver en línea ni sobre el 02/12 real.**
+- **Pruebas locales:** `tsc`, 18 pruebas de pantalla (nueva `avzPes19`: un camión confirmado y dos sin confirmar) y navegador a 1600×900 con tres sin confirmar en una fecha pasada. **Sin ver en línea con sesión ni sobre el 02/12 real.**
 
 ## 24/12/2026 (~15:45) — AVZ-PES-18: camiones en Destino (PUBLICADO, autorizado)
 

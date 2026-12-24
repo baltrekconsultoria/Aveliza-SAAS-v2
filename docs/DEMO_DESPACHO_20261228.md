@@ -1,7 +1,6 @@
 # Guía de la demostración de despacho (lunes 28/12)
 
-https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión publicada `f3cdef6`.
-**Candidato `f97a817` sin publicar:** permite además preparar listas de un camión sin confirmar (fila marcada con *).
+https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión `f97a817`.
 Todo es evaluación: no modifica SharePoint ni T1, no mueve inventario y la disponibilidad es sintética.
 
 ## Lo nuevo (pedido por Roberto el 24/12)
@@ -10,7 +9,7 @@ Todo es evaluación: no modifica SharePoint ni T1, no mueve inventario y la disp
 | --- | --- |
 | Camiones T2 a la vista | En Destino, abajo: un botón por camión planificado. Los confirmados muestran jabas pesadas sobre programadas; los demás, «SIN CONFIRMAR» |
 | Camión sin confirmar | Tocarlo muestra sus clientes, el motivo y «Ir a confirmar». No admite pesadas |
-| Preparar su lista * | Tocar un cliente lo pone en una lista «SIN CONFIRMAR». Se conserva solo en ese navegador y no se puede pesar hasta confirmar |
+| Preparar su lista | Tocar un cliente lo pone en una lista «SIN CONFIRMAR». Se conserva solo en ese navegador y no se puede pesar hasta confirmar |
 | Detalle antes de la lista | Tocar un camión muestra arriba sus clientes. **No mueve las listas**: tocar un cliente activa la suya |
 | Precarga desde compras T1 | Tocar la línea la asigna como origen del cliente activo y carga producto, ave y densidad. La jaba y la tara solo salen si se registró la recepción en «Tráileres programados» |
 | Quitar la alerta de exceso | «Cancelar exceso» (rojo). También se puede plegar con «Plegar» |

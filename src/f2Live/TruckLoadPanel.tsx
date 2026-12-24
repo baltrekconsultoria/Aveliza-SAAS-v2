@@ -7,6 +7,7 @@ import {useState} from 'react';
 import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import {Accredit} from './CoveragePanel';
+import {TouchInput} from './TouchInput';
 import type {AccreditReply,CoverageRow} from './coverage';
 import type {DesResult} from './desContract';
 import type {TargetsState} from './loadTargets';
@@ -52,8 +53,8 @@ function Adjustment({line,value,reserved,control}:{line:BoardPlan;value:LineProg
   <dl className="grid grid-cols-3 gap-1">{cell('Planificación original',line.crates)}{cell('Objetivo operativo',goal)}{cell('Pesado',value.weighed)}{cell('Reservado',reserved===null?'—':reserved)}{cell('Pendiente',value.pending)}{cell('Diferencia pesado − objetivo',signed(value.weighed-goal))}</dl>
   {history.length>0&&<ul data-f2-adjustment-history aria-label="Historial de ajustes" className="mt-1 text-xs">{history.map(e=><li key={e.revision} className="border-t border-zinc-200"><b>{e.previousCrates} → {e.newCrates}</b> jabas · {e.reason} · {new Date(e.at).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})} · entonces pesado {e.capturedCrates}, reservado {e.reservedCrates}</li>)}</ul>}
   {blocked?<p data-f2-adjust-blocked className="mt-1 rounded border border-zinc-400 bg-zinc-50 p-1 text-xs">{blocked}{control&&(control.state==='sin_lectura'||control.state==='no_instalado')&&<button type="button" className="ml-2 underline" onClick={control.onRefresh}>Volver a consultar</button>}</p>
-   :<div className="mt-1 space-y-1"><label className="block">Nuevo objetivo (jabas)<input aria-label={'Nuevo objetivo de '+line.customer+' '+line.product} inputMode="numeric" className="block min-h-11 w-32 rounded border border-zinc-500 px-2 text-lg font-bold" value={crates} onChange={e=>setCrates(e.target.value.replace(/\D/g,'').slice(0,6))}/></label>
-    <label className="block">Motivo (obligatorio)<input aria-label={'Motivo del ajuste de '+line.customer+' '+line.product} maxLength={500} className="block min-h-11 w-full rounded border border-zinc-500 px-2" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+   :<div className="mt-1 space-y-1"><label className="block">Nuevo objetivo (jabas)<TouchInput label={'Nuevo objetivo de '+line.customer+' '+line.product} numeric maxLength={6} className="block min-h-11 w-32 rounded border border-zinc-500 px-2 text-lg font-bold" value={crates} onChange={setCrates}/></label>
+    <label className="block">Motivo (obligatorio)<TouchInput label={'Motivo del ajuste de '+line.customer+' '+line.product} maxLength={500} className="block min-h-11 w-full rounded border border-zinc-500 px-2" value={reason} onChange={setReason}/></label>
     <button type="button" className={button+' bg-sky-100'} disabled={control!.busy} onClick={send}>Guardar ajuste</button></div>}
   {warning&&<p role="alert" className="font-bold text-red-800">{warning}</p>}
   {result&&<p role={result.state==='ok'?'status':'alert'} className={'font-semibold '+(result.state==='ok'?'text-emerald-800':'text-red-800')}>{result.message}</p>}

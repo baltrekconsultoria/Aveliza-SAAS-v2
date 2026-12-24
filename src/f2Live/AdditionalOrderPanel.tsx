@@ -3,10 +3,11 @@ import {supabase} from '../lib/supabase';
 import type {ScaleReading} from '../features/warehouseT2/types';
 import {warehouseT2QaCrateTypes} from '../features/warehouseT2/warehouseT2QaCrateTypes';
 import {birds,crateButtons} from './WeighingBoard';
+import {TouchInput} from './TouchInput';
 import {parseAdditionalOrders,parseCustomers,summarize,weighingInput,type AdditionalCustomer,type AdditionalOrders,type AdditionalTruck,type SavedWeighing,type WeighingInput} from './additionalOrder';
 import type {DesResult} from './desContract';
 
-type Props={key?:string;day:string;revision:number|null;trucks:readonly AdditionalTruck[];readings:readonly ScaleReading[];busy:boolean;result:DesResult|null;
+type Props={key?:string;initialTruck?:string;day:string;revision:number|null;trucks:readonly AdditionalTruck[];readings:readonly ScaleReading[];busy:boolean;result:DesResult|null;
  /** Pesadas guardadas de un pedido adicional, tal como están en la sesión del servidor. */
  weighingsOf:(orderId:string)=>SavedWeighing[];ticketOf:(captureIds:readonly string[])=>string|null;
  onWeigh:(input:WeighingInput)=>void;onClose:()=>void};
@@ -16,7 +17,7 @@ const cell='border border-zinc-300 px-1';
 const searchErrors:Record<string,string>={index_unverified:'La búsqueda por nombre no está disponible en el maestro. Busque por código de cliente.',forbidden:'Su usuario no tiene sede autorizada para buscar clientes en esta jornada.',unauthorized:'Sesión vencida: vuelva a ingresar.'};
 export function AdditionalOrderPanel(p:Props){
  const [data,setData]=useState<AdditionalOrders|null>(null),[loadFailed,setLoadFailed]=useState(false),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
- const [truck,setTruck]=useState(''),[searchBy,setSearchBy]=useState<'name'|'id'>('name'),[query,setQuery]=useState(''),[found,setFound]=useState<AdditionalCustomer[]>([]),[customer,setCustomer]=useState<AdditionalCustomer|null>(null),[searching,setSearching]=useState(false);
+ const [truck,setTruck]=useState(p.initialTruck??''),[searchBy,setSearchBy]=useState<'name'|'id'>('name'),[query,setQuery]=useState(''),[found,setFound]=useState<AdditionalCustomer[]>([]),[customer,setCustomer]=useState<AdditionalCustomer|null>(null),[searching,setSearching]=useState(false);
  const [product,setProduct]=useState(''),[bird,setBird]=useState(''),[crate,setCrate]=useState(''),[crates,setCrates]=useState(''),[scale,setScale]=useState(''),[notice,setNotice]=useState('');
  const sent=useRef(p.result?.id??0);
  useEffect(()=>{let live=true;setLoading(true);
@@ -62,7 +63,7 @@ export function AdditionalOrderPanel(p:Props){
   </div>
   <div className="flex flex-wrap items-end gap-2">
    <label>Buscar cliente por<select aria-label="Criterio de búsqueda de cliente" className={field} value={searchBy} onChange={e=>{setSearchBy(e.target.value==='id'?'id':'name');setFound([]);}}><option value="name">Nombre</option><option value="id">Código</option></select></label>
-   <label className="min-w-48 flex-1">{searchBy==='id'?'Código del cliente':'Nombre (inicio)'}<input aria-label="Texto de búsqueda de cliente" className={field} value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void search();}}/></label>
+   <label className="min-w-48 flex-1">{searchBy==='id'?'Código del cliente':'Nombre (inicio)'}<TouchInput label="Texto de búsqueda de cliente" numeric={searchBy==='id'} maxLength={80} className={field} value={query} onChange={setQuery} onEnter={()=>void search()}/></label>
    <button type="button" className={action} disabled={searching||p.busy} onClick={()=>void search()}>{searching?'Buscando…':'Buscar'}</button>
   </div>
   {!!found.length&&<ul aria-label="Clientes encontrados" className="max-h-40 overflow-auto rounded border border-zinc-300 bg-white">{found.map(c=><li key={c.id}><button type="button" className="min-h-10 w-full px-2 text-left hover:bg-violet-100" onClick={()=>{setCustomer(c);setFound([]);}}>{c.name} <span className="text-xs text-zinc-600">· {c.id}</span></button></li>)}</ul>}
@@ -71,7 +72,7 @@ export function AdditionalOrderPanel(p:Props){
    <label>Producto<select aria-label="Producto del pedido adicional" className={field} value={products.includes(product)?product:''} onChange={e=>setProduct(e.target.value)}><option value="">Seleccione producto</option>{products.map(x=><option key={x}>{x}</option>)}</select></label>
    <label>Ave y densidad<select aria-label="Ave y densidad del pedido adicional" className={field} value={bird} onChange={e=>setBird(e.target.value)}><option value="">Sin indicar</option>{birds.map(x=><option key={x}>{x}</option>)}</select></label>
    <label>Envase<select aria-label="Envase del pedido adicional" className={field} value={crate} onChange={e=>setCrate(e.target.value)}><option value="">Seleccione envase</option>{crateButtons.filter(c=>warehouseT2QaCrateTypes.some(x=>x.code===c)).map(x=><option key={x}>{x}</option>)}</select></label>
-   <label>Jabas<input aria-label="Jabas de la pesada adicional" inputMode="numeric" className={field} value={crates} onChange={e=>setCrates(e.target.value)}/></label>
+   <label>Jabas<TouchInput label="Jabas de la pesada adicional" numeric maxLength={4} className={field} value={crates} onChange={setCrates}/></label>
   </div>
   <div className="flex flex-wrap items-center gap-2">
    {p.readings.map(r=><button key={r.scaleId} type="button" aria-pressed={scale===r.scaleId} disabled={!r.online||!r.stable} className={action+(scale===r.scaleId?' bg-sky-200':'')} onClick={()=>setScale(r.scaleId)}>{r.scaleId} · {r.weightKg.toFixed(1)} kg simulados</button>)}

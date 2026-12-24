@@ -238,6 +238,9 @@
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .grid-cols-4 button { min-height: 2.25rem; }
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }
 }
+@media (max-height: 999px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }
+}
 @media (max-height: 820px) {
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Teclado de cantidades"] button,
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Ave y densidad"] button { min-height: 2.5rem; }

@@ -67,3 +67,9 @@ export function resolveCaptureOrigin(origins:readonly PlanOrigin[],chosenId:stri
  if(!pendingExcess&&originRemaining(origin,captures)<crates)return {ok:false,reason:'Las jabas superan lo pendiente de este origen.'};
  return {ok:true,origin};
 }
+
+/** Jabas que todavía se pueden vincular de esa línea a la asignación, sin pasarse de ninguna de las dos. */
+export function linkableCrates(plan:{id:string;crates:number},row:RowLike,origins:readonly Pick<PlanOrigin,'assignmentId'|'rowId'|'product'|'crates'>[]):number{
+ const used=(list:readonly {crates:number}[])=>list.reduce((n,o)=>n+o.crates,0);
+ return Math.max(0,Math.min(plan.crates-used(origins.filter(o=>o.assignmentId===plan.id)),(row.crates??0)-used(origins.filter(o=>o.rowId===row.id&&o.product===row.product))));
+}

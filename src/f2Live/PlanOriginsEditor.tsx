@@ -1,8 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {supabase} from '../lib/supabase';
 import type {PurchaseRow} from '../features/warehouseT2/intF035PurchaseTypes';
-import {createRouteSupplyPort,readRouteSupply} from './routeSupplyTransport';
-import {MAX_ORIGINS_PER_ASSIGNMENT,originLabel,validateOrigins,type PlanOrigin} from './planOrigins';
+import {originLabel,type PlanOrigin} from './planOrigins';
+import {linkOrigin} from './originLink';
 
 type Plan={id:string;crates:number;male:number|null;female:number|null};
 type Props={actor:string;day:string;plan:Plan;origins:readonly PlanOrigin[];allOrigins:readonly PlanOrigin[];plans:readonly Plan[];rows:readonly PurchaseRow[];locked:boolean;onChange:(next:PlanOrigin[])=>void};
@@ -21,19 +20,12 @@ export function PlanOriginsEditor({actor,day,plan,origins,allOrigins,plans,rows,
   const row=candidates.find(r=>r.id+'|'+r.product===rowId);if(!row||!row.routeId){setNotice('Seleccione una línea de ruta.');return;}
   const n=toInt(crates),m=toInt(male),h=toInt(female);
   if(n===null||Number.isNaN(n)||n<1||Number.isNaN(m as number)||Number.isNaN(h as number)){setNotice('Indique jabas (entero ≥ 1); M y H opcionales, enteros ≥ 0.');return;}
-  if(origins.length>=MAX_ORIGINS_PER_ASSIGNMENT){setNotice('Se alcanzó el máximo de orígenes para esta asignación.');return;}
-  const next:PlanOrigin={id:crypto.randomUUID(),assignmentId:plan.id,rowId:row.id,routeId:row.routeId,route:row.route,supplier:row.supplier,product:row.product,crates:n,male:m,female:h,routeVersion:row.routeVersion??null};
-  const problem=validateOrigins(plans,[...allOrigins,next],rows);if(problem){setNotice(problem);return;}
   pending.current?.abort();const abort=new AbortController();pending.current=abort;setBusy(true);
-  const result=await readRouteSupply(createRouteSupplyPort(supabase,actor,true),row.routeId,day,abort.signal);
+  const result=await linkOrigin({actor,day,plan,row,crates:n,male:m,female:h,plans,origins:allOrigins,rows,signal:abort.signal});
   if(abort.signal.aborted||pending.current!==abort)return;
   setBusy(false);
-  if(!result.ok){setNotice('No se pudo verificar el destino de la ruta; no se agregó el origen.');return;}
-  const v=result.value;
-  if(v.destination!=='bambues'){setNotice(v.destination==='excluded'?'La ruta abastece Ica o Trapiche: no puede alimentar Bambúes.':'Destino de la ruta no acreditado: no se agregó el origen.');return;}
-  if(v.routeStatus==='cancelled'||v.routeStatus==='annulled'){setNotice('Ruta cancelada o anulada: no computa como abastecimiento.');return;}
-  if(row.routeVersion!==undefined&&row.routeVersion!==null&&row.routeVersion!==v.routeVersion){setNotice('La ruta cambió de versión; actualice Compras y rutas T1.');return;}
-  onChange([...origins,next]);setRowId('');setCrates('');setMale('');setFemale('');setNotice('Origen agregado (evaluación).');
+  if('problem' in result){setNotice(result.problem);return;}
+  onChange([...origins,result.origin]);setRowId('');setCrates('');setMale('');setFemale('');setNotice('Origen agregado (evaluación).');
  }
  return <section aria-label="Orígenes de la asignación" className="rounded border border-cyan-700 bg-cyan-50 p-2 text-sm text-zinc-950">
   <p className="font-bold">Orígenes · {assigned}/{plan.crates} jabas</p>

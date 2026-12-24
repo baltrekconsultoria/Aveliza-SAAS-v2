@@ -4,6 +4,14 @@
 
 
 
+## 24/12/2026 10:10 — AVZ-CIERRE-05: instalado y publicado (autorizado)
+
+- **SQL instalado:** `20261224100000_f2_eval_t1_site_day_reads` (psql como postgres). Concedió 32 lecturas: Juan 02/12 (4), 03/12 (5), 23/12 (6), 24/12 (8); Roberto 02/12 (4), 03/12 (5). Solo Bambúes; cada una vence con su jornada; `execute` solo para `authenticated`. Sesiones, 78 registros de historial y vigencias de jornada: sin cambios.
+- **Web en línea:** `fba8403`, `dpl_2icMvNRMFhQnr6GR2D5ecvuPCKth`. Antes se publicó el aprobado `cfa1155` (`dpl_6YpTiMB29kpKDH6YkQfy2TsNcZtM`) y después la corrección del orden: abrir la jornada antes de pedir sus rutas.
+- **Alcance de la concesión:** permite leer rutas y compras y elegirlas como origen de una pesada. No acredita recepción, stock ni disponibilidad.
+- **Recuperación:** la web puede volver a `dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR` sin tocar la base (ese paquete no llama a la función nueva y lee con las concesiones vigentes). La reversión SQL (cabecera del archivo) no borra filas; antes de aplicarla, comprobar si hay pesadas con origen vinculado.
+- **Conexión administrativa:** archivo de contraseña eliminado.
+
 ## 24/12/2026 — Cierre funcional: compras T1, modo Pesadas y camiones (preparado, sin instalar ni publicar)
 
 Rama `claude/avz-integrado-20261223`. Publicado sigue siendo `f6b3668` (`dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR`).

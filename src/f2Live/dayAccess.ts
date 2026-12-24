@@ -20,10 +20,10 @@ export function useDayAccess(actor:string,day:string,opens:boolean):{access:DayA
    try{
     const days=await supabase.rpc('f2_eval_days' as never) as Reply;
     if(!live)return;
-    if(days?.error){setState({key,access:refused(days)?'closed':'error'});return;}
+    if(days?.error){setState({key,access:refused(days)?'closed':isCurrentEvaluationDay(day)?'open':'error'});return;}
     setEnabledDays(days?.data);
     setState({key,access:isCurrentEvaluationDay(day)?'open':failed?'error':'closed'});
-   }catch{if(live)setState({key,access:'error'});}
+   }catch{if(live)setState({key,access:isCurrentEvaluationDay(day)?'open':'error'});}
   })();
   return()=>{live=false;};
  },[key,attempt]);

@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {TouchInput} from './TouchInput';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 
 /** Annulment never removes a weighing: it is recorded apart and excluded from pending quantities. */
@@ -31,7 +32,7 @@ export function CaptureHistory({captures,annulments,canAnnul,listed,onAnnul}:{li
   <ul>{captures.map(c=>{const gone=annulments.find(a=>a.captureId===c.id);return <li key={c.id} className="mt-1 flex flex-wrap items-center gap-2">
    <span className={gone?'line-through':''}>{(c as {replacesCaptureId?:string}).replacesCaptureId&&'Sustituye a una anulada · '}{c.assignmentLabel} · {c.crates} jabas · {c.net.toFixed(2)} kg · {c.capturedAt}</span>
    {gone?<strong className="rounded bg-amber-200 px-1">ANULADA · {gone.reason} · {gone.at}</strong>
-    :canAnnul&&(listed.has(c.id)?<span className="text-xs">En {listed.get(c.id)}, ya cerrada: anularla requiere Supervisor Logístico.</span>:target===c.id?<><label>Motivo <input aria-label="Motivo de anulación" className="rounded border p-1" maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className={button} onClick={confirm}>Confirmar anulación</button><button type="button" className={button} onClick={()=>setTarget('')}>Cancelar</button></>
+    :canAnnul&&(listed.has(c.id)?<span className="text-xs">En {listed.get(c.id)}, ya cerrada: anularla requiere Supervisor Logístico.</span>:target===c.id?<><label>Motivo <TouchInput label="Motivo de anulación" className="min-h-11 rounded border p-1" maxLength={200} value={reason} onChange={setReason}/></label><button type="button" className={button} onClick={confirm}>Confirmar anulación</button><button type="button" className={button} onClick={()=>setTarget('')}>Cancelar</button></>
      :<button type="button" className={button} onClick={()=>{setTarget(c.id);setReason('');setNotice('');}}>Anular pesada</button>)}
   </li>;})}</ul>
   {notice&&<p role="status">{notice}</p>}

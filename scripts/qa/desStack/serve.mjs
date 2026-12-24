@@ -57,6 +57,7 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
     if(name==='p07-verified-order-read'){
      if(body.header_id){const found=orders.find(o=>o.id===body.header_id);return found?reply(200,{source:'sharepoint_live',complete:true,consulted_at:new Date().toISOString(),order:found}):reply(404,{code:'not_found'});}
      const same=body.delivery_date===day;
+     if(body.list==='site-day')return reply(200,{source:'sharepoint_site_date_candidates',delivery_date:body.delivery_date,site_id:'5a000000-0000-4000-8000-000000000001',unknown_site_count:0,complete_orders:false,coverage:'unverified',pages:1,excluded_dates:0,next_cursor:null,candidates:same?orders.map(o=>({header_id:o.id,sales_status:'confirmed'})):[]});
      // The published build reads the authorised numbers first (selective read).
      if(process.env.DES_DEMO_FLAGS==='published')return reply(200,{source:'authorized_order_ids',delivery_date:body.delivery_date,complete_orders:false,coverage:'unverified',pages:1,excluded_dates:0,next_cursor:null,candidates:same?orders.map(o=>({header_id:o.id,sales_status:'unknown'})):[]});
      return reply(200,{source:'sharepoint_date_candidates',complete_orders:false,coverage:'partial',pages:1,excluded_dates:0,next_cursor:null,candidates:same?orders.map(o=>({header_id:o.id,sales_status:'confirmed'})):[]});

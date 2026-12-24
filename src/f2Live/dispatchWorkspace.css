@@ -239,6 +239,17 @@
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-28 { height: 5rem; }
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-16 { height: 3rem; }
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Persistencia de evaluación"] button { min-height: 2.25rem; }
+/* Monitor de 1080 px: las listas altas dejan sitio a la fila de guardado. */
+@media (min-height: 1000px) and (max-height: 1120px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 11.5rem; }
+}
+/* Monitor de 900 px: se recortan márgenes y el alto de las listas (no los botones) para ver la estación completa. */
+@media (max-height: 999px) {
+  .f2-live-sales-workspace[data-f2-work-mode] { row-gap: .125rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] > [aria-label="Persistencia de evaluación"],
+  .f2-live-sales-workspace[data-f2-work-mode] details { padding-block: .25rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 3.5rem; }
+}
 @media (max-height: 720px) {
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .grid-cols-4 button { min-height: 2.25rem; }
   .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }

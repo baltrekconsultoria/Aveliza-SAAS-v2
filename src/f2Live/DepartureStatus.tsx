@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import './dispatchWorkspace.css';
+import {TouchInput} from './TouchInput';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {LoadClosure} from './operationRecords';
 import type {DispatchList} from './DispatchLists';
@@ -41,7 +42,7 @@ export function DepartureStatusPanel({day,trailers,captures,lists,loads,pending,
    {r.reconciliation.length>0&&<table data-f2-reconciliation className="f2-departure-table mt-2 w-full text-left text-xs"><caption className="text-left font-semibold">Pedidos y asignaciones de la carga · asignado frente a cargado (jabas)</caption><thead><tr><th>Pedido</th><th>Cliente</th><th>Asignadas</th>{r.reconciliation.some(x=>x.target!==x.assigned)&&<th>Objetivo operativo</th>}<th>Cargadas</th>{r.reconciliation.some(x=>x.target!==x.assigned)?<><th>Dif. vs objetivo</th><th>Dif. vs plan original</th></>:<th>Diferencia</th>}<th>Conciliación</th><th>Saldo pendiente</th><th>Motivo</th></tr></thead>
     <tbody>{r.reconciliation.map(x=><tr key={x.id} data-f2-reconciliation-row={x.state}><td>{x.order}</td><td>{x.customer}</td><td>{x.assigned}</td>{r.reconciliation.some(y=>y.target!==y.assigned)&&<td>{x.target}</td>}<td>{x.loaded}</td>{r.reconciliation.some(y=>y.target!==y.assigned)&&<td>{x.loaded-x.target>0?'+':''}{x.loaded-x.target}</td>}<td>{x.diff>0?'+':''}{x.diff}</td><td>{x.state==='conciliado'?(x.diff===0?'Conciliado':'Conciliado con el ajuste'):x.state==='faltan'?'Faltan '+(x.target-x.loaded):x.state==='excede'?'Excede en '+(x.loaded-x.target):'Cargado sin asignación'}</td>
      <td>{x.pending>0?x.pending+' jabas por cargar · no entregadas':'—'}</td>
-     <td>{x.diff===0&&x.loaded===x.target?'—':<input aria-label={'Motivo de la diferencia de '+x.order+' en '+r.trailer} className="w-44 rounded border p-1" value={reasons[x.id]??''} placeholder="Motivo obligatorio" onChange={e=>setReason(x.id,e.target.value)}/>}</td></tr>)}</tbody></table>}
+     <td>{x.diff===0&&x.loaded===x.target?'—':<TouchInput label={'Motivo de la diferencia de '+x.order+' en '+r.trailer} className="min-h-11 w-44 rounded border p-1" value={reasons[x.id]??''} placeholder="Motivo obligatorio" onChange={v=>setReason(x.id,v)}/>}</td></tr>)}</tbody></table>}
    <p className="mt-1 text-xs">Los saldos pendientes no se marcan como entregados y los pedidos comerciales de origen no se modifican.</p>
    <p data-f2-unreconciled className="mt-1 text-xs"><b>Pendientes de conciliación: {r.unreconciled}</b> · {r.unjustified>0?'falta el motivo de '+r.unjustified+' diferencia(s); sin motivo no se puede preparar la autorización.':r.unreconciled>0?'todas con motivo: se puede preparar la autorización con diferencias justificadas.':'sin diferencias.'}</p>
    {r.blockers.length>0&&<><p className="mt-1 text-xs font-semibold">{server?'Condiciones que impiden autorizar o cerrar:':'Condiciones de bloqueo propuestas (por confirmar):'}</p><ul data-f2-blockers className="list-disc pl-5 text-xs">{r.blockers.map(b=><li key={b}>{b}</li>)}</ul></>}

@@ -79,9 +79,13 @@ export function WeighingBoard(p:Props){
  const [truckChoice,setTruckChoice]=useState(''),[listOpen,setListOpen]=useState(false),[manualBird,setManualBird]=useState(false);
  const [row,setRow]=useState(''),[annulling,setAnnulling]=useState(false),[reason,setReason]=useState(''),[notice,setNotice]=useState('');
  const all=p.captures as readonly Capture[];
- const arranged=fillSlots(slots,p.plans.map(x=>x.id),SLOTS);
- const slotPlan=(i:number)=>p.plans.find(x=>x.id===arranged[i]);
- const plan=slotPlan(slot);
+ // AVZ-PES-19: lo planificado sin confirmar se puede poner en una lista para prepararla; nunca recibe pesadas.
+ const drafts:BoardPlan[]=(p.pendingTrucks??[]).filter(x=>!p.plans.some(y=>y.trailer===x.truck)).flatMap(x=>x.lines.map(l=>({id:l.id,customer:l.customer,order:'',product:l.product,crates:l.crates,male:null,female:null,crate:'',trailer:x.truck})));
+ const every:readonly BoardPlan[]=drafts.length?[...p.plans,...drafts]:p.plans,isDraft=(id:string|null|undefined)=>drafts.some(x=>x.id===id);
+ // Solo ocupan lista por sí solos los confirmados; lo sin confirmar, cuando la persona lo elige.
+ const arranged=fillSlots(slots,every.map(x=>x.id).filter(id=>!isDraft(id)||slots.includes(id)),SLOTS);
+ const slotPlan=(i:number)=>every.find(x=>x.id===arranged[i]);
+ const plan=slotPlan(slot),draft=isDraft(plan?.id);
  // Las posiciones se fijan en cuanto hay asignaciones: cambiar una lista no corre las demás.
  useEffect(()=>{if(!p.plans.length||arranged.join('|')===slots.join('|'))return;setSlots(arranged);if(p.slotScope)writeSlots(p.slotScope,arranged);},[arranged.join('|')]);
  const knownCrates=warehouseT2QaCrateTypes.map(x=>x.code);
@@ -106,7 +110,7 @@ export function WeighingBoard(p:Props){
  // AVZ-PES-18: también se listan los planificados sin confirmar; solo los confirmados reciben pesadas.
  const unready=(p.pendingTrucks??[]).filter(x=>!confirmed.includes(x.truck)),present=[...confirmed,...unready.map(x=>x.truck)],rankOf=(t:string)=>{const i=p.truckOrder?.indexOf(t)??-1;return i<0?present.length:i;};
  const listed=[...present].sort((a,b)=>rankOf(a)-rankOf(b)),isUnready=(t:string)=>unready.some(x=>x.truck===t);
- const truck=listed.includes(truckChoice)?truckChoice:plan&&confirmed.includes(plan.trailer)?plan.trailer:confirmed[0]??listed[0]??'';
+ const truck=listed.includes(truckChoice)?truckChoice:plan&&listed.includes(plan.trailer)?plan.trailer:confirmed[0]??listed[0]??'';
  const openCrates=(id:string|null)=>!!id&&all.some(c=>c.assignmentId===id&&!p.annulled.has(c.id)&&!p.listed.has(c.id));
  function arrange(next:(string|null)[]){setSlots(next);if(p.slotScope)writeSlots(p.slotScope,next);}
  /** Lleva a una lista el pedido elegido: si ya tiene lista la selecciona; si no, usa una libre o sin pesadas abiertas. */
@@ -114,8 +118,12 @@ export function WeighingBoard(p:Props){
   const at=arranged.indexOf(id);
   if(at>=0){select(at);p.onSelectPlan(id);return;}
   const empty=arranged.indexOf(null),idle=arranged.findIndex(x=>!openCrates(x));
-  const target=empty>=0?empty:!openCrates(arranged[slot])?slot:idle>=0?idle:slot;
-  arrange(placeInSlot(arranged,target,id));setSlot(target);setRow('');setCrate('');setTruckChoice(p.plans.find(x=>x.id===id)?.trailer??'');p.onSelectPlan(id);
+  // Preparar una lista sin confirmar nunca desplaza la de un pedido confirmado.
+  const target=isDraft(id)?(empty>=0?empty:isDraft(arranged[slot])?slot:arranged.findIndex(x=>isDraft(x))):empty>=0?empty:!openCrates(arranged[slot])?slot:idle>=0?idle:slot;
+  if(target<0){setNotice('No hay una lista libre: las '+SLOTS+' tienen pedidos confirmados.');return;}
+  const chosen=every.find(x=>x.id===id);
+  arrange(placeInSlot(arranged,target,id));setSlot(target);setRow('');setCrate('');setTruckChoice(chosen?.trailer??'');p.onSelectPlan(id);
+  if(isDraft(id))setNotice('Lista '+(target+1)+' preparada: '+chosen!.customer+'. '+chosen!.trailer+' sin confirmar, todavía no se pesa.');
  }
  // AVZ-PES-14: cada camión recuerda el último cliente atendido.
  const lastOf=useRef<Record<string,string>>({});
@@ -125,7 +133,7 @@ export function WeighingBoard(p:Props){
   setTruckChoice(t);
   const at=arranged.indexOf(lastOf.current[t]??''),waiting=pending?' Hay un peso capturado sin agregar ('+kg(pending.weightKg)+' kg): revise a qué lista va.':'';
   if(at>=0&&at!==slot)select(at);
-  setNotice((isUnready(t)?t+' está sin confirmar: no se pesa todavía.':at<0&&plan?.trailer!==t?'Toque un cliente de '+t+' para activar su lista.':'')+waiting);
+  setNotice((isUnready(t)?t+' está sin confirmar: puede preparar sus listas, pero no se pesa todavía.':at<0&&plan?.trailer!==t?'Toque un cliente de '+t+' para activar su lista.':'')+waiting);
  }
  // La tara unitaria sale del catálogo: el pesador solo elige el envase y la cantidad.
  const tare=warehouseT2QaCrateTypes.find(c=>c.code===code)?.tareKg;
@@ -136,7 +144,7 @@ export function WeighingBoard(p:Props){
  // Exceso sobre la asignación: exige motivo y una fuente acreditada por el servidor (`f2_eval_excess_sources`).
  const weighed=plan?all.filter(c=>c.assignmentId===plan.id&&!p.annulled.has(c.id)).reduce((n,c)=>n+c.crates,0):0,over=plan?Math.max(0,weighed+quantity-plan.crates):0;
  // AVZ-PES-17: el exceso «por preparar» solo existe con una cantidad sin agregar; lo ya pesado por encima del plan es un registro, no una alerta.
- const preparing=quantity>0&&over>0,savedOver=plan?Math.max(0,weighed-plan.crates):0,closedTruck=plan?p.truckOf?.(plan.trailer)?.closed??'':'';
+ const preparing=!draft&&quantity>0&&over>0,savedOver=plan?Math.max(0,weighed-plan.crates):0,closedTruck=plan?p.truckOf?.(plan.trailer)?.closed??'':'';
  const excessKey=preparing&&!closedTruck&&plan&&p.excessSources?plan.id+'|'+p.captures.length:'';
  const [folded,setFolded]=useState(false),wasPreparing=useRef(false);
  function clearExcess(){setExcessReason('');setExcessSource('');setSources({key:'',rows:[],error:''});setFolded(false);}
@@ -157,7 +165,7 @@ export function WeighingBoard(p:Props){
  function toggleFree(){if(!free){setBird(birdCode);setCrate(code);}setFree(!free);}
  /** Jabas de esa línea que pueden pasar al pedido activo. Si su único origen ya las cubre, la línea tocada lo sustituye. */
  function originTarget(row:SupplyRow):{crates:number;replace?:string}{
-  if(!plan)return {crates:0};
+  if(!plan||draft)return {crates:0};
   const free=linkableCrates(plan,row,p.origins);
   if(free>0||planOrigins.length!==1)return {crates:free};
   const replace=planOrigins[0]!.id;
@@ -178,12 +186,14 @@ export function WeighingBoard(p:Props){
   const linked=planOrigins.find(o=>sameRow(row,o));
   if(linked){p.onOrigin(linked.id);setNotice('Origen: '+linked.label);return;}
   if(!plan){setNotice('Elija el cliente de la lista para usar este origen.');return;}
+  if(draft){setNotice(plan.trailer+' está sin confirmar: el origen se vincula después de confirmarlo.');return;}
   if(all.some(c=>c.assignmentId===plan.id)){setNotice(plan.customer+' ya tiene pesadas: su origen no se cambia desde aquí.');return;}
   void link(row);
  }
  function add(i:number){
   const target=slotPlan(i);
   if(!target){setSlot(i);setPanel('clients');setNotice('Elija el cliente de la lista '+(i+1)+'.');return;}
+  if(isDraft(target.id)){setSlot(i);setNotice(target.trailer+' está sin confirmar: la lista queda preparada, sin pesadas.');return;}
   if(!pending){setNotice('Capture primero el peso de una balanza.');return;}
   if(!quantity){setNotice('Indique la cantidad de jabas.');return;}
   // Al agregar directamente a otra lista, lo precargado es lo de esa asignación, no lo de la seleccionada.
@@ -209,6 +219,7 @@ export function WeighingBoard(p:Props){
  }
  function close(){
   if(!plan){setNotice('La lista seleccionada no tiene cliente.');return;}
+  if(draft){setNotice(plan.trailer+' está sin confirmar: no hay registro que grabar.');return;}
   const open=all.filter(c=>(c.customer?.trim()||c.assignmentLabel)===plan.customer&&!p.listed.has(c.id)&&!p.annulled.has(c.id));
   if(!open.length){setNotice('No hay pesadas abiertas de '+plan.customer+'.');return;}
   const ticket='TKT-'+p.day.replaceAll('-','')+'-'+String(p.lists.length+1).padStart(2,'0');
@@ -218,12 +229,12 @@ export function WeighingBoard(p:Props){
  const originOf=(id?:string)=>p.origins.find(o=>o.id===id);
  const weighedCrates=(id:string)=>all.filter(c=>c.assignmentId===id&&!p.annulled.has(c.id)).reduce((n,c)=>n+c.crates,0);
  return <section aria-label="Estación de pesaje" className="f2-light space-y-1 bg-zinc-200 p-1 text-zinc-950">
-  <div className="flex flex-wrap items-center gap-2 text-xs"><strong className="text-sm">Pesadas · {p.day}</strong><label className="flex min-h-9 items-center gap-1"><input type="checkbox" checked={p.simulatorOn} onChange={p.onToggleSimulator}/>Balanzas simuladas</label><span>Balanzas físicas desactivadas · evaluación</span><span role="status" className="font-bold text-blue-900">{notice}</span></div>
+  <div className="flex flex-wrap items-center gap-2 text-xs"><strong className="text-sm">Pesadas · {p.day}</strong><label className="flex min-h-9 items-center gap-1"><input type="checkbox" checked={p.simulatorOn} onChange={p.onToggleSimulator}/>Balanzas simuladas</label><span>{draft&&plan?<b data-f2-draft className="text-amber-800">LISTA DE {plan.trailer} SIN CONFIRMAR: solo preparación</b>:'Balanzas físicas desactivadas · evaluación'}</span><span role="status" className="font-bold text-blue-900">{notice}</span></div>
   {plan&&p.unavailable?.[plan.id]&&<p data-f2-line-unavailable role="alert" className="rounded border border-red-600 bg-red-50 px-2 text-sm font-semibold text-red-900">Sin disponibilidad acreditable: {plan.customer} · {shortProduct(plan.product)} ({p.unavailable[plan.id]}). No la pese: bloquearía el ticket.</p>}
   <div className="grid gap-1 lg:grid-cols-[8.5rem_minmax(20rem,1.3fr)_13rem_minmax(18rem,1fr)]">
    <div aria-label="Teclado de cantidades" data-f2-keypad={unitsPad?'units':'crates'} className={'grid grid-cols-2 content-start gap-1 p-1 '+(unitsPad?'bg-amber-200':'bg-white')}>{keys.map(n=><button key={n} type="button" className={key+' [@media(min-height:1000px)]:min-h-14'+(!unitsPad&&quantity===n?' bg-sky-100':'')} onClick={()=>press(n)}>{n}</button>)}{unitsPad?<button type="button" aria-label="Borrar unidades" className={key+' [@media(min-height:1000px)]:min-h-14'} onClick={()=>setUnits(u=>(u??'').slice(0,-1))}>⌫</button>:<button type="button" aria-label="Sumar a la cantidad" aria-pressed={adding} className={key+' [@media(min-height:1000px)]:min-h-14'+(adding?' bg-sky-200':'')} onClick={()=>setAdding(x=>!x)}>+</button>}</div>
    <div className="space-y-1 bg-white p-1">
-    <div className="grid grid-cols-3 gap-1">{[1,2,3].map(n=>{const id='BAL-0'+n,r=p.readings.find(x=>x.scaleId===id),ready=!!r&&r.online&&r.stable,held=pending?.scaleId===id;return <fieldset key={id} className={'rounded border p-1 '+(held?'border-blue-700 bg-blue-50':'border-zinc-300')}><legend className="text-xs">Balanza {n}</legend><output aria-label={'Peso balanza '+n} className="block rounded border border-zinc-300 bg-zinc-50 px-1 text-right text-2xl font-bold">{held?kg(pending!.weightKg):r&&r.online?kg(r.weightKg):'—'}</output><p className="h-4 text-[10px]">{!p.simulatorOn?'desactivada':held?'peso capturado':!r?.online?'sin conexión':r.stable?'estable':'inestable'}</p><button type="button" aria-label={'Captura balanza '+n} className={small+' min-h-11 w-full'} disabled={!ready} onClick={()=>{setPending(r!);setNotice('Peso '+kg(r!.weightKg)+' kg capturado; agréguelo a una lista.');}}>Captura</button></fieldset>;})}</div>
+    <div className="grid grid-cols-3 gap-1">{[1,2,3].map(n=>{const id='BAL-0'+n,r=p.readings.find(x=>x.scaleId===id),ready=!!r&&r.online&&r.stable,held=pending?.scaleId===id;return <fieldset key={id} className={'rounded border p-1 '+(held?'border-blue-700 bg-blue-50':'border-zinc-300')}><legend className="text-xs">Balanza {n}</legend><output aria-label={'Peso balanza '+n} className="block rounded border border-zinc-300 bg-zinc-50 px-1 text-right text-2xl font-bold">{held?kg(pending!.weightKg):r&&r.online?kg(r.weightKg):'—'}</output><p className="h-4 text-[10px]">{!p.simulatorOn?'desactivada':held?'peso capturado':!r?.online?'sin conexión':r.stable?'estable':'inestable'}</p><button type="button" aria-label={'Captura balanza '+n} className={small+' min-h-11 w-full'} disabled={!ready||draft} onClick={()=>{setPending(r!);setNotice('Peso '+kg(r!.weightKg)+' kg capturado; agréguelo a una lista.');}}>Captura</button></fieldset>;})}</div>
     <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-300 px-1 text-xs"><span>CANTIDAD <b aria-label="Cantidad" className="text-xl">{quantity}</b></span><span>TIPO <b className="text-xl">{code||'—'}</b></span><span>PESO <b className="text-xl">{tare===undefined||!Number.isFinite(tare)?'—':tare}</b></span><label>UNID <input aria-label="Unidades" inputMode="none" onClick={()=>{if(!unitsPad){setUnitsPad(true);setUnits('');}}} className="min-h-11 w-16 rounded border border-zinc-400 text-center text-base" value={units??(unitCount||'')} onChange={e=>{setUnits(e.target.value.replace(/\D/g,'').slice(0,5));setUnitsRegistered(true);}}/></label><button type="button" className={small} aria-expanded={panel==='ranges'} onClick={()=>setPanel(panel==='ranges'?'':'ranges')}>Rangos kg/ave</button>{alert&&<span role="alert" className="font-bold text-amber-800">{alert}</span>}</div>
     {preparing&&plan&&<div data-f2-excess className="space-y-1 rounded border border-amber-500 bg-amber-50 p-1 text-xs"><div className="flex flex-wrap items-center gap-1"><b className="min-w-0 flex-1">Exceso de {over} jaba(s) sobre la planificación original ({plan.crates})</b>{!closedTruck&&<button type="button" aria-expanded={!folded} className={small+' min-h-11'} onClick={()=>setFolded(x=>!x)}>{folded?'Ver detalle':'Plegar'}</button>}<button type="button" className={small+' min-h-11 !border-red-700 !bg-red-600 !text-white'} onClick={cancelExcess}>Cancelar exceso</button></div>
      <p>Sin guardar: todavía no hay pesada ni reserva.{savedOver>0?' '+savedOver+' jaba(s) de ese exceso ya constan en pesadas anteriores; «Cancelar» no las quita.':''}</p>
@@ -240,7 +251,7 @@ export function WeighingBoard(p:Props){
    <div className="min-w-0 space-y-1">
     <OriginPanel supply={p.supply} origins={planOrigins} selected={selectedOrigin} browsed={browsed} plan={plan} busy={linking} locked={!!plan&&all.some(c=>c.assignmentId===plan.id)}
      linkable={browsed?(()=>{const found=p.supply.find(r=>r.id+'|'+r.product===browsed);return found?originTarget(found).crates:0;})():0}
-     onLink={p.onLinkOrigin?found=>void link(found):undefined}
+     onLink={p.onLinkOrigin&&!draft?found=>void link(found):undefined}
      onBrowse={takeOrigin}/>
     <DestinationPanel plans={p.plans} trucks={listed} pending={unready} onConfirm={p.onConfirmTruck} truck={truck} onTruck={pickTruck} stateOf={p.truckOf} weighed={weighedCrates} selectedPlan={plan?.id} onPick={pick} listOpen={listOpen} onList={()=>setListOpen(v=>!v)}
      driver={isUnready(truck)?undefined:p.driverOf?.(truck)} unavailable={p.unavailable} onClients={()=>setPanel(panel==='clients'?'':'clients')} onAdditional={p.onAdditionalOrder?()=>p.onAdditionalOrder!(truck):undefined}/>
@@ -251,8 +262,8 @@ export function WeighingBoard(p:Props){
    {Array.from({length:SLOTS},(_,i)=>{const own=slotPlan(i),items=own?all.filter(c=>c.assignmentId===own.id):[],valid=items.filter(c=>!p.annulled.has(c.id)),sum=(f:(c:Capture)=>number)=>valid.reduce((n,c)=>n+f(c),0),active=slot===i;
     return <div key={i} aria-label={'Lista '+(i+1)} className={'flex min-w-[9.5rem] flex-1 flex-col gap-1 border p-1 text-xs '+(active?'border-cyan-600 bg-cyan-300':'border-zinc-300 bg-white')}>
      <button type="button" aria-pressed={active} aria-label={'Seleccionar lista '+(i+1)} className="min-h-11 rounded border border-zinc-300 bg-white px-1 text-left" onClick={()=>select(i)}><b className="block truncate">{own?.customer??'Sin cliente'}</b><span className="flex justify-between"><span>{own?shortProduct(own.product):''}</span><span>{kg(sum(c=>c.net))}</span></span>{own&&p.unavailable?.[own.id]&&<span className="block text-[10px] font-bold text-red-800">SIN DISPONIBILIDAD</span>}</button>
-     <p className="truncate">{own?.trailer??'—'} · Ch: {p.supply.find(r=>r.id===originOf(items.at(-1)?.originId)?.rowId)?.driver??'—'}</p>
-     <button type="button" className="min-h-11 rounded border border-zinc-500 bg-white text-sm font-bold" onClick={()=>add(i)}>AGREGAR A LISTA {i+1}</button>
+     <p className="truncate">{own&&isDraft(own.id)?<b data-f2-draft-list className="text-amber-800">SIN CONFIRMAR · </b>:null}{own?.trailer??'—'} · Ch: {p.supply.find(r=>r.id===originOf(items.at(-1)?.originId)?.rowId)?.driver??'—'}</p>
+     <button type="button" className="min-h-11 rounded border border-zinc-500 bg-white text-sm font-bold disabled:opacity-40" disabled={!!own&&isDraft(own.id)} onClick={()=>add(i)}>AGREGAR A LISTA {i+1}</button>
      <div className="h-20 overflow-auto bg-white [@media(min-height:1000px)]:h-60"><table className="w-full border-collapse"><thead className="bg-zinc-100"><tr>{['Tipo','Peso','JA','TJ','Cod','Prom.'].map(h=><th key={h} className={th}>{h}</th>)}</tr></thead><tbody>{items.map(c=><tr key={c.id} aria-selected={row===c.id} onClick={()=>{setSlot(i);setRow(c.id);setAnnulling(false);}} className={'cursor-pointer '+(p.annulled.has(c.id)?'line-through opacity-60 ':'')+(row===c.id?'bg-blue-600 text-white':'')}><td className={td}>{c.bird??'—'}</td><td className={td}>{kg(c.gross)}</td><td className={td}>{c.crates}</td><td className={td}>{c.crate}</td><td className={td}>{supplyCode(originOf(c.originId)?.rowId)}</td><td className={td+(own&&weightAlert(p.ranges,shortProduct(own.product),c.net,c.units)?' bg-amber-200 font-bold text-zinc-950':'')} title={(own&&weightAlert(p.ranges,shortProduct(own.product),c.net,c.units))||undefined}>{c.units?(c.net/c.units).toFixed(2):'—'}</td></tr>)}</tbody></table></div>
      <dl className="rounded border border-zinc-300 bg-white px-1"><div className="flex justify-between"><dt>Despachados:</dt><dd>{kg(sum(c=>c.net))} Kls</dd></div><div className="flex justify-between"><dt>Pedido</dt><dd>{valid.length} Pesajes</dd></div><div className="flex justify-end"><dd>{sum(c=>c.crates)} / {own?goalOf(own):0} Jabas{own&&goalOf(own)!==own.crates?' (plan '+own.crates+')':''}</dd></div></dl>
      <div className="h-16 overflow-auto bg-white"><table className="w-full border-collapse"><thead className="bg-zinc-100"><tr>{['T','Ped','Env','Unid','P.B.','P'].map(h=><th key={h} className={th}>{h}</th>)}</tr></thead><tbody>{own&&<tr><td className={td}>{/hembra/i.test(own.product)?'H':/macho/i.test(own.product)?'M':'P'}</td><td className={td}>{goalOf(own)}</td><td className={td}>{sum(c=>c.crates)}</td><td className={td}>{sum(c=>c.units??0)||'—'}</td><td className={td}>{kg(sum(c=>c.gross))}</td><td className={td}>{valid.length}</td></tr>}</tbody></table></div>
@@ -267,7 +278,7 @@ export function WeighingBoard(p:Props){
    </div>
   </div>
   {listOpen&&truck&&!isUnready(truck)&&<TruckLoadPanel key={p.day+truck} truck={truck} departure={p.plans.find(x=>x.trailer===truck)?.departure} plans={p.plans} captures={p.captures} annulled={p.annulled} selectedPlan={p.selectedPlan} adjust={p.adjust} coverage={p.coverage} onPick={pick} onClose={()=>setListOpen(false)}/>}
-  {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!p.plans.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{[...p.plans].sort((a,b)=>Number(b.trailer===truck)-Number(a.trailer===truck)).map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'+(x.trailer===truck?' !border-blue-700 !bg-blue-50':'')} onClick={()=>{const moved=arranged.indexOf(x.id);arrange(placeInSlot(arranged,slot,x.id));if(moved>=0&&moved!==slot)setNotice('Las listas '+(slot+1)+' y '+(moved+1)+' intercambiaron de lugar; las pesadas siguen con su pedido.');setPanel('');setRow('');setCrate('');setTruckChoice(x.trailer);p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {goalOf(x)} jabas · {x.trailer}</button>)}</div></div>}
+  {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!every.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{[...every].sort((a,b)=>Number(b.trailer===truck)-Number(a.trailer===truck)).map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'+(x.trailer===truck?' !border-blue-700 !bg-blue-50':'')} onClick={()=>{if(isDraft(x.id)){setPanel('');pick(x.id);return;}const moved=arranged.indexOf(x.id);arrange(placeInSlot(arranged,slot,x.id));if(moved>=0&&moved!==slot)setNotice('Las listas '+(slot+1)+' y '+(moved+1)+' intercambiaron de lugar; las pesadas siguen con su pedido.');setPanel('');setRow('');setCrate('');setTruckChoice(x.trailer);p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {goalOf(x)} jabas · {x.trailer}{isDraft(x.id)?' · sin confirmar':''}</button>)}</div></div>}
   {panel==='ranges'&&<div role="group" aria-label="Rangos kg por ave" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Rangos kg/ave por producto</b><p className="text-xs">Del catálogo de productos de Compras T1. Fuera de rango solo se muestra una alerta; no bloquea la pesada.</p>{!products.length&&<p>No hay productos asignados.</p>}{products.map(name=><p key={name}>{name}: {p.ranges[name]?p.ranges[name].min+' – '+p.ranges[name].max+' kg':'sin rango en el catálogo'}</p>)}</div>}
   {panel==='records'&&<div role="group" aria-label="Registros grabados" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Registros grabados</b>{!p.lists.length&&<p>Aún no hay registros.</p>}<ul>{p.lists.map(l=>{const items=all.filter(c=>l.captureIds.includes(c.id)&&!p.annulled.has(c.id));return <li key={l.code}>{l.code} · {l.customer} · {items.reduce((n,c)=>n+c.crates,0)} jabas · neto {kg(items.reduce((n,c)=>n+c.net,0))} kg</li>;})}</ul></div>}
  </section>;

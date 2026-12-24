@@ -110,7 +110,7 @@ try{
  const view=async name=>act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:name,canPlan:true,onNavigate:()=>{}})));
  const weighingClients=()=>document.querySelector('[aria-label="Estación de pesaje"]').textContent;
  // AVZ-PES-18: lo sin confirmar se ve en Destino, pero no entra en listas ni es pulsable.
- const weighable=()=>[...document.querySelectorAll('[aria-label^="Lista "],[data-f2-truck-orders] button')].map(x=>x.textContent).join('|');
+ const weighable=()=>[...document.querySelectorAll('[aria-label^="Lista "],[data-f2-truck-orders] button:not([data-f2-draft-line])')].map(x=>x.textContent).join('|');
  await b.setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await new Promise(r=>setTimeout(r,900));});
  const columns=['Zonas de despacho','Pedidos de clientes','Camiones T2','Detalle del camión'];
  columns.forEach(name=>assert.ok(document.querySelector('[aria-label="'+name+'"]'),name));

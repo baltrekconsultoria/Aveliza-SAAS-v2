@@ -25,7 +25,7 @@ try{
  assert.deepEqual(cards(),order,'los tres camiones planificados, en orden de salida');
  assert.equal(all('[data-f2-unconfirmed]').length,3);assert.match(card('Ficticio 1').textContent,/15 jabasSIN CONFIRMAR/);
  assert.doesNotMatch(document.body.textContent,/Sin camiones confirmados|No hay camiones confirmados|sin camión/);
- assert.match(q('[data-f2-truck-context]').textContent,/DESTINO · Ficticio 1SIN CONFIRMAR · no se pesa todavía/);
+ assert.match(q('[data-f2-truck-context]').textContent,/DESTINO · Ficticio 1SIN CONFIRMAR · se preparan listas, no se pesa/);
  assert.match(detail(),/Falta vincular un vehículo y confirmar\..*Norte.*Centro/s);
  assert.equal(button('LISTA').disabled,true);assert.equal(button('PEDIDO ADICIONAL').disabled,true);console.log('  ok sin confirmar: visibles, con motivo y sin acciones de carga');
 

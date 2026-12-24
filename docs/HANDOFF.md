@@ -1,5 +1,14 @@
 # Continuidad por frente
 
+## 24/12/2026 (~15:30) — AVZ-PES-18: camiones en Destino (CANDIDATO, sin publicar)
+
+- **Rama / código:** `claude/avz-integrado-20261223` · `37c9551`; paquete `cierre2412-37c9551`. **En línea sigue** `63c19eb`. Solo web: sin SQL, permisos ni Edge Functions.
+- **Diagnóstico** (lectura en la base): en el 03/12 los tres camiones «Ficticio» tienen asignaciones, sin vehículo ni confirmación. Pesadas solo listaba los confirmados y guardados, como exige también el servidor (`EVAL_CAPTURE_NOT_CONFIRMED`). No hay pérdida de datos.
+- **Límite de datos:** cada camión necesita un vehículo distinto (`EVAL_VEHICLE_DUPLICATE`) y el maestro tiene uno: hoy solo se puede confirmar uno de los tres.
+- **Cambio:** Destino lista todos los planificados, en orden de salida; los no confirmados dicen «SIN CONFIRMAR», con clientes, motivo e «Ir a confirmar». No reciben pesadas. El aviso superior queda para la jornada sin planificación.
+- **Pruebas locales:** `tsc`, 17 pruebas de pantalla (nueva `avzPes18`) y recorrido en navegador (`DES_DEMO_TRUCKS=unconfirmed`, 1600×900 y 1920×1080): sin confirmar → vincular y confirmar → Pesadas. **En línea: nada.**
+- **Observado en el 03/12:** Ficticio 1 tiene ahora 7 líneas (77 jabas) y solo una de 5; la [guía](DEMO_DESPACHO_20261228.md) contaba con 5, 5 y 8 para acreditar. Sin tocar.
+
 ## 24/12/2026 (~14:00) — AVZ-PES-14/15/17 (PUBLICADO, autorizado)
 
 - **Rama / código:** `claude/avz-integrado-20261223` · `63c19eb`. **En línea:** `dpl_3DXcFtZQVnq4p9RD9so4PAGL74wj` (13:58; archivos servidos idénticos al paquete `cierre2412-63c19eb`). Para volver: `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`). **Sin SQL, permisos ni Edge Functions.**

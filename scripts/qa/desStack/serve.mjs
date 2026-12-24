@@ -16,6 +16,8 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
   order('103','Cliente QA Sur','ATE',[line('1031','Pollo Brasa','Pollo',3,2,1)],day)];
  // AVZ-PES-14 · DES_DEMO_TRUCKS: tres camiones confirmados con dos clientes cada uno, para revisar la estación.
  const trucks=!!process.env.DES_DEMO_TRUCKS;
+ // AVZ-PES-18 · DES_DEMO_TRUCKS=unconfirmed: tres camiones planificados, sin vehículo ni confirmación (como el 03/12).
+ const unconfirmed=process.env.DES_DEMO_TRUCKS==='unconfirmed';
  if(trucks)orders.push(order('104','Cliente QA Este','ATE',[line('1041','Pollo Brasa','Pollo',4,4,0)],day),
   order('105','Cliente QA Oeste','ATE',[line('1051','Pollo Carne','Pollo',3,0,3)],day),
   order('106','Cliente QA Alto','ATE',[line('1061','Pollo Brasa','Pollo',5,3,2)],day));
@@ -102,13 +104,13 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
   const post=async(url,body,token)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:anon,Authorization:'Bearer '+(token??anon)},body:JSON.stringify(body)}),data=await r.json();if(!r.ok)throw new Error('DES_DEMO_TRUCKS '+url.split('/').pop()+' '+JSON.stringify(data));return data;};
   const token=(await post(authUrl+'/token?grant_type=password',{email:email(2),password})).access_token;
   await post(`http://127.0.0.1:${PORT}/functions/v1/f2-order-limits`,{delivery_date:day,header_ids:orders.map(o=>o.id)},token);
-  const names=['T2-A','T2-B','T2-C'],plans=orders.map((o,i)=>{const l=o.lines[0];return {id:'pl'+o.id,orderId:o.id,lineId:l.id,trailer:names[Math.floor(i/2)],crate:'JC',crates:l.quantity,male:l.male_quantity,female:l.female_quantity,position:i+1};});
-  const document={plans,captures:[],origins:[],trailers:names,trailerVehicles:Object.fromEntries(names.map((t,i)=>[t,'t2:'+[first,...extra][i]])),history:[]};
+  const names=unconfirmed?['Ficticio 1','Ficticio 2','Ficticio 3']:['T2-A','T2-B','T2-C'],plans=orders.map((o,i)=>{const l=o.lines[0];return {id:'pl'+o.id,orderId:o.id,lineId:l.id,trailer:names[Math.floor(i/2)],crate:'JC',crates:l.quantity,male:l.male_quantity,female:l.female_quantity,position:i+1};});
+  const document={plans,captures:[],origins:[],trailers:names,...(unconfirmed?{}:{trailerVehicles:Object.fromEntries(names.map((t,i)=>[t,'t2:'+[first,...extra][i]]))}),history:[]};
   const revision=async()=>(await post(restUrl+'/rpc/f2_eval_session_load',{p_day:day},token)).revision;
   const save=async()=>post(restUrl+'/rpc/f2_eval_session_save',{p_day:day,p_expected:await revision(),p_request:randomUUID(),p_payload:document},token);
   await save();
-  for(const [i,t] of names.entries()){document.history.push({sequence:i+1,action:'Confirmación de camión',reason:t,before:null,after:null,at:`${day}T09:0${i}:00Z`});await save();}
-  console.log('DES_DEMO_TRUCKS: 3 camiones confirmados, 6 clientes');
+  for(const [i,t] of (unconfirmed?[]:names).entries()){document.history.push({sequence:i+1,action:'Confirmación de camión',reason:t,before:null,after:null,at:`${day}T09:0${i}:00Z`});await save();}
+  console.log('DES_DEMO_TRUCKS: 3 camiones '+(unconfirmed?'sin confirmar':'confirmados')+', 6 clientes');
  }
 
  // Each run has its own files, so two instances never read or stop each other.

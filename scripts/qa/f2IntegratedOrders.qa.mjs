@@ -27,9 +27,9 @@ try{const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=s
  await b.addTruck('TR-PRE');await b.selectTruck('TR-PRE');await b.partial('Cliente 5',{'Cant.':2});
  await act(async()=>{await new Promise(r=>setTimeout(r,500));});
  const assigned=stored.payload.plans.find(p=>p.orderId==='5');assert.ok(assigned);assert.equal(assigned.crate,'');assert.equal(assigned.crates,2);assert.equal(stored.payload.captures.length,0);
- await click('weighing');assert.doesNotMatch(document.querySelector('[aria-label="Estación de pesaje"]').textContent,/Cliente 5/,'sin confirmación reconocida no hay cola');await click('dispatch');
+ await click('weighing');assert.doesNotMatch([...document.querySelectorAll('[aria-label^="Lista "],[data-f2-truck-orders] button')].map(x=>x.textContent).join('|'),/Cliente 5/,'sin confirmación reconocida no hay cola');await click('dispatch');
  holdConfirmation=true;await b.press(b.text('Confirmar camión'),'confirmar');await b.press(b.text('Sí, confirmar'),'sí');await act(async()=>{await new Promise(r=>setTimeout(r,150));});
- assert.ok(releaseConfirmation,'el servidor recibió la confirmación');await click('weighing');assert.doesNotMatch(document.querySelector('[aria-label="Estación de pesaje"]').textContent,/Cliente 5/,'la confirmación pendiente no alimenta pesaje');await click('dispatch');
+ assert.ok(releaseConfirmation,'el servidor recibió la confirmación');await click('weighing');assert.doesNotMatch([...document.querySelectorAll('[aria-label^="Lista "],[data-f2-truck-orders] button')].map(x=>x.textContent).join('|'),/Cliente 5/,'la confirmación pendiente no alimenta pesaje');await click('dispatch');
  await act(async()=>{releaseConfirmation();await new Promise(r=>setTimeout(r,180));});assert.match(document.body.textContent,/Camión confirmado el/);
  assert.ok(stored.payload.history.some(x=>x.action==='Confirmación de camión'));
  await click('weighing');const station=()=>document.querySelector('[aria-label="Estación de pesaje"]');assert.match(station().textContent,/Cliente 5/);

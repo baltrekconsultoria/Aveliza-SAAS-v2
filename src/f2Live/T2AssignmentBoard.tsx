@@ -17,7 +17,7 @@ type Props={orders:readonly SalesOrder[];additionalNames?:ReadonlyMap<string,str
  onLoads:(changes:LoadChange[])=>string;onMove:(orderId:string,from:string,to:string)=>string;onTrucks:(names:string[])=>void;onDeliveries:(truck:string,orderIds:string[])=>void;onConfirm:(truck:string)=>void;
  confirmRequest?:ConfirmRequest|null;confirmError?:{truck:string;reason:string}|null;onCheckConfirm?:()=>void;
  shared?:{get:(truck:string)=>SharedTruck|undefined};sharedProblem?:string;onRefreshShared?:()=>void;
- vehicles?:readonly {id:string;plate:string;capacity:number}[];masterTruck?:(truck:string)=>boolean;canConfirm?:boolean;onAddTruck:(name:string,vehicleId?:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void;
+ vehicles?:readonly {id:string;plate:string;capacity:number}[];masterTruck?:(truck:string)=>boolean;canConfirm?:boolean;onAddTruck:(name:string,vehicleId?:string)=>void;onCapacity:(truck:string,value:number|null)=>void;focusTruck?:string;canUndo:boolean;onUndo:()=>void;
  /** AVZ-CIERRE-03: camión sin vehículo registrado que la confirmación exige; se vincula sin rehacer su carga. */
  needsVehicle?:(truck:string)=>boolean;onLinkVehicle?:(truck:string,vehicleId:string)=>void};
 type Item={kind:'zone';id:string}|{kind:'order';id:string}|{kind:'line';id:string;lineId:string}|{kind:'truck';id:string}|{kind:'delivery';id:string};
@@ -32,7 +32,7 @@ const partName=(part:keyof SourceUnits,demand:Demand,line:SalesLine)=>part==='m'
 const itemKey=(i:Item)=>i.kind+':'+i.id+(i.kind==='line'?':'+i.lineId:'');
 
 export function T2AssignmentBoard(p:Props){
- const [zone,setZone]=useState(''),[truck,setTruck]=useState(''),[hide,setHide]=useState(true),[showEmpty,setShowEmpty]=useState(false),[armed,setArmed]=useState<Item|null>(null),[over,setOver]=useState('');
+ const [zone,setZone]=useState(''),[truck,setTruck]=useState(p.focusTruck??''),[hide,setHide]=useState(true),[showEmpty,setShowEmpty]=useState(false),[armed,setArmed]=useState<Item|null>(null),[over,setOver]=useState('');
  const [sheet,setSheet]=useState<Sheet|null>(null),[confirming,setConfirming]=useState(''),[notice,setNotice]=useState(''),[newTruck,setNewTruck]=useState('');
  const drag=useRef<{item:Item;x:number;y:number;moved:boolean}|null>(null),dragged=useRef(false);
  const selected=p.trucks.includes(truck)?truck:p.trucks[0]??'';

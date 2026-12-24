@@ -8,7 +8,7 @@ import {shortProduct} from './LoadAdjustments';
 import {allowedBirds,originFacts,originMismatches,type SupplyRow} from './originPrefill';
 import {linkableCrates} from './planOrigins';
 import {fillSlots,placeInSlot,readSlots,writeSlots,type Slots} from './listSlots';
-import {DestinationPanel,OriginPanel,sameRow,type StationDriver,type StationOrigin,type TruckState} from './StationContext';
+import {DestinationPanel,OriginPanel,sameRow,type StationDriver,type StationOrigin,type PendingTruck,type TruckState} from './StationContext';
 import {TouchInput} from './TouchInput';
 import {TruckLoadPanel,goalOf,type AdjustControl,type LoadCoverage} from './TruckLoadPanel';
 import type {PrepareReply} from './coverage';
@@ -36,6 +36,8 @@ type Props={key?:string;day:string;plans:readonly BoardPlan[];captures:readonly 
  driverOf?:(truck:string)=>StationDriver|undefined;
  /** Placa vinculada y cierre de cada camión confirmado. */
  truckOf?:(truck:string)=>TruckState|undefined;
+ /** AVZ-PES-18: orden de salida de la planificación y camiones que aún no se pueden pesar. */
+ truckOrder?:readonly string[];pendingTrucks?:readonly PendingTruck[];onConfirmTruck?:(truck:string)=>void;
  /** Persona y jornada: conserva el orden de las listas al recargar. */
  slotScope?:string;
  /** AVZ-CIERRE-02: asignaciones sin disponibilidad acreditable (id → motivo) y aviso de peso capturado aún no agregado. */
@@ -101,7 +103,10 @@ export function WeighingBoard(p:Props){
  useEffect(()=>()=>p.onPendingWeight?.(false),[]);
  useEffect(()=>{setBird(preset);setManualBird(false);setUnits(null);setUnitsRegistered(false);setUnitsPad(false);},[plan?.id,preset]);
  const confirmed=[...new Set([...p.plans].sort((a,b)=>(a.departure??0)-(b.departure??0)).map(x=>x.trailer))];
- const truck=confirmed.includes(truckChoice)?truckChoice:plan&&confirmed.includes(plan.trailer)?plan.trailer:confirmed[0]??'';
+ // AVZ-PES-18: también se listan los planificados sin confirmar; solo los confirmados reciben pesadas.
+ const unready=(p.pendingTrucks??[]).filter(x=>!confirmed.includes(x.truck)),present=[...confirmed,...unready.map(x=>x.truck)],rankOf=(t:string)=>{const i=p.truckOrder?.indexOf(t)??-1;return i<0?present.length:i;};
+ const listed=[...present].sort((a,b)=>rankOf(a)-rankOf(b)),isUnready=(t:string)=>unready.some(x=>x.truck===t);
+ const truck=listed.includes(truckChoice)?truckChoice:plan&&confirmed.includes(plan.trailer)?plan.trailer:confirmed[0]??listed[0]??'';
  const openCrates=(id:string|null)=>!!id&&all.some(c=>c.assignmentId===id&&!p.annulled.has(c.id)&&!p.listed.has(c.id));
  function arrange(next:(string|null)[]){setSlots(next);if(p.slotScope)writeSlots(p.slotScope,next);}
  /** Lleva a una lista el pedido elegido: si ya tiene lista la selecciona; si no, usa una libre o sin pesadas abiertas. */
@@ -120,7 +125,7 @@ export function WeighingBoard(p:Props){
   setTruckChoice(t);
   const at=arranged.indexOf(lastOf.current[t]??''),waiting=pending?' Hay un peso capturado sin agregar ('+kg(pending.weightKg)+' kg): revise a qué lista va.':'';
   if(at>=0&&at!==slot)select(at);
-  setNotice((at<0&&plan?.trailer!==t?'Toque un cliente de '+t+' para activar su lista.':'')+waiting);
+  setNotice((isUnready(t)?t+' está sin confirmar: no se pesa todavía.':at<0&&plan?.trailer!==t?'Toque un cliente de '+t+' para activar su lista.':'')+waiting);
  }
  // La tara unitaria sale del catálogo: el pesador solo elige el envase y la cantidad.
  const tare=warehouseT2QaCrateTypes.find(c=>c.code===code)?.tareKg;
@@ -237,8 +242,8 @@ export function WeighingBoard(p:Props){
      linkable={browsed?(()=>{const found=p.supply.find(r=>r.id+'|'+r.product===browsed);return found?originTarget(found).crates:0;})():0}
      onLink={p.onLinkOrigin?found=>void link(found):undefined}
      onBrowse={takeOrigin}/>
-    <DestinationPanel plans={p.plans} trucks={confirmed} truck={truck} onTruck={pickTruck} stateOf={p.truckOf} weighed={weighedCrates} selectedPlan={plan?.id} onPick={pick} listOpen={listOpen} onList={()=>setListOpen(v=>!v)}
-     driver={p.driverOf?.(truck)} unavailable={p.unavailable} onClients={()=>setPanel(panel==='clients'?'':'clients')} onAdditional={p.onAdditionalOrder?()=>p.onAdditionalOrder!(truck):undefined}/>
+    <DestinationPanel plans={p.plans} trucks={listed} pending={unready} onConfirm={p.onConfirmTruck} truck={truck} onTruck={pickTruck} stateOf={p.truckOf} weighed={weighedCrates} selectedPlan={plan?.id} onPick={pick} listOpen={listOpen} onList={()=>setListOpen(v=>!v)}
+     driver={isUnready(truck)?undefined:p.driverOf?.(truck)} unavailable={p.unavailable} onClients={()=>setPanel(panel==='clients'?'':'clients')} onAdditional={p.onAdditionalOrder?()=>p.onAdditionalOrder!(truck):undefined}/>
     {plan&&truck&&plan.trailer!==truck&&<p data-f2-other-truck role="alert" className="rounded border border-amber-600 bg-amber-100 px-1 text-xs font-bold text-amber-950">La lista activa es de {plan.customer} en {plan.trailer}, no del camión mostrado.</p>}
    </div>
   </div>
@@ -261,7 +266,7 @@ export function WeighingBoard(p:Props){
     <button type="button" className={small+' mt-auto min-h-12'} onClick={p.onExit}>CERRAR</button>
    </div>
   </div>
-  {listOpen&&truck&&<TruckLoadPanel key={p.day+truck} truck={truck} departure={p.plans.find(x=>x.trailer===truck)?.departure} plans={p.plans} captures={p.captures} annulled={p.annulled} selectedPlan={p.selectedPlan} adjust={p.adjust} coverage={p.coverage} onPick={pick} onClose={()=>setListOpen(false)}/>}
+  {listOpen&&truck&&!isUnready(truck)&&<TruckLoadPanel key={p.day+truck} truck={truck} departure={p.plans.find(x=>x.trailer===truck)?.departure} plans={p.plans} captures={p.captures} annulled={p.annulled} selectedPlan={p.selectedPlan} adjust={p.adjust} coverage={p.coverage} onPick={pick} onClose={()=>setListOpen(false)}/>}
   {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!p.plans.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{[...p.plans].sort((a,b)=>Number(b.trailer===truck)-Number(a.trailer===truck)).map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'+(x.trailer===truck?' !border-blue-700 !bg-blue-50':'')} onClick={()=>{const moved=arranged.indexOf(x.id);arrange(placeInSlot(arranged,slot,x.id));if(moved>=0&&moved!==slot)setNotice('Las listas '+(slot+1)+' y '+(moved+1)+' intercambiaron de lugar; las pesadas siguen con su pedido.');setPanel('');setRow('');setCrate('');setTruckChoice(x.trailer);p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {goalOf(x)} jabas · {x.trailer}</button>)}</div></div>}
   {panel==='ranges'&&<div role="group" aria-label="Rangos kg por ave" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Rangos kg/ave por producto</b><p className="text-xs">Del catálogo de productos de Compras T1. Fuera de rango solo se muestra una alerta; no bloquea la pesada.</p>{!products.length&&<p>No hay productos asignados.</p>}{products.map(name=><p key={name}>{name}: {p.ranges[name]?p.ranges[name].min+' – '+p.ranges[name].max+' kg':'sin rango en el catálogo'}</p>)}</div>}
   {panel==='records'&&<div role="group" aria-label="Registros grabados" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Registros grabados</b>{!p.lists.length&&<p>Aún no hay registros.</p>}<ul>{p.lists.map(l=>{const items=all.filter(c=>l.captureIds.includes(c.id)&&!p.annulled.has(c.id));return <li key={l.code}>{l.code} · {l.customer} · {items.reduce((n,c)=>n+c.crates,0)} jabas · neto {kg(items.reduce((n,c)=>n+c.net,0))} kg</li>;})}</ul></div>}

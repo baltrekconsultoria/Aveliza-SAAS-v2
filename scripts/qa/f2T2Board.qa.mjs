@@ -109,6 +109,8 @@ try{
  const b=boardDriver(act,15),body=()=>document.body.textContent;
  const view=async name=>act(async()=>root.render(React.createElement(SalesWorkspace,{actor:'actor',view:name,canPlan:true,onNavigate:()=>{}})));
  const weighingClients=()=>document.querySelector('[aria-label="Estación de pesaje"]').textContent;
+ // AVZ-PES-18: lo sin confirmar se ve en Destino, pero no entra en listas ni es pulsable.
+ const weighable=()=>[...document.querySelectorAll('[aria-label^="Lista "],[data-f2-truck-orders] button')].map(x=>x.textContent).join('|');
  await b.setValue(document.querySelector('input[aria-label="Jornada operacional"]'),day);await act(async()=>{await new Promise(r=>setTimeout(r,900));});
  const columns=['Zonas de despacho','Pedidos de clientes','Camiones T2','Detalle del camión'];
  columns.forEach(name=>assert.ok(document.querySelector('[aria-label="'+name+'"]'),name));
@@ -154,14 +156,14 @@ try{
  supabase.auth.getSession=session;
  // Rechazo del servidor: nada queda confirmado, sigue editable y se explica el motivo.
  mode='reject';await confirm();editable();assert.match(body(),/otro operador ya confirmó/);
- await view('weighing');assert.doesNotMatch(weighingClients(),/CLIENTE-1/,'rechazo fuera de pesaje');await view('dispatch');
+ await view('weighing');assert.doesNotMatch(weighable(),/CLIENTE-1/,'rechazo fuera de pesaje');assert.ok(document.querySelector('[data-f2-unconfirmed]'),'visible como sin confirmar');await view('dispatch');
  // Sin respuesta y sin recibo: se consulta lo guardado antes de permitir otra confirmación.
  mode='lost';await confirm();await settle();editable();assert.match(body(),/no registró la confirmación/);
  // Mientras responde: «Confirmando», sin segunda confirmación ni cambios.
  const sent=confirmSaves.length;mode='hold';await confirm();
  assert.match(body(),/Confirmando Ficticio 1/);assert.doesNotMatch(body(),/Camión confirmado el/);assert.equal(b.text('Confirmar camión'),undefined);
  assert.ok(b.byLabel('Ajustar pedido de CLIENTE-1').disabled);assert.equal(confirmSaves.length,sent+1,'una sola solicitud');
- await view('weighing');assert.doesNotMatch(weighingClients(),/CLIENTE-1/,'solicitud pendiente fuera de pesaje');await view('dispatch');
+ await view('weighing');assert.doesNotMatch(weighable(),/CLIENTE-1/,'solicitud pendiente fuera de pesaje');await view('dispatch');
  mode='ok';await act(async()=>{release();await new Promise(r=>setTimeout(r,150));});
  assert.match(body(),/Camión confirmado el/);assert.equal(confirms(stored.payload),1);assert.equal(b.byLabel('Ajustar pedido de CLIENTE-1'),undefined);assert.equal(b.byLabel('Quitar pedido de CLIENTE-1'),undefined);
  await view('weighing');assert.match(weighingClients(),/CLIENTE-1/,'confirmación reconocida alimenta la estación');await view('dispatch');

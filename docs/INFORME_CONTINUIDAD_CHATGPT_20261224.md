@@ -27,9 +27,17 @@ Observaciones de Roberto, publicadas en dos entregas autorizadas, solo de web.
 
 No se recibió ningún AVZ-PES-16.
 
+### AVZ-PES-19 (17:17–17:35): candidato listo, sin publicar
+
+- **Causa:** la condición de camión confirmado bloqueaba también la preparación de listas, no solo el pesaje. Los permisos de la jornada 02/12 están vigentes y no explican el fallo.
+- **Candidato `f97a817` (solo web):** un cliente de un camión sin confirmar ya se puede poner en una lista, marcada «SIN CONFIRMAR», sin desplazar las de pedidos confirmados. Capturas, agregar, registro, origen y exceso siguen bloqueados.
+- **Límite:** las listas se guardan solo en el navegador de cada pantalla; no se comparten ni se guardan en el servidor.
+- **Probado en local:** lint, 18 pruebas de pantalla y navegador a 1600×900. Sin ver en línea ni sobre el 02/12 real.
+- **Pendiente:** autorizar su publicación. La versión en línea `f3cdef6` sirve para la presentación del lunes si se decide no publicar.
+
 ## 3. Qué está probado y qué no
 
-- **Local, datos sintéticos:** lint, 17 pruebas de pantalla y recorridos en navegador a 1600×900 y 1920×1080 (camiones, precarga, exceso, guardado con origen y, sin confirmar → vehículo → confirmar → Pesadas). Para guardar un origen en local se simularon el permiso de ruta y el destino.
+- **Local, datos sintéticos (hasta `f3cdef6`):** lint, 17 pruebas de pantalla y recorridos en navegador a 1600×900 y 1920×1080 (camiones, precarga, exceso, guardado con origen y, sin confirmar → vehículo → confirmar → Pesadas). Para guardar un origen en local se simularon el permiso de ruta y el destino.
 - **En línea:** solo archivos servidos idénticos al paquete y pantalla de ingreso sin errores. **Nada de PES-14 a 18 se ha recorrido en línea con sesión.**
 - Sin prueba en pantalla táctil física.
 

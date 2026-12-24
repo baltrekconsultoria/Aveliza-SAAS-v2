@@ -23,6 +23,7 @@ try{
  const okRpc=supabase.rpc,days=reply=>(name,args)=>name==='f2_eval_days'?Promise.resolve(reply):okRpc(name,args);
  denied=true;supabase.rpc=days({data:[day],error:null,status:200});await click('Guardar evaluación');assert.equal(deniedCalls,0);assert.equal(sessionStorage.length,0);assert.match(document.body.textContent,/no guardó nada/);
  assert.equal(save().disabled,false,'se puede volver a guardar');
+ await click('Consultar y recuperar');assert.match(document.body.textContent,/no permite a su cuenta consultar/);assert.doesNotMatch(document.body.textContent,/vuelva a guardar/);assert.equal(deniedCalls,0);
  supabase.rpc=days({data:null,error:{code:'42501'},status:403});await click('Guardar evaluación');assert.equal(deniedCalls,1);assert.equal(sessionStorage.length,0);assert.match(document.body.textContent,/autorización de esta jornada terminó/);
  console.log('F2_EVALUATION_PERSISTENCE_UI_PASS: explicit load, revision, save and denial');
 }finally{if(root)await act(async()=>root.unmount());if(client)await client.auth.dispose();await server.close();dom.window.close()}

@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2ConnectedSimulation';
 import type {ScaleReading} from '../features/warehouseT2/types';
 import {warehouseT2QaCrateTypes,selectableCrateTypes,WAREHOUSE_T2_QA_NO_CRATE_CODE} from '../features/warehouseT2/warehouseT2QaCrateTypes';
@@ -8,7 +8,7 @@ import {shortProduct} from './LoadAdjustments';
 import {allowedBirds,originFacts,originMismatches,type SupplyRow} from './originPrefill';
 import {linkableCrates} from './planOrigins';
 import {fillSlots,placeInSlot,readSlots,writeSlots,type Slots} from './listSlots';
-import {DestinationPanel,OriginPanel,sameRow,type StationDriver,type StationOrigin} from './StationContext';
+import {DestinationPanel,OriginPanel,sameRow,type StationDriver,type StationOrigin,type TruckState} from './StationContext';
 import {TouchInput} from './TouchInput';
 import {TruckLoadPanel,goalOf,type AdjustControl,type LoadCoverage} from './TruckLoadPanel';
 import type {PrepareReply} from './coverage';
@@ -31,9 +31,11 @@ type Props={key?:string;day:string;plans:readonly BoardPlan[];captures:readonly 
  adjust?:AdjustControl;coverage?:LoadCoverage;prepare?:(assignmentId:string,originId:string|null,receipt:string|null)=>Promise<PrepareReply>;
  /** AVZ-FUN-06A: abre el pedido adicional para el camión elegido; ausente mientras la función no esté habilitada. */
  onAdditionalOrder?:(truck:string)=>void;
- /** Vincula una línea de ruta con la asignación activa (verifica destino); devuelve el motivo si no se pudo. */
- onLinkOrigin?:(planId:string,row:SupplyRow,crates:number)=>Promise<string|null>;
+ /** Vincula una línea de ruta con la asignación activa (verifica destino) y, si se indica, sustituye su vínculo anterior; devuelve el motivo si no se pudo. */
+ onLinkOrigin?:(planId:string,row:SupplyRow,crates:number,replace?:string)=>Promise<string|null>;
  driverOf?:(truck:string)=>StationDriver|undefined;
+ /** Placa vinculada y cierre de cada camión confirmado. */
+ truckOf?:(truck:string)=>TruckState|undefined;
  /** Persona y jornada: conserva el orden de las listas al recargar. */
  slotScope?:string;
  /** AVZ-CIERRE-02: asignaciones sin disponibilidad acreditable (id → motivo) y aviso de peso capturado aún no agregado. */
@@ -57,8 +59,9 @@ const td='border border-zinc-200 px-0.5';
 const kg=(n:number)=>n.toFixed(1);
 /** Disponibilidad del exceso, antes de pesar: elegir una recepción habilitada no reserva existencias. */
 function PrepareExcess({assignmentId,originId,prepare,onPrepared}:{key?:string;assignmentId:string;originId:string|null;prepare:NonNullable<Props['prepare']>;onPrepared:(source:ExcessSource)=>void}){
- const [reply,setReply]=useState<PrepareReply|null>(null),[receipt,setReceipt]=useState(''),[busy,setBusy]=useState(false);
- const run=(chosen:string|null)=>{setBusy(true);void prepare(assignmentId,originId,chosen).then(next=>{setReply(cur=>chosen===null?next:{...next,options:cur?.options??[]});setBusy(false);if(next.source)onPrepared(next.source);});};
+ const [reply,setReply]=useState<PrepareReply|null>(null),[receipt,setReceipt]=useState(''),[busy,setBusy]=useState(false),live=useRef(true);
+ useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+ const run=(chosen:string|null)=>{setBusy(true);void prepare(assignmentId,originId,chosen).then(next=>{if(!live.current)return;setReply(cur=>chosen===null?next:{...next,options:cur?.options??[]});setBusy(false);if(next.source)onPrepared(next.source);});};
  return <div data-f2-prepare-excess className="space-y-1">
   <button type="button" className={small+' min-h-11'} disabled={busy||reply?.missing} onClick={()=>run(null)}>Consultar recepciones para el exceso</button>
   {!!reply?.options.length&&<div className="flex flex-wrap items-center gap-1"><select aria-label="Recepción para el exceso" className="min-h-11 min-w-0 flex-1 rounded border border-zinc-400" value={receipt} onChange={e=>setReceipt(e.target.value)}><option value="">Seleccione recepción</option>{reply.options.map(o=><option key={o.receipt} value={o.receipt}>{o.receipt} · {o.product} · {o.category}</option>)}</select><button type="button" className={small+' min-h-11'} disabled={busy||!receipt} onClick={()=>run(receipt)}>Preparar fuente (no reserva)</button></div>}
@@ -88,8 +91,11 @@ export function WeighingBoard(p:Props){
  const birdCode=auto?.bird||(allowed.includes(bird)?bird:'');
  const originRow=selectedOrigin&&p.supply.find(r=>sameRow(r,selectedOrigin));
  const mismatches=facts&&plan?originMismatches(facts,plan):[];
- useEffect(()=>{setFree(false);setCrate('');},[plan?.id,selectedOrigin?.id]);
+ // AVZ-PES-15: otro origen no hereda lo elegido ni escrito para el anterior.
+ useEffect(()=>{setFree(false);setCrate('');setBird(presetBird(plan));setManualBird(false);setUnits(null);setUnitsRegistered(false);setUnitsPad(false);},[plan?.id,selectedOrigin?.id]);
  const code=auto?.crate||crate||plan?.crate||'';
+ // Un envase fuera de los botones fijos se muestra marcado en el botón «más», para que se vea lo elegido.
+ const extraCrate=code&&!(crateButtons as readonly string[]).includes(code)?code:'';
  const preset=presetBird(plan);
  useEffect(()=>{p.onPendingWeight?.(!!pending);},[pending]);
  useEffect(()=>()=>p.onPendingWeight?.(false),[]);
@@ -106,6 +112,16 @@ export function WeighingBoard(p:Props){
   const target=empty>=0?empty:!openCrates(arranged[slot])?slot:idle>=0?idle:slot;
   arrange(placeInSlot(arranged,target,id));setSlot(target);setRow('');setCrate('');setTruckChoice(p.plans.find(x=>x.id===id)?.trailer??'');p.onSelectPlan(id);
  }
+ // AVZ-PES-14: cada camión recuerda el último cliente atendido.
+ const lastOf=useRef<Record<string,string>>({});
+ useEffect(()=>{if(plan)lastOf.current[plan.trailer]=plan.id;},[plan?.id]);
+ /** Pulsar un camión cambia el detalle y nunca mueve listas: solo vuelve al cliente ya atendido en él, si conserva su lista. */
+ function pickTruck(t:string){
+  setTruckChoice(t);
+  const at=arranged.indexOf(lastOf.current[t]??''),waiting=pending?' Hay un peso capturado sin agregar ('+kg(pending.weightKg)+' kg): revise a qué lista va.':'';
+  if(at>=0&&at!==slot)select(at);
+  setNotice((at<0&&plan?.trailer!==t?'Toque un cliente de '+t+' para activar su lista.':'')+waiting);
+ }
  // La tara unitaria sale del catálogo: el pesador solo elige el envase y la cantidad.
  const tare=warehouseT2QaCrateTypes.find(c=>c.code===code)?.tareKg;
  const products=[...new Set(p.plans.map(x=>shortProduct(x.product)))];
@@ -113,22 +129,52 @@ export function WeighingBoard(p:Props){
  const unitCount=units!==null?Number(units):perCrate*quantity;
  const alert=plan&&pending&&quantity&&tare!==undefined?weightAlert(p.ranges,shortProduct(plan.product),pending.weightKg-quantity*tare,unitCount):null;
  // Exceso sobre la asignación: exige motivo y una fuente acreditada por el servidor (`f2_eval_excess_sources`).
- const weighed=plan?all.filter(c=>c.assignmentId===plan.id&&!p.annulled.has(c.id)).reduce((n,c)=>n+c.crates,0):0,over=plan?Math.max(0,weighed+quantity-plan.crates):0,excessKey=over>0&&plan&&p.excessSources?plan.id+'|'+p.captures.length:'';
+ const weighed=plan?all.filter(c=>c.assignmentId===plan.id&&!p.annulled.has(c.id)).reduce((n,c)=>n+c.crates,0):0,over=plan?Math.max(0,weighed+quantity-plan.crates):0;
+ // AVZ-PES-17: el exceso «por preparar» solo existe con una cantidad sin agregar; lo ya pesado por encima del plan es un registro, no una alerta.
+ const preparing=quantity>0&&over>0,savedOver=plan?Math.max(0,weighed-plan.crates):0,closedTruck=plan?p.truckOf?.(plan.trailer)?.closed??'':'';
+ const excessKey=preparing&&!closedTruck&&plan&&p.excessSources?plan.id+'|'+p.captures.length:'';
+ const [folded,setFolded]=useState(false),wasPreparing=useRef(false);
+ function clearExcess(){setExcessReason('');setExcessSource('');setSources({key:'',rows:[],error:''});setFolded(false);}
+ function dropQuantity(){setQuantity(0);setAdding(false);setUnits(null);setUnitsRegistered(false);setUnitsPad(false);}
+ function cancelExcess(){dropQuantity();clearExcess();setNotice('Exceso cancelado: no se guardó ni se reservó nada. Indique la cantidad.');}
+ // El exceso sin guardar no pasa a otro pedido ni a otro camión. (Este efecto va antes del que anota el estado.)
+ useEffect(()=>{if(wasPreparing.current&&quantity>0){dropQuantity();setNotice(n=>(n?n+' ':'')+'Se canceló el exceso sin guardar del pedido anterior.');}clearExcess();setBrowsed('');},[plan?.id]);
+ useEffect(()=>{wasPreparing.current=preparing;if(!preparing)clearExcess();},[preparing,plan?.id]);
  useEffect(()=>{if(!excessKey||!plan||!p.excessSources)return;let live=true;
   p.excessSources(plan.id).then(rows=>{if(live)setSources({key:excessKey,rows,error:''});},(error:unknown)=>{if(live)setSources({key:excessKey,rows:[],error:error instanceof Error?error.message:'No se pudieron consultar las fuentes.'});});
   return()=>{live=false;};},[excessKey]);
  const excessRows=sources.key===excessKey?sources.rows:[],source=excessRows.find(s=>s.id===excessSource);
- function select(i:number){setSlot(i);setRow('');setAnnulling(false);const next=slotPlan(i);setCrate('');setTruckChoice(next?.trailer??'');if(next&&next.id!==p.selectedPlan)p.onSelectPlan(next.id);}
+ function select(i:number){setSlot(i);setRow('');setAnnulling(false);const next=slotPlan(i);setCrate('');if(next)setTruckChoice(next.trailer);if(next&&next.id!==p.selectedPlan)p.onSelectPlan(next.id);}
  function press(n:number){
   if(unitsPad){setUnits(u=>((u??'')+n).replace(/^0+/,'').slice(0,5));setUnitsRegistered(true);return;}
   setQuantity(q=>adding?q+n:n);setAdding(false);setUnits(null);setUnitsRegistered(false);
  }
  function toggleFree(){if(!free){setBird(birdCode);setCrate(code);}setFree(!free);}
+ /** Jabas de esa línea que pueden pasar al pedido activo. Si su único origen ya las cubre, la línea tocada lo sustituye. */
+ function originTarget(row:SupplyRow):{crates:number;replace?:string}{
+  if(!plan)return {crates:0};
+  const free=linkableCrates(plan,row,p.origins);
+  if(free>0||planOrigins.length!==1)return {crates:free};
+  const replace=planOrigins[0]!.id;
+  return {crates:linkableCrates(plan,row,p.origins.filter(o=>o.id!==replace)),replace};
+ }
  async function link(row:SupplyRow){
   if(!plan||!p.onLinkOrigin)return;
-  setLinking(true);
-  const problem=await p.onLinkOrigin(plan.id,row,linkableCrates(plan,row,p.origins));
-  setLinking(false);setNotice(problem??'Origen vinculado a '+plan.customer+'. Los datos informados se precargan.');
+  const target=originTarget(row);
+  if(target.crates<1){setNotice('No quedan jabas de esa línea o del pedido por vincular.');return;}
+  setLinking(true);setNotice('Verificando el destino de la línea…');
+  const problem=await p.onLinkOrigin(plan.id,row,target.crates,target.replace);
+  setLinking(false);setNotice(problem?'No se cambió el origen: '+problem:'Origen vinculado a '+plan.customer+'. Los datos informados se precargan.');
+ }
+ /** AVZ-PES-15: tocar la línea T1 basta; queda como origen y precarga la captura. */
+ function takeOrigin(key:string,row:SupplyRow){
+  if(linking)return;
+  setBrowsed(key);
+  const linked=planOrigins.find(o=>sameRow(row,o));
+  if(linked){p.onOrigin(linked.id);setNotice('Origen: '+linked.label);return;}
+  if(!plan){setNotice('Elija el cliente de la lista para usar este origen.');return;}
+  if(all.some(c=>c.assignmentId===plan.id)){setNotice(plan.customer+' ya tiene pesadas: su origen no se cambia desde aquí.');return;}
+  void link(row);
  }
  function add(i:number){
   const target=slotPlan(i);
@@ -144,9 +190,10 @@ export function WeighingBoard(p:Props){
   if(birdFor.startsWith('M')&&target.male===0||birdFor.startsWith('H')&&target.female===0){setNotice('El ave '+birdFor+' no corresponde al sexo de esta asignación.');return;}
   setSlot(i);
   const exceeds=i===slot&&over>0;
+  if(exceeds&&closedTruck){setNotice(closedTruck+': el camión no admite excesos. Toque «Cancelar exceso».');return;}
   if(exceeds&&p.excessSources){
-   if(!excessReason.trim()){setNotice('Indique el motivo del exceso de '+over+' jaba(s).');return;}
-   if(!source){setNotice('Seleccione una fuente adicional acreditada.');return;}
+   if(!excessReason.trim()){setFolded(false);setNotice('Indique el motivo del exceso de '+over+' jaba(s) o toque «Cancelar exceso».');return;}
+   if(!source){setFolded(false);setNotice('Seleccione una fuente adicional acreditada o toque «Cancelar exceso».');return;}
    if(source.available<over){setNotice('La fuente '+source.originRef+' tiene '+source.available+' jaba(s) disponibles; el exceso es de '+over+'.');return;}
   }
   const error=p.onCapture(target.id,pending,quantity,t,{crate:type,...(birdFor?{bird:birdFor}:{}),...(birdUnits>0?{units:birdUnits,unitsSource:unitsRegistered?'registered':'calculated'}:{}),...(exceeds&&source?{excessReason:excessReason.trim(),excessSourceId:source.id,excessSourceOriginId:source.originId}:{})});
@@ -173,21 +220,24 @@ export function WeighingBoard(p:Props){
    <div className="space-y-1 bg-white p-1">
     <div className="grid grid-cols-3 gap-1">{[1,2,3].map(n=>{const id='BAL-0'+n,r=p.readings.find(x=>x.scaleId===id),ready=!!r&&r.online&&r.stable,held=pending?.scaleId===id;return <fieldset key={id} className={'rounded border p-1 '+(held?'border-blue-700 bg-blue-50':'border-zinc-300')}><legend className="text-xs">Balanza {n}</legend><output aria-label={'Peso balanza '+n} className="block rounded border border-zinc-300 bg-zinc-50 px-1 text-right text-2xl font-bold">{held?kg(pending!.weightKg):r&&r.online?kg(r.weightKg):'—'}</output><p className="h-4 text-[10px]">{!p.simulatorOn?'desactivada':held?'peso capturado':!r?.online?'sin conexión':r.stable?'estable':'inestable'}</p><button type="button" aria-label={'Captura balanza '+n} className={small+' min-h-11 w-full'} disabled={!ready} onClick={()=>{setPending(r!);setNotice('Peso '+kg(r!.weightKg)+' kg capturado; agréguelo a una lista.');}}>Captura</button></fieldset>;})}</div>
     <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-300 px-1 text-xs"><span>CANTIDAD <b aria-label="Cantidad" className="text-xl">{quantity}</b></span><span>TIPO <b className="text-xl">{code||'—'}</b></span><span>PESO <b className="text-xl">{tare===undefined||!Number.isFinite(tare)?'—':tare}</b></span><label>UNID <input aria-label="Unidades" inputMode="none" onClick={()=>{if(!unitsPad){setUnitsPad(true);setUnits('');}}} className="min-h-11 w-16 rounded border border-zinc-400 text-center text-base" value={units??(unitCount||'')} onChange={e=>{setUnits(e.target.value.replace(/\D/g,'').slice(0,5));setUnitsRegistered(true);}}/></label><button type="button" className={small} aria-expanded={panel==='ranges'} onClick={()=>setPanel(panel==='ranges'?'':'ranges')}>Rangos kg/ave</button>{alert&&<span role="alert" className="font-bold text-amber-800">{alert}</span>}</div>
-    {over>0&&plan&&<div data-f2-excess className="space-y-1 rounded border border-amber-500 bg-amber-50 p-1 text-xs"><b>Exceso de {over} jaba(s) sobre la planificación original ({plan.crates})</b>{goalOf(plan)!==plan.crates&&<p>Objetivo operativo: {goalOf(plan)}. El ajuste no reemplaza la fuente: lo que supera la planificación original la necesita.</p>}{p.prepare&&<PrepareExcess key={excessKey} assignmentId={plan.id} originId={selectedOrigin?.id??null} prepare={p.prepare} onPrepared={found=>{setSources(cur=>({key:excessKey,rows:[...(cur.key===excessKey?cur.rows.filter(s=>s.id!==found.id):[]),found],error:''}));setExcessSource(found.id);}}/>}{p.excessSources?<><label className="block">Motivo del exceso<TouchInput label="Motivo del exceso" maxLength={500} className="block min-h-11 w-full rounded border border-zinc-400 px-1" value={excessReason} onChange={setExcessReason}/></label><label className="block">Fuente adicional (se reserva al guardar la pesada)<select aria-label="Fuente del exceso" className="block min-h-9 w-full rounded border border-zinc-400" value={excessSource} onChange={e=>setExcessSource(e.target.value)}><option value="">{sources.key!==excessKey?'Consultando…':excessRows.length?'Seleccione':'Sin fuentes acreditadas'}</option>{excessRows.map(s=><option key={s.id} value={s.id}>{s.originRef} · disponibles {s.available}</option>)}</select></label>{sources.key===excessKey&&sources.error&&<p role="alert" className="font-bold text-red-800">{sources.error}</p>}</>:<p>La captura en exceso requiere una fuente acreditada por el servidor, todavía no habilitada.</p>}</div>}
-    <div className="grid grid-cols-2 gap-1 text-xs"><label>PRODUCTO <output className="block min-h-11 truncate rounded border border-zinc-300 px-1 leading-10">{plan?shortProduct(plan.product):'—'}</output></label><label>ORIGEN <select aria-label="Origen de la pesada" className="block min-h-11 w-full rounded border border-zinc-400" value={selectedOrigin?.id??''} onChange={e=>p.onOrigin(e.target.value)}><option value="">{planOrigins.length?'Seleccione':'Sin origen vinculado'}</option>{planOrigins.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label></div>
+    {preparing&&plan&&<div data-f2-excess className="space-y-1 rounded border border-amber-500 bg-amber-50 p-1 text-xs"><div className="flex flex-wrap items-center gap-1"><b className="min-w-0 flex-1">Exceso de {over} jaba(s) sobre la planificación original ({plan.crates})</b>{!closedTruck&&<button type="button" aria-expanded={!folded} className={small+' min-h-11'} onClick={()=>setFolded(x=>!x)}>{folded?'Ver detalle':'Plegar'}</button>}<button type="button" className={small+' min-h-11 !border-red-700 !bg-red-600 !text-white'} onClick={cancelExcess}>Cancelar exceso</button></div>
+     <p>Sin guardar: todavía no hay pesada ni reserva.{savedOver>0?' '+savedOver+' jaba(s) de ese exceso ya constan en pesadas anteriores; «Cancelar» no las quita.':''}</p>
+     {closedTruck?<p data-f2-excess-closed role="alert" className="font-bold text-red-900">{closedTruck}: este camión no admite excesos ni nuevas pesadas. Cancele para continuar.</p>:!folded&&<div className="grid grid-cols-2 items-end gap-1 [&>*]:col-span-2 [&>label]:col-span-1">{goalOf(plan)!==plan.crates&&<p>Objetivo operativo: {goalOf(plan)}. El ajuste no reemplaza la fuente: lo que supera la planificación original la necesita.</p>}{p.prepare&&<PrepareExcess key={excessKey} assignmentId={plan.id} originId={selectedOrigin?.id??null} prepare={p.prepare} onPrepared={found=>{setSources(cur=>({key:excessKey,rows:[...(cur.key===excessKey?cur.rows.filter(s=>s.id!==found.id):[]),found],error:''}));setExcessSource(found.id);}}/>}{p.excessSources?<><label className="block">Motivo del exceso<TouchInput label="Motivo del exceso" maxLength={500} className="block min-h-11 w-full rounded border border-zinc-400 px-1" value={excessReason} onChange={setExcessReason}/></label><label className="block">Fuente (se reserva al guardar)<select aria-label="Fuente del exceso" className="block min-h-11 w-full rounded border border-zinc-400" value={excessSource} onChange={e=>setExcessSource(e.target.value)}><option value="">{sources.key!==excessKey?'Consultando…':excessRows.length?'Seleccione':'Sin fuentes acreditadas'}</option>{excessRows.map(s=><option key={s.id} value={s.id}>{s.originRef} · disponibles {s.available}</option>)}</select></label>{sources.key===excessKey&&sources.error&&<p role="alert" className="font-bold text-red-800">{sources.error}</p>}</>:<p>La captura en exceso requiere una fuente acreditada por el servidor, todavía no habilitada.</p>}</div>}</div>}
+    {!preparing&&plan&&savedOver>0&&<p data-f2-excess-saved className="rounded border border-zinc-300 bg-zinc-50 px-1 text-xs">Lo ya pesado de {plan.customer} supera en {savedOver} jaba(s) la planificación original. Es un registro, no una alerta por cancelar.</p>}
+    <div className="grid grid-cols-2 gap-1 text-xs"><label>PRODUCTO{auto&&originRow?' · del origen':''} <output aria-label="Producto de la pesada" className={'block min-h-11 truncate rounded border px-1 leading-10 '+(auto&&originRow?'border-emerald-700 bg-emerald-50 font-bold':'border-zinc-300')}>{auto&&originRow?shortProduct(originRow.product):plan?shortProduct(plan.product):'—'}</output></label><label>ORIGEN <select aria-label="Origen de la pesada" className="block min-h-11 w-full rounded border border-zinc-400" value={selectedOrigin?.id??''} onChange={e=>p.onOrigin(e.target.value)}><option value="">{planOrigins.length?'Seleccione':'Sin origen vinculado'}</option>{planOrigins.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label></div>
     <div data-f2-origin-facts={auto?'auto':'libre'} className={'flex items-center gap-1 rounded border px-1 text-xs '+(auto?'border-emerald-700 bg-emerald-50':'border-zinc-300')}>
      <span className="min-w-0 flex-1">{facts&&originRow?<><b>{auto?'Del origen (automático):':'El origen informa:'}</b> {shortProduct(originRow.product)} · {facts.kind==='M'?'macho':facts.kind==='H'?'hembra':facts.kind==='R'?'gallina roja':facts.kind==='D'?'doble pechuga':'sexo sin informar'} · {facts.density?facts.density+' aves/jaba':'densidad sin informar'} · {facts.crateOptions.length?'jaba '+facts.crateOptions.join('/'):'envase sin informar'}</>:planOrigins.length?'Elija el origen para precargar sus datos.':'Sin origen vinculado: elija ave y jaba.'}</span>
      <button type="button" aria-pressed={!auto} disabled={!facts} className={small+' min-h-11 shrink-0'+(auto?'':' bg-amber-200')} onClick={toggleFree}>Selección libre</button></div>
     {mismatches.map(m=><p key={m} data-f2-origin-mismatch role="alert" className="rounded border border-amber-600 bg-amber-100 px-1 text-xs font-bold text-amber-950">{m}</p>)}
-    <div className="grid grid-cols-4 gap-1">{crateButtons.map(c=>{const known=knownCrates.includes(c),other=!!auto?.crate&&c!==auto.crate;return <button key={c} type="button" aria-label={'Jaba '+c} title={known?other?'El origen registra otra jaba':undefined:'Sin tara registrada'} disabled={!known||other} aria-pressed={code===c} className={key+(code===c?' bg-sky-200':'')+(auto?.crate===c||!!auto&&auto.crateOptions.length>1&&auto.crateOptions.includes(c)?' ring-2 ring-emerald-600':'')} onClick={()=>setCrate(c)}>{c}</button>;})}<button type="button" aria-label="Más tipos de jaba" aria-expanded={moreCrates} disabled={!!auto?.crate} className={key} onClick={()=>setMoreCrates(x=>!x)}>+</button>{moreCrates&&!auto?.crate&&selectableCrateTypes.filter(x=>x.code!==WAREHOUSE_T2_QA_NO_CRATE_CODE&&!(crateButtons as readonly string[]).includes(x.code)).map(x=><button key={x.code} type="button" aria-label={'Jaba '+x.code} className={key+(code===x.code?' bg-sky-200':'')} onClick={()=>{setCrate(x.code);setMoreCrates(false);}}>{x.code}</button>)}</div>
+    <div className="grid grid-cols-4 gap-1">{crateButtons.map(c=>{const known=knownCrates.includes(c),other=!!auto?.crate&&c!==auto.crate;return <button key={c} type="button" aria-label={'Jaba '+c} title={known?other?'El origen registra otra jaba':undefined:'Sin tara registrada'} disabled={!known||other} aria-pressed={code===c} className={key+(code===c?' bg-sky-200':'')+(auto?.crate===c||!!auto&&auto.crateOptions.length>1&&auto.crateOptions.includes(c)?' ring-2 ring-emerald-600':'')} onClick={()=>setCrate(c)}>{c}</button>;})}<button type="button" aria-label="Más tipos de jaba" aria-expanded={moreCrates} aria-pressed={!!extraCrate} disabled={!!auto?.crate&&!extraCrate} className={key+(extraCrate?' bg-sky-200':'')+(extraCrate&&auto?.crate?' ring-2 ring-emerald-600':'')} onClick={()=>{if(!auto?.crate)setMoreCrates(x=>!x);}}>{extraCrate||'+'}</button>{moreCrates&&!auto?.crate&&selectableCrateTypes.filter(x=>x.code!==WAREHOUSE_T2_QA_NO_CRATE_CODE&&!(crateButtons as readonly string[]).includes(x.code)).map(x=><button key={x.code} type="button" aria-label={'Jaba '+x.code} className={key+(code===x.code?' bg-sky-200':'')} onClick={()=>{setCrate(x.code);setMoreCrates(false);}}>{x.code}</button>)}</div>
    </div>
    <div className="space-y-1 bg-white p-1"><div aria-label="Ave y densidad" className="grid grid-cols-3 gap-1">{birds.map(b=><button key={b} type="button" aria-pressed={birdCode===b} disabled={!allowed.includes(b)} className={key+' [@media(min-height:1000px)]:min-h-14'+(birdCode===b?' bg-amber-200':'')+(auto?.bird===b?' ring-2 ring-emerald-600':'')} onClick={()=>{if(auto?.bird)return;setBird(birdCode===b?'':b);setManualBird(true);setUnits(null);setUnitsRegistered(false);}}>{b[0]+' '+b.slice(1)}</button>)}</div><button type="button" aria-pressed={unitsPad} className={small+' min-h-11 w-full'+(unitsPad?' bg-amber-200':'')} onClick={()=>{if(unitsPad){setUnitsPad(false);if(!units){setUnits(null);setUnitsRegistered(false);}}else{setUnitsPad(true);setUnits('');}}}>{unitsPad?'Listo (unidades)':'Ingresar Unidades'}</button></div>
    <div className="min-w-0 space-y-1">
     <OriginPanel supply={p.supply} origins={planOrigins} selected={selectedOrigin} browsed={browsed} plan={plan} busy={linking} locked={!!plan&&all.some(c=>c.assignmentId===plan.id)}
-     linkable={plan&&browsed?(()=>{const found=p.supply.find(r=>r.id+'|'+r.product===browsed);return found?linkableCrates(plan,found,p.origins):0;})():0}
+     linkable={browsed?(()=>{const found=p.supply.find(r=>r.id+'|'+r.product===browsed);return found?originTarget(found).crates:0;})():0}
      onLink={p.onLinkOrigin?found=>void link(found):undefined}
-     onBrowse={(key,found)=>{setBrowsed(key);const linked=planOrigins.find(o=>sameRow(found,o));if(linked){p.onOrigin(linked.id);setNotice('Origen: '+linked.label);}}}/>
-    <DestinationPanel plans={p.plans} trucks={confirmed} truck={truck} onTruck={setTruckChoice} weighed={weighedCrates} selectedPlan={plan?.id} onPick={pick} listOpen={listOpen} onList={()=>setListOpen(v=>!v)}
+     onBrowse={takeOrigin}/>
+    <DestinationPanel plans={p.plans} trucks={confirmed} truck={truck} onTruck={pickTruck} stateOf={p.truckOf} weighed={weighedCrates} selectedPlan={plan?.id} onPick={pick} listOpen={listOpen} onList={()=>setListOpen(v=>!v)}
      driver={p.driverOf?.(truck)} unavailable={p.unavailable} onClients={()=>setPanel(panel==='clients'?'':'clients')} onAdditional={p.onAdditionalOrder?()=>p.onAdditionalOrder!(truck):undefined}/>
     {plan&&truck&&plan.trailer!==truck&&<p data-f2-other-truck role="alert" className="rounded border border-amber-600 bg-amber-100 px-1 text-xs font-bold text-amber-950">La lista activa es de {plan.customer} en {plan.trailer}, no del camión mostrado.</p>}
    </div>
@@ -212,7 +262,7 @@ export function WeighingBoard(p:Props){
    </div>
   </div>
   {listOpen&&truck&&<TruckLoadPanel key={p.day+truck} truck={truck} departure={p.plans.find(x=>x.trailer===truck)?.departure} plans={p.plans} captures={p.captures} annulled={p.annulled} selectedPlan={p.selectedPlan} adjust={p.adjust} coverage={p.coverage} onPick={pick} onClose={()=>setListOpen(false)}/>}
-  {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!p.plans.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{p.plans.map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'} onClick={()=>{const moved=arranged.indexOf(x.id);arrange(placeInSlot(arranged,slot,x.id));if(moved>=0&&moved!==slot)setNotice('Las listas '+(slot+1)+' y '+(moved+1)+' intercambiaron de lugar; las pesadas siguen con su pedido.');setPanel('');setRow('');setCrate('');setTruckChoice(x.trailer);p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {goalOf(x)} jabas · {x.trailer}</button>)}</div></div>}
+  {panel==='clients'&&<div role="group" aria-label="Clientes de la jornada" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Cliente para la lista {slot+1}</b>{!p.plans.length&&<p>No hay asignaciones; créelas en Asignación de pedidos.</p>}<div className="flex flex-wrap gap-1">{[...p.plans].sort((a,b)=>Number(b.trailer===truck)-Number(a.trailer===truck)).map(x=><button key={x.id} type="button" className={small+' min-h-11 text-left'+(x.trailer===truck?' !border-blue-700 !bg-blue-50':'')} onClick={()=>{const moved=arranged.indexOf(x.id);arrange(placeInSlot(arranged,slot,x.id));if(moved>=0&&moved!==slot)setNotice('Las listas '+(slot+1)+' y '+(moved+1)+' intercambiaron de lugar; las pesadas siguen con su pedido.');setPanel('');setRow('');setCrate('');setTruckChoice(x.trailer);p.onSelectPlan(x.id);}}>{x.customer} · {shortProduct(x.product)} · {goalOf(x)} jabas · {x.trailer}</button>)}</div></div>}
   {panel==='ranges'&&<div role="group" aria-label="Rangos kg por ave" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Rangos kg/ave por producto</b><p className="text-xs">Del catálogo de productos de Compras T1. Fuera de rango solo se muestra una alerta; no bloquea la pesada.</p>{!products.length&&<p>No hay productos asignados.</p>}{products.map(name=><p key={name}>{name}: {p.ranges[name]?p.ranges[name].min+' – '+p.ranges[name].max+' kg':'sin rango en el catálogo'}</p>)}</div>}
   {panel==='records'&&<div role="group" aria-label="Registros grabados" className="rounded border-2 border-blue-700 bg-white p-2 text-sm"><b>Registros grabados</b>{!p.lists.length&&<p>Aún no hay registros.</p>}<ul>{p.lists.map(l=>{const items=all.filter(c=>l.captureIds.includes(c.id)&&!p.annulled.has(c.id));return <li key={l.code}>{l.code} · {l.customer} · {items.reduce((n,c)=>n+c.crates,0)} jabas · neto {kg(items.reduce((n,c)=>n+c.net,0))} kg</li>;})}</ul></div>}
  </section>;

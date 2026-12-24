@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 // AVZ-ENTREGA-01: the real application screens against the local synthetic stack. Real Auth, PostgREST and SQL;
 // only the SharePoint order reader (two edge functions) is synthetic, because SharePoint is an external source.
 import {existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
@@ -13,7 +14,12 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  const orders=[order('101','Cliente QA Norte','ATE',[line('1011','Pollo Brasa','Pollo',6,4,2)],day),
   order('102','Cliente QA Centro','ATE',[line('1021','Pollo Carne','Pollo',4,2,2)],day),
   order('103','Cliente QA Sur','ATE',[line('1031','Pollo Brasa','Pollo',3,2,1)],day)];
- psql(`create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','101','102','103')$$;
+ // AVZ-PES-14 · DES_DEMO_TRUCKS: tres camiones confirmados con dos clientes cada uno, para revisar la estación.
+ const trucks=!!process.env.DES_DEMO_TRUCKS;
+ if(trucks)orders.push(order('104','Cliente QA Este','ATE',[line('1041','Pollo Brasa','Pollo',4,4,0)],day),
+  order('105','Cliente QA Oeste','ATE',[line('1051','Pollo Carne','Pollo',3,0,3)],day),
+  order('106','Cliente QA Alto','ATE',[line('1061','Pollo Brasa','Pollo',5,3,2)],day));
+ psql(`create or replace function public.p07_verified_order_scope_v1(date,text) returns boolean language sql stable as $$select $2 in ('o','101','102','103','104','105','106')$$;
   alter table public.profiles add column if not exists display_name text;
   update public.profiles set role='net09_viewer',display_name='Operador QA';
   update public.profiles set role='driver',display_name='Chofer QA' where ${delivery} and id='${uid(3)}';
@@ -81,6 +87,29 @@ export async function serve({psql,sign,authUrl,restUrl,password,email,uid,day,SI
  const proxy=target=>({target,changeOrigin:true,rewrite:p=>p.replace(/^\/(auth|rest)\/v1/,'')});
  const vite=await createServer({configFile:'vite.t1-local.config.ts',envDir:false,server:{host:'127.0.0.1',port:PORT,strictPort:true,proxy:{'/auth/v1':proxy(authUrl),'/rest/v1':proxy(restUrl)}},plugins:[functions]});
  await vite.listen();
+ if(trucks){
+  // Segunda línea en la ruta T1 sintética, para elegir entre dos productos del mismo camión.
+  for(const fn of ['t1_ro_route_detail_v1','t1_ro_route_supply_v1']){const def=psql(`select pg_get_functiondef('public.${fn}(uuid,integer)'::regprocedure);`,'supabase_admin');
+   psql(fn.includes('detail')?def.replace("'actual',20,'density',8)","'actual',20,'density',8),jsonb_build_object('id','c2000000-0000-4000-8000-000000000002','productCode','QA-MACHO','product','Pollo Macho','assigned',12,'actual',12,'density',7)")
+    :def.replace("'assignedCrates',20,'actualCrates',20)","'assignedCrates',20,'actualCrates',20),jsonb_build_object('routeLineId','c2000000-0000-4000-8000-000000000002','purchaseOrderItemId','c4000000-0000-4000-8000-000000000002','assignedCrates',12,'actualCrates',12)"),'supabase_admin');}
+  psql("notify pgrst,'reload schema';");
+  // El servidor alojado solo lista rutas con permiso; la maqueta T1 local no lo tiene, así que se simula para poder guardar orígenes.
+  psql(`create or replace function public.f2_eval_route_granted(p_actor uuid,p_route text,p_row text) returns boolean language sql stable security definer set search_path='' as $$select coalesce(p_route,'c1000000-0000-4000-8000-000000000001')='c1000000-0000-4000-8000-000000000001' and coalesce(p_row,'c2000000-0000-4000-8000-000000000001') like 'c2000000-%'$$;`,'supabase_admin');
+  psql(`create or replace function net09_t1_private.route_supply(p_route_id uuid,p_line_limit integer) returns jsonb language sql stable security definer set search_path='' as $$select public.t1_ro_route_supply_v1(p_route_id,p_line_limit)$$;`,'supabase_admin');
+  const extra=['d9000000-0000-4000-8000-000000000002','d9000000-0000-4000-8000-000000000003'];
+  psql(extra.map((id,i)=>`insert into public.f2_vehicles(id,plate,capacity_crates,status) values('${id}','QA-T2${i+2}',100,'active') on conflict do nothing;insert into public.f2_vehicle_sites values('${id}','${SITE}',true) on conflict do nothing;`).join(''));
+  const first=psql(`select id from public.f2_vehicles where plate='QA-T2';`).trim();
+  const post=async(url,body,token)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',apikey:anon,Authorization:'Bearer '+(token??anon)},body:JSON.stringify(body)}),data=await r.json();if(!r.ok)throw new Error('DES_DEMO_TRUCKS '+url.split('/').pop()+' '+JSON.stringify(data));return data;};
+  const token=(await post(authUrl+'/token?grant_type=password',{email:email(2),password})).access_token;
+  await post(`http://127.0.0.1:${PORT}/functions/v1/f2-order-limits`,{delivery_date:day,header_ids:orders.map(o=>o.id)},token);
+  const names=['T2-A','T2-B','T2-C'],plans=orders.map((o,i)=>{const l=o.lines[0];return {id:'pl'+o.id,orderId:o.id,lineId:l.id,trailer:names[Math.floor(i/2)],crate:'JC',crates:l.quantity,male:l.male_quantity,female:l.female_quantity,position:i+1};});
+  const document={plans,captures:[],origins:[],trailers:names,trailerVehicles:Object.fromEntries(names.map((t,i)=>[t,'t2:'+[first,...extra][i]])),history:[]};
+  const revision=async()=>(await post(restUrl+'/rpc/f2_eval_session_load',{p_day:day},token)).revision;
+  const save=async()=>post(restUrl+'/rpc/f2_eval_session_save',{p_day:day,p_expected:await revision(),p_request:randomUUID(),p_payload:document},token);
+  await save();
+  for(const [i,t] of names.entries()){document.history.push({sequence:i+1,action:'Confirmación de camión',reason:t,before:null,after:null,at:`${day}T09:0${i}:00Z`});await save();}
+  console.log('DES_DEMO_TRUCKS: 3 camiones confirmados, 6 clientes');
+ }
 
  // Each run has its own files, so two instances never read or stop each other.
  const own=mkdtempSync(join(tmpdir(),'des-demo-'));

@@ -18,8 +18,8 @@ try{
  const root=createRoot(document.getElementById('root'));
  await act(async()=>root.render(React.createElement(WeighingBoard,{day:'2026-12-01',plans,captures,annulled:new Set(),listed:new Set(),lists:[],readings:[],simulatorOn:false,onToggleSimulator:nothing,onCapture:()=>null,canAnnul:false,onAnnul:nothing,onCloseList:nothing,supply:[],adjustments:[],origins:[],originId:'',onOrigin:nothing,selectedPlan:null,onSelectPlan:id=>selected.push(id),onExit:nothing,ranges:{}})));
  const q=s=>document.querySelector(s),button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text),click=el=>act(async()=>el.click());
- const truck=q('[aria-label="Camión confirmado"]');
- assert.deepEqual([...truck.options].map(o=>o.textContent),['T-1 · 8 jabas','T-2 · 4 jabas']);
+ const cards=()=>[...document.querySelectorAll('[data-f2-truck]')].map(x=>x.textContent);
+ assert.deepEqual(cards(),['T-11/8 jabas2 cliente(s)','T-20/4 jabas1 cliente(s)']);
  assert.equal(button('M 8').getAttribute('aria-pressed'),'true','precarga de ave y densidad acreditadas');
  await click(button('LISTA'));
  const panel=()=>q('[data-f2-truck-list]').textContent;
@@ -42,7 +42,7 @@ try{
  const board=()=>React.createElement(WeighingBoard,{day:'2026-12-01',plans:[{...plans[0],target:2,history:events},plans[1]],captures,annulled:new Set(),listed:new Set(),lists:[],readings:[],simulatorOn:false,onToggleSimulator:nothing,onCapture:()=>null,canAnnul:false,onAnnul:nothing,onCloseList:nothing,supply:[],adjustments:[],origins:[],originId:'',onOrigin:nothing,selectedPlan:null,onSelectPlan:nothing,onExit:nothing,ranges:{},adjust:{...adjust},coverage,prepare,excessSources:async()=>[]});
  await act(async()=>second.render(board()));
  const type=(el,value)=>act(async()=>{const proto=el.tagName==='SELECT'?window.HTMLSelectElement.prototype:window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});
- assert.equal(q('[aria-label="Camión confirmado"]').options[0].textContent,'T-1 · 6 jabas','el objetivo ajustado alimenta el selector');
+ assert.match(q('[data-f2-truck="T-1"]').textContent,/1\/6 jabas/,'el objetivo ajustado alimenta la tarjeta del camión');
  await click(button('LISTA'));
  assert.match(panel(),/Objetivo 6 \(plan 8\) · Pesado 1 · Pendiente 5/);
  await click(q('[data-f2-client="o-Norte"]'));
@@ -62,5 +62,5 @@ try{
  await type(q('[aria-label="Recepción para el exceso"]'),'R1');await click(button('Preparar fuente (no reserva)'));
  assert.deepEqual(prepared,[['a',null,null],['a',null,'R1']]);assert.equal(q('[aria-label="Fuente del exceso"]').value,'s-1','la fuente preparada queda seleccionada para la captura');
  await act(async()=>second.unmount());
- console.log('AVZ_PES03_PASS: confirmed truck selector, floating list, order detail, safe preloading, operational targets, excess preparation');
+ console.log('AVZ_PES03_PASS: visible truck list, floating list, order detail, safe preloading, operational targets, excess preparation');
 }finally{await server.close();}

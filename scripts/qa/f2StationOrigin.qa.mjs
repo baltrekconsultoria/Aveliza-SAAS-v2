@@ -82,14 +82,12 @@ try{
  await render({origins:[]});
  assert.match(q('[data-f2-origin-facts]').textContent,/Sin origen vinculado/);
  await click(q('[data-f2-origin-row="r2"]'));
- await click(all('button').find(b=>/^Usar como origen de/.test(b.textContent)));
- assert.equal(linked[0][0],'a');assert.equal(linked[0][1].id,'r2');assert.equal(linked[0][2],4);
+ assert.equal(linked.length,1,'tocar la línea basta, sin segunda pulsación');assert.equal(linked[0][0],'a');assert.equal(linked[0][1].id,'r2');assert.equal(linked[0][2],4);assert.equal(linked[0][3],undefined);
 
  // Cambiar de destino no mueve las pesadas; elegir un pedido lleva a su lista.
  const captures=[{id:'k1',assignmentId:'a',trailer:'T-1',crates:2,net:100,gross:112,crate:'JC',originId:'g1'}];
  await render({captures});
- const truck=q('[aria-label="Camión confirmado"]');
- await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype,'value').set.call(truck,'T-2');truck.dispatchEvent(new window.Event('change',{bubbles:true}));});
+ await click(q('[data-f2-truck="T-2"]'));
  assert.match(q('[data-f2-truck-orders]').textContent,/Sur/);assert.match(q('[data-f2-other-truck]').textContent,/Norte en T-1/);
  await click(button('PEDIDO ADICIONAL'));assert.equal(asked.at(-1),'extra:T-2','el pedido adicional se abre para el camión mostrado');
  await click(q('[data-f2-truck-orders] button'));

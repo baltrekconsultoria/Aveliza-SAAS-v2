@@ -241,7 +241,7 @@
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Persistencia de evaluación"] button { min-height: 2.25rem; }
 /* Monitor de 1080 px: las listas altas dejan sitio a la fila de guardado. */
 @media (min-height: 1000px) and (max-height: 1120px) {
-  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 11.5rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 10rem; }
 }
 /* Monitor de 900 px: se recortan márgenes y el alto de las listas (no los botones) para ver la estación completa. */
 @media (max-height: 999px) {

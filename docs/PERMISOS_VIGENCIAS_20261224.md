@@ -16,7 +16,7 @@
 | Roberto | `administrator` | Pesador, sin vencimiento | 02 y 03/12 (hasta 25/12 16:00; se renuevan al abrirlas) | 03/12, hasta 25/03/2027 |
 | Alexis | `administrator` | **Ninguna** | Ninguna | Ninguna |
 
-**Acción pendiente para Alexis:** sin función T2 no puede abrir jornadas ni pesar. Se propuso darle Supervisor sin vencimiento; ver HANDOFF para saber si se autorizó y aplicó.
+**Acción pendiente para Alexis:** sin función T2 no puede abrir jornadas ni pesar. Se propuso darle Pesador sin vencimiento (la función mínima para operar; sin autorización de salida); ver HANDOFF para saber si se autorizó y aplicó.
 
 `supervisor_scope` (02 y 03/12) vence el 25/12 y no se prolonga; es del esquema anterior por jornada.
 

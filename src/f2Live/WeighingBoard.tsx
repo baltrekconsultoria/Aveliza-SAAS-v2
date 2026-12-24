@@ -25,7 +25,9 @@ type Props={day:string;plans:readonly BoardPlan[];captures:readonly EvaluationCa
  origins:readonly {id:string;label:string;rowId:string}[];originId:string;onOrigin:(id:string)=>void;selectedPlan:string|null;onSelectPlan:(id:string)=>void;onExit:()=>void;ranges:WeightRanges;
  adjust?:AdjustControl;coverage?:LoadCoverage;prepare?:(assignmentId:string,originId:string|null,receipt:string|null)=>Promise<PrepareReply>;
  /** AVZ-FUN-06A: abre el pedido adicional; ausente mientras la función no esté habilitada. */
- onAdditionalOrder?:()=>void};
+ onAdditionalOrder?:()=>void;
+ /** AVZ-CIERRE-02: asignaciones sin disponibilidad acreditable (id → motivo) y aviso de peso capturado aún no agregado. */
+ unavailable?:Readonly<Record<string,string>>;onPendingWeight?:(held:boolean)=>void};
 
 const SLOTS=7;
 const keys=[1,2,3,4,5,6,7,0,10,11,12] as const;
@@ -65,6 +67,8 @@ export function WeighingBoard(p:Props){
  const plan=slotPlan(slot);
  const code=crate||plan?.crate||'';
  const preset=presetBird(plan);
+ useEffect(()=>{p.onPendingWeight?.(!!pending);},[pending]);
+ useEffect(()=>()=>p.onPendingWeight?.(false),[]);
  useEffect(()=>{setBird(preset);setManualBird(false);setUnits(null);setUnitsRegistered(false);},[plan?.id,preset]);
  const confirmed=[...new Set([...p.plans].sort((a,b)=>(a.departure??0)-(b.departure??0)).map(x=>x.trailer))];
  const truck=confirmed.includes(truckChoice)?truckChoice:plan&&confirmed.includes(plan.trailer)?plan.trailer:confirmed[0]??'';
@@ -123,6 +127,7 @@ export function WeighingBoard(p:Props){
  const current=effectiveAdjustments(p.adjustments);
  return <section aria-label="Estación de pesaje" className="f2-light space-y-1 bg-zinc-200 p-1 text-zinc-950">
   <div className="flex flex-wrap items-center gap-2 text-xs"><strong className="text-sm">Pesadas · {p.day}</strong><label className="flex min-h-9 items-center gap-1"><input type="checkbox" checked={p.simulatorOn} onChange={p.onToggleSimulator}/>Balanzas simuladas</label><span>Balanzas físicas desactivadas · evaluación</span><span role="status" className="font-bold text-blue-900">{notice}</span></div>
+  {plan&&p.unavailable?.[plan.id]&&<p data-f2-line-unavailable role="alert" className="rounded border border-red-600 bg-red-50 px-2 text-sm font-semibold text-red-900">Sin disponibilidad acreditable: {plan.customer} · {shortProduct(plan.product)} ({p.unavailable[plan.id]}). No la pese: bloquearía el ticket.</p>}
   <div className="grid gap-1 lg:grid-cols-[8.5rem_minmax(20rem,1.3fr)_13rem_minmax(18rem,1fr)]">
    <div aria-label="Teclado de cantidades" className="grid grid-cols-2 content-start gap-1 bg-white p-1">{keys.map(n=><button key={n} type="button" className={key+(quantity===n?' bg-sky-100':'')} onClick={()=>press(n)}>{n}</button>)}<button type="button" aria-label="Sumar a la cantidad" aria-pressed={adding} className={key+(adding?' bg-sky-200':'')} onClick={()=>setAdding(x=>!x)}>+</button></div>
    <div className="space-y-1 bg-white p-1">
@@ -143,7 +148,7 @@ export function WeighingBoard(p:Props){
   <div className="flex gap-1 overflow-x-auto">
    {Array.from({length:SLOTS},(_,i)=>{const own=slotPlan(i),items=own?all.filter(c=>c.assignmentId===own.id):[],valid=items.filter(c=>!p.annulled.has(c.id)),sum=(f:(c:Capture)=>number)=>valid.reduce((n,c)=>n+f(c),0),active=slot===i;
     return <div key={i} aria-label={'Lista '+(i+1)} className={'flex min-w-[9.5rem] flex-1 flex-col gap-1 border p-1 text-xs '+(active?'border-cyan-600 bg-cyan-300':'border-zinc-300 bg-white')}>
-     <button type="button" aria-pressed={active} aria-label={'Seleccionar lista '+(i+1)} className="min-h-11 rounded border border-zinc-300 bg-white px-1 text-left" onClick={()=>select(i)}><b className="block truncate">{own?.customer??'Sin cliente'}</b><span className="flex justify-between"><span>{own?shortProduct(own.product):''}</span><span>{kg(sum(c=>c.net))}</span></span></button>
+     <button type="button" aria-pressed={active} aria-label={'Seleccionar lista '+(i+1)} className="min-h-11 rounded border border-zinc-300 bg-white px-1 text-left" onClick={()=>select(i)}><b className="block truncate">{own?.customer??'Sin cliente'}</b><span className="flex justify-between"><span>{own?shortProduct(own.product):''}</span><span>{kg(sum(c=>c.net))}</span></span>{own&&p.unavailable?.[own.id]&&<span className="block text-[10px] font-bold text-red-800">SIN DISPONIBILIDAD</span>}</button>
      <p className="truncate">Ch: {p.supply.find(r=>r.id===p.origins.find(o=>o.id===items.at(-1)?.originId)?.rowId)?.driver??'—'}</p>
      <button type="button" className="min-h-11 rounded border border-zinc-500 bg-white text-sm font-bold" onClick={()=>add(i)}>AGREGAR A LISTA {i+1}</button>
      <div className="h-28 overflow-auto bg-white"><table className="w-full border-collapse"><thead className="bg-zinc-100"><tr>{['Tipo','Peso','JA','TJ','Cod','Prom.'].map(h=><th key={h} className={th}>{h}</th>)}</tr></thead><tbody>{items.map(c=><tr key={c.id} aria-selected={row===c.id} onClick={()=>{setSlot(i);setRow(c.id);setAnnulling(false);}} className={'cursor-pointer '+(p.annulled.has(c.id)?'line-through opacity-60 ':'')+(row===c.id?'bg-blue-600 text-white':'')}><td className={td}>{c.bird??'—'}</td><td className={td}>{kg(c.gross)}</td><td className={td}>{c.crates}</td><td className={td}>{c.crate}</td><td className={td}>{supplyCode(p.origins.find(o=>o.id===c.originId)?.rowId)}</td><td className={td+(own&&weightAlert(p.ranges,shortProduct(own.product),c.net,c.units)?' bg-amber-200 font-bold text-zinc-950':'')} title={(own&&weightAlert(p.ranges,shortProduct(own.product),c.net,c.units))||undefined}>{c.units?(c.net/c.units).toFixed(2):'—'}</td></tr>)}</tbody></table></div>

@@ -17,7 +17,9 @@ type Props={orders:readonly SalesOrder[];additionalNames?:ReadonlyMap<string,str
  onLoads:(changes:LoadChange[])=>string;onMove:(orderId:string,from:string,to:string)=>string;onTrucks:(names:string[])=>void;onDeliveries:(truck:string,orderIds:string[])=>void;onConfirm:(truck:string)=>void;
  confirmRequest?:ConfirmRequest|null;confirmError?:{truck:string;reason:string}|null;onCheckConfirm?:()=>void;
  shared?:{get:(truck:string)=>SharedTruck|undefined};sharedProblem?:string;onRefreshShared?:()=>void;
- vehicles?:readonly {id:string;plate:string;capacity:number}[];masterTruck?:(truck:string)=>boolean;canConfirm?:boolean;onAddTruck:(name:string,vehicleId?:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void};
+ vehicles?:readonly {id:string;plate:string;capacity:number}[];masterTruck?:(truck:string)=>boolean;canConfirm?:boolean;onAddTruck:(name:string,vehicleId?:string)=>void;onCapacity:(truck:string,value:number|null)=>void;canUndo:boolean;onUndo:()=>void;
+ /** AVZ-CIERRE-03: camión sin vehículo registrado que la confirmación exige; se vincula sin rehacer su carga. */
+ needsVehicle?:(truck:string)=>boolean;onLinkVehicle?:(truck:string,vehicleId:string)=>void};
 type Item={kind:'zone';id:string}|{kind:'order';id:string}|{kind:'line';id:string;lineId:string}|{kind:'truck';id:string}|{kind:'delivery';id:string};
 type Target={order:SalesOrder;line:SalesLine;demand:Demand};
 type Sheet={truck:string;targets:Target[];values:SourceUnits[];focus:{row:number;part:keyof SourceUnits}|null};
@@ -164,6 +166,7 @@ export function T2AssignmentBoard(p:Props){
     <dl className="grid grid-cols-5 gap-1 text-center text-xs">{[['Total',used(selected)],['Macho',male],['Hembra',female],['Gall./otros',used(selected)-male-female],['Libre',p.capacity(selected)?p.capacity(selected)!-used(selected):'—']].map(([k,v])=><div key={k} className="rounded border border-zinc-300 bg-white"><dt>{k}</dt><dd className="text-lg font-bold">{v}</dd></div>)}</dl>
     {excess(selected)>0&&<p role="alert" className="rounded border-2 border-red-700 bg-red-50 p-2 text-sm font-bold text-red-900">{overload(selected)}</p>}
     {p.sharedProblem&&<p role="alert" className="text-xs font-semibold">{p.sharedProblem}</p>}
+    {!isLocked&&!!p.needsVehicle?.(selected)&&<div data-f2-link-vehicle className="rounded border border-amber-600 bg-amber-50 p-1 text-xs"><p className="font-bold">Sin vehículo registrado: no se puede confirmar.</p>{p.vehicles?.some(v=>v.id.startsWith('t2:'))?<select aria-label={'Vincular vehículo a '+selected} className="min-h-11 w-full rounded border border-amber-600 bg-white" value="" disabled={p.readOnly} onChange={e=>{if(e.target.value)p.onLinkVehicle?.(selected,e.target.value);}}><option value="">Vincular vehículo del maestro (conserva la carga)</option>{p.vehicles.filter(v=>v.id.startsWith('t2:')).map(v=><option key={v.id} value={v.id}>{v.plate} · {v.capacity?v.capacity+' jabas':'Capacidad no configurada'}</option>)}</select>:<p>No hay vehículos del maestro disponibles. Regístrelos o libere uno.</p>}</div>}
     {p.onRefreshShared&&<button type="button" className={button} onClick={p.onRefreshShared}>Actualizar camiones</button>}
     {!deliveries.length&&<p className="p-2 text-sm">Suelte aquí una zona, un pedido o una línea para cargar {selected}.</p>}
     {deliveries.map((orderId,i)=>{const o=orderById.get(orderId),mine=own.filter(x=>x.orderId===orderId),targets=o?loadable(o).filter(t=>mine.some(x=>x.lineId===t.line.id)).sort(hensLast):[],name=p.additionalNames?.get(orderId)??text(o?.customer_name,'Pedido no cargado');return <article key={orderId} data-delivery={orderId} className="mt-1 rounded border border-zinc-400 bg-white p-1">

@@ -7,9 +7,10 @@ import {useEffect,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {relationGaps,type QaPlannedLine,type QaRelation} from './qaRelations';
 
-export function QaRelationsNotice({day,revision,lines}:{day:string;revision:number|null;lines:readonly QaPlannedLine[]}){
+export function useQaRelations(day:string,revision:number|null,enabled:boolean):QaRelation[]{
  const [read,setRead]=useState<{day:string;relations:QaRelation[]}>({day:'',relations:[]});
  useEffect(()=>{
+  if(!enabled)return;
   let live=true;
   void (async()=>{
    try{
@@ -19,12 +20,21 @@ export function QaRelationsNotice({day,revision,lines}:{day:string;revision:numb
    }catch{if(live)setRead({day,relations:[]});}
   })();
   return()=>{live=false;};
- },[day,revision]);
- if(read.day!==day||!read.relations.length||!lines.length)return null;
- const gaps=relationGaps(read.relations,lines);
- if(!gaps.length)return <p data-f2-qa-relations="ok" role="status" className="rounded border border-emerald-600 bg-emerald-50 p-2 text-sm text-emerald-950">Relaciones QA activas para todas las líneas asignadas.</p>;
- return <section data-f2-qa-relations="gaps" role="alert" className="rounded border border-amber-600 bg-amber-50 p-2 text-sm text-amber-950">
-  <p className="font-semibold">No pese estas líneas: no se podrán acreditar y bloquearían el ticket del cliente.</p>
-  <ul>{gaps.map(g=><li key={g.label+g.reason}>{g.label}: {g.reason}.</li>)}</ul>
- </section>;
+ },[day,revision,enabled]);
+ return enabled&&read.day===day?read.relations:[];
+}
+
+/** Resumen de una línea; el detalle se despliega y se filtra. La línea seleccionada se advierte además en la estación. */
+export function QaRelationsNotice({relations,lines}:{relations:readonly QaRelation[];lines:readonly QaPlannedLine[]}){
+ const [filter,setFilter]=useState('');
+ if(!relations.length||!lines.length)return null;
+ const gaps=relationGaps(relations,lines);
+ if(!gaps.length)return <p data-f2-qa-relations="ok" role="status" className="rounded border border-emerald-600 bg-emerald-50 px-2 py-1 text-sm text-emerald-950">Relaciones QA activas para todas las líneas asignadas.</p>;
+ const wanted=filter.trim().toLowerCase(),shown=gaps.filter(g=>(g.label+' '+g.reason).toLowerCase().includes(wanted));
+ return <details data-f2-qa-relations="gaps" className="rounded border border-amber-600 bg-amber-50 px-2 py-1 text-sm text-amber-950">
+  <summary className="cursor-pointer font-semibold">{gaps.length} línea(s) con incidencias de disponibilidad — Ver detalle</summary>
+  <p className="mt-1">No pese estas líneas: no se podrán acreditar y bloquearían el ticket del cliente.</p>
+  <input aria-label="Filtrar incidencias" placeholder="Filtrar por pedido, cliente, producto o motivo" className="mt-1 w-full rounded border border-amber-600 bg-white px-2" value={filter} onChange={e=>setFilter(e.target.value)}/>
+  <ul className="mt-1 max-h-56 overflow-auto">{shown.map(g=><li key={g.label+g.reason}>{g.label}: {g.reason}.</li>)}</ul>
+ </details>;
 }

@@ -227,3 +227,18 @@
 /* AVZ-GUI-03B: placa en el encabezado y productos del bloque. */
 .f2-ticket-plate { text-align: center; font-size: 14px; font-weight: 800; letter-spacing: .5px; }
 .f2-ticket-products { display: block; font-size: 9px; font-weight: 600; }
+
+/* AVZ-CIERRE-02: Pesadas como estación de pantalla completa; la estación queda visible sin desplazarse. */
+.f2-live-sales-workspace[data-f2-work-mode] { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #f4f4f5; padding: .25rem .5rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > [data-f2-session-banner] { display: none; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-28 { height: 5rem; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-16 { height: 3rem; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Persistencia de evaluación"] button { min-height: 2.25rem; }
+@media (max-height: 720px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .grid-cols-4 button { min-height: 2.25rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }
+}
+@media (max-height: 820px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Teclado de cantidades"] button,
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Ave y densidad"] button { min-height: 2.5rem; }
+}

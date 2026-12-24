@@ -231,6 +231,11 @@
 /* AVZ-CIERRE-02: Pesadas como estación de pantalla completa; la estación queda visible sin desplazarse. */
 .f2-live-sales-workspace[data-f2-work-mode] { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #f4f4f5; padding: .25rem .5rem; }
 .f2-live-sales-workspace[data-f2-work-mode] > [data-f2-session-banner] { display: none; }
+/* Guardado, carga de pedidos y comparación comercial comparten fila: no empujan las listas bajo el borde. */
+.f2-live-sales-workspace[data-f2-work-mode] { display: flex; flex-wrap: wrap; align-content: flex-start; gap: .25rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.f2-live-sales-workspace[data-f2-work-mode] > [data-f2-commercial-changes], .f2-live-sales-workspace[data-f2-work-mode] > div:has(> [aria-label="Carga automática de pedidos"]) { flex: 1 1 14rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > [aria-label="Persistencia de evaluación"] { flex: 3 1 32rem; }
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-28 { height: 5rem; }
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-16 { height: 3rem; }
 .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Persistencia de evaluación"] button { min-height: 2.25rem; }

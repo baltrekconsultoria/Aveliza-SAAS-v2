@@ -58,6 +58,8 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
   type Outcome={order:SalesOrder}|{unverified:UnverifiedOrder}|'interrupted'|'exhausted';
   const outcomes:(Outcome|undefined)[]=[];let next=0,done=0,verified=0,dropped=0,stop=false,fatal:'denied'|'cancelled'|'error'|null=null;
   let retries=0,pauseUntil=0,allowed=concurrency,permanent=false;
+  // One burst of limited replies lowers the pace once; sustained success raises it back, never above the configured one.
+  let limits=0,steady=0;const RECOVER_AFTER=25;
   const progress=()=>onProgress?.({candidates:ids.length,batchTotal:batch.length,checked:done,verified,rejected:dropped,pending:batch.length-done,retries,waitUntil:pauseUntil>Date.now()?pauseUntil:null});
   const abortRead=(reason:'denied'|'cancelled'|'error')=>{fatal??=reason;stop=true;};
   const revoked=()=>abortRead(signal.aborted?'cancelled':'denied');
@@ -76,6 +78,7 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
    for(;;){
     await cooldown();
     if(!await valid())return revoked();
+    const issued=limits;
     try{reply=await port.invoke(body,signal)}catch{if(!await valid())return revoked();outcomes[index]='interrupted';stop=true;return;}
     if(!await valid())return revoked();
     if(fatal)return;
@@ -88,11 +91,12 @@ export async function readSelectiveOrders(port:SelectiveOrderPort,day:string,sig
      outcomes[index]='interrupted';stop=true;return;
     }
     retries++;pauseUntil=Math.max(pauseUntil,Date.now()+wait);
-    if(allowed>2)allowed=Math.max(2,Math.floor(allowed/2));
+    steady=0;if(issued===limits){limits++;if(allowed>2)allowed=Math.max(2,Math.floor(allowed/2));}
     progress();
    }
    if(reply.status===429||reply.status>=500){outcomes[index]='interrupted';stop=true;if(!transient(reply))permanent=true;return;}
    if(reply.status===401||reply.status===403)return abortRead('denied');
+   if((reply.status===200||reply.status===409)&&++steady>=RECOVER_AFTER){steady=0;if(allowed<concurrency)allowed++;}
    if(reply.status===409){outcomes[index]={unverified:{headerId:id,code:reply.code??null,reasons:reply.reasons??[]}};done++;dropped++;progress();continue;}
    if(reply.status!==200)return abortRead('error');
    const parsed=parseSelectiveDetail(reply.data,id,day);if(!parsed){outcomes[index]='interrupted';stop=true;return;}

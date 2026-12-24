@@ -12,6 +12,15 @@
 - **Recuperación:** la web puede volver a `dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR` sin tocar la base (ese paquete no llama a la función nueva y lee con las concesiones vigentes). La reversión SQL (cabecera del archivo) no borra filas; antes de aplicarla, comprobar si hay pesadas con origen vinculado.
 - **Conexión administrativa:** archivo de contraseña eliminado.
 
+### Verificación con sesión autenticada (24/12, cuenta de Juan, jornada 03/12)
+
+- Tráilers programados: 5 rutas de Bambúes con sus compras. `ensure_day`, `sync_t1_reads` y las lecturas T1 respondieron 200.
+- Pesadas: pantalla completa a 1366×768 (teclado, captura, producto, camión, LISTA y «Agregar a lista» visibles), abastecimiento T1 disponible, 28 incidencias plegadas y filtrables, «Salir de Pesadas» correcto.
+- La selección de vehículo aparece en el camión ficticio; no se eligió ninguno. Vinculación probada solo en la demostración local sintética.
+- Sin cambios: 31 asignaciones del 03/12, sesiones, historial, vigencias; último guardado 08:24.
+- **No verificado:** sesión de Roberto; apertura de una jornada futura en producción (no hay rutas del 25 al 31/12; cubierto por `f2T1SiteDayReads` local).
+- **Pendiente para confirmar camiones:** el maestro de Bambúes solo tiene un vehículo, de QA y de 100 jabas. Ficticio 3 lleva 114. Registrar los vehículos reales en «Maestros T2».
+
 ## 24/12/2026 — Cierre funcional: compras T1, modo Pesadas y camiones (preparado, sin instalar ni publicar)
 
 Rama `claude/avz-integrado-20261223`. Publicado sigue siendo `f6b3668` (`dpl_13kz4DKCc3SMmqHX5u3Vz4DTnWvR`).

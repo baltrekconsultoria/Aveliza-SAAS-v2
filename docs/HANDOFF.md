@@ -4,6 +4,19 @@
 
 
 
+## 24/12/2026 — AVZ-CIERRE-06: continuidad de autorizaciones (propuesta; nada instalado)
+
+**Vigencias efectivas (hora de Lima).** Funciones T2 de Juan (supervisor) y Roberto (pesador): 31/12. Jornadas (`actor_scope`, `day_members`) y sus rutas T1: 23/12 hasta 25/12 00:00; 02 y 03/12 hasta 25/12 16:00; 24/12 hasta 26/12 00:00; una jornada nueva vence a D+2 y `ensure_day` no la renueva. Salida (`des_exit_scope`, manual): Juan 02/12 y 24/12, Roberto 03/12, todas entre el 25/12 00:00 y 16:00. QA 03/12 (recibos y relaciones): 25/12 16:00; QA 23/12: sin vencimiento. Sin vencimiento: lectura de pedidos comerciales, módulos de ticket, sede. Renovación automática ya existente: constancias de pedidos y límites (10 min). Proyecto Supabase en plan Pro. **No verificable desde aquí:** vencimiento del secreto de la aplicación de Microsoft que lee SharePoint.
+
+**Decisiones previas:** no se encontró ninguna que impida roles permanentes; rigen mínimo privilegio y separación QA/productivo.
+
+**Candidatos (no instalados), prueba `f2EvalDayContinuity` correcta en PostgreSQL local:**
+- `20261224170000_f2_eval_day_continuity` (+ reversión): funciones T2 sin vencimiento; al consultar, `ensure_day` renueva por 2 días lo propio y no revocado. No crea jornadas pasadas ni sube niveles. Sin publicación web.
+- `20261224171000_f2_eval_exit_90d` (opcional): salida del supervisor en todas las jornadas hasta el 24/03/2027; pesador solo 03/12. Instalar antes del 25/12 00:00.
+- `20261224172000_f2_eval_qa_0312_90d` (opcional): prolonga el QA del 03/12 ya vigente. Instalar antes del 25/12 16:00.
+
+**Fuera:** consulta antigua con ventana fija 01/11–07/12 (no la usa la pantalla principal); función de chofer vencida el 25/11; disponibilidad acreditada de jornadas nuevas (no existe: es un dato, no un permiso).
+
 ## 24/12/2026 10:10 — AVZ-CIERRE-05: instalado y publicado (autorizado)
 
 - **SQL instalado:** `20261224100000_f2_eval_t1_site_day_reads` (psql como postgres). Concedió 32 lecturas: Juan 02/12 (4), 03/12 (5), 23/12 (6), 24/12 (8); Roberto 02/12 (4), 03/12 (5). Solo Bambúes; cada una vence con su jornada; `execute` solo para `authenticated`. Sesiones, 78 registros de historial y vigencias de jornada: sin cambios.

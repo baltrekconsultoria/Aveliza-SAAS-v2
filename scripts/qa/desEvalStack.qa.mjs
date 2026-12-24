@@ -2,6 +2,7 @@
 // real Supabase Auth and PostgREST, synthetic data only. No hosted project, SharePoint, T1 or hardware.
 // Needs Docker with the images below. Everything it creates is removed at the end.
 // node scripts/qa/desEvalStack.qa.mjs
+// --des06: the departure authorised by the weigher's operating duty, on today's working day (desStack/des06.mjs).
 // --installed: only what the hosted project runs today plus the conflict-status candidate.
 // --rut: dispatch fixture up to the authorised departure, then the driver's client through delivery and route close.
 // --setup: the delivery flow configured only by f2DesQaSetup; --serve --demo: screens on a day configured by it.
@@ -17,6 +18,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {parseReport,provisionScript} from '../ops/f2DesQaProvision.mjs';
 import {desCandidate,installDes,installRut} from '../ops/f2DesInstall.mjs';
 import {setupScript,statusScript} from '../ops/f2DesQaSetup.mjs';
+import {des06Before,des06Exit} from './desStack/des06.mjs';
 import {rutFixture,rutInsufficient,rutUnattended,rutWalkthrough} from './desStack/rut.mjs';
 
 const images={db:'public.ecr.aws/supabase/postgres:17.6.1.147',auth:'public.ecr.aws/supabase/gotrue:v2.193.1',rest:'public.ecr.aws/supabase/postgrest:v14.5'};
@@ -53,7 +55,8 @@ const HOSTED={before:'912633aa410e443784e88b541bcbd67c',after:'c2f3361016a32afd6
 const saveMd5=()=>psql(`select md5(pg_get_functiondef('public.f2_eval_session_save(date,bigint,uuid,jsonb)'::regprocedure));`);
 const step=text=>console.log('  ok',text);
 
-const uid=n=>`70000000-0000-4000-8000-00000000000${n}`,email=n=>`qa${n}@des-eval.test`,day='2026-12-01';
+const des06=process.argv.includes('--des06');
+const uid=n=>`70000000-0000-4000-8000-00000000000${n}`,email=n=>`qa${n}@des-eval.test`,day=des06?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima'}).format(new Date()):'2026-12-01';
 const SITE='5a000000-0000-4000-8000-000000000001',TRUCK='90000000-0000-4000-8000-000000000001',DRIVER='91000000-0000-4000-8000-000000000001';
 const BUCKET='b7000000-0000-4000-8000-000000000001';
 const login=async n=>(await ok(http(`${authUrl}/token?grant_type=password`,{body:{email:email(n),password:userPassword}}))).access_token;
@@ -88,7 +91,7 @@ function schema(){
    execute format('grant %I to postgres with admin true, set true, inherit false',r);end loop;end$$;`);
  // Only the seed rows: the rest of that file is its own test.
  const limits=base.indexOf('select public.f2_eval_record_order_limits(',seed),end=base.indexOf('from generate_series(1,7) n;',limits)+'from generate_series(1,7) n;'.length;assert.ok(limits>seed&&end>limits);
- psql(`\\c - postgres\n${base.slice(0,seed)}\\c - supabase_admin\n${base.slice(seed,end)}`);
+ psql(`\\c - postgres\n${base.slice(0,seed)}\\c - supabase_admin\n${des06?base.slice(seed,end).replaceAll("'2026-12-01'",`'${day}'`):base.slice(seed,end)}`);
  // Same three T2 tables the existing availability fixture reuses, with FORCE RLS and only the owner ACL.
  const migration=read('supabase/migrations/20261124181241_t2_int04_a1_schema_only.sql');
  const table=name=>{const start=migration.indexOf(`CREATE TABLE t2.${name} (`),end=migration.indexOf('\n);',start);assert.ok(start>=0&&end>start,name);return migration.slice(start,end+3);};
@@ -392,7 +395,10 @@ async function walkthrough(){
  const ticket=await ok(rpc('f2_eval_emit_ticket',emit,token));assert.equal(ticket.ticket.identifier,'A-M1-1');
  assert.equal((await ok(rpc('f2_eval_emit_ticket',emit,token))).replayed,true);step('ticket A-M1-1 issued once; the retry replays it');
 
+ const departure={psql,read,rpc,ok,login,uid,day,step};
+ if(des06)await des06Before(departure,token);
  await ok(rpc('f2_eval_close_load',{p_day:day,p_expected:await revision(),p_request:randomUUID(),p_truck:'T2-A',p_driver:DRIVER,p_reasons:{}},token));step('load closed with its driver');
+ if(des06){await des06Exit(departure,token);return;}
  const exit={p_day:day,p_expected:await revision(),p_request:randomUUID(),p_truck:'T2-A'};
  await refused(rpc('f2_eval_authorize_departure',exit,token),'DES_EXIT_DENIED');
  psql(`insert into f2_eval_private.des_exit_scope(actor,day,expires_at) values('${uid(2)}','${day}',now()+interval '10 minutes');`);
@@ -464,7 +470,7 @@ try{
   else if(delivery){await rutWalkthrough(context);
    const files=['20261223070000_f2_rut_qa_availability','20261223080000_f2_rut_close_guard','20261223090000_f2_rut_unattended'].map(f=>'supabase/candidates/'+f);for(const f of [...files].reverse())psql(read(f+'.rollback.sql'),'postgres');for(const f of files)psql(read(f+'.sql'),'postgres');step('the integration changes revert and install again as postgres');
    console.log('RUT_INTEGRATED_PASS');}
- else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log('DES_EVAL_STACK_PASS');}
+ else if(process.argv.includes('--rut-identity')){await rutIdentity();console.log('RUT_IDENTITY_PASS');} else{await(installedOnly?conflict():walkthrough());console.log(des06?'DES06_PASS':'DES_EVAL_STACK_PASS');}
 }finally{
  for(const name of [rest,auth,db])docker(['rm','-f',name],{expect:false});
  docker(['network','rm',net],{expect:false});

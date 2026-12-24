@@ -1,18 +1,23 @@
 # Guía de la demostración de despacho (lunes 28/12)
 
-https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión `63c19eb`.
+https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión `f3cdef6`.
 Todo es evaluación: no modifica SharePoint ni T1, no mueve inventario y la disponibilidad es sintética.
 
 ## Lo nuevo (pedido por Roberto el 24/12)
 
 | Qué mostrar | Cómo |
 | --- | --- |
-| Camiones T2 a la vista | En Destino, abajo: un botón por camión confirmado, con jabas pesadas sobre programadas y estado |
+| Camiones T2 a la vista | En Destino, abajo: un botón por camión planificado. Los confirmados muestran jabas pesadas sobre programadas; los demás, «SIN CONFIRMAR» |
+| Camión sin confirmar | Tocarlo muestra sus clientes, el motivo y «Ir a confirmar». No admite pesadas |
 | Detalle antes de la lista | Tocar un camión muestra arriba sus clientes. **No mueve las listas**: tocar un cliente activa la suya |
 | Precarga desde compras T1 | Tocar la línea la asigna como origen del cliente activo y carga producto, ave y densidad. La jaba y la tara solo salen si se registró la recepción en «Tráileres programados» |
 | Quitar la alerta de exceso | «Cancelar exceso» (rojo). También se puede plegar con «Plegar» |
 
-**Cuidado en el 03/12:** una pulsación en la tabla de compras T1 ya asigna el origen. Ver el paso 3 del recorrido A.
+**Cuidado en el 03/12:**
+
+- Hay **un solo vehículo** registrado y cada camión necesita uno distinto: se puede confirmar solo uno de los tres.
+- El 24/12 a las 15:30, Ficticio 1 tenía 7 líneas (77 jabas) y **solo una de 5**; la disponibilidad sintética estaba preparada para 5, 5 y 8. Comprobar antes qué se puede acreditar.
+- Una pulsación en la tabla de compras T1 ya asigna el origen. Ver el paso 3 del recorrido A.
 
 ## Quién y qué puede hacer
 
@@ -78,7 +83,8 @@ Registrar un vehículo o una recepción **no basta** para operar en real.
 
 | Se ve | Hacer |
 | --- | --- |
-| No aparecen camiones en Destino | Falta vincular y confirmar el camión |
+| No aparecen camiones en Destino | La jornada no tiene pedidos asignados a camiones, o falta «Consultar y recuperar» |
+| El camión dice «SIN CONFIRMAR» | «Ir a confirmar»: vincular un vehículo (uno distinto por camión) y «Confirmar camión». No se deshace |
 | Aparece «Exceso de N jaba(s)» | «Cancelar exceso» y volver a indicar la cantidad |
 | «No se cambió el origen» | La línea no es de una ruta con destino Bambúes, o no quedan jabas; seguir sin origen |
 | «El servidor rechazó la operación y no guardó nada» | Revisar el último cambio y guardar otra vez |

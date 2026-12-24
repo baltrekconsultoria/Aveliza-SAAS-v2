@@ -35,7 +35,8 @@ Vercel → proyecto `avelizafase2` → Deployments → elegir el despliegue → 
 
 | Despliegue | Contenido |
 | --- | --- |
-| `dpl_3DXcFtZQVnq4p9RD9so4PAGL74wj` | `63c19eb`, **vigente** |
+| `dpl_6g8g1i6vMDWaKC8SmfZakK4DwsZd` | `f3cdef6`, **vigente** |
+| `dpl_3DXcFtZQVnq4p9RD9so4PAGL74wj` | `63c19eb`, anterior (sin PES-18) |
 | `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` | `f144a03`, anterior (sin PES-14/15/17) |
 | `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` | `3151cdc`, estabilización sin la corrección de un aviso |
 | `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` | `b43554d`, anterior |

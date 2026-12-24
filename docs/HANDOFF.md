@@ -1,5 +1,13 @@
 # Continuidad por frente
 
+## 24/12/2026 (cierre) — Validación final: versión estable, desarrollo detenido
+
+- **Estado y dictamen:** [ESTADO_20261224.md](ESTADO_20261224.md). Publicado `f144a03` (`dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA`); sin cambios de web, SQL ni permisos en la validación.
+- **Pruebas añadidas** (`1c628a7`, solo `scripts/qa/avzEst040506.qa.mjs`): sin red, respuesta perdida, otra cuenta, otra jornada, acceso retirado y pedido no disponible. `desEvalStack` completo y `--des06` repetidos: correctos.
+- **Comprobado en la base (solo lectura):** el 03/12 tiene 31 asignaciones en camiones «Ficticio», disponibilidad sintética para tres líneas de Ficticio 1 (18 jabas) y un único vehículo y chofer de prueba. Las recepciones reales no acreditan pesadas (el servidor exige `SYNTHETIC_QA`); se corrigió la guía anterior, que decía otra cosa.
+- **Sin ejecutar:** recorrido integrado en línea. Existe disponibilidad FUN-06 sintética para el 24/12 con la cuenta de Juan, pero confirmar, cerrar y autorizar no se deshacen y requieren autorización expresa; no probaría la salida por el rol pesador (esa cuenta es supervisora).
+- **Guía del 28/12** reescrita: [DEMO_DESPACHO_20261228.md](DEMO_DESPACHO_20261228.md).
+
 ## 24/12/2026 (tarde) — Estabilización: web PUBLICADA y SQL INSTALADO (autorizados)
 
 - **Rama / código:** `claude/avz-integrado-20261223` · `f144a03`. **En línea:** `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`, ~13:05; archivos servidos idénticos al paquete). Para volver: `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (`3151cdc`, igual salvo un aviso) o `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`, antes de la estabilización). La base solo cambió por el SQL de salida.

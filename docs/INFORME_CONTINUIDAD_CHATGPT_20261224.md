@@ -35,10 +35,10 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 ## 4. Pendientes y hallazgos
 
 1. Corrección menor de un aviso publicada (`f144a03`).
-2. **Decisión:** ¿los ajustes de carga también los hace el pesador sin concesión por jornada? Hoy la exigen.
-3. **Decisión:** ¿conservar la sesión al recargar (por pestaña)?
+2. **Decisión:** ¿los ajustes de carga se conceden automáticamente por rol de pesador? Hoy exigen concesión por jornada.
+3. Sesión al recargar: decidido mantenerla como está.
 4. El único vehículo y el único chofer registrados son de prueba y no hay relación chofer–vehículo: registrar los reales antes del lunes.
-5. Sin recepción real registrada se planifica, pero no se acreditan pesadas ni tickets.
+5. Sin disponibilidad sintética se planifica, pero no se acreditan pesadas ni tickets; las recepciones reales todavía no sirven para acreditar.
 6. Roberto y Alexis aún no comprobaron la aplicación con su cuenta.
 7. Secreto de Microsoft Entra: vigencia sin comprobar (TI).
 8. Sin infraestructura de correo: avisos como recordatorios de calendario (ver `docs/PERMISOS_VIGENCIAS_20261224.md`).
@@ -51,6 +51,16 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 - Base con `psql` (archivos en `supabase/candidates/`, con reversión); web con la CLI de Vercel.
 - Demostración sin datos reales: pila local con Docker (`scripts/qa/desEvalStack.qa.mjs --fun06 --serve`).
 
-## 6. Lo que te pedimos
+## 6. Cierre: validación final (mandato recibido ~13:05)
 
-Devuelve como lista lo que esté en tu chat y no en el repositorio: acuerdos con Roberto o Alexis, destinatarios de avisos, responsable del secreto de Entra, fecha de la prueba de balanzas, prioridades de enero y las dos decisiones de arriba si ya están tomadas.
+- **Dictamen:** sin defectos bloqueantes; no hace falta otra publicación; desarrollo detenido. Versión estable `f144a03`.
+- **Probado en local, nuevo:** sin red y respuesta perdida sin duplicar; la copia pendiente no pasa a otra cuenta ni jornada; con acceso retirado no se muestra ni se aplica; un pedido no disponible no se aplica. Salida por el pesador, historial e idempotencia repetidos: correctos.
+- **Sin ver en línea:** salida por un pesador (requiere cuenta de Roberto o Alexis), recuperación de pendiente y el texto corregido en pantalla (sí está en el código publicado).
+- **Limitación:** la copia pendiente se separa por cuenta y jornada, no por sede.
+- **Lunes:** el recorrido completo solo puede hacerlo Roberto, en el 03/12, con tres líneas (18 jabas) en el camión de Ficticio 1. Alexis solo puede el recorrido preoperativo. Sin Roberto no hay ticket ni salida.
+- **Importante:** las recepciones reales no acreditan pesadas; operar con datos reales requiere desarrollo nuevo y reglas de inventario, no solo registrar vehículos y recepciones.
+- **Decisiones ya tomadas:** se mantiene la sesión sin conservar al recargar; no se toca la comprobación duplicada de P07. **Abierta:** ajustes de carga automáticos por rol de pesador.
+
+## 7. Lo que te pedimos
+
+Devuelve como lista lo que esté en tu chat y no en el repositorio: acuerdos con Roberto o Alexis, destinatarios de avisos, responsable del secreto de Entra, fecha de la prueba de balanzas, prioridades de enero y la decisión de arriba si ya está tomada.

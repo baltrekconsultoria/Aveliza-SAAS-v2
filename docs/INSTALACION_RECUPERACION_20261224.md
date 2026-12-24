@@ -66,8 +66,10 @@ La web no necesita cambios para usarlo.
 2. Elegir **la misma jornada** (el selector abre en la fecha de hoy).
 3. «Consultar y recuperar». Vuelven asignaciones, pesadas, orígenes y confirmaciones guardadas.
 4. Las posiciones de las listas y el chofer elegido vuelven solo en el mismo navegador.
+5. Si aparece «Hay trabajo sin guardar de esta jornada», «Recuperar pendiente»; revisar y guardar. Solo se ofrece en la misma pestaña, a la misma cuenta y jornada, y si nadie guardó encima.
+6. Si al guardar aparece «Resultado incierto», «Consultar recibo pendiente» antes de repetir nada.
 
-Lo no guardado se pierde al recargar.
+Cerrar la pestaña pierde lo no guardado.
 
 ## Demostración local sintética (sin datos reales)
 

@@ -21,7 +21,11 @@ Comprobado en la base el 24/12 a las 12:40. Solo la cuenta `administrator` de Al
 
 Alexis recibió el 24/12 la función mínima para operar (Pesador), con autorización de Juan y sin autorización de salida. Misma sede que Roberto. Falta que ingrese y abra una jornada.
 
-`supervisor_scope` (02 y 03/12) vence el 25/12 y no se prolonga; es del esquema anterior por jornada.
+`supervisor_scope` (02 y 03/12) vence el 25/12 y no se prolonga; es del esquema anterior por jornada. No impide operar el 03/12: basta la membresía de la jornada, que se renueva al abrirla.
+
+Alexis no está asignado al 03/12 y, por ser una jornada pasada, no puede abrirla. Los choferes: solo la cuenta de chofer de Roberto está enlazada al maestro.
+
+**Pendiente de decisión (24/12):** la capacidad del pesador para ajustar cantidades está confirmada; falta confirmar si se concede automáticamente por rol. Hasta entonces sigue la concesión individual por jornada.
 
 ## Procedimientos (requieren autorización del responsable; `psql` como `postgres`)
 

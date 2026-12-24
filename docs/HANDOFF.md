@@ -4,28 +4,25 @@
 
 
 
-## 24/12/2026 — AVZ-CIERRE-06: continuidad autorizada, preparada; instalación pendiente del fin de la reunión
+## 24/12/2026 — AVZ-CIERRE-06: continuidad INSTALADA y verificada
 
-**Autorizado:** continuidad (funciones sin vencimiento, renovación y apertura de jornadas), salida y QA 03/12 hasta el 24/03/2027. **No instalar mientras dure la reunión o se use la aplicación.** Nada cambiado en remoto; sin publicación web.
+**Instalación** (10:45 aprox., desde `aae59cd`, autorizada tras la reunión; sin actividad desde las 08:24): `cierre06.install.psql` completo, sin errores. Sin publicación web. Conexión administrativa cerrada y archivo de contraseña eliminado.
 
-**Instalación única** (tras confirmar el fin de la reunión): `psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/cierre06.install.psql`. Termina mostrando `funciones sin vencimiento|2` y `guardas de escritura|7`. Cada parte es una transacción y comprueba sus filas exactas (salida 3; QA 3 recibos y 12 compatibilidades).
+**Comprobado en la base:** funciones T2 de supervisor y pesador sin vencimiento; 7 guardas activas; salida 02/12, 03/12 y 24/12 y QA 03/12 (3 recibos, 12 compatibilidades) hasta el 24/03/2027; salida 23/12 sin revivir; membresías del rol ejecutor sin cambios; `anon` sin ejecución. Sesiones, historial, recibos, cierres, acciones y demás registros idénticos a la foto previa.
 
-**Riesgos resueltos** (guarda `write_authority_guard`, 7 disparadores; guardas existentes sin cambios):
-- Función revocada o vencida: ninguna operación protegida entra, aunque la jornada esté abierta; una función rebajada vale desde la siguiente escritura.
-- Cierres y salidas: sus guardas no dependen de vigencias; la renovación solo mueve vencimientos de filas no revocadas.
-- Histórico: desde D+2 solo consulta, salvo evaluación sintética vigente del día o salida vigente propia.
+**Revocación e histórico** (transacción deshecha): sin función vigente no se escribe (02, 03 y 23/12: `EVAL_DUTY_REVOKED`); Roberto en 02/12 recibe `EVAL_DAY_READ_ONLY`; Juan pasa la guarda por su salida. La apertura no puede simularse desde la conexión administrativa (exige sesión de la aplicación).
 
-**Efectos a conocer:**
-- Al instalar, 02/12 queda en solo consulta para Roberto (hoy podría escribir hasta el 25/12 16:00); Juan conserva escritura en 02/12 y 24/12 por su salida.
-- La pantalla muestra al intentar escribir en una jornada de solo consulta el aviso genérico de rechazo («La revisión cambió, hubo un bloqueo o el contenido fue rechazado»). Mensaje propio: pendiente de una publicación web futura.
-- Salida 23/12: venció antes de la autorización; no se revive. Salida de jornadas nuevas: nadie la tiene; se decide en la reunión.
-- `supervisor_scope` (25/12 16:00) no se prolonga. El flujo del chofer no usa estas guardas y no cambia.
-- Un pedido adicional en una jornada con disponibilidad sintética crea un recibo QA sin vencimiento (comportamiento previo), que la deja como jornada de evaluación.
-- La salida del 24/12 vence a las 00:00; la parte 2 la prolonga igualmente si se instala después.
+**En la aplicación, cuenta de Juan:** jornada 26/12 abierta sola (supervisor, hasta 28/12, sin guardar nada); 01/12, vencida el 23/12, renovada al seleccionarla y con pedidos cargando; 03/12 con pedidos y 5 rutas T1 de Bambúes. La fecha se cambió por script porque el campo estaba bloqueado. **Sin verificar:** sesión de Roberto.
 
-**Pruebas:** `f2EvalDayContinuity` (incluye el instalador único) y `f2T1SiteDayReads`, correctas en PostgreSQL local desechable. Los cierres reales no se ejercitan en esa prueba; se acreditan por lectura del catálogo.
+**Para el siguiente cierre funcional (observado, sin corregir):**
+- Una jornada nueva solo se abre entre hoy y hoy+7.
+- Con una jornada cargada, la fecha queda bloqueada («Jornada bloqueada mientras haya historial…»); para cambiar de día hay que recargar e ingresar otra vez.
+- En la primera apertura, `ticket_modules`, `load_adjustments` y `commercial_changes` respondieron 403: salieron a la vez que `ensure_day` (misma carrera que se corrigió para T1 en `fba8403`, causa probable).
+- Jornadas nuevas sin disponibilidad acreditada: permiten consultar y planificar, no acreditar pesadas ni tickets.
 
-**Reversión:** `20261224170000…rollback.sql`; salida y QA, según la nota de cada archivo. **Fuera:** secreto de Microsoft Entra para SharePoint (TI debe revisar su vencimiento), disponibilidad acreditada de jornadas nuevas, consulta antigua 01/11–07/12.
+**Efectos vigentes:** 02/12 solo consulta para Roberto; mensaje genérico al intentar escribir en una jornada de solo consulta; nadie tiene salida en jornadas nuevas; `supervisor_scope` no se prolonga; un pedido adicional con disponibilidad sintética deja la jornada como de evaluación.
+
+**Reversión:** `20261224170000…rollback.sql`; salida y QA, según la nota de cada archivo. **Fuera:** secreto de Microsoft Entra para SharePoint (TI debe revisar su vencimiento).
 
 ## 24/12/2026 10:10 — AVZ-CIERRE-05: instalado y publicado (autorizado)
 

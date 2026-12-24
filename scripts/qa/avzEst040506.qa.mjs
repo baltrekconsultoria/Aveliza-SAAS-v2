@@ -8,13 +8,14 @@ try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');client=supabase;const {SalesWorkspace}=await server.ssrLoadModule('/src/f2Live/SalesWorkspace.tsx');
  const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),actor=id(1),first='2026-12-01',fresh='2026-12-02',past='2026-11-02',line=id(3),current={user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'};
  supabase.auth.getSession=async()=>({data:{session:current},error:null});supabase.auth.onAuthStateChange=()=>({data:{subscription:{unsubscribe(){}}}});
- const store=new Map(),calls=[];let days=[first],gate=null,offline=false,saveStatus=200;
+ const store=new Map(),calls=[],receipts=new Map(),revoked=new Set();let days=[first],gate=null,offline=false,saveStatus=200;
  const day=p=>{if(!store.has(p))store.set(p,{revision:0,payload:null});return store.get(p);};
  const answer=async(name,args)=>{
   if(name==='f2_eval_days'){if(offline)throw Error('network');return {data:[...days],error:null,status:200};}
-  if(name==='f2_eval_ensure_day'){if(offline)throw Error('network');if(gate)await gate.promise;if(args.p_day===past)return {data:null,error:{code:'42501'},status:403};if(!days.includes(args.p_day))days.push(args.p_day);return {data:{open:true},error:null,status:200};}
+  if(name==='f2_eval_ensure_day'){if(offline)throw Error('network');if(gate)await gate.promise;if(revoked.has(args.p_day))return {data:{open:false},error:null,status:200};if(args.p_day===past)return {data:null,error:{code:'42501'},status:403};if(!days.includes(args.p_day))days.push(args.p_day);return {data:{open:true},error:null,status:200};}
   if(name==='f2_eval_session_load')return {data:{mode:'evaluation',day:args.p_day,...day(args.p_day)},error:null,status:200};
-  if(name==='f2_eval_session_save'){if(saveStatus!==200)return {data:null,error:{code:'42501',message:'EVAL_DENIED'},status:saveStatus};const d=day(args.p_day);d.payload=args.p_payload;d.revision++;return {data:{mode:'evaluation',revision:d.revision,replayed:false},error:null,status:200};}
+  if(name==='f2_eval_session_receipt')return {data:{mode:'evaluation',found:receipts.has(args.p_request),revision:receipts.get(args.p_request)},error:null,status:200};
+  if(name==='f2_eval_session_save'){const net={data:null,error:{code:'',message:'Failed to fetch'},status:0};if(saveStatus==='down')return net;if(saveStatus==='lost'){const d=day(args.p_day);d.payload=args.p_payload;d.revision++;receipts.set(args.p_request,d.revision);return net;}if(saveStatus!==200)return {data:null,error:{code:'42501',message:'EVAL_DENIED'},status:saveStatus};const d=day(args.p_day);d.payload=args.p_payload;d.revision++;receipts.set(args.p_request,d.revision);return {data:{mode:'evaluation',revision:d.revision,replayed:false},error:null,status:200};}
   if(name==='f2_eval_truck_status')return {data:{canConfirm:true,trucks:[]},error:null,status:200};
   if(name==='f2_eval_vehicles')return {data:[],error:null,status:200};
   return {data:null,error:{code:'unexpected'},status:500};
@@ -23,7 +24,7 @@ try{
  Object.defineProperty(supabase,'functions',{configurable:true,value:{invoke:async(name,{body})=>name==='f2-delivery-zones-read'?{error:null,data:{delivery_date:body.delivery_date,zones:body.header_ids.map(id=>({header_id:id,zone:'ZONA-QA',status:'available'}))}}:!body.header_id?{error:null,data:{source:'sharepoint_site_date_candidates',site_id:id(20),unknown_site_count:0,delivery_date:body.delivery_date,complete_orders:false,pages:1,excluded_dates:0,coverage:'unverified',candidates:[{header_id:'1',sales_status:'confirmed'}]}}:{error:null,data:{source:'sharepoint_live',consulted_at:'2026-12-01T12:00:00Z',complete:true,order:{id:'1',zone:'ATE',display_label:'PED-QA',customer_name:'CLIENTE-QA',sales_status:'Confirmado',delivery_date:body.delivery_date??asked,delivery_date_status:'available',lines:[{id:line,product_name:'PRODUCTO-QA',supplier_name:null,bird_type:null,unit:'JABAS',presale_quantity:null,quantity:5,male_quantity:0,female_quantity:0}]}}}}});
  let asked=first;
  const wait=ms=>new Promise(r=>setTimeout(r,ms)),settle=(ms=60)=>act(async()=>{await wait(ms)});
- let setView;function Host(){const [view,v]=React.useState('dispatch');setView=v;return React.createElement(SalesWorkspace,{actor,role:'net09_viewer',view,canPlan:true,onNavigate:v})}
+ let setView;function Host(){const [view,v]=React.useState('dispatch');setView=v;return React.createElement(SalesWorkspace,{actor:current.user.id,role:'net09_viewer',view,canPlan:true,onNavigate:v})}
  const text=()=>document.body.textContent;
  const button=t=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===t);
  const click=async t=>act(async()=>{const b=button(t);assert.ok(b,'button '+t);assert.ok(!b.disabled,'disabled '+t);b.click();await wait(40)});
@@ -79,6 +80,34 @@ try{
  await setValue(dayInput(),first);asked=first;await settle(300);saveStatus=403;await b.addTruck('CAMION-CUATRO');await settle(200);const kept=day(first).revision;
  await changeTo(fresh,'Descartar y cambiar');saveStatus=200;assert.equal(dayInput().value,fresh);assert.equal(draft(first),null);assert.equal(day(first).revision,kept);assert.ok(!day(first).payload.trailers.includes('CAMION-CUATRO'));
  console.log('  ok descartar y cambiar no escribe nada');
+ // El tablero guarda solo tras cada cambio; Guardar se pulsa únicamente si sigue habilitado.
+ const saveNow=async()=>{await settle(120);if(!button('Guardar evaluación').disabled)await click('Guardar evaluación');await settle(150);};
+ // Error transitorio: sin respuesta del servidor no se pierde nada ni se duplica.
+ const third='2026-12-04',other='2026-12-05',truck=name=>[...document.querySelectorAll('button')].some(x=>(x.getAttribute('aria-label')??x.textContent).includes(name));
+ const saveCount=()=>calls.filter(c=>c.name==='f2_eval_session_save').length;
+ days=[first,fresh,third,other];sessionStorage.clear();store.clear();saveStatus=200;asked=third;await mount();await setValue(dayInput(),third);await settle(300);
+ saveStatus='down';await assignQa();await saveNow();
+ assert.ok(planned(),'sin red: la asignación sigue');assert.equal(day(third).revision,0);assert.ok(draft(third));assert.equal(button('Guardar evaluación').disabled,true,'primero el recibo');
+ // Vuelve la red: el recibo aclara que no se guardó y el tablero guarda una sola vez.
+ saveStatus=200;calls.length=0;await click('Consultar recibo pendiente');await settle(600);
+ assert.equal(saveCount(),1,'un solo reenvío');assert.equal(day(third).revision,1);assert.equal(day(third).payload.plans.length,1);assert.equal(draft(third),null);assert.ok(planned());console.log('  ok sin red: se conserva, se consulta el recibo y se guarda una vez');
+ // Respuesta perdida: el servidor sí guardó; el recibo lo confirma y no se vuelve a enviar.
+ saveStatus='lost';await b.addTruck('CAMION-PERDIDO');await settle(150);if(!button('Guardar evaluación').disabled)await click('Guardar evaluación');await settle(150);
+ const sentBefore=saveCount(),landed=day(third).revision;assert.ok(day(third).payload.trailers.includes('CAMION-PERDIDO'));
+ await click('Consultar recibo pendiente');await settle(150);assert.match(text(),/Guardado confirmado/);
+ saveStatus=200;await click('Consultar revisión');await settle(150);assert.equal(saveCount(),sentBefore,'no se reenvía');assert.equal(day(third).revision,landed);assert.equal(draft(third),null);assert.equal(button('Guardar evaluación').disabled,false);console.log('  ok respuesta perdida: el recibo confirma sin duplicar');
+ // Aislamiento del pendiente: otra cuenta y otra jornada no lo reciben.
+ saveStatus='down';await b.addTruck('CAMION-PRIVADO');await settle(200);assert.ok(draft(third));const own=draft(third);saveStatus=200;
+ const banner=()=>document.querySelector('[data-f2-draft]');
+ current.user.id=id(2);asked=third;await mount();await setValue(dayInput(),third);await settle(300);assert.equal(banner(),null,'otra cuenta no ve la copia');assert.ok(!truck('CAMION-PRIVADO'));assert.equal(draft(third),own,'ni la altera');
+ current.user.id=actor;asked=other;await mount();await setValue(dayInput(),other);await settle(300);assert.equal(banner(),null,'otra jornada no la ofrece');assert.ok(!truck('CAMION-PRIVADO'));console.log('  ok la copia no pasa a otra cuenta ni a otra jornada');
+ // Acceso retirado: la copia no se muestra ni se puede aplicar.
+ revoked.add(third);days=[first,fresh,other];asked=third;await mount();await setValue(dayInput(),third);await settle(300);
+ assert.ok(!truck('CAMION-PRIVADO'));assert.equal(button('Recuperar pendiente'),undefined);assert.equal(button('Consultar y recuperar')?.disabled??true,true);assert.ok(draft(third),'se conserva para su dueño');console.log('  ok acceso retirado: la copia no se muestra ni se aplica');
+ // Pedido que ya no está disponible para la cuenta (otra sede, por ejemplo): no se aplica.
+ revoked.delete(third);days=[first,fresh,third,other];const foreign=JSON.parse(own);foreign.base=day(third).revision;foreign.payload={...foreign.payload,plans:foreign.payload.plans.map(x=>({...x,orderId:'999'}))};
+ sessionStorage.setItem('aveliza:eval-draft:'+actor+':'+third,JSON.stringify(foreign));sessionStorage.removeItem('aveliza:eval-receipt:'+actor+':'+third);asked=third;await mount();await setValue(dayInput(),third);await settle(300);
+ if(!button('Recuperar pendiente')){await click('Consultar y recuperar');await settle(200);}await click('Recuperar pendiente');await settle(150);assert.match(text(),/No se recuperó el pendiente/);assert.ok(!truck('CAMION-PRIVADO'));console.log('  ok un pendiente con pedidos no disponibles no se aplica');
  console.log('AVZ_EST040506_PASS');
 }finally{if(root)await act(async()=>root.unmount());if(client)client.auth.stopAutoRefresh?.();await server.close();dom.window.close();}
 process.exit(0);

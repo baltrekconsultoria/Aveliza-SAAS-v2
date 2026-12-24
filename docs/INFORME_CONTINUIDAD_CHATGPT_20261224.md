@@ -18,7 +18,7 @@ Rama `claude/avz-integrado-20261223`, código `08b07e3`, documentos a continuaci
 
 ## 2. Estado de publicación
 
-**Publicado** el 24/12 (~11:30): `08b07e3`, despliegue `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD`. Anterior para recuperar: `fba8403`. Un recorrido con sesión detectó el aviso comercial duplicado en Pesadas; corregido y publicado (~11:50): `b43554d`, despliegue vigente `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`. La sesión no se conserva al recargar la página.
+**Publicado** el 24/12 (~11:30): `08b07e3`, despliegue `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD`. Anterior para recuperar: `fba8403`. Un recorrido con sesión detectó el aviso comercial duplicado en Pesadas; corregido y publicado (~11:50): `b43554d`, despliegue vigente `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n`. La sesión no se conserva al recargar la página. La versión vigente se recorrió con sesión sin guardar: precarga, selección libre, teclado en pantalla y 1600×900 correctos.
 
 ## 3. Datos del cliente que no estaban en tu mandato
 

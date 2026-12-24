@@ -2,6 +2,8 @@
 
 ## 24/12/2026 — Recorrido en línea y corrección (PUBLICADA, autorizada)
 
+- **Última revisión en la versión vigente** (jornada de Juan 23/12, sin guardar; base sin cambios, 11:57 Lima): listas completas en pantalla a 1600×900; precarga al vincular un origen (ave y aves/jaba fijadas, envase libre porque no se informa); aviso de sexo incompatible; «Selección libre»; teclado en pantalla; vista de lista; pedido adicional informa que no hay camiones abiertos (carga cerrada). El origen de prueba se quitó. **Sin ver en línea:** el aviso comercial con datos (solo aparece en otra fecha); la repetición se comprobó con prueba automática.
+
 - **Recorrido con la sesión de Juan** en `dpl_F9muaRP9LQZaQxzR4yb1rbS3hXiD`, sin guardar (historial y huella de sesiones iguales antes y después; 11:31 → 11:42 Lima). Verificado: recuperar una jornada propia, estación de Pesadas, origen T1 con 7 líneas, camión confirmado con clientes, orden de carga, chofer del cierre y botón de pedido adicional. **No verificado en línea:** precarga al vincular un origen, teclado en pantalla y lista nueva (la recarga cierra la sesión).
 - **Fallo encontrado:** el aviso de comparación comercial se duplica al cambiar de vista (claves de React repetidas); empuja las listas bajo el borde.
 - **Corrección:** claves distintas y, en Pesadas, guardado, carga de pedidos y comparación comercial en una sola fila. Prueba `f2WorkspaceKeys.qa.mjs`; lint y pruebas de pantalla en verde. Medido en local a 1600×900 y 1366×768. Sin SQL.

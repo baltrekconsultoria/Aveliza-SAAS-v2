@@ -1,5 +1,7 @@
 # Estado del proyecto Aveliza
 
+> **Corte vigente de Fase 2 (despacho): [24/12/2026](ESTADO_20261224.md).** Lo que sigue es el corte anterior.
+
 **Corte: 07/12/2026 (Lima), GOV-SIMPLIFY-04.** Estado documental F2/T2 y backend compartido; no equivale a GO productivo. [Corte anterior del 26/11](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/19b3022835cf119e4a0ac691c496f11d37e20461/docs/PROJECT_STATUS.md).
 
 ## Decisión de Data — alojamiento

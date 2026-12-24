@@ -1,8 +1,13 @@
 # Continuidad por frente
 
+## 24/12/2026 — Cierre antes de vacaciones: despacho (preparado, pendiente de publicar)
 
+**Empezar por [ESTADO_20261224.md](ESTADO_20261224.md)**, con instalación, permisos, balanzas y guía del 28/12.
 
-
+- **Rama / código:** `claude/avz-integrado-20261223` · `08b07e3`. Publicado sigue `fba8403` (`dpl_2icMvNRMFhQnr6GR2D5ecvuPCKth`).
+- **Cambios:** precarga desde el origen T1 con «Selección libre» y aviso de discrepancias; origen T1 y camiones T2 a la vez; listas en posiciones fijas; «Carga Nº»; pedido adicional y chofer desde el camión; teclados en pantalla; estación compactada. Sin SQL ni Edge Functions.
+- **Pruebas locales:** `tsc` y 7 pruebas de pantalla correctas; recorrido en navegador con datos sintéticos (guardar, recargar y recuperar). **Sin verificación en línea.**
+- **Pendiente de autorización:** publicar la web y asignar función T2 a la cuenta de Alexis (hoy no tiene ninguna).
 
 ## 24/12/2026 — AVZ-CIERRE-06: continuidad INSTALADA y verificada
 

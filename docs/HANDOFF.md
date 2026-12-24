@@ -1,5 +1,18 @@
 # Continuidad por frente
 
+## 24/12/2026 (~14:00) — AVZ-PES-14/15/17 (PUBLICADO, autorizado)
+
+- **Rama / código:** `claude/avz-integrado-20261223` · `63c19eb`. **En línea:** `dpl_3DXcFtZQVnq4p9RD9so4PAGL74wj` (13:58; archivos servidos idénticos al paquete `cierre2412-63c19eb`). Para volver: `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`). **Sin SQL, permisos ni Edge Functions.**
+- **Antes de publicar:** el último guardado en el servidor era de las 08:24 (consulta de solo lectura de fechas).
+- **PES-14 (camiones T2):** lista permanente de camiones confirmados y, encima, detalle de clientes del elegido. Tocar un camión no mueve listas (solo vuelve al cliente ya atendido); tocar un cliente activa su lista.
+- **PES-15 (precarga T1):** tocar la línea la vincula como origen (con la verificación de destino del servidor) y precarga. Sin pesadas, otra línea sustituye el origen; con pesadas no se cambia. Causas encontradas: hacía falta una segunda pulsación, el producto mostrado era siempre el del pedido, las rutas T1 no traen tipo de jaba (solo la recepción/cierre) y una jaba fuera de los 7 botones no se veía marcada. No se inventan jabas ni equivalencias.
+- **PES-17 (exceso):** «Cancelar exceso», «Plegar», el exceso sin guardar no pasa a otro pedido ni camión, y en carga cerrada se explica sin ofrecer acciones. Las validaciones del servidor no cambiaron.
+- **No se recibió** un AVZ-PES-16.
+- **Pruebas locales:** `tsc` y 16 pruebas de pantalla (nuevas: `avzPes14`, `avzPes15`). En navegador con datos sintéticos (3 camiones × 2 clientes; `DES_DEMO_TRUCKS=1`): precarga, sustitución del origen, cancelación del exceso, pesada y guardado (revisión 5). Para guardar el origen en local se **simularon** el permiso de ruta y el destino Bambúes en `desStack/serve.mjs`.
+- **En línea:** solo archivos servidos y carga de la pantalla de ingreso sin errores de consola. **Sin ver en línea:** precarga y guardado con origen, camiones y exceso. Sin prueba en pantalla táctil física.
+- **Límites:** a 1920×1080 las listas de pesadas quedan 24 px más bajas; a 1600×900 las filas T1 pasan de 40 a 36 px; con el panel de exceso abierto hay que desplazarse.
+- **Atención en el 03/12:** una pulsación en la tabla T1 asigna el origen y la disponibilidad sintética es para pesadas sin origen; ver [guía del 28/12](DEMO_DESPACHO_20261228.md).
+
 ## 24/12/2026 (cierre) — Validación final: versión estable, desarrollo detenido
 
 - **Estado y dictamen:** [ESTADO_20261224.md](ESTADO_20261224.md). Publicado `f144a03` (`dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA`); sin cambios de web, SQL ni permisos en la validación.

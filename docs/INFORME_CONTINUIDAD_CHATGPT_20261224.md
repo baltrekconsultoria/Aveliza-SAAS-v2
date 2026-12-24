@@ -61,6 +61,20 @@ No aplicado: en la función de verificación de pedidos hay una comprobación de
 - **Importante:** las recepciones reales no acreditan pesadas; operar con datos reales requiere desarrollo nuevo y reglas de inventario, no solo registrar vehículos y recepciones.
 - **Decisiones ya tomadas:** se mantiene la sesión sin conservar al recargar; no se toca la comprobación duplicada de P07. **Abierta:** ajustes de carga automáticos por rol de pesador.
 
+## 8. Después del cierre: observaciones de Roberto (PUBLICADO ~14:00, autorizado)
+
+**Versión vigente: `63c19eb`, `dpl_3DXcFtZQVnq4p9RD9so4PAGL74wj`** (reemplaza lo dicho en las secciones 2 y 6; para volver: `f144a03`). Sin SQL ni permisos.
+
+| Frente | Resultado |
+| --- | --- |
+| PES-14 camiones T2 | Lista permanente de camiones y, encima, detalle de clientes del elegido; tocar un camión no mueve listas |
+| PES-15 precarga T1 | Tocar la línea la asigna como origen y precarga. La jaba no viene en las compras T1: solo si hay recepción registrada |
+| PES-17 exceso | «Cancelar exceso», plegar, no se arrastra a otro pedido ni camión; carga cerrada explicada |
+
+- Probado en local (`tsc`, 16 pruebas de pantalla, navegador con datos sintéticos; permiso de ruta y destino simulados). En línea solo archivos servidos y pantalla de ingreso.
+- **Avisar a Roberto:** en el 03/12, tocar la tabla T1 asigna origen; la disponibilidad sintética es para pesadas sin origen. Solo se puede quitar mientras ese cliente no tenga pesadas.
+- No llegó ningún AVZ-PES-16. Codex sigue en pausa.
+
 ## 7. Lo que te pedimos
 
 Devuelve como lista lo que esté en tu chat y no en el repositorio: acuerdos con Roberto o Alexis, destinatarios de avisos, responsable del secreto de Entra, fecha de la prueba de balanzas, prioridades de enero y la decisión de arriba si ya está tomada.

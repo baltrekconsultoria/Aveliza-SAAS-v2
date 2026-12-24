@@ -1,7 +1,18 @@
 # Guía de la demostración de despacho (lunes 28/12)
 
-https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión `f144a03`.
+https://avelizafase2.vercel.app · pantalla completa (F11) · balanzas **simuladas** · versión `63c19eb`.
 Todo es evaluación: no modifica SharePoint ni T1, no mueve inventario y la disponibilidad es sintética.
+
+## Lo nuevo (pedido por Roberto el 24/12)
+
+| Qué mostrar | Cómo |
+| --- | --- |
+| Camiones T2 a la vista | En Destino, abajo: un botón por camión confirmado, con jabas pesadas sobre programadas y estado |
+| Detalle antes de la lista | Tocar un camión muestra arriba sus clientes. **No mueve las listas**: tocar un cliente activa la suya |
+| Precarga desde compras T1 | Tocar la línea la asigna como origen del cliente activo y carga producto, ave y densidad. La jaba y la tara solo salen si se registró la recepción en «Tráileres programados» |
+| Quitar la alerta de exceso | «Cancelar exceso» (rojo). También se puede plegar con «Plegar» |
+
+**Cuidado en el 03/12:** una pulsación en la tabla de compras T1 ya asigna el origen. Ver el paso 3 del recorrido A.
 
 ## Quién y qué puede hacer
 
@@ -31,7 +42,9 @@ No alterar las 31 asignaciones. La confirmación, el cierre y la salida **no se 
 
 1. Ingresar, elegir **03/12** y esperar la carga de pedidos (referencia: 208 pedidos en 110 s). Pulsar «Consultar y recuperar».
 2. «Asignación de pedidos» → en **Ficticio 1**, «Vincular vehículo» → `QA-T2-E3` → «Confirmar camión».
-3. «Pesadas» → destino Ficticio 1. Pesar las líneas de 5, 5 y 8 jabas. **No usar «Usar como origen»** (abastecimiento T1): la disponibilidad sintética es para pesadas sin origen. «Agregar a lista» y «Guardar evaluación».
+3. «Pesadas» → tocar el camión de Ficticio 1 y después el cliente. Pesar las líneas de 5, 5 y 8 jabas. **No tocar las líneas de la tabla de compras T1**: una pulsación las asigna como origen, y la disponibilidad sintética es para pesadas **sin** origen. «Agregar a lista» y «Guardar evaluación».
+   - Si se tocó una línea T1 y ese cliente **todavía no tiene pesadas**: «Orígenes, historial, cierre de carga y detalle» → «Líneas de ruta T1 para vincular orígenes» → «Quitar».
+   - Si ya tiene pesadas, el origen **no se puede quitar**.
 4. Abrir «Orígenes, historial, cierre de carga y detalle» → en cada pesada, «Consultar recepciones» → `QA-DEMO-E4` → «Acreditar pesada». Si no ofrece recepción, no es una de las tres líneas: anular esa pesada y pesar la correcta.
 5. Cerrar las listas (solo con pesadas acreditadas), «Guardar evaluación» y emitir el ticket con `M2`.
 6. Elegir el chofer y cerrar la carga, indicando el **motivo de cada una de las 6 líneas** de Ficticio 1 que no se cargan.
@@ -44,7 +57,7 @@ Este recorrido **no se ha ejecutado nunca sobre el 03/12**. Las mismas operacion
 
 1. Ingresar y elegir la fecha: se abre sola con función T2 (hoy a hoy+7). Los pedidos dependen de lo que SharePoint tenga para ese día.
 2. Asignar pedidos a un camión, vincular `QA-T2-E3` (máximo 100 jabas) y confirmar.
-3. «Pesadas»: capturar con la balanza simulada, «Agregar a lista» y «Guardar evaluación».
+3. «Pesadas»: tocar el camión y el cliente. Si hay compras T1 para ese día, tocar una línea para mostrar la precarga (hacerlo aquí, no en el 03/12). Capturar con la balanza simulada, «Agregar a lista» y «Guardar evaluación».
 
 **Hasta aquí.** Sin disponibilidad acreditada no hay acreditación, ticket ni salida. No crear disponibilidad sintética para forzarlo.
 
@@ -66,6 +79,8 @@ Registrar un vehículo o una recepción **no basta** para operar en real.
 | Se ve | Hacer |
 | --- | --- |
 | No aparecen camiones en Destino | Falta vincular y confirmar el camión |
+| Aparece «Exceso de N jaba(s)» | «Cancelar exceso» y volver a indicar la cantidad |
+| «No se cambió el origen» | La línea no es de una ruta con destino Bambúes, o no quedan jabas; seguir sin origen |
 | «El servidor rechazó la operación y no guardó nada» | Revisar el último cambio y guardar otra vez |
 | «Resultado incierto» (se cortó la red) | «Consultar recibo pendiente»; no repetir la pesada |
 | «Hay trabajo sin guardar de esta jornada» | «Consultar y recuperar» y «Recuperar pendiente» |

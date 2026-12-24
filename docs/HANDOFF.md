@@ -2,7 +2,7 @@
 
 ## 24/12/2026 (tarde) — Estabilización: web PUBLICADA y SQL INSTALADO (autorizados)
 
-- **Rama / código:** `claude/avz-integrado-20261223` · `3151cdc`. **En línea:** `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`, ~13:05; archivos servidos idénticos al paquete). Para volver: `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (`3151cdc`, igual salvo un aviso) o `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`, antes de la estabilización). La base solo cambió por el SQL de salida.
+- **Rama / código:** `claude/avz-integrado-20261223` · `f144a03`. **En línea:** `dpl_B83UqKLLaCLqQnWbsv4mtLhHSivA` (`f144a03`, ~13:05; archivos servidos idénticos al paquete). Para volver: `dpl_GahinWoQYbtST2QeimH5AT5xAEYA` (`3151cdc`, igual salvo un aviso) o `dpl_3TvFsVSRHufT5fM9nLiZTfZKYw7n` (`b43554d`, antes de la estabilización). La base solo cambió por el SQL de salida.
 - **Decisión funcional:** Roberto Sheldon confirmó el 24/12/2026 que **el pesador autoriza la salida del camión** (AVZ-DES-06).
 - **SQL instalado** (~12:58): `20261224180000_f2_eval_exit_by_duty.sql` (reversión: `.rollback.sql`). Historial, sesiones, cierres, acciones, autorizaciones y miembros del rol ejecutor idénticos antes y después. En transacción deshecha: Juan, Roberto y Alexis (cuenta administradora) pueden autorizar salidas hoy y el 28/12, no en el 20/12; una cuenta sin función no puede. **Ninguna salida real autorizada todavía.** Conexión administrativa: archivo de contraseña eliminado.
 - **Jornadas (AVZ-EST-04):** la apertura se espera antes de consultar lo que depende de ella; distingue «abriendo», «sin autorización» y «error de conexión» (con «Reintentar»).

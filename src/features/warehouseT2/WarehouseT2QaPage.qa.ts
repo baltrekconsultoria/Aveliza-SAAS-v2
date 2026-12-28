@@ -14,9 +14,9 @@ assert.match(page, /min-h-12/, "QA build metadata does not increase the existing
 assert.match(page, /hidden max-w-72 truncate/, "secondary QA metadata truncates instead of causing horizontal overflow");
 assert.doesNotMatch(page, /useState\(|aria-expanded=|Contraer barra QA|Expandir barra QA/, "compact bar has no expand or collapse controls");
 assert.doesNotMatch(page, /localStorage|sessionStorage|indexedDB/, "bar preference remains non-persistent");
-assert.match(hmi, /aria-pressed=\{selected\}/, "crate selection remains semantic");
-assert.match(hmi, /bg-slate-50 text-slate-950 hover:border-cyan-300/, "available crates use a clear surface with dark readable text");
-assert.match(hmi, /bg-cyan-800 text-white shadow-sm/, "selected crates use a distinct high-contrast state");
-assert.match(hmi, /disabled:border-slate-600 disabled:bg-slate-700 disabled:text-slate-300/, "disabled crates are visibly unavailable");
-assert.match(hmi, /Seleccionado:/, "selected state is announced in text, not only color");
+assert.match(hmi, /aria-pressed=\{props\.selectedCrateTypeCode === crateType\.code\}/, "crate selection remains semantic");
+assert.match(hmi, /const choiceClass = "[^"]* bg-white font-semibold text-zinc-900 /, "available crates use a clear surface with dark readable text");
+assert.match(hmi, /const choiceClass = "[^"]* aria-pressed:bg-cyan-100 aria-pressed:text-cyan-950 /, "selected crates use a distinct high-contrast state");
+assert.match(hmi, /const choiceClass = "[^"]* disabled:cursor-not-allowed disabled:opacity-60"/, "disabled crates are visibly unavailable");
+assert.match(hmi, /ENVASE QA: \$\{props\.selectedCrateTypeCode\} · TARA:/, "selected state is announced in text, not only color");
 console.log("Warehouse T2 QA shell visual checks passed: fixed compact bar and crate state contrast.");

@@ -37,7 +37,9 @@ function ticketWith(captures: WarehouseT2PreviewCapture[], id = "t1", position =
 assert.equal(findWarehouseT2QaCrateType("SE")?.tareKg, 0, "01a SE tare 0");
 assert.equal(findWarehouseT2QaCrateType("SE")?.description, "Sin envase", "01b SE description");
 assert.equal(validateWarehouseT2QaCrateTypes().length, 0, "01c catalog still valid");
-assert.equal(warehouseT2QaCrateTypes.filter((c) => c.code !== "SE").length, 12, "01d original codes unchanged");
+const tares = Object.fromEntries(warehouseT2QaCrateTypes.filter((c) => c.code !== "SE").map((c) => [c.code, c.tareKg]));
+assert.deepEqual(tares, { JA: 6.2, M: 7, CU: 5.1, BM: 3, BMA: 2.2, BA: 3, BT: 2.5, SL: 6.8, BJ: 4.5, BP: 7.1, JM: 6.7, JC: 6.9, C: 7.05, JS: 6.8 }, "01d original tares unchanged; C and JS confirmed on 2026-12-16");
+assert.deepEqual(warehouseT2QaCrateTypes.filter((c) => c.historic).map((c) => c.code), ["SL"], "01e SL is only kept to read earlier records");
 
 // 02 Valid SE capture: zero crates, positive birds, no density.
 assert.equal(reasonOf(input()), "ok", "02a valid units capture");

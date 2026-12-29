@@ -119,6 +119,105 @@ begin
  raise notice 'EVAL_TARE_PASS %',got;
 end$$;
 
+-- Neto validado en servidor (20261228100000), aislado. La pesada previa se conserva aunque no cuadre.
+alter table f2_eval_private.session_current disable trigger f2_eval_crate_tares;
+update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}','[{"id":"h","crate":"JA","crates":2,"tarePerCrate":6.2,"gross":100,"net":1}]');
+\ir ../../supabase/candidates/20261228100000_f2_evaluation_capture_net.sql
+do $$
+declare t record; got text; kept jsonb; base jsonb;
+begin
+ select payload->'captures' into base from f2_eval_private.session_current limit 1;
+ for t in select * from (values
+  ('valido','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.6}','OK'),
+  ('ruido de coma flotante','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":120.4,"net":108.00000000000001}','OK'),
+  ('envase SE sin tara','{"id":"n","crates":1,"tarePerCrate":0,"gross":50,"net":50}','OK'),
+  ('tolerancia +0.01','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.61}','OK'),
+  ('tolerancia -0.01','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.59}','OK'),
+  ('fuera de tolerancia +','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.6101}','EVAL_NET'),
+  ('fuera de tolerancia -','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.5899}','EVAL_NET'),
+  ('neto distinto','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":90}','EVAL_NET'),
+  ('neto cero','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":12.4,"net":0}','EVAL_NET'),
+  ('neto negativo que cuadra','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":10,"net":-2.4}','EVAL_NET'),
+  ('tara negativa que cuadra','{"id":"n","crates":2,"tarePerCrate":-1,"gross":100,"net":102}','EVAL_NET'),
+  ('neto nulo','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":null}','EVAL_NET'),
+  ('bruto nulo','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":null,"net":87.6}','EVAL_NET'),
+  ('tara nula','{"id":"n","crates":2,"tarePerCrate":null,"gross":100,"net":87.6}','EVAL_NET'),
+  ('jabas nulas','{"id":"n","crates":null,"tarePerCrate":6.2,"gross":100,"net":87.6}','EVAL_NET'),
+  ('sin neto','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100}','EVAL_NET'),
+  ('neto como texto','{"id":"n","crates":2,"tarePerCrate":6.2,"gross":100,"net":"87.6"}','EVAL_NET'),
+  ('cero jabas','{"id":"n","crates":0,"tarePerCrate":6.2,"gross":100,"net":100}','EVAL_NET'),
+  ('jabas negativas','{"id":"n","crates":-1,"tarePerCrate":6.2,"gross":100,"net":106.2}','EVAL_NET'),
+  ('jabas fraccionarias','{"id":"n","crates":1.5,"tarePerCrate":6.2,"gross":100,"net":90.7}','EVAL_NET'),
+  ('elemento nulo','null','EVAL_NET'),
+  ('elemento que no es objeto','"x"','EVAL_NET')
+ ) as v(label,capture,expected) loop
+  begin
+   update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}',base||jsonb_build_array(t.capture::jsonb));
+   got:='OK';
+   raise exception 'EVAL_NET_UNDO';
+  exception when others then if sqlerrm<>'EVAL_NET_UNDO' then got:=sqlerrm; end if;
+  end;
+  if got<>t.expected then raise exception 'EVAL_NET_FAIL %: %',t.label,got; end if;
+ end loop;
+ -- Una lista de pesadas nula no se admite.
+ begin
+  update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}','null');
+  raise exception 'EVAL_NET_FAIL lista nula aceptada';
+ exception when others then if sqlerrm like 'EVAL_NET_FAIL%' then raise; end if;
+ end;
+ -- Lo que no toca las pesadas guardadas se sigue pudiendo guardar.
+ update f2_eval_private.session_current set payload=jsonb_set(payload,'{history}','[]');
+ select payload->'captures'->0 into kept from f2_eval_private.session_current limit 1;
+ if kept->>'net' is distinct from '1' then raise exception 'EVAL_NET_HISTORY_FAIL %',kept; end if;
+ -- Modificar una pesada previa que no cuadra si se rechaza.
+ begin
+  update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures,0,crate}','"C"');
+  raise exception 'EVAL_NET_FAIL pesada previa modificada aceptada';
+ exception when others then if sqlerrm<>'EVAL_NET' then raise; end if;
+ end;
+ -- Alta de una jornada nueva: todas sus pesadas se comprueban.
+ for t in select * from (values ('2031-01-01','87.6','OK'),('2031-01-02','90','EVAL_NET')) as v(day,net,expected) loop
+  begin
+   insert into f2_eval_private.session_current
+   select (jsonb_populate_record(s,jsonb_build_object('day',t.day,'payload',jsonb_set(s.payload,'{captures}',('[{"id":"i","crates":2,"tarePerCrate":6.2,"gross":100,"net":'||t.net||'}]')::jsonb)))).*
+     from f2_eval_private.session_current s limit 1;
+   got:='OK';
+   raise exception 'EVAL_NET_UNDO';
+  exception when others then if sqlerrm<>'EVAL_NET_UNDO' then got:=sqlerrm; end if;
+  end;
+  if got<>t.expected then raise exception 'EVAL_NET_INSERT_FAIL %: %',t.net,got; end if;
+ end loop;
+ raise notice 'EVAL_NET_PASS';
+end$$;
+\ir ../../supabase/candidates/20261228100000_f2_evaluation_capture_net.rollback.sql
+do $$begin
+ if to_regprocedure('f2_eval_private.capture_net_trigger()') is not null
+    or exists(select 1 from pg_trigger where tgname='f2_eval_capture_net')
+    or not exists(select 1 from pg_trigger where tgname='f2_eval_crate_tares') then raise exception 'EVAL_NET_ROLLBACK'; end if;
+ update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}',(payload->'captures')||'{"id":"r","crates":2,"tarePerCrate":6.2,"gross":100,"net":90}'::jsonb);
+ raise notice 'EVAL_NET_ROLLBACK_PASS';
+end$$;
+-- La candidata se puede volver a instalar y retirar; con la tara activa, ambas reglas conviven.
+alter table f2_eval_private.session_current enable trigger f2_eval_crate_tares;
+\ir ../../supabase/candidates/20261228100000_f2_evaluation_capture_net.sql
+do $$
+declare got text:=''; extra text;
+begin
+ foreach extra in array array[
+  '{"id":"b1","crate":"JA","crates":2,"tarePerCrate":6.2,"gross":100,"net":87.6}',
+  '{"id":"b2","crate":"JA","crates":2,"tarePerCrate":6.2,"gross":100,"net":90}',
+  '{"id":"b3","crate":"JA","crates":2,"tarePerCrate":6.0,"gross":100,"net":88}'] loop
+  begin
+   update f2_eval_private.session_current set payload=jsonb_set(payload,'{captures}',(payload->'captures')||extra::jsonb);
+   got:=got||'OK ';
+  exception when others then got:=got||sqlerrm||' ';
+  end;
+ end loop;
+ if got<>'OK EVAL_NET EVAL_TARE ' then raise exception 'EVAL_NET_COMBINED_FAIL %',got; end if;
+ raise notice 'EVAL_NET_COMBINED_PASS %',got;
+end$$;
+\ir ../../supabase/candidates/20261228100000_f2_evaluation_capture_net.rollback.sql
+
 -- Jornada compartida (20261216250000): el miembro lee y guarda la sesion del titular, con revision y autor.
 \ir ../../supabase/candidates/20261216230000_f2_evaluation_order_limits.sql
 drop trigger f2_eval_crate_tares on f2_eval_private.session_current;

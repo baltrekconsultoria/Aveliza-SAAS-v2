@@ -73,7 +73,8 @@ assert.equal(provisionalCorrelative('TKT-20261201-07'),'000007');assert.equal(DI
 
 // Varios tickets de un cliente con selección explícita; una pesada nunca queda en dos tickets.
 {
- const many=[cap('s1','CLIENTE S','s1',{crates:3}),cap('s2','CLIENTE S','s2',{crates:4}),cap('s3','CLIENTE S','s3',{crates:5})];
+ // PES-F2 B1: un ticket es de un pedido, camión, producto y origen; las tres pesadas son de la misma asignación.
+ const many=[cap('s1','CLIENTE S','s',{crates:3}),cap('s2','CLIENTE S','s',{crates:4}),cap('s3','CLIENTE S','s',{crates:5})];
  let issued=[];
  function Wrap(){const [ls,setLs]=React.useState([]);return React.createElement(DispatchLists,{day:'2026-12-01',captures:many,annulled:new Set(),lists:ls,returns:[],onClose:n=>{issued.push(n);setLs(cur=>[...cur,n]);}});}
  await render(React.createElement(Wrap));

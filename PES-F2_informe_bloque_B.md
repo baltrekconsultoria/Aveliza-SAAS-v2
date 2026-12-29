@@ -70,9 +70,9 @@ Cada uno tiene su `.rollback.sql`. El candidato de maestro concede `execute` sob
 | SQL en `postgres:17` local, sin red | 34 casos, bloqueo de reversas y reversa completa: correcto. Los dos trabajos SQL de `f56a1-planning-pg17` también pasan en local |
 | Navegador Bloque B (Edge, datos sintéticos) | Correcto a 1366×768 y 1920×1080 |
 | Navegador Bloque A (`f2LiveFocus`) | Correcto en ambas resoluciones, con y sin las banderas nuevas |
-| CI (29/12, sobre `1064e27`) | Hostinger release ZIP y los trabajos `model`, `net09_access` y `mounted_qa` de F56A.1: correctos. `transport`: **falla** en `f2SelectiveOrderTransport`, igual que en la rama base (run 52585969321) |
+| CI (29/12) | F56A.1 completo, sus cuatro trabajos: correcto sobre `4639b7e` (run 52587504577). Hostinger release ZIP: correcto sobre `1064e27`; después solo cambiaron documentos y una prueba |
 
-No ejecutado: balanza física, Supabase real, pantallas móviles, `f2EvalDayContinuity` y `f2T1SiteDayReads` (requieren `psql` local). El SQL se probó sobre la cadena mínima de evaluación, **no** sobre la cadena completa con los candidatos DES. `f2SelectiveOrderTransport` depende de tiempos reales: en Windows falló y pasó sin cambios, y en CI falló dos veces en esta rama (una en la sección 9 y otra en la 9b) y una en la base. No la toca este bloque y no se modificó. Al detenerse el trabajo `transport` en ese paso, sus pruebas siguientes no corrieron en CI (sí en local).
+No ejecutado: balanza física, Supabase real, pantallas móviles, `f2EvalDayContinuity` y `f2T1SiteDayReads` (requieren `psql` local). El SQL se probó sobre la cadena mínima de evaluación, **no** sobre la cadena completa con los candidatos DES. `f2SelectiveOrderTransport` fallaba también en la rama base: simulaba respuestas de 3 ms y en Linux el lote terminaba antes de que volvieran los trabajadores retenidos (pausa de 250 ms). Ahora usa un reloj virtual; las aserciones se mantienen y la de recuperación es más estricta (tope 8 en vez de 10, para detectar una recuperación de golpe). Comprobado rompiendo el transporte de cuatro formas. No cambió el código del producto.
 
 ## 6. Evidencia visual
 
@@ -108,6 +108,7 @@ Riesgos: activar una bandera sin su SQL hace que el guardado rechace la captura 
 
 - Rama: `feature/avz-pes-f2-bloque-b`.
 - Código: `ee34320` (pantalla y pruebas) y `3377dd2` (SQL candidato).
+- Prueba de transporte corregida: `4639b7e`.
 - PR: https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/60, hacia `claude/avz-integrado-20261223`, **sin fusionar**.
 
 ## 10. Guion de validación con Roberto

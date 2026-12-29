@@ -1,5 +1,7 @@
 # Roadmap de Aveliza
 
+**Gobernanza vigente desde el 07/12/2026:** [adopción GOV-SIMPLIFY-05](GOV_ADOPTION_20261207.md).
+
 **Corte: 07/12/2026 — GOV-SIMPLIFY-04.** Priorizar integración funcional y persistencia. [Estado actual](PROJECT_STATUS.md) contiene evidencia; [handoff](HANDOFF.md) continuidad; [matriz](GOV_RESTRICTIONS_REVIEW_20261207.md) vigencia de bloqueos. [Roadmap anterior](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/19b3022835cf119e4a0ac691c496f11d37e20461/docs/ROADMAP.md).
 
 ## Fase 1 — Compras y T1

@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false},appType:'custom'});
+try{
+ const {distribute,assign,assignMany,capture,totals,transfer,release,reorder}=await server.ssrLoadModule('/src/f2Live22Demo/model.ts');
+ const {initialSession,adjustDemo,planningDemo,resourceDemo,redistributeDemo,withDemoSnapshot,presenceDemo,crossdockDemo}=await server.ssrLoadModule('/src/f2Live22Demo/operationalSession.ts');
+ const {initialDemo}=await server.ssrLoadModule('/src/f2Live22Demo/fixture.ts');
+ let session=initialSession(initialDemo);const policy={simulation:true,actor:'Ejemplo',role:'weigher',permissions:['adjust_load'],blocked:false,later_movement:false};
+ session=adjustDemo(session,policy,25,'Ajuste de ejemplo','a1','2026-01-01T12:00:00Z').session;
+ assert.equal(session.snapshot.supplies[0].adjusted,30);assert.equal(planningDemo(session).supplies[0].adjusted,25);assert.equal(session.events.adjustments[0].difference,-5);
+ let s=session.snapshot;assert.equal(s.supplies[0].guide,30);assert.equal(s.demands[0].original,30);
+ s=distribute(s,25).state;assert.equal(totals(s).missing,5);assert.equal(s.demands[0].original,30);
+ session=withDemoSnapshot(session,s);assert.equal(resourceDemo(session).resources[0].planning_remaining,0);assert.equal(adjustDemo(session,policy,24,'Ajuste insuficiente','a2','2026-01-01T12:01:00Z').ok,false);
+ const redistributed=redistributeDemo(session,{...policy,permissions:['redistribute']},'distribucion','linea-ruta-ficticia-b','Ejemplo','r1','2026-01-01T12:02:00Z');assert.equal(redistributed.ok,true);assert.equal(redistributed.session.snapshot.demands[0].original,30);assert.equal(redistributed.session.bindings[0].routeLineId,'linea-ruta-ficticia-b');assert.equal(session.bindings[0].routeLineId,'linea-ruta-ficticia');assert.equal(resourceDemo(redistributed.session).resources[1].planning_remaining,0);
+ let multi=structuredClone(s);multi.demands.push({...multi.demands[0],id:'demanda-2',sourceLineId:'linea-2',orderId:'pedido-2',original:7});multi.distributions.push({...multi.distributions[0],id:'distribucion-2',demandId:'demanda-2',quantity:7});
+ let index=0;const batch=assignMany(multi,'CAMIÓN Z',['distribucion','distribucion-2'],()=>`lote-${++index}`);assert.equal(batch.ok,true);assert.equal(batch.state.assignments.length,2);assert.equal(batch.baseVersion,multi.version);assert.equal(multi.assignments.length,0);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion','no-existe'],()=>`bad-${++index}`).ok,false);assert.equal(multi.assignments.length,0);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion','distribucion'],()=>`dup-${++index}`).ok,false);assert.equal(assignMany(multi,'CAMIÓN Z',['distribucion'],()=>`old-${++index}`,multi.version-1).ok,false);
+ multi=assign(multi,'multi-a','CAMIÓN A',3,multi.version,'distribucion').state;multi=assign(multi,'multi-b','CAMIÓN A',4,multi.version,'distribucion-2').state;
+ assert.deepEqual(multi.sequences.orders.map(x=>x.orderId),['pedido-ficticio','pedido-2']);assert.equal(totals(multi).demand,37);
+ multi=reorder(multi,'orders','pedido-2',-1,'CAMIÓN A').state;assert.equal(multi.sequences.orders.find(x=>x.orderId==='pedido-2').position,1);
+ multi=transfer(multi,'multi-b','CAMIÓN B').state;assert.ok(multi.sequences.orders.some(x=>x.truckId==='CAMIÓN B'&&x.orderId==='pedido-2'));
+ multi=release(multi,'multi-a',3).state;assert.ok(!multi.sequences.orders.some(x=>x.truckId==='CAMIÓN A'&&x.orderId==='pedido-ficticio'));assert.ok(multi.sequences.orders.some(x=>x.orderId==='pedido-2'));
+ let partial=assign(s,'partial','CAMIÓN A',10).state;assert.equal(assign(partial,'bad','CAMIÓN B',16).ok,false);assert.equal(assign(partial,'late','CAMIÓN B',1,partial.version-1).ok,false);partial=release(partial,'partial',3).state;assert.equal(totals(partial).unassigned,18);partial=transfer(partial,'partial','CAMIÓN B').state;assert.equal(partial.assignments[0].truck,'CAMIÓN B');assert.equal(partial.sequences.orders.find(x=>x.truckId==='CAMIÓN B').orderId,'pedido-ficticio');partial=reorder(partial,'zones','Zona ejemplo B',-1).state;assert.equal(partial.sequences.zones.find(x=>x.position===1).zoneId,'Zona ejemplo B');
+ s=assign(s,'a','CAMIÓN A',15).state;s=assign(s,'b','CAMIÓN B',10).state;
+ assert.equal(totals(s).assigned,25);assert.equal(totals(s).weighed,0);assert.equal(assign(s,'c','C',1).ok,false);
+ let bound=withDemoSnapshot(session,s);const capturePolicy={...policy,permissions:['confirm_presence','crossdock']};
+ const marked=presenceDemo(bound,capturePolicy,'linea-ruta-ficticia',25,'presence-1','2026-01-01T12:10:00Z');assert.equal(marked.ok,true);bound=marked.session;
+ const scale={stable:true,reading_id:'reading-1',scale_id:'BAL-01',origin:'QA',gross_g:96000,tare_g:8000,net_g:88000};
+ const captured=crossdockDemo(bound,capturePolicy,'a',8,scale,'capture-safe','2026-01-01T12:11:00Z');assert.equal(captured.ok,true);assert.equal(captured.session.flow.crossdock[0].assignment_id,'a');assert.equal(captured.session.flow.crossdock[0].presence_id,'presence-1');
+ const ambiguous={...bound,bindings:[{...bound.bindings[0],quantity:15},{...bound.bindings[0],id:'other-binding',routeLineId:'linea-ruta-ficticia-b',quantity:10}]};
+ assert.equal(crossdockDemo(ambiguous,capturePolicy,'a',8,scale,'capture-ambiguous','2026-01-01T12:12:00Z').ok,false);assert.throws(()=>withDemoSnapshot(ambiguous,s),/ambiguous/);assert.equal(redistributeDemo(ambiguous,{...policy,permissions:['redistribute']},'distribucion','linea-ruta-ficticia','Prueba','r2','2026-01-01T12:12:00Z').ok,false);assert.equal(ambiguous.snapshot.weighings.length,0);
+ assert.equal(distribute(s,24).ok,false);
+ s=capture(s,'capture-a','a',12,80,8,'1').state;s=capture(s,'capture-b','b',10,70,7,'2').state;
+ assert.equal(totals(s).weighed,22);assert.equal(s.weighings[0].source,'simulated');assert.equal(s.weighings[0].grossKg-s.weighings[0].tareKg,72);
+ const incident=capture(s,'over','a',4,10,1,'1');assert.equal(incident.ok,true);assert.equal(incident.state.weighings.at(-1).incidence,true);assert.equal(totals(incident.state).weighed,26);assert.equal(transfer(incident.state,'a','C').ok,false);assert.equal(release(incident.state,'a',1).ok,false);assert.equal(capture(s,'bad','a',1,2,2,'1').ok,false);
+ assert.equal(distribute(initialDemo,31).ok,false);assert.equal(adjustDemo(session,policy,-1,'Motivo','a2','2026-01-01T12:01:00Z').ok,false);
+ assert.equal(totals(s).missing,5);assert.equal(initialDemo.supplies[0].adjusted,30);assert.equal(initialDemo.weighings.length,0);
+ console.log('F2_LIVE22_MODEL_PASS: guide, adjustment, demand, distribution, allocations and simulated execution remain distinct');
+}finally{await server.close();}

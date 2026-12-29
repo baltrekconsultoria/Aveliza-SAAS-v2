@@ -8,10 +8,24 @@ coverage/
 .env*
 !.env.example
 .vercel
+.netlify/
 *.zip
 
 # Cloudflare Wrangler local state
 .wrangler/
 
+# SharePoint QA local build and browser evidence
+dist-qa-sharepoint*/
+.vite-qa-sharepoint/
+evidence-qa-sharepoint/
+
+# Local R7 QA build and browser evidence
+dist-qa-standalone/
+dist-qa-hardware/
+.vite-qa/
+
 # Generated Hostinger release artifact (never commit production bundles)
 release/
+
+# Isolated synthetic QA clusters and build outputs; retain locally, never commit.
+.f56a9-qa-*/

@@ -1,0 +1,32 @@
+.demo-root{max-width:1500px;margin:auto;padding:16px;color:#183047;background:#eaf0f5;font:15px system-ui,sans-serif}
+.demo-root>header,.demo-root>section{background:white;border:1px solid #bdcddd;border-radius:8px;padding:16px;margin-bottom:12px}
+.demo-root h1,.demo-root h2,.demo-root h3{margin:0 0 10px}
+.demo-root .warning{background:#fff4d5;border-left:4px solid #c17b00;padding:10px;color:#422700}
+.demo-root>nav,.demo-root .summary,.demo-root .cards,.demo-root .lanes{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.demo-root>nav button,.demo-root .demo-board button,.demo-root>section button{border:1px solid #56738c;border-radius:5px;background:white;color:#183047;padding:10px 14px;cursor:pointer}
+.demo-root button[aria-pressed=true]{background:#075e75;color:white}.demo-root button:disabled{opacity:.5;cursor:not-allowed}
+.demo-root>section label,.demo-root .demo-board label,.demo-root .demo-hmi>label{display:inline-flex;flex-direction:column;gap:4px;margin:8px}
+.demo-root .demo-card label:has(input[type="checkbox"]),.demo-root>details label:has(input[type="checkbox"]){display:inline-flex;flex-direction:row;align-items:center;gap:6px}
+.demo-root>details{padding:8px 10px;border:1px solid #bdcddd;border-radius:6px;background:#fff}.demo-root>details label{display:inline-flex;align-items:center;gap:6px;margin:4px 8px}.demo-root>details select{padding:4px}
+.demo-focus-alert{display:none}
+.demo-root>section input,.demo-root>section select,.demo-root .demo-board input,.demo-root .demo-hmi>label select{font:inherit;padding:8px;border:1px solid #8095a8;border-radius:4px;max-width:220px}
+.demo-root .summary span,.demo-root .cards>article,.demo-root .lanes>article,.demo-root .demo-card{background:#f2f7fa;border:1px solid #cad7e0;border-radius:5px;padding:10px}
+.demo-root .summary span{padding:6px 9px;font-weight:600}.demo-root .summary span:nth-child(4){border-left:4px solid #1d6f91}.demo-root .summary span:nth-child(5){border-left:4px solid #6261a0}.demo-root .summary span:nth-child(6){border-left:4px solid #c17b00}.demo-root .summary span:nth-child(7){border-left:4px solid #287c61}.demo-root .summary span:nth-child(8){border-left:4px solid #a34b68}
+.demo-root>section h2{color:#075e75}.demo-root .table th{position:sticky;top:0;z-index:1}
+.demo-root .lanes>article{flex:1 1 220px;min-height:190px;min-width:0}.demo-root .demo-card{margin:8px 0}.demo-root .demo-card span{display:block}
+.demo-root .table{overflow:auto}.demo-root table{border-collapse:collapse;width:100%}.demo-root th,.demo-root td{text-align:left;border:1px solid #c4d3de;padding:10px}.demo-root th{background:#e3edf4}.demo-root .notice{padding:10px;background:#e1f4f6}
+.demo-root .demo-hmi{background:white;color:#18181b}.demo-root .demo-board{color:#183047}
+@media (min-width: 1024px) and (min-height: 700px){
+ .demo-root .demo-board .lanes{flex-wrap:nowrap;max-height:calc(100dvh - 390px);overflow:hidden}
+ .demo-root .demo-board .lanes>article{overflow-y:auto;max-height:calc(100dvh - 390px)}
+}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root{max-width:none;width:100%;margin:0}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > :is(header,nav,.summary,.notice,details,section[aria-label="Cobertura de ejemplo"],section[aria-label="Persistencia QA local"]){display:none}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > .demo-focus-alert{display:block;flex:none;padding:3px 8px;background:#fff4d5;color:#422700;font-weight:600;font-size:.75rem;line-height:1.2}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > div:has(#warehouse-t2-weighing-view){display:flex;flex:1;flex-direction:column;min-block-size:0;min-inline-size:0;overflow:hidden}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > .demo-root > div:has(#warehouse-t2-weighing-view) > section:not(#warehouse-t2-weighing-view){display:none}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]){inline-size:100%;min-inline-size:0}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) > :is(label,p,details){display:none}
+@media (min-width:1280px) and (min-height:730px){
+ .demo-root [data-weighing-focus="active"] .hmi-workbench{grid-template-columns:minmax(0,1.75fr) minmax(0,1.2fr)}
+}

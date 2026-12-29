@@ -1,0 +1,396 @@
+name: F2 T2 PERSIST-06 PostgreSQL disposable only
+on:
+  push:
+    branches: [feat/f2-t2-persistence-foundation-20261125]
+  pull_request:
+    branches: [qa/f2-t2-standalone-consolidated-20261125]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Bootstrap local only and regress INT04
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(psql -Atqc 'select current_database()')" = aveliza_persist06_disposable
+          for f in scripts/qa/int04Bootstrap.disposable.sql scripts/qa/int04ReferenceDb02M.disposable.sql scripts/qa/int04ReferenceDb02N.disposable.sql docs/int04/INT04_RELATIONAL_SCHEMA_REVIEW.sql docs/int04/INT04_PRIVATE_COMMANDS_REVIEW.sql scripts/qa/int04TransactionalCommands.disposable.sql docs/persist06/PERSIST06_DISPATCH_DISPOSABLE.sql scripts/qa/persist06Fixture.disposable.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Real PostgreSQL dispatch and reconnect tests
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsx scripts/qa/persist06Postgres.qa.ts
+      - name: Install reception review SQL and test real commits
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_RECEPTION_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Reception.qa.ts
+      - name: Install reparto review SQL and test real commits
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_REPARTO_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Reparto.qa.ts
+      - name: Install restricted gateway and exercise actual non-superuser roles
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_SECURITY_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Security.qa.ts
+      - name: Install identity and P06 eligibility review; HTTP to restricted PostgreSQL
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_IDENTITY_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06Identity.qa.ts
+      - name: Install scoped dispatch projection and mount connected QA React
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_DISPATCH_READ_DISPOSABLE.sql
+          ./node_modules/.bin/vite build --config vite.persistence.config.ts
+          test -s dist-qa-persistence-local/qa-persistence.html
+          ./node_modules/.bin/tsx scripts/qa/persist06Frontend.qa.tsx
+      - name: Install reception and reparto projections; mount connected QA panels
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_OPERATIONS_READ_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06OperationsFrontend.qa.tsx
+      - name: Exercise restricted hosted-read review gateway with session fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist06/PERSIST06_HOSTED_READ_GATE_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06HostedReadGateway.qa.ts
+      - name: Rehearse isolated Cloud schema candidate and preactivation reversal
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudSchema.qa.sql
+      - name: Rehearse Cloud read functions, NOLOGIN roles and mapped Auth fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_READ_ROLES_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudReadRoles.qa.ts
+      - name: Rehearse scoped Auth policies with managed-table RLS fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c "alter table auth.sessions enable row level security; alter table public.profiles enable row level security;"
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_SCOPE_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthScope.qa.ts
+      - name: Rehearse managed Auth boolean bridge without Auth grants
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudAuthBridgeSetup.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f docs/persist06/PERSIST06_CLOUD_AUTH_BRIDGE_CANDIDATE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudAuthBridge.qa.ts
+      - run: echo "Ephemeral database destroyed by CI service lifecycle; no hosted changes."
+  cloud-write-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Bootstrap independent isolated Cloud write core
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125164740_persist06_cloud_read_roles.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create schema auth; create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid';"
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125172327_persist06_cloud_write_core.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteFixture.disposable.sql
+      - name: Regress isolated write transactions under actual NOLOGIN writer privileges
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteDispatch.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReception.qa.ts
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteReparto.qa.ts
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/persist06CloudWriteAcl.qa.sql
+      - name: Exercise independent signed Cloud write gateway and real-session fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125172341_persist06_cloud_write_gate.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudWriteGateway.qa.ts
+      - name: Certify postgres.js transport over disposable TLS
+        env:
+          P06_CI_PG_CONTAINER: ${{ job.services.postgres.id }}
+          P06_CI_TLS_DIR: ${{ runner.temp }}/p06-ci-tls
+        run: |
+          set -euo pipefail
+          npm ci --prefix scripts/qa/persist06-driver --no-audit --no-fund
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125175650_persist06_cloud_r7_capabilities.sql
+          bash scripts/qa/persist06-driver/setup-tls.sh
+          ./node_modules/.bin/tsx scripts/qa/persist06-driver/driver-tls.qa.mjs
+
+      - name: Exercise isolated evidence metadata and atomic reference confirmation
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/migrations/20261125192240_persist06_cloud_evidence.sql
+          ./node_modules/.bin/tsx scripts/qa/persist06CloudEvidence.qa.ts
+
+      - name: Exercise PERSIST-07 authenticated RPC transport in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_RPC_TRANSPORT_DISPOSABLE.sql
+          node scripts/qa/persist07RpcTransport.qa.mjs
+
+      - name: Exercise PERSIST-07 identity and existing T2 permission engine
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_IDENTITY_PERMISSIONS_DISPOSABLE.sql
+          node scripts/qa/persist07IdentityPermissions.qa.mjs
+
+      - name: Exercise PERSIST-07 operational identity and authoritative load link
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_OPERATIONAL_IDENTITY_DISPOSABLE.sql
+          node scripts/qa/persist07OperationalIdentity.qa.mjs
+
+      - name: Exercise PERSIST-07 signed JWT over real isolated PostgREST
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          node scripts/qa/persist07OpeningManifest.qa.mjs
+          ./node_modules/.bin/tsx scripts/qa/persist07ConnectedReadUi.qa.tsx
+          ./node_modules/.bin/tsx scripts/qa/persist07ConnectedReadAllModules.qa.tsx
+          ./node_modules/.bin/tsx scripts/qa/persist07FrontendRpc.qa.ts
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_CONTEXT_CATALOG_DISPOSABLE.sql
+          ./node_modules/.bin/tsx scripts/qa/persist07PostgrestHttp.qa.mjs
+          npm run lint
+
+      - name: Check isolated Edge runtime with Deno 2.5.6
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.5.6
+      - name: Exercise Edge review runtime without network or secrets
+        run: |
+          set -euo pipefail
+          deno check --config scripts/qa/persist06-edge/deno.json supabase/functions/_shared/persist06EdgeRuntime.review.ts scripts/qa/persist06-edge/runtime.qa.ts
+          # postgres.js 3.4.7 reads these optional defaults during client construction.
+          # Remove inherited values; permit only these names, never PG credentials or network.
+          env -u PGMAX_LIFETIME -u PGMAX_PIPELINE -u PGBACKOFF -u PGKEEP_ALIVE -u PGDEBUG -u PGFETCH_TYPES -u PGPUBLICATIONS -u PGTARGET_SESSION_ATTRS -u PGAPPNAME -u PGTARGETSESSIONATTRS \
+            NODE_ENV=test deno test --no-prompt --config scripts/qa/persist06-edge/deno.json \
+            --allow-env=NODE_ENV,PGMAX_LIFETIME,PGMAX_PIPELINE,PGBACKOFF,PGKEEP_ALIVE,PGDEBUG,PGFETCH_TYPES,PGPUBLICATIONS,PGTARGET_SESSION_ATTRS,PGAPPNAME,PGTARGETSESSIONATTRS \
+            scripts/qa/persist06-edge/runtime.qa.ts
+      - name: Build and verify frozen self-contained P06 Edge package
+        env:
+          P06_PACK_DIR: ${{ runner.temp }}/persist06-qa-package
+        run: |
+          set -euo pipefail
+          node scripts/qa/persist06-edge/pack.mjs "$P06_PACK_DIR"
+          node scripts/qa/persist06-edge/pack.mjs "${RUNNER_TEMP}/persist06-qa-package-repeat"
+          diff -r "$P06_PACK_DIR" "${RUNNER_TEMP}/persist06-qa-package-repeat"
+          bash scripts/qa/persist06-edge/smoke-package.sh
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$P06_PACK_DIR" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa.tar.gz"
+          (cd "${RUNNER_TEMP}" && sha256sum persist06-qa.tar.gz > persist06-qa.tar.gz.sha256)
+          node scripts/qa/persist06-edge/pack.mjs "${RUNNER_TEMP}/persist06-qa-hosted-off" --hosted-off
+          P06_HOSTED_OFF=1 P06_PACK_DIR="${RUNNER_TEMP}/persist06-qa-hosted-off" bash scripts/qa/persist06-edge/smoke-package.sh
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "${RUNNER_TEMP}/persist06-qa-hosted-off" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa-hosted-off.tar.gz"
+          (cd "${RUNNER_TEMP}" && sha256sum persist06-qa-hosted-off.tar.gz > persist06-qa-hosted-off.tar.gz.sha256)
+          node scripts/qa/persist06-edge/pack.mjs "${RUNNER_TEMP}/persist06-qa-hosted-ro" --hosted-ro
+          P06_PACK_DIR="${RUNNER_TEMP}/persist06-qa-hosted-ro" bash scripts/qa/persist06-edge/smoke-package.sh
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "${RUNNER_TEMP}/persist06-qa-hosted-ro" -cf - . | gzip -n > "${RUNNER_TEMP}/persist06-qa-hosted-ro.tar.gz"
+          (cd "${RUNNER_TEMP}" && sha256sum persist06-qa-hosted-ro.tar.gz > persist06-qa-hosted-ro.tar.gz.sha256)
+      - name: Rehearse single-file RO release without external package resolution
+        env:
+          P06_RO_SOURCE: ${{ runner.temp }}/persist06-qa-hosted-ro
+          P06_RO_BUNDLE: ${{ runner.temp }}/persist06-qa-ro-bundle
+        run: bash scripts/qa/persist06-edge/bundle-ro.sh
+      - name: Retain reviewed P06 package and checksum (no deployment)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: persist06-qa-edge-package-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/persist06-qa.tar.gz
+            ${{ runner.temp }}/persist06-qa.tar.gz.sha256
+            ${{ runner.temp }}/persist06-qa-hosted-off.tar.gz
+            ${{ runner.temp }}/persist06-qa-hosted-off.tar.gz.sha256
+            ${{ runner.temp }}/persist06-qa-hosted-ro.tar.gz
+            ${{ runner.temp }}/persist06-qa-hosted-ro.tar.gz.sha256
+            ${{ runner.temp }}/persist06-qa-ro-bundle/index.js
+            ${{ runner.temp }}/persist06-qa-ro-bundle/index.js.sha256
+            ${{ runner.temp }}/persist06-qa-ro-bundle/graph.json
+          if-no-files-found: error
+          retention-days: 14
+  p07-closed-install:
+    # Rehearse exactly the candidate package against a separate clean DB. No hosted URL or secrets.
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: p07_ci_supervisor
+          POSTGRES_PASSWORD: p06-local-ephemeral
+          POSTGRES_DB: aveliza_persist06_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U p07_ci_supervisor -d aveliza_persist06_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: aveliza_persist06_disposable
+      PGPASSWORD: p06-local-ephemeral
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Assemble and rehearse closed P07 install on clean P06 schema
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist06_disposable
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          # Initdb's OID 10 superuser must remain SUPERUSER. Create postgres as
+          # a separate local setup role; only it is demoted after provisioning.
+          PGUSER=p07_ci_supervisor psql -X -v ON_ERROR_STOP=1 -q -c "create role postgres login superuser password 'p06-local-ephemeral'; alter database aveliza_persist06_disposable owner to postgres;"
+          test "$(psql -Atqc 'select current_database()')" = aveliza_persist06_disposable
+          test "$(psql -Atqc "select oid<>10 from pg_roles where rolname='postgres'")" = t
+          test "$(psql -Atqc "select rolname from pg_roles where oid=10")" = p07_ci_supervisor
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02M.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/qa/int04ReferenceDb02N.disposable.sql
+          psql -X -v ON_ERROR_STOP=1 -c "create schema auth; create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'',true),'''')::uuid'; create role authenticator nologin noinherit nosuperuser nobypassrls; grant authenticated,anon to authenticator with set true, inherit false;"
+          for f in supabase/migrations/20261125163601_persist06_cloud_qa_schema_only.sql supabase/migrations/20261125164740_persist06_cloud_read_roles.sql supabase/migrations/20261125170605_persist06_cloud_auth_bridge.sql supabase/migrations/20261125172327_persist06_cloud_write_core.sql supabase/migrations/20261125172341_persist06_cloud_write_gate.sql supabase/migrations/20261125175650_persist06_cloud_r7_capabilities.sql supabase/migrations/20261125192240_persist06_cloud_evidence.sql; do
+            psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$f"
+          done
+          # Exact hosted T2 engine; public master RLS is already enabled on the hosted baseline.
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_HOSTED_T2_PARITY_DISPOSABLE.sql
+          psql -X -v ON_ERROR_STOP=1 -c "alter table public.profiles enable row level security; alter table public.fleet_units enable row level security; alter table public.drivers enable row level security; alter table public.driver_fleet_assignments enable row level security;"
+          # Demote the separate setup role, not the immutable initdb superuser.
+          # Retain only managed-like SET memberships, never inherit P06 roles.
+          psql -X -v ON_ERROR_STOP=1 -q -c "grant authenticated to postgres with set true, inherit false;"
+          PGUSER=p07_ci_supervisor psql -X -v ON_ERROR_STOP=1 -q -c "alter role postgres nosuperuser createrole createdb bypassrls"
+          test "$(psql -Atqc "select not rolsuper and rolcreaterole and rolbypassrls and rolcanlogin from pg_roles where rolname=current_user")" = t
+          test "$(psql -Atqc "select current_user=session_user and current_user='postgres'")" = t
+          test "$(psql -Atqc "select rolsuper from pg_roles where oid=10 and rolname='p07_ci_supervisor'")" = t
+          echo "P07_MANAGED_ROLE_FIXTURE_PASS: separate initdb superuser and non-superuser installer"
+          # Capture ACLs, policies, columns and RLS flags of existing public/t2 tables.
+          psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-before"
+          node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed"
+          node scripts/qa/packPersist07ClosedInstall.mjs "$RUNNER_TEMP/p07-closed-repeat"
+          diff -r "$RUNNER_TEMP/p07-closed" "$RUNNER_TEMP/p07-closed-repeat"
+          # Prove atomic DDL rollback against the prior function definitions.
+          psql -Atqc "select md5(string_agg(pg_get_functiondef(p.oid),chr(10) order by p.oid)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='persist06_cloud_ops' and p.proname in ('allowed','reception_allowed','route_allowed')" > "$RUNNER_TEMP/p07-before"
+          sed '$s/^COMMIT;$/ROLLBACK;/' "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql" > "$RUNNER_TEMP/p07-rollback.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-rollback.sql"
+          test "$(psql -Atqc "select count(*) from pg_namespace where nspname like 'persist07%review'")" = 0
+          test "$(psql -Atqc "select count(*) from pg_roles where rolname='aveliza_p07_permission_executor'")" = 0
+          psql -Atqc "select md5(string_agg(pg_get_functiondef(p.oid),chr(10) order by p.oid)) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='persist06_cloud_ops' and p.proname in ('allowed','reception_allowed','route_allowed')" > "$RUNNER_TEMP/p07-after-rollback"
+          cmp "$RUNNER_TEMP/p07-before" "$RUNNER_TEMP/p07-after-rollback"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql"
+          test "$(psql -Atqc "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'p07_review_%' and has_function_privilege('authenticated',p.oid,'EXECUTE')")" = 0
+          test "$(psql -Atqc "select count(*) from t2.loads")" = 0
+          test "$(psql -Atqc "select count(*) from persist06_cloud_inventory.inventory_buckets")" = 0
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.control")" = f
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.write_control")" = f
+          test "$(psql -Atqc "select enabled from persist06_cloud_gate.evidence_control")" = f
+          # Explicitly verify an authenticated role cannot invoke closed endpoints.
+          if psql -X -v ON_ERROR_STOP=1 -c "set role authenticated; select public.p07_review_my_permissions('00000000-0000-4000-8000-000000000001'::uuid)" > "$RUNNER_TEMP/p07-denied" 2>&1; then exit 1; fi
+          grep -F 'permission denied for function p07_review_my_permissions' "$RUNNER_TEMP/p07-denied"
+          # Roll back a COMMITTED installation, not merely a transaction rehearsal.
+          psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_CLOSED_INSTALL_ROLLBACK_REVIEW.sql
+          psql -X -v ON_ERROR_STOP=1 -At -f scripts/qa/persist07ClosedCatalogFingerprint.sql > "$RUNNER_TEMP/p07-catalog-after"
+          cmp "$RUNNER_TEMP/p07-catalog-before" "$RUNNER_TEMP/p07-catalog-after"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/p07-closed/persist07-closed-install.sql"
+          cp docs/persist07/PERSIST07_CLOSED_INSTALL_ROLLBACK_REVIEW.sql "$RUNNER_TEMP/p07-closed/"
+          echo "P07_CLOSED_COMMITTED_ROLLBACK_PASS: exact baseline, no residual ACL/policy drift, reinstall closed"
+          echo "P07_CLOSED_INSTALL_PASS: clean schema, atomic rollback, eight endpoints closed, zero seed data"
+      - name: Retain closed P07 SQL and manifest (no deployment)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: persist07-closed-install-${{ github.sha }}
+          path: ${{ runner.temp }}/p07-closed/
+          if-no-files-found: error
+          retention-days: 14
+  hosted-edge-negative:
+    # Separate job: no DB service, no secrets, no authenticated remote invocation.
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check published P06 JWT gateway without credentials
+        run: bash scripts/qa/persist06-edge/remote-negative.sh

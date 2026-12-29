@@ -1,0 +1,10 @@
+begin;
+do $$begin if to_regprocedure('f2_eval_private.des_ticket_source_guard()') is not null then raise exception 'DES_TICKET_SOURCE_DEPENDENCY';end if;end$$;
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set true',current_user);end$$;
+set role f2_eval_executor;
+drop trigger f2_eval_c_des_list_closed on f2_eval_private.session_current;
+reset role;
+drop function f2_eval_private.des_list_closed_guard();
+drop function f2_eval_private.des_list_closed_valid(jsonb);
+do $$begin execute format('grant f2_eval_executor to %I with inherit false, set false',current_user);end$$;
+commit;

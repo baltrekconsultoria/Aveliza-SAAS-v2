@@ -11,5 +11,6 @@ Decisiones arquitectónicas relevantes de Aveliza, registradas a partir de evide
 | [0005](0005-rpc-rls-boundary.md) | Toda escritura de negocio pasa por RPC `SECURITY DEFINER`; RLS solo filtra lectura |
 | [0006](0006-fleet-reactivation-new-row.md) | Reactivar una asignación de flota crea una fila nueva, nunca reabre la histórica |
 | [0007](0007-direct-load-registration.md) | El Chofer registra la carga en un solo paso, no por hitos secuenciales |
+| [0008](0008-warehouse-t2-sales-order-integration.md) | Propuesta: Pedido de Venta usado por Pesadas con sync server-side desde SharePoint; Graph no se consume desde el navegador |
 
 No se crean ADRs para detalles triviales — solo para decisiones que cambian cómo se modela o se accede a los datos.

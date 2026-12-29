@@ -1,0 +1,64 @@
+name: F2 T2 controlled activation - A0/A2 source gates only
+
+on:
+  push:
+    branches:
+      - qa/f2-t2-standalone-consolidated-20261125
+      - feat/f2-t2-controlled-activation-20261124
+      - feat/f2-t2-a2-readonly-canary-20261124
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/f2-t2-int04b-dependency-gates-20261124
+
+permissions:
+  contents: read
+
+jobs:
+  preflight-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install lockfile exact
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and baseline operational contracts
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+      - name: Verify modular canary source contract
+        run: node scripts/qa/t2-a2-source-gate.mjs
+      - name: Install pinned Deno runtime
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/a2-deno" --no-audit --no-fund --no-package-lock deno@2.5.6
+          echo "$RUNNER_TEMP/a2-deno/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Typecheck Edge adapter and controlled client
+        run: |
+          deno --version
+          deno check --node-modules-dir=none supabase/functions/t2-inventory-pilot/index.ts supabase/functions/t2-inventory-pilot/handler_test.ts scripts/qa/t2-a2-preflight.ts
+      - name: Run 20 handler tests without network or environment permissions
+        run: deno test --node-modules-dir=none supabase/functions/t2-inventory-pilot/handler_test.ts
+      - name: Isolated QA build excludes pilot source
+        env:
+          QA_DISPATCH_EXPERIMENT: "0"
+        run: |
+          set -eu
+          ./node_modules/.bin/vite build --config vite.qa.config.ts
+          test -s dist-qa-standalone/index.html
+          if grep -R -l 'T2_INVENTORY_PILOT_PREFLIGHT_ENABLED' dist-qa-standalone/assets; then
+            echo "STOP: pilot gate leaked into public standalone" >&2
+            exit 1
+          fi
+      - name: No Supabase remote action
+        run: echo "A0/A2 source and mocked handler tested; no Edge deploy, no live DB writes, no Netlify deploy."

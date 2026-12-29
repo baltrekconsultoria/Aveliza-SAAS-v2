@@ -1,0 +1,21 @@
+// Offline demonstration only; never touches the linked publication directory.
+import {existsSync} from 'node:fs';
+import {mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+const cwd=process.cwd(),root=resolve(cwd,'dist/f2-live40a-v2-demo'),site=join(root,'site');
+assert.ok(!existsSync(root),'Preserve the existing demonstration artifact');
+for(const name of ['.env','.env.local','.env.production','.env.production.local'])assert.ok(!existsSync(join(cwd,name)),'Unexpected local environment file');
+const git=(...args)=>{const r=spawnSync('git',['-c',`safe.directory=${cwd.replaceAll('\\','/')}`,...args],{cwd,encoding:'utf8'});assert.equal(r.status,0,'git inspection failed');return r.stdout.trim()};
+const sha=git('rev-parse','HEAD');assert.match(sha,/^[0-9a-f]{40}$/);assert.equal(git('status','--porcelain'),'','Commit changes before building');
+await mkdir(root);
+const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('VITE_')));
+const build=spawnSync(process.execPath,[resolve('node_modules/vite/bin/vite.js'),'build','--config','vite.f2-live22-demo.config.ts','--outDir','dist/f2-live40a-v2-demo/site','--emptyOutDir','false'],{cwd,env,stdio:'inherit'});assert.equal(build.status,0,'Demo build failed');
+const assets=await readdir(join(site,'assets'),{withFileTypes:true});assert.ok(assets.length&&assets.every(x=>x.isFile()&&/^[A-Za-z0-9_-]+\.(js|css)$/.test(x.name)),'Unexpected assets');
+const files=['.htaccess','f2-live22-demo.html',...assets.map(x=>'assets/'+x.name).sort()],manifest={commit:sha,mode:'synthetic-only',siteFiles:{}};
+for(const name of files)manifest.siteFiles[name]=createHash('sha256').update(await readFile(join(site,name))).digest('hex');
+assert.deepEqual((await readdir(site)).sort(),['.htaccess','assets','f2-live22-demo.html']);
+await writeFile(join(root,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+console.log(`F2_LIVE40A_DEMO_PASS: ${sha}, ${assets.length} assets; synthetic demonstration only`);

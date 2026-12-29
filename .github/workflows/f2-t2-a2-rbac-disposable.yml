@@ -1,0 +1,47 @@
+name: F2 T2 A2 RBAC disposable PG17
+on:
+  push:
+    branches:
+      - qa/f2-t2-standalone-consolidated-20261125
+      - feat/f2-t2-a2-readonly-canary-20261124
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rbac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-only
+          POSTGRES_DB: aveliza_a2_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_a2_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: disposable-only
+      PGDATABASE: aveliza_a2_disposable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Restore A1 schema in disposable database
+        run: |
+          set -eu
+          test "$(psql -Atqc 'select current_database()')" = aveliza_a2_disposable
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261124181213_db02n_g1_forward_reconciliation.sql
+          psql -v ON_ERROR_STOP=1 -f docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql
+      - name: Verify RBAC and rollback
+        run: psql -v ON_ERROR_STOP=1 -f scripts/qa/int04A2Rbac.disposable.sql

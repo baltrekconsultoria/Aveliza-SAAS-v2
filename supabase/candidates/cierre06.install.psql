@@ -1,0 +1,7 @@
+-- Intervención única de AVZ-CIERRE-06: psql -X -v ON_ERROR_STOP=1 -f supabase/candidates/cierre06.install.psql
+-- Cada parte es una transacción; ante un error se detiene y las siguientes no se ejecutan.
+\ir 20261224170000_f2_eval_day_continuity.sql
+\ir 20261224171000_f2_eval_exit_90d.sql
+\ir 20261224172000_f2_eval_qa_0312_90d.sql
+select 'funciones sin vencimiento' control, count(*)::text valor from t2.operational_duties where revoked_at is null and valid_until is null
+union all select 'guardas de escritura', count(*)::text from pg_trigger where tgname='f2_eval_0_write_authority';

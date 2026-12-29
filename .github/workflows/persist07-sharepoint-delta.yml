@@ -1,0 +1,41 @@
+name: PERSIST-07.3B.2 SharePoint Graph Delta offline QA
+on:
+  push:
+    branches:
+      - feat/f2-t2-persistence-foundation-20261125
+  pull_request:
+    branches:
+      - qa/f2-t2-standalone-consolidated-20261125
+permissions:
+  contents: read
+jobs:
+  graph-delta-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run SharePoint Graph Delta offline contract tests
+        run: npm run qa:persist07-sharepoint-delta
+      - name: Run source-preserving Sales Order replication contract tests
+        run: npm run qa:persist07-sales-order-replication
+      - name: Check Deno-compatible shared Edge module
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.5.6
+      - name: Type-check isolated Graph Delta module
+        run: deno check --no-config supabase/functions/_shared/warehouseT2SharePointDelta.ts
+      - name: Confirm no hosted Graph or Supabase changes
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          echo "Offline-only: no Microsoft Graph credentials, no network fetches, no Supabase writes, no deployment."

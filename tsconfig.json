@@ -23,5 +23,9 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["supabase/functions"]
+  "exclude": [
+    "supabase/functions",
+    "scripts/qa/t2-a2-preflight.ts",
+    "scripts/qa/persist06-edge"
+  ]
 }

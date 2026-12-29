@@ -1,0 +1,54 @@
+name: PERSIST-07.3B.3.1 sales order replica SQL model
+on:
+  push:
+    branches:
+      - feat/f2-t2-persistence-foundation-20261125
+  pull_request:
+    branches:
+      - qa/f2-t2-standalone-consolidated-20261125
+permissions:
+  contents: read
+jobs:
+  sales-order-replica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: p07-sales-local-ephemeral
+          POSTGRES_DB: aveliza_persist07_sales_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_persist07_sales_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: p07-sales-local-ephemeral
+      PGDATABASE: aveliza_persist07_sales_disposable
+      PGOPTIONS: "-c statement_timeout=30000"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Verify disposable-only target
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = aveliza_persist07_sales_disposable
+          if printenv SUPABASE_DB_URL >/dev/null 2>&1; then exit 1; fi
+          if printenv DATABASE_URL >/dev/null 2>&1; then exit 1; fi
+          test "$(psql -X -Atqc 'select current_database()')" = aveliza_persist07_sales_disposable
+      - name: Install private replica model in disposable PostgreSQL
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/persist07/PERSIST07_SALES_ORDER_REPLICA_DISPOSABLE.sql
+      - name: Exercise ingestion, cursor atomicity, versions, overrides and authenticated read RLS
+        run: node scripts/qa/persist07SalesOrderReplica.qa.mjs
+      - name: Confirm no hosted services or deploy steps were configured
+        run: 'echo "Disposable PostgreSQL only: no Microsoft Graph credentials, no hosted Supabase URL, no migration and no deployment."'

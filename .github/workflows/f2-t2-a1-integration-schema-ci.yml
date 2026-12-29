@@ -1,0 +1,147 @@
+name: Aveliza T2 A1 integrated schema only - PostgreSQL 17
+
+on:
+  push:
+    branches:
+      - qa/f2-t2-a1-integrated-20261124
+  pull_request:
+    branches:
+      - feat/f2-t2-int04b-dependency-gates-20261124
+
+permissions:
+  contents: write
+
+jobs:
+  a1-schema-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: a1-postgres-disposable-only
+          POSTGRES_DB: aveliza_a1_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aveliza_a1_disposable"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGDATABASE: aveliza_a1_disposable
+      PGUSER: postgres
+      PGPASSWORD: a1-postgres-disposable-only
+    steps:
+      - name: Checkout integrated QA branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: true
+          ref: qa/f2-t2-a1-integrated-20261124
+      - name: Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Confirm integration target, remote isolation and canonical files
+        run: |
+          set -eu
+          test "$PGHOST" = "127.0.0.1"
+          test "$PGDATABASE" = "aveliza_a1_disposable"
+          test -z "$(printenv SUPABASE_DB_URL || true)"
+          test -z "$(printenv DATABASE_URL || true)"
+          test "$(psql -Atqc 'select current_database()')" = "aveliza_a1_disposable"
+          test -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          test -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+          test -f supabase/migrations/20261124181213_db02n_g1_forward_reconciliation.sql
+          test -f docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql
+          test -f docs/f2/F2_T2_INT04_A1_TI_VENTANA_RIESGO_20261124.md
+      - name: Inspect exact lockfile, TypeScript, QA and patch security
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2DomainContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/t2InventoryContract.qa.ts
+          ./node_modules/.bin/tsx src/features/warehouseT2/operational/int04bSourceBindingGate.qa.ts
+          npm run qa:warehouse-t2-shared-availability-ledger
+          npm run qa:warehouse-t2-dispatch-experiment
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const l=JSON.parse(readFileSync('package-lock.json','utf8'));
+          for(const [name,expected] of [['express','4.22.3'],['proxy-addr','2.0.8'],
+            ['body-parser','1.20.9'],['react-router-dom','7.18.6'],['vite','6.4.6']]){
+            if(l.packages?.['node_modules/'+name]?.version!==expected)
+              throw Error('A1_DEPENDENCY_STOP '+name);
+          }
+          NODE
+      - name: Validate only ADDITIVE private schema SQL
+        run: |
+          set -eu
+          grep -q 'INT04_A1_STOP_G1_HASH_DRIFT' docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql
+          test "$(grep -Ec '^CREATE TABLE t2.inventory_' docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql)" = 9
+          test "$(grep -Ec '^REVOKE ALL ON TABLE t2.inventory_' docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql)" = 9
+          ! grep -Eiq 'REVOKE ALL ON ALL TABLES|DROP TABLE|TRUNCATE|ALTER TABLE public\.|CREATE FUNCTION|INSERT INTO|DELETE FROM' docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql
+      - name: Generate CLI-named migration if and only if absent
+        id: make_migration
+        run: |
+          set -euo pipefail
+          migration="$(find supabase/migrations -maxdepth 1 -name '*_t2_int04_a1_schema_only.sql' -print -quit)"
+          if test -z "$migration"; then
+            echo "A1_MIGRATION_PREPARE_WITH_CLI"
+            ./node_modules/.bin/supabase --version
+            ./node_modules/.bin/supabase migration new --help
+            ./node_modules/.bin/supabase migration new t2_int04_a1_schema_only
+            migration="$(find supabase/migrations -maxdepth 1 -name '*_t2_int04_a1_schema_only.sql' -print -quit)"
+            test -n "$migration"
+            cp docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql "$migration"
+            echo "MIGRATION_CREATED=yes" >> "$GITHUB_ENV"
+          else
+            echo "MIGRATION_CREATED=no" >> "$GITHUB_ENV"
+          fi
+          test -n "$migration"
+          cmp docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql "$migration"
+          echo "A1_MIGRATION=$migration" >> "$GITHUB_ENV"
+          echo "A1_SQL_CLI_GENERATED=$migration"
+      - name: Build complete DB02 history in disposable PG17
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f scripts/qa/int04Bootstrap.disposable.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234559_t2_private_permissions_foundation_db02m.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261120234927_t2_p06_private_commands_inheritance_revocation_db02n.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261124181213_db02n_g1_forward_reconciliation.sql
+          test "$(psql -Atqc "select count(*) from information_schema.tables where table_schema='t2' and table_type='BASE TABLE'")" = 6
+      - name: Apply A1 exact SQL, verify 9 empty RLS tables and original 6 intact
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f "$A1_MIGRATION"
+          test "$(psql -Atqc "select count(*) from information_schema.tables where table_schema='t2' and table_type='BASE TABLE'")" = 15
+          test "$(psql -Atqc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='t2' and c.relkind='r' and c.relname like 'inventory_%' and c.relrowsecurity and c.relforcerowsecurity")" = 9
+          test "$(psql -Atqc "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='t2' and p.proname='private_inventory_command'")" = 0
+          test "$(psql -Atqc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='t2' and c.relkind='r' and c.relname like 'inventory_%' and (has_table_privilege('anon',c.oid,'SELECT') or has_table_privilege('authenticated',c.oid,'SELECT') or has_table_privilege('service_role',c.oid,'SELECT'))")" = 0
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const s=readFileSync('docs/int04/INT04_A1_SCHEMA_ONLY_REVIEW.sql','utf8');
+          const matches=[...s.matchAll(/CREATE TABLE t2\.(inventory_[a-z_]+)/g)].map(x=>x[1]);
+          if(matches.length!==9 || new Set(matches).size!==9)throw Error('A1_SCOPE_COUNT');
+          console.log('A1_SCHEMA_ONLY_PG17_PASS',matches.join(','));
+          NODE
+          for table in inventory_buckets inventory_demands inventory_arrivals inventory_receipts inventory_reservations inventory_reservation_lines inventory_returns inventory_operation_receipts inventory_audit_events; do
+            test "$(psql -Atqc "select count(*) from t2.$table")" = 0
+          done
+          echo "A1_INTEGRATED_SCHEMA_PG_PASS"
+      - name: Commit CLI-generated migration to integrated QA only after PASS
+        if: env.MIGRATION_CREATED == 'yes' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$A1_MIGRATION"
+          git commit -m "chore(t2-a1): CLI-generated schema-only migration verified"
+          git push origin HEAD:refs/heads/qa/f2-t2-a1-integrated-20261124
+          echo "A1_CLI_MIGRATION_COMMITTED"
+      - name: No hosted database actions in CI
+        run: echo "Only ephemeral PostgreSQL; no Supabase remote SQL/DDL, Edge deploy or Netlify deploy."

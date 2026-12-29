@@ -1,33 +1,28 @@
 # Roadmap de Aveliza
 
-**Actualización F2, 07/12/2026:** aplicar el [roadmap consolidado GOV-SIMPLIFY-04](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/ROADMAP.md). Vercel sustituye a Netlify como destino F2 actual; Netlify queda en pausa. El contenido siguiente conserva el planning histórico de esta rama; contrastar pendientes con el [estado F2](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/bce764157aa2c7373e4159a0162028177d3d20d5/docs/PROJECT_STATUS.md) y [matriz de vigencia](GOV_RESTRICTIONS_REVIEW_20261207.md).
+**Gobernanza vigente desde el 07/12/2026:** [adopción GOV-SIMPLIFY-05](GOV_ADOPTION_20261207.md).
 
-**Corte de evidencia. 24/11/2026.** La secuencia sigue dependencias verificables. Consulta [estado](PROJECT_STATUS.md) para el avance por entorno, [decisiones](FUNCTIONAL_DECISIONS.md) para las reglas abiertas y [continuidad](HANDOFF.md) para el siguiente paso de cada frente.
+**Corte: 07/12/2026 — GOV-SIMPLIFY-04.** Priorizar integración funcional y persistencia. [Estado actual](PROJECT_STATUS.md) contiene evidencia; [handoff](HANDOFF.md) continuidad; [matriz](GOV_RESTRICTIONS_REVIEW_20261207.md) vigencia de bloqueos. [Roadmap anterior](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/blob/19b3022835cf119e4a0ac691c496f11d37e20461/docs/ROADMAP.md).
 
-## Fase 1 · Base operativa de Compras y T1
+## Fase 1 — Compras y T1
 
-| Hito | Estado al corte | Dependencia y criterio de cierre |
+Preservar operación y compatibilidad T1. Conciliar kilometraje/PostHog/release en el corte correspondiente; no mezclar compras T1 con ventas o reparto T2. Renovación selectiva de las siete concesiones de evaluación, no reactivar permisos masivamente.
+
+## Fase 2 — Integración y salida operativa T2
+
+Vercel es destino F2 por decisión Data 07/12; Netlify en pausa. Mantener comprobaciones equivalentes de Vercel; no alterar otros alojamientos por inferencia.
+
+| Prioridad | Actividad | Criterio de avance |
 | --- | --- | --- |
-| Modularización de la aplicación | Completada según [AI_CONTEXT](../AI_CONTEXT.md), con build y TypeScript conformes en el corte histórico. | Hito técnico histórico cerrado en su propio alcance. |
-| Línea operativa Compras → T1 → Chofer | Entrega base identificada por [`release/aveliza-2026-09-24`](https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/tree/28bb927). Evolución de T1 integrada después en `development`. | **Equipo:** conciliar versión, migraciones y QA en el entorno que corresponde. **Funcional:** confirmar cobertura pendiente de Chofer y cierre general de la fase. |
-| Discrepancias históricas | Los pendientes de Rutas y datos maestros quedaron registrados en el corte de septiembre. | **Equipo:** verificar el estado de correcciones y migraciones. **Funcional:** resolver la política de reasignación de recursos durante la ruta. |
+| 1 | Conciliar código/backend | Recuperar siete migraciones instaladas ausentes de candidata, comparar originales y cadena reproducible; no reinstalar. |
+| 2 | Acceso a compras, ventas, stock | Permisos T1 acotados, alcance de ventas y selectividad, stock global/frescura y físico diferenciados. |
+| 3 | Integración persistente | Inventario de contratos P06/P07, matriz UI-RPC-tablas y pruebas aisladas de asignación, recepción, pesadas, despacho, reparto y correcciones. Avanzar en paralelo donde no dependa de 1/2. |
+| 4 | Réplica de ventas | SharePoint fuente oficial; réplica instalada, worker OFF. Acreditar identidad, grant, semántica, cobertura, retención, frescura y recuperación antes de activación. SP-12 específico de su piloto. |
+| 5 | Evaluación Vercel | Artefacto exacto, CI, destino y alcance, Auth/privacidad y smoke autorizado. Diferenciar evaluación de escritura real. |
+| 6 | Aceptación y salida | Fuentes reales, stock, identidad, permisos, transacciones, idempotencia, recarga, concurrencia, revocación, regresión T1, recuperación y decisión funcional. Aceptación integral y salida general para usuarios autorizados, no pilotos productivos repetitivos. |
 
-## Fase 2 · Almacén T2, pesadas y despacho
+R2, hardware y otras integraciones solo bloquean operaciones que los requieren; no simular evidencia real. Reutilizar backend existente; no modificar controles, permisos, datos o migraciones productivos fuera de autorización aplicable. Conservar Supabase compartido y separación de entornos; no crear staging cloud adicional por inferencia.
 
-| Frente | Estado al corte | Dependencia y criterio de cierre |
-| --- | --- | --- |
-| Almacén T2 · Compras y recepción | Lectura de contexto T1, recepción y correcciones de QA en ramas y paquetes. Hay escenarios preparados para acreditar entrada y disponibilidad. | **Funcional:** validar fuente autorizada, catálogo de envases y tara, reglas de corrección y consistencia entre recepción acreditada, saldo y balance. **Equipo:** acreditar que el caso pasa con el contrato de persistencia aprobado. |
-| Almacén T2 · HMI, stock y despacho | B3-A/B3-B en checkpoint local con MOCK. El guion cubre asignación completa y parcial, competencia por saldo, salida, sobrecarga y devolución. | **Funcional:** aceptar escenarios, datos maestros y reglas pendientes de [despacho](FUNCTIONAL_DECISIONS.md#pendientes-de-confirmación). **Equipo:** integrar el modelo transaccional aprobado y conservar trazabilidad al sustituir fixtures por fuentes autorizadas. |
-| SharePoint · Venta y fuentes | ADR 0008 en propuesta en rama dedicada. Piloto QA acotado por SP-06 y diagnóstico de SP-11. [Checkpoint de SharePoint](handoff/F2_SHAREPOINT.md). | La prueba delegada A/B/D solo informa el diagnóstico. **TI/M365 y Data:** acreditar runtime, identidad y grant efectivo de dos listas QA. Para SP-12, completar las precondiciones y obtener GO explícito. **Funcional/Data:** validar el contrato y la fuente comercial antes de una integración operativa. |
-| Permisos y RLS · DB-02 | Diseño P06 ratificado por TI. Evidencia histórica en QA privada de Supabase compartido. PR #30 en borrador, corrección de 400 de DB-02-N pendiente de validación en vivo. | **TI:** aprobar el entorno y la intervención que correspondan. Completar verificación de JWT, revocación, aislamiento y concurrencia real con auditoría y conciliación. **Funcional:** validar P01/P02 en los casos operativos. Criterios en [QA](qa/README.md). |
-| Balanzas · HW01–HW05 | Lectura local y captura supervisada documentadas en ramas de QA. HW05B probado con simuladores. | **TI y operador:** conciliar qué versión está instalada, validar equipo de laboratorio Windows, exclusividad, estabilidad, recuperación y reversión. Definir GO de piloto antes de sustituir HW03 o capturar una pesada real. |
-| Validación funcional integral | [Guion saneado de criterios](qa/README.md) y paquetes locales. Hay confirmaciones parciales de reglas. | **Funcional:** ejecutar escenarios, documentar resultado por caso y aprobar alcance. **Equipo:** resolver regresiones y repetir escenarios afectados por cambios de permisos, fuentes o hardware. |
-| Release y despliegues | La integración de PostHog y su runbook están en `development`. Existen paquetes QA de F2 y antecedentes de QA privada con perímetros distintos. | **Equipo/TI:** verificar qué se publicó en cada entorno. Para una nueva release, fijar SHA, artefacto, preflight, respaldo privado y reversión. Obtener autorización específica y registrar comprobación posterior conforme al [runbook](DEPLOYMENT.md). |
+## Gobernanza
 
-### Orden por dependencias
-
-1. Preparar y aceptar los escenarios sintéticos de Almacén/HMI/despacho. En paralelo, cerrar la evidencia que falta en SharePoint, DB-02 y balanzas.
-2. Para cualquier prueba conectada, confirmar entorno y alcance por componente. Aplicar los gates de SharePoint, permisos transaccionales o hardware según la intervención aprobada.
-3. Integrar el candidato de release tras la validación técnica y funcional correspondiente. Publicar por entorno con autorización y comprobación posterior.
-
-**Equipo:** confirmar secuencia final y responsables por frente. Los cortes históricos documentan evidencia, y los cambios de calendario requieren una decisión del equipo.
+GOV-SIMPLIFY-01/02/03: autonomía, reglas proporcionales, vigencia; GOV-SIMPLIFY-04: estado consolidado. GOV-SIMPLIFY-05: comunicación y propagación restante a ramas activas. Aplicar [AGENTS.md](../AGENTS.md).

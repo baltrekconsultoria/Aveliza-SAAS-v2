@@ -2,7 +2,9 @@ export type AppRole =
   | "administrator"
   | "buyer"
   | "t1_programmer"
-  | "driver";
+  | "driver"
+  | "qa_viewer"
+  | "net09_viewer";
 
 export type AuthStatus =
   | "anonymous"
@@ -32,6 +34,8 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   buyer: "Usuario Comprador",
   t1_programmer: "Programador T1",
   driver: "Chofer",
+  qa_viewer: "QA Fase 2 (solo lectura)",
+  net09_viewer: "Consulta T1 (solo lectura)",
 };
 
 export function getRoleLabel(role?: AppRole | null): string {

@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import {prepareDispatchAssignment,type DispatchBindingSnapshot,type DispatchAssignmentIntent} from "./t2DispatchBinding";
+const u=(n:number)=>"20000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const s:DispatchBindingSnapshot={scope:"SYNTHETIC_QA",load:{id:u(1),fleetUnitId:u(2),version:4,state:"PLANNING",capacityRevision:"cap-v3"},
+ inventory:{buckets:[{id:u(3),zone:"STOCK",product_ref:"QA",unit:"UND",physical_qty:100,reserved_qty:20,version:2},{id:u(4),zone:"STOCK",product_ref:"QA",unit:"UND",physical_qty:30,reserved_qty:0,version:1}],demands:[{id:u(5),product_ref:"QA",unit:"UND",pending_qty:90,version:7}],reservations:[]},
+ demandSources:[{demandId:u(5),externalOrderId:"QA-order",externalLineId:"QA-line",sourceRevision:"order-v1",scope:"SYNTHETIC_QA"}],
+ bucketSources:[{bucketId:u(3),lotId:u(6),sourceRevision:"lot-v2",scope:"SYNTHETIC_QA"},{bucketId:u(4),lotId:u(7),sourceRevision:"lot-v1",scope:"SYNTHETIC_QA"}],activeBindings:[]};
+const line={externalOrderId:"QA-order",externalLineId:"QA-line",sourceRevision:"order-v1",demandId:u(5),bucketId:u(3),lotId:u(6),lotRevision:"lot-v2",quantity:60};
+const i:DispatchAssignmentIntent={assignmentId:u(8),reservationId:u(9),loadId:u(1),fleetUnitId:u(2),expectedLoadVersion:4,capacityRevision:"cap-v3",lines:[line,{...line,bucketId:u(4),lotId:u(7),lotRevision:"lot-v1",quantity:20}]};
+const before=structuredClone(s),original=structuredClone(i);
+const p=prepareDispatchAssignment(s,i,u(10));
+assert.equal(p.status,"PENDING_SERVER_ATTESTATION");
+assert.equal(p.operation,"PROPOSE_ASSIGN_AND_RESERVE");
+assert.equal(p.payload.lines.length,2);
+assert.equal(p.payload.lines[0].expected_demand_version,7);
+assert.equal(p.payload.lines[1].expected_bucket_version,1);
+assert.equal(p.payload.lines[1].lot_id,u(7));
+assert.equal(p.payload.load_id,u(1));assert.equal(p.payload.expected_load_version,4);
+assert.deepEqual(prepareDispatchAssignment(s,i,u(10)),p);
+assert.deepEqual(s,before);assert.deepEqual(i,original);
+const reject=(snapshot:DispatchBindingSnapshot,intent:DispatchAssignmentIntent,code:RegExp)=>assert.throws(()=>prepareDispatchAssignment(snapshot,intent,u(10)),code);
+reject(s,{...i,loadId:u(99)},/LOAD_CHANGED/);
+reject(s,{...i,fleetUnitId:u(99)},/LOAD_CHANGED/);
+reject(s,{...i,expectedLoadVersion:3},/LOAD_CHANGED/);
+reject({...s,load:{...s.load,state:"LOCKED"}},i,/LOAD_CHANGED/);
+reject(s,{...i,capacityRevision:"stale"},/CAPACITY_REVISION/);
+reject({...s,load:{...s.load,capacityRevision:null}},i,/CAPACITY_REVISION/);
+reject({...s,activeBindings:[{assignmentId:u(99),reservationId:i.reservationId}]},i,/ALREADY_BOUND/);
+reject({...s,demandSources:[...s.demandSources,...s.demandSources]},i,/AMBIGUOUS/);
+reject(s,{...i,lines:[{...line,externalLineId:"wrong"}]},/SOURCE_CHANGED/);
+reject(s,{...i,lines:[{...line,sourceRevision:"stale"}]},/SOURCE_CHANGED/);
+reject(s,{...i,lines:[{...line,lotId:u(99)}]},/SOURCE_CHANGED/);
+reject(s,{...i,lines:[{...line,lotRevision:"stale"}]},/SOURCE_CHANGED/);
+reject(s,{...i,lines:[line,line]},/DUPLICATE_LINE/);
+reject(s,{...i,lines:[{...line,quantity:81}]},/INSUFFICIENT/);
+reject(s,{...i,lines:[{...line,quantity:80},{...i.lines[1],quantity:20}]},/INSUFFICIENT/);
+reject({...s,inventory:{...s.inventory,buckets:s.inventory.buckets.map(b=>({...b,zone:"TEMPORAL"}))}},i,/INVALID_LINE/);
+reject({...s,inventory:{...s.inventory,demands:s.inventory.demands.map(d=>({...d,unit:"JABAS"}))}},i,/INVALID_LINE/);
+assert.throws(()=>prepareDispatchAssignment(s,i,"not-uuid"),/INVALID_SCOPE_OR_ID/);
+console.log("PERSIST02_PASS: explicit load/source binding, multi-lot proposal, revision and scope guards, no local mutation or commit");

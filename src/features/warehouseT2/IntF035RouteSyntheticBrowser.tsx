@@ -1,0 +1,12 @@
+import {useState} from 'react';
+import type {PurchaseRow} from './intF035PurchaseTypes';
+import {QA_ROUTE_DATE,listSyntheticRoutes} from './intF035RouteSynthetic';
+import {IntF035PurchasesTable} from './IntF035PurchasesTable';
+export function IntF035RouteSyntheticBrowser({rows,onSelect}:{rows:readonly PurchaseRow[];onSelect:(rows:readonly PurchaseRow[])=>void}) {
+ const [date,setDate]=useState(''),[searched,setSearched]=useState(false),[page,setPage]=useState(0);
+ const result=listSyntheticRoutes(date,page);
+ const clear=()=>onSelect([]);
+ return <section aria-label="Rutas sintéticas QA" className="space-y-3 rounded-xl border border-zinc-300 bg-white p-4 text-zinc-900"><h2 className="text-lg font-bold">Rutas de abastecimiento — simulación QA</h2><p className="text-sm">Datos inventados. Fecha de ejemplo: 15/01/2030. Seleccione una ruta; la programación no es inventario recibido ni se vincula a pesadas.</p><div className="flex flex-wrap items-end gap-2"><label className="text-sm">Fecha de ruta <input aria-label="Fecha de ruta QA" type="date" value={date} onChange={e=>{setDate(e.target.value);setSearched(false);setPage(0);clear();}} className="rounded border border-zinc-500 p-2"/></label><button type="button" disabled={!date} onClick={()=>{setPage(0);setSearched(true);clear();}} className="rounded border border-cyan-800 px-3 py-2 font-semibold disabled:opacity-50">Consultar rutas</button></div>
+ {searched && <><p className="text-sm">Página {page+1} · máximo 2 rutas sintéticas por página.</p><ul className="space-y-2">{result.items.map(r=><li key={r.id}><button type="button" aria-pressed={rows.some(x=>x.route===r.code)} onClick={()=>onSelect(r.rows)} className="rounded border border-cyan-700 px-3 py-2 text-left text-cyan-900 underline">{r.code} · {r.order} · {r.plate}</button></li>)}</ul>{!result.items.length&&<p>No hay rutas sintéticas para esta fecha.</p>}<div className="flex gap-2"><button type="button" disabled={page===0} onClick={()=>{setPage(page-1);clear();}} className="rounded border border-zinc-500 px-3 py-1 disabled:opacity-50">Anterior</button><button type="button" disabled={!result.hasMore} onClick={()=>{setPage(page+1);clear();}} className="rounded border border-zinc-500 px-3 py-1 disabled:opacity-50">Siguiente</button></div></>}
+ {rows.length>0&&<IntF035PurchasesTable rows={rows} mode="synthetic" routeSelection/>}<p className="sr-only">Fecha de ejemplo {QA_ROUTE_DATE}</p></section>;
+}

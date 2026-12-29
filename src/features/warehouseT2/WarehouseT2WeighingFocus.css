@@ -1,0 +1,286 @@
+
+/* The mounted HMI owns focus mode. Leaving the HMI removes the shell selector. */
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) {
+  display: flex;
+  flex-direction: column;
+  block-size: 100dvh;
+  min-block-size: 0;
+  background: #f4f7f8;
+}
+
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > :is(.hmi-standalone-banner, nav[aria-label="Módulos QA"]),
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section > :is(header, nav[aria-label="Vistas de Warehouse T2"]),
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section > :is(header, nav[aria-label="Vistas de Warehouse T2"]) {
+  display: none;
+}
+
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section,
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main {
+  padding: .375rem;
+}
+
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > section,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > .qa-warehouse-module > section {
+  gap: 0;
+  animation: none;
+}
+
+.warehouse-weighing-hmi[data-weighing-focus="active"] {
+  flex: 1;
+  block-size: auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  scrollbar-gutter: auto;
+  background: #e8edf1;
+  padding: .375rem;
+}
+
+.hmi-ticket-notices:empty {
+  display: none;
+}
+
+/* Connected shell: preserve the original HMI focus selector through its
+   authenticated wrappers. The session data remains mounted while focused. */
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) {
+  overflow: hidden;
+  max-block-size: 100dvh;
+}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > header,
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) > main > :is(header, nav[aria-label="Vistas de Fase 2"]),
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) [data-f2-session-banner],
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) > [data-f2-weighing-context] {
+  display: none;
+}
+.warehouse-t2-qa:has(#warehouse-t2-weighing-view [data-weighing-focus="active"]) :is(.f2-live-content, .f2-live-sales-shell, .f2-live-sales-workspace) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+#warehouse-t2-weighing-view:has([data-weighing-focus="active"]) {
+  margin: 0;
+  overflow: hidden;
+}
+
+[data-weighing-focus="active"] .hmi-focus-top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #e8edf1;
+}
+
+[data-weighing-focus="active"] .hmi-mode-bar h2 {
+  color: #102a36;
+  font-size: 1rem;
+}
+
+@media (min-width: 1280px) and (min-height: 730px) {
+  .warehouse-weighing-hmi[data-weighing-focus="active"] {
+    overflow: visible;
+  }
+
+  [data-weighing-focus="active"] .hmi-workstation {
+    block-size: 100%;
+    min-block-size: 0;
+    gap: .375rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-focus-top {
+    position: static;
+  }
+
+  [data-weighing-focus="active"] .hmi-workbench {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    max-block-size: calc(100dvh - 296px);
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, .93fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto);
+    align-items: start;
+    gap: .375rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-equipment {
+    display: contents;
+  }
+
+  [data-weighing-focus="active"] :is(.hmi-scales, .hmi-tools, .hmi-context) {
+    min-block-size: 0;
+    max-block-size: 100%;
+    margin-block: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-weighing-focus="active"] .hmi-context ol button {
+    padding-block: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-context > section {
+    padding: .5rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-scale-cards article > p:first-of-type {
+    margin-block-start: .25rem;
+    padding-block: .375rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-scale-cards article > button {
+    margin-block-start: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-data-panel output {
+    min-block-size: 1.875rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-data-panel > dl {
+    margin-block-start: .375rem;
+    padding-block-start: .375rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-data-edit:has(.hmi-number-pad) {
+    grid-template-columns: minmax(0, 1fr) minmax(17.75rem, 46%);
+  }
+
+  [data-weighing-focus="active"] .hmi-data-edit:has(.hmi-number-pad) [aria-label="Editar datos numéricos QA"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-data-edit:has(.hmi-number-pad) [aria-label="Editar datos numéricos QA"] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .125rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-number-pad > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .375rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-number-pad > header output {
+    min-inline-size: 4.25rem;
+    margin-block-start: 0;
+  }
+
+  [data-weighing-focus="active"] .hmi-number-pad-keys {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  [data-weighing-focus="active"] .hmi-number-pad-actions {
+    grid-column: 1 / -1;
+  }
+
+  [data-weighing-focus="active"] .hmi-crates > div:last-child {
+    flex-direction: column;
+    gap: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-crates > div:last-child > button {
+    align-self: start;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-notices > :is(p, div) {
+    padding-block: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-unassigned-captures {
+    max-block-size: 4rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-band {
+    flex: 1 0 12rem;
+    min-block-size: 0;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-positions {
+    flex: 1;
+    min-block-size: 0;
+    padding: .125rem;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-grid {
+    block-size: 100%;
+    min-inline-size: 0;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-positions > p,
+  [data-weighing-focus="active"] .hmi-ticket-card > footer {
+    display: none;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-card {
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-card > header > p:first-child {
+    font-size: .75rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-body {
+    min-block-size: 0;
+    gap: .25rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-connected-tickets .hmi-ticket-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-body > .font-mono {
+    color: #153b4c;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-body > button {
+    flex: none;
+    font-size: .75rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .125rem .375rem;
+    margin-block: 0;
+    font-size: .625rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-totals > div {
+    margin-block: 0;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-entries table {
+    font-size: .625rem;
+  }
+
+  [data-weighing-focus="active"] .hmi-ticket-entries {
+    flex: 1;
+    min-block-size: 0;
+    margin-block-start: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}

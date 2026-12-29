@@ -3,6 +3,8 @@ import App from "../../App";
 import { useAuth } from "../auth";
 import { ActiveUserRoute, AuthenticatedRoute, ProvisionedUserRoute, PublicOnlyRoute, RoleGuard } from "./guards";
 import { defaultRouteForRole, moduleIdFromPath } from "./moduleRoutes";
+import { isQaMode } from "./moduleRoutes";
+import { WarehouseT2QaPage } from "../warehouseT2";
 import { UserManagementPage } from "../users/UserManagementPage";
 import {
   AccountInactivePage,
@@ -36,7 +38,7 @@ export function AppRouter() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
       <Route path="/reset-password" element={<PasswordResetRoute />} />
-      <Route path="/accept-invite" element={<AcceptInvitePage />} />
+      {!isQaMode && <Route path="/accept-invite" element={<AcceptInvitePage />} />}
 
       <Route element={<AuthenticatedRoute />}>
         <Route path="/inactive" element={<AccountInactivePage />} />
@@ -44,6 +46,9 @@ export function AppRouter() {
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route element={<ActiveUserRoute />}>
           <Route element={<ProvisionedUserRoute />}>
+            {isQaMode && import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true" && (
+              <Route path="/almacen-t2-preview" element={<RoleGuard moduleId="almacen-t2-preview"><WarehouseT2QaPage /></RoleGuard>} />
+            )}
             <Route path="/users" element={<RoleGuard moduleId="users"><UserManagementPage /></RoleGuard>} />
             <Route path="/" element={<DefaultModuleRoute />} />
             <Route path="*" element={<ModuleRoute />} />

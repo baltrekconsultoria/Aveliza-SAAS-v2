@@ -1,0 +1,108 @@
+name: NET09 F3C versioned chain on disposable PG17
+on:
+  workflow_dispatch:
+  push:
+    branches: [review/net09-ro-f3b-pg17]
+    paths:
+      - '.github/workflows/net09-f3c-cadena-pg17.yml'
+      - 'docs/f2/net09-ro/f3c_*.sql'
+      - 'docs/f2/net09-ro/f3c2_*.sql'
+      - 'docs/f2/net09-ro/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql'
+      - 'docs/f2/net09-ro/desactivacion_candidata.sql'
+      - 'docs/f2/net09-ro/recuperacion_candidata.sql'
+      - 'docs/f2/net09-ro/backend_candidate.sql'
+      - 'scripts/qa/db02nG4RealCascade.local.sql'
+      - 'scripts/qa/net09F3cInventoryHandler.qa.ts'
+      - 'scripts/qa/net09SanitizeHistory.mjs'
+permissions:
+  contents: read
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [base-net09, base-sales-net09, base-net09-sales]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: qa_ephemeral
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U qa_ephemeral -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf
+          path: _f3c_sales
+          persist-credentials: false
+      - name: Rebuild versioned migrations and exercise security gate
+        env:
+          CONTAINER_ID: ${{ job.services.postgres.id }}
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_DB_URL:-}${DATABASE_URL:-}"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C _f3c_sales rev-parse HEAD)" = 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l | tr -d ' ')" = 87
+          cmp docs/f2/net09-ro/backend_candidate.sql docs/f2/net09-ro/migracion_revision/20261127223826_net09_scoped_read_candidate.sql
+          docker cp supabase/migrations "$CONTAINER_ID:/tmp/migrations"
+          node scripts/qa/net09SanitizeHistory.mjs /tmp/net09-sanitized-migrations
+          for f in /tmp/net09-sanitized-migrations/*.sql; do docker cp "$f" "$CONTAINER_ID:/tmp/migrations/$(basename "$f")"; done
+          docker cp docs/f2/net09-ro "$CONTAINER_ID:/tmp/net09"
+          docker cp scripts/qa/db02nG4RealCascade.local.sql "$CONTAINER_ID:/tmp/g4_data.sql"
+          docker cp _f3c_sales/supabase/migrations/20261126205235_persist07_sales_order_replica.sql "$CONTAINER_ID:/tmp/sales.sql"
+          dbname=postgres
+          pg() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U qa_ephemeral -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
+          }
+          app() {
+            docker exec -e PGPASSWORD=synthetic-ci-only -e PGOPTIONS='-c net09.local_test=yes' "$CONTAINER_ID" \
+              psql -h 127.0.0.1 -U postgres -d "$dbname" -X -v ON_ERROR_STOP=1 "$@"
+          }
+          test "$(pg -Atqc "select inet_server_addr() = '127.0.0.1'::inet")" = t
+          test "$(pg -Atqc 'show server_version_num' | cut -c1-2)" = 17
+          echo "Candidate $GITHUB_SHA, order $ORDER, replica 3cd125b64b8a1716e48baf9fd8fcdc94bfade6cf"
+          pg -c 'select version()' -f /tmp/net09/f3c_arranque_pg17.sql
+          for f in supabase/migrations/*.sql; do
+            echo "Applying $(basename "$f")"
+            # Data usa SET LOCAL ROLE en varias migraciones: cada archivo debe
+            # ejecutarse en una transacción, como en el migrador.
+            app --single-transaction -f "/tmp/migrations/$(basename "$f")"
+            version="$(basename "$f" | cut -c1-14)"
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('$version')"
+          done
+          echo 'F3C_87_VERSIONED_MIGRATIONS_APPLIED'
+          if [ "$ORDER" = base-sales-net09 ]; then
+            app --single-transaction -f /tmp/sales.sql
+            app -c "insert into supabase_migrations.schema_migrations(version) values ('20261126205235')"
+          fi
+          app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql
+          if app -f /tmp/net09/migracion_revision/20261128011605_net09_ro_integrated_candidate.sql >/tmp/net09-reinstall.log 2>&1; then echo 'Reinstallation should fail' >&2; exit 1; fi
+          grep -q NET09_ALREADY_EXISTS /tmp/net09-reinstall.log
+          app -f /tmp/net09/desactivacion_candidata.sql
+          app -f /tmp/net09/recuperacion_candidata.sql
+          # El guard histórico exige postgres; la candidata NET09 exige otro nombre.
+          docker exec -e PGPASSWORD=synthetic-ci-only "$CONTAINER_ID" psql -h 127.0.0.1 -U qa_ephemeral -d template1 -X -v ON_ERROR_STOP=1 -c 'ALTER DATABASE postgres RENAME TO net09_ro_disposable'
+          dbname=net09_ro_disposable
+          if [ "$ORDER" = base-net09-sales ]; then app --single-transaction -f /tmp/sales.sql; fi
+          echo 'F3C_INSTALL_ORDER_APPLIED'
+          pg -f /tmp/net09/f3c_cadena_completa.sql
+          pg -f /tmp/net09/f3c2_rutas_positivas.sql
+          pg -f /tmp/net09/f3c2_training_verifier.sql
+          pg -f /tmp/net09/f3c2_p06_firmas.sql
+          docker exec "$CONTAINER_ID" sh -c "cat /tmp/net09/f3c_g4_preparacion.sql > /tmp/g4_integral.sql; sed -n '/^INSERT INTO t2.operational_duties/,$ p' /tmp/g4_data.sql >> /tmp/g4_integral.sql"
+          pg -f /tmp/g4_integral.sql 2>&1 | tee /tmp/f3c-g4.log
+          grep -q 'DB02N_G4_ACTUAL_POSTGRESQL_FUNCTIONS_PASS' /tmp/f3c-g4.log
+          test "$(pg -Atqc 'select count(*) from t2.loads')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.action_grants')" = 0
+          test "$(pg -Atqc 'select count(*) from t2.permission_audit_events')" = 0

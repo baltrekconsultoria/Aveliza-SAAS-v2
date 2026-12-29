@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {parseStockReportPage} from '../../src/f2Live/StockReportView.tsx';
+const row={id:'v1:1',fecha:'2026-12-01',modulo:null,sucursal:'Prueba',tipo_pedido:false,tipo_producto:'Ejemplo',total_jabas:0,total_unidades:'12'};
+const page={code:'report_read',source:'sharepoint_excel',updated_at:null,retrieved_at:'2026-12-01T00:00:00Z',version:'v1',total_rows:2,offset:0,limit:1,rows:[row]};
+assert.ok(parseStockReportPage(page));
+assert.equal(parseStockReportPage({...page,rows:[row,row],limit:2}),null);
+assert.equal(parseStockReportPage({...page,limit:101}),null);
+assert.equal(parseStockReportPage({...page,rows:[{...row,total_jabas:Infinity}]}),null);
+assert.equal(parseStockReportPage({...page,source:'other'}),null);
+console.log('F2_STOCK_REPORT_PASS: original types, bounded pages and malformed responses');

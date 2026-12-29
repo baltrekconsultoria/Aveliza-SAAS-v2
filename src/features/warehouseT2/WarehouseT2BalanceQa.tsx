@@ -1,0 +1,13 @@
+import { useState } from 'react';
+import { BALANCE_MAPPINGS, BALANCE_RECORDS } from './warehouseT2BalanceFixtures.qa';
+import { aggregate } from './warehouseT2BalanceQaModel';
+const show=(n:number|null)=>n===null?'No acreditado':String(n);
+export function WarehouseT2BalanceQa(){
+ const [branch,setBranch]=useState('TRAPICHE'); const [module,setModule]=useState('M1');
+ const result=aggregate(BALANCE_RECORDS,BALANCE_MAPPINGS,branch,module,{confirmedCoverage:true,stockRule:'include'});
+ return <section aria-label="Balance Ventas–Compras QA" className="space-y-3 rounded-xl border border-slate-700 bg-slate-900 p-4 text-slate-100 shadow-sm"><h3 className="font-bold">Balance Ventas–Compras — Simulación QA</h3><strong>DATOS SINTÉTICOS / QA</strong><p>Balance de planificación no operativo</p><p>No conectado a SharePoint ni Compras T1</p><p>Las jabas físicas por tipo son un inventario independiente y no se asignan a productos.</p>
+ <label>Sucursal QA <select aria-label="Sucursal balance QA" value={branch} onChange={e=>setBranch(e.target.value)}><option>TRAPICHE</option><option>BAMBUES</option></select></label>{' '}<label>Módulo QA <select aria-label="Módulo balance QA" value={module} onChange={e=>setModule(e.target.value)}><option>M1</option><option>M2</option></select></label>
+ <p>Política QA: cobertura de ingreso completa; incluir stock solo cuando está acreditado. Programado y corrección no son ingreso confirmado.</p>
+ {result.rows.length===0?<p>Sin registros comparables.</p>:result.rows.map((r,i)=><article key={i} className="rounded-lg border border-slate-700 bg-slate-950 p-3"><h4 className="font-bold text-slate-100">{r.label} · {r.date} · {r.product} · <span className="rounded bg-cyan-800 px-1.5 text-white">{r.sex}</span> · {r.unit}</h4><p>Pedidos: {show(r.pedido)} · Compra programada: {show(r.programado)} · Ingreso físico confirmado: {show(r.confirmado)} · Stock anterior: {show(r.stock)} · Corrección informada: {show(r.correccion)}</p><p className="font-semibold">Diferencia de planificación: <span className={r.planning !== null && r.planning < 0 ? "text-rose-500" : "text-emerald-500"}>{show(r.planning)}</span> · Diferencia contra disponibilidad: <span className={r.availability !== null && r.availability < 0 ? "text-rose-500" : "text-emerald-500"}>{show(r.availability)}</span></p><details className="mt-2 text-sm text-slate-300"><summary className="cursor-pointer font-semibold">Detalle y procedencia</summary><ul>{r.records.map(x=><li key={x.id}>{x.id} · {x.kind} · {show(x.quantity)} {x.unit} · {x.provenance}</li>)}</ul></details></article>)}
+ <h4>Diagnósticos</h4>{result.diagnostics.length?result.diagnostics.map(x=><p key={x}>{x}</p>):<p>Sin incidencias detectadas en el contexto seleccionado.</p>}</section>;
+}

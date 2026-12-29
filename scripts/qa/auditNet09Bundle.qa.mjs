@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {auditNet09Bundle} from './auditNet09Bundle.ts';
+const hook=auditNet09Bundle().generateBundle;
+const context={error(message){throw Error(message);},warn(){}};
+const run=ids=>hook.call(context,{}, {test:{type:'chunk',modules:Object.fromEntries(ids.map(id=>[id,{}]))}});
+const barrier='\0net09-mock-auth-disabled';
+run([barrier,'/src/features/auth/AuthProvider.tsx']);
+assert.throws(()=>run(['/src/features/auth/AuthProvider.tsx']),/NET09_MOCK_AUTH_BARRIER_MISSING/);
+assert.throws(()=>run([barrier,'/src/features/auth/MockAuthAdapter.ts']),/NET09_DEMO_MODULE_INCLUDED/);
+assert.throws(()=>run([barrier,'/src/qaDemo/example.tsx']),/NET09_DEMO_MODULE_INCLUDED/);
+console.log('D32B1_NET09_BUNDLE_AUDIT_NEGATIVE_PASS');

@@ -13,6 +13,7 @@ import {
   Fuel,
   MapPin,
   Compass,
+  Scale,
   LucideIcon
 } from "lucide-react";
 import type { AppRole } from "../types";
@@ -122,5 +123,15 @@ export const navItems: NavItem[] = [
     label: "Usuarios",
     icon: Users,
     roles: ["administrator"]
-  }
+  },
+  ...(import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC === "true" && import.meta.env.VITE_AUTH_MODE === "supabase" && import.meta.env.VITE_QA_MODE !== "true" ? [{
+    id: "operacion-t2", label: "Operación T2", icon: Scale,
+    roles: ["administrator", "driver"] as AppRole[]
+  }] : []),
+  ...(import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true" ? [{
+    id: "almacen-t2-preview",
+    label: "Almacén / Pesadas (Preview)",
+    icon: Scale,
+    roles: ["administrator", "qa_viewer"] as AppRole[]
+  }] : [])
 ];

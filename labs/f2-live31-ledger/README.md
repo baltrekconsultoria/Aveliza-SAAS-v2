@@ -1,0 +1,17 @@
+# F31 — experimento aislado de límites compartidos
+
+**No instalable ni conectado.** Este fixture muestra una posibilidad de contabilizar programación, no acredita identidad, permisos, RLS, DTO, datos de T1 ni integridad del entorno productivo. Las claves fuente/recurso/componente/unidad son sintéticas. Las cantidades representan planificación y no inventario físico.
+
+El experimento mantiene un recurso común entre jornadas, cada demanda global por ID, programas con contribuciones vigentes, ledger materializado y auditoría de cada revisión. Bajo candados de jornada, demanda, recurso y programación, una operación compara el ledger con la suma de programas, sustituye la contribución anterior y rechaza límites por demanda, recurso o asignación. Solo permite una demanda y un recurso por programación y no implementa transferencias, historial de snapshots, múltiples recursos por operación, solicitudes idempotentes, revocación, seguridad o equivalencias. Esos puntos precisan el modelo de Data; no deben inferirse de esta prueba. Los cambios de fuente, capacidad y permisos también deben participar en un protocolo de locks acreditado.
+
+En un clúster local propio, puerto 58491 y base nueva `f2_ledger_f31_qa` o sufijo numérico, ejecutar `01-schema.sql` y luego `02-test.sql` con `psql -X -v ON_ERROR_STOP=1`; los datos son ficticios. La secuencia prueba 15+10 sobre 25, liberación, revisión obsoleta, ledger inconsistente y rollback. Una base nueva adicional con solo esquema permite ejecutar `03-race.ps1 -Database <base> -Admin <rol-local> -Psql <ruta>`; `-Reverse` intercambia la jornada ganadora y `-DifferentDemand` usa demanda distinta sobre el mismo recurso. El runner comprueba que el segundo proceso espera específicamente al primero mediante `pg_blocking_pids`; exige rechazo y un solo efecto confirmado. Logs se escriben en el directorio temporal.
+
+Antes de integrar se necesitan identidad global acreditada desde fuentes server-side, concurrencia para lotes de múltiples recursos con orden global, conciliación con ledger existente, validación de asignaciones reales, pruebas de scope y revocación, RLS y auditoría por Data. La tabla fixture y la función permiten DML al administrador de laboratorio; no constituyen un esquema seguro.
+
+## Evidencia local 06/12/2026
+
+- PG17 aislado `127.0.0.1:58491`, bases sintéticas nuevas. `qa5`: `F31_LEDGER_SEQUENTIAL_PASS`, con 15+10, liberación, límite global de demanda sobre dos recursos, detección de ledger inconsistente y rollback de programación/ledger/auditoría.
+- `qa2`: `F31_LEDGER_RACE_PASS`, dos jornadas y la misma demanda/recurso. `qa3` y `qa4`: mismo recurso, demandas distintas e inversión de jornada ganadora. En cada caso se observó el bloqueo del perdedor por el ganador con `pg_blocking_pids`, se rechazó el exceso y se conservó un único efecto.
+- SHA-256 `01-schema.sql`: `5688ba112eb339f91b31da3924ecb052d4d29f145d68c1296d43aad1c1b6f404`; `02-test.sql`: `548e43fd11d4932c9dfd711564a90fd4cbb6383d585fea15031040b8f6c5e77c`; `03-race.ps1`: `bb0f33150ebf039fe0db36c4f8d20121c8a72ebde7dbc2f43b29eea4c9fb73b2`.
+
+Las carreras no cubren reducción concurrente de capacidad ni cambios posteriores: el administrador del fixture puede reducir capacidad por debajo del total existente, así que **no existe esa garantía**. Tampoco prueban JWT, RLS, revocación, cambios de fuente, idempotencia, snapshot, transferencias, autorizaciones ni la conciliación con el ledger real. El resultado no es certificación de seguridad o instalación.

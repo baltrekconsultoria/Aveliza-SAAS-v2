@@ -8,4 +8,6 @@ if (!supabaseUrl || !supabasePublishableKey) {
   throw new Error("Missing required Supabase environment configuration.");
 }
 
-export const supabase = createClient<Database>(supabaseUrl, supabasePublishableKey);
+export const supabase = createClient<Database>(supabaseUrl, supabasePublishableKey, {
+  auth: { persistSession: import.meta.env.VITE_T1_EPHEMERAL_SESSION !== 'true' },
+});

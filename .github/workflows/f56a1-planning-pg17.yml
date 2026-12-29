@@ -1,0 +1,178 @@
+name: F56A.1 closed planning model
+on:
+  push:
+    branches: [codex/f56a4-operational-boundary-20261212]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: f56a1
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d f56a1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Apply, test and reverse on disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          set -euo pipefail
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/writer.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/race.sh
+          for file in tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql tests/f56a1/guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql tests/f56a1/authorization.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/authorization_race.sh
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/guards_race.sh
+          for file in supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql tests/f56a1/weighing_guard.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=f56a1 bash tests/f56a1/weighing_guard_race.sh
+          for file in supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/authorized_boundary.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          for file in tests/f56a1/authorized_boundary_rollback.sql tests/f56a1/weighing_guard_rollback.sql tests/f56a1/authorization_rollback.sql tests/f56a1/guards_rollback.sql tests/f56a1/writer_rollback.sql tests/f56a1/rollback.sql; do
+            psql -h 127.0.0.1 -U postgres -d f56a1 -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          test "$(psql -h 127.0.0.1 -U postgres -d f56a1 -Atc "select count(*) from pg_namespace where nspname='f56_planning'")" = 0
+  net09_access:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: net09
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d net09"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: NET09 individual access on disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h 127.0.0.1 -U postgres -d net09 -X -v ON_ERROR_STOP=1 -f tests/f56a1/net09_access.sql
+      - name: Physical capture and Bambues origin validation
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          createdb -h 127.0.0.1 -U postgres physical
+          psql -h 127.0.0.1 -U postgres -d physical -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_physical.sql
+          # Los roles son globales del servidor desechable: se liberan antes de repetir la instalacion.
+          dropdb -h 127.0.0.1 -U postgres physical
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres annulment
+          psql -h 127.0.0.1 -U postgres -d annulment -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_annulment.sql
+          dropdb -h 127.0.0.1 -U postgres annulment
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres records
+          psql -h 127.0.0.1 -U postgres -d records -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_records.sql
+          dropdb -h 127.0.0.1 -U postgres records
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres supervisor
+          psql -h 127.0.0.1 -U postgres -d supervisor -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_supervisor.sql
+          dropdb -h 127.0.0.1 -U postgres supervisor
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres order_limits
+          psql -h 127.0.0.1 -U postgres -d order_limits -X -v ON_ERROR_STOP=1 -f tests/f56a1/evaluation_order_limits.sql
+          createdb -h 127.0.0.1 -U postgres sites
+          psql -h 127.0.0.1 -U postgres -d sites -X -v ON_ERROR_STOP=1 -f tests/f56a1/f2_sites.sql
+          dropdb -h 127.0.0.1 -U postgres order_limits
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'drop role f2_eval_executor'
+          createdb -h 127.0.0.1 -U postgres truck
+          psql -h 127.0.0.1 -U postgres -d truck -X -v ON_ERROR_STOP=1 -f tests/f56a1/f2_truck_confirmation.sql
+          PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=truck bash tests/f56a1/truck_confirmation_race.sh
+          psql -h 127.0.0.1 -U postgres -d truck -X -v ON_ERROR_STOP=1 -f supabase/candidates/20261218100000_f2_evaluation_truck_confirmation.rollback.sql
+  transport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npx tsx scripts/qa/f56PlanningTransport.qa.mjs
+      - run: npx tsx scripts/qa/f2SelectiveOrderTransport.qa.mjs
+      - run: npx tsx scripts/qa/f2LoaderThrottle.qa.mjs
+      - run: npx tsx scripts/qa/f2SelectiveOrdersMounted.qa.mjs
+      - run: npx tsx scripts/qa/f2RouteSupplyDetails.qa.mjs
+      - run: npx tsx scripts/qa/f2EvaluationPersistence.qa.mjs
+      - run: npx tsx scripts/qa/f2EvaluationWorkspace.qa.mjs
+      - run: npx tsx scripts/qa/f2WeighingFlow.qa.mjs
+      - run: npx tsx scripts/qa/f2IntegratedOrders.qa.mjs
+      - run: npx tsx scripts/qa/f2DaySupply.qa.mjs
+      - run: npx tsx scripts/qa/f2CommercialComponents.qa.mjs
+      - run: npx tsx scripts/qa/f2SalesDemandGrid.qa.mjs
+      - run: npx tsx scripts/qa/f2DeliveryZones.qa.mjs
+      - run: npx tsx scripts/qa/f2OrderLimits.qa.mjs
+      - run: npx tsx scripts/qa/f2InventoryBalance.qa.mjs
+      - run: npx tsx scripts/qa/f2Operations.qa.mjs
+      - run: npx tsx scripts/qa/f2TrailerSync.qa.mjs
+      - run: npx tsx scripts/qa/f2GridEditing.qa.mjs
+      - run: npx tsx scripts/qa/f2T2Board.qa.mjs
+      - run: npx tsx scripts/qa/f2LiveContinuity.qa.mjs
+      - run: npx tsx scripts/qa/p07VerifiedReadDates.qa.mjs
+      - run: npx tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
+      - run: npx tsc --noEmit
+      - run: npm run qa:warehouse-t2-weighing-hmi
+      - run: npm run qa:warehouse-t2-local-tcp-hardware
+      - run: npx tsx src/features/warehouseT2/hardwareQaTrial.qa.ts
+  mounted_qa:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '58492'
+      PGUSER: f56_local
+      PGDATABASE: f56a7qa
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Local PostgreSQL and mounted synthetic demo
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name f56a7qa --network host -e POSTGRES_USER=f56_local -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=f56a7qa public.ecr.aws/docker/library/postgres:17 -c listen_addresses=127.0.0.1 -c port=58492
+          trap 'if [ -n "${server_pid:-}" ]; then kill "$server_pid" 2>/dev/null || true; fi; docker stop f56a7qa >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 60); do pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa && break; sleep 1; done
+          pg_isready -h 127.0.0.1 -p 58492 -U f56_local -d f56a7qa
+          for file in tests/f56a1/setup.sql supabase/migrations/20261211170414_f56a1_planning_foundation.sql tests/f56a1/model.sql tests/f56a1/writer_setup.sql supabase/migrations/20261211171851_f56a2_planning_writer.sql tests/f56a1/guards_setup.sql supabase/migrations/20261211173127_f56a3_planning_guards.sql supabase/migrations/20261212143817_f56a4_planning_authorization.sql supabase/migrations/20261212145543_f56a5_dispatch_weighing_guard.sql supabase/migrations/20261212193156_f56a6_authorized_planning_boundary.sql tests/f56a1/mounted_qa_setup.sql tests/f56a1/mounted_qa_limits.sql tests/f56a1/mounted_qa_limits_test.sql tests/f56a1/mounted_qa_captures.sql; do
+            psql -X -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+          npx vite build --config vite.f2-live22-demo.config.ts --outDir .qa-f56a7-build --emptyOutDir
+          node scripts/qa/f56a7LocalServer.mjs .qa-f56a7-build >/tmp/f56a7.log 2>&1 & server_pid=$!
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4186/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4186/ >/dev/null
+          node scripts/qa/f56a8Limits.http.mjs
+          psql -X -v ON_ERROR_STOP=1 -q -f tests/f56a1/evaluation_persistence.sql
+          node scripts/qa/f56a7Mounted.browser.mjs 1366 768
+          psql -X -v ON_ERROR_STOP=1 -q -f tests/f56a1/mounted_qa_captures_test.sql
+          bash tests/f56a1/mounted_qa_capacity_race.sh
+          node scripts/qa/f56a7Mounted.browser.mjs 1920 1080
+          node scripts/qa/f56a9Views.browser.mjs 1366 768
+          node scripts/qa/f56a9Views.browser.mjs 1920 1080
+          test "$(psql -X -Atc "select (select sum(quantity) from f56_planning.distributions where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=2 and (select sum(quantity) from f56_planning.assignments where program_id='20000000-0000-0000-0000-000000000009' and revision=(select max(revision) from f56_planning.revisions where program_id='20000000-0000-0000-0000-000000000009'))=25 and (select count(*) from f56_planning.dispatch_weighing_refs)=0 and (select count(*) from f56_planning.qa_simulated_captures)=2 and (select count(distinct d.route_line_id) from f56_planning.qa_simulated_captures c join f56_planning.assignments a on a.program_id=c.program_id and a.revision=c.revision and a.id=c.assignment_id join f56_planning.distributions d on d.program_id=a.program_id and d.revision=a.revision and d.id=a.distribution_id)=2")" = t
+          npx vite build --config vite.f2-live.config.ts --outDir .qa-f56a7-connected --emptyOutDir
+          if command -v rg >/dev/null; then scanner=(rg -l); else scanner=(grep -R -l -E); fi
+          if "${scanner[@]}" 'Persistencia QA local|__f56qa|linea-ruta-ficticia' .qa-f56a7-connected; then echo 'Synthetic QA leaked into connected build'; exit 1; else test $? -eq 1; fi

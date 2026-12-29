@@ -1,0 +1,66 @@
+// AVZ-PES-03 (JSDOM): selector de camiones confirmados, lista flotante, detalle del pedido y precarga sin asumir datos. Datos sintéticos.
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {createServer} from 'vite';
+const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost/'});
+for(const key of ['window','document','navigator','HTMLElement','Element','Node','Event','MouseEvent','HTMLInputElement','HTMLSelectElement'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React;
+const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
+try{
+ const {WeighingBoard,presetBird}=await server.ssrLoadModule('/src/f2Live/WeighingBoard.tsx');
+ const plan=(id,trailer,customer,over={})=>({id,trailer,customer,orderId:'o-'+customer,order:'QA-'+customer,product:'Pollo Brasa',crates:4,male:4,female:0,crate:'JC',supplier:'Proveedor QA',departure:trailer==='T-1'?1:2,delivery:1,perCrate:8,...over});
+ const plans=[plan('a','T-1','Norte'),plan('b','T-1','Centro',{delivery:2,male:2,female:2,perCrate:null,crate:''}),plan('c','T-2','Sur',{male:0,female:4,perCrate:7})];
+ assert.equal(presetBird(plans[0]),'M8');assert.equal(presetBird(plans[1]),'','sin densidad no se preselecciona');assert.equal(presetBird(plans[2]),'','densidad sin botón de ave no se inventa');
+ assert.equal(presetBird(plan('d','T-1','X',{male:2,female:2})),'','mezcla de sexos no se preselecciona');
+ const captures=[{id:'k1',assignmentId:'a',trailer:'T-1',orderId:'o-Norte',lineId:'l',crates:1,net:20,gross:27,tarePerCrate:7,crate:'JC',scaleId:'BAL-01',assignmentLabel:'QA',source:'simulator',capturedAt:'2026-12-01T00:00:00Z'}];
+ const selected=[],nothing=()=>{};
+ const root=createRoot(document.getElementById('root'));
+ await act(async()=>root.render(React.createElement(WeighingBoard,{day:'2026-12-01',plans,captures,annulled:new Set(),listed:new Set(),lists:[],readings:[],simulatorOn:false,onToggleSimulator:nothing,onCapture:()=>null,canAnnul:false,onAnnul:nothing,onCloseList:nothing,supply:[],adjustments:[],origins:[],originId:'',onOrigin:nothing,selectedPlan:null,onSelectPlan:id=>selected.push(id),onExit:nothing,ranges:{}})));
+ const q=s=>document.querySelector(s),button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text),click=el=>act(async()=>el.click());
+ const cards=()=>[...document.querySelectorAll('[data-f2-truck]')].map(x=>x.textContent);
+ assert.deepEqual(cards(),['T-11/8 jabas2 cliente(s)','T-20/4 jabas1 cliente(s)']);
+ assert.equal(button('M 8').getAttribute('aria-pressed'),'true','precarga de ave y densidad acreditadas');
+ await click(button('LISTA'));
+ const panel=()=>q('[data-f2-truck-list]').textContent;
+ assert.match(panel(),/1\. Norte.*3 pend\..*2\. Centro.*4 pend\./s);assert.doesNotMatch(panel(),/Sur/);
+ assert.match(panel(),/Programado 8 · Pesado 1 · Pendiente 7/);
+ await click(q('[data-f2-client="o-Centro"]'));
+ assert.match(panel(),/Macho 2 jaba\(s\) · Hembra 2 jaba\(s\)/);assert.match(panel(),/sin definir/);assert.match(panel(),/no informada/);assert.match(panel(),/Proveedor QA/);
+ assert.match(panel(),/El ajuste de carga no está disponible en esta vista/);assert.equal(button('Guardar ajuste'),undefined,'sin contrato no se ofrece ajustar');
+ await click(button('Pesar esta línea'));
+ assert.equal(selected.at(-1),'b');assert.equal(q('[data-f2-truck-list]'),null,'la lista se cierra al elegir la línea');
+ await act(async()=>root.unmount());
+ // AVZ-PES-04: objetivo ajustado, historial, bloqueo del servidor, pesadas sin reserva y preparación del exceso.
+ const events=[{assignmentId:'a',trailer:'T-1',originalCrates:4,previousCrates:4,newCrates:2,capturedCrates:1,reservedCrates:1,pendingCoverage:0,reason:'Cliente redujo el pedido',at:'2026-12-01T15:00:00Z',revision:7}];
+ const sent=[],prepared=[];let blockedText='';
+ const adjust={state:'leidos',error:'',blocked:()=>blockedText,busy:false,result:null,onAdjust:(...a)=>sent.push(a),onRefresh:nothing};
+ const coverage={rows:[{capture:captures[0],ordinary:1,excess:0,state:'pendiente',detail:'',requested:null,held:[]}],onAccredit:async()=>({options:[],message:'',missing:false})};
+ const source={id:'s-1',originRef:'QA:R1',originId:null,available:5,version:1};
+ const prepare=async(...a)=>{prepared.push(a);return a[2]===null?{options:[{receipt:'R1',product:'P',category:'C'}],source:null,message:'',missing:false}:{options:[],source,message:'Fuente preparada: QA:R1',missing:false};};
+ const second=createRoot(document.getElementById('root'));
+ const board=()=>React.createElement(WeighingBoard,{day:'2026-12-01',plans:[{...plans[0],target:2,history:events},plans[1]],captures,annulled:new Set(),listed:new Set(),lists:[],readings:[],simulatorOn:false,onToggleSimulator:nothing,onCapture:()=>null,canAnnul:false,onAnnul:nothing,onCloseList:nothing,supply:[],adjustments:[],origins:[],originId:'',onOrigin:nothing,selectedPlan:null,onSelectPlan:nothing,onExit:nothing,ranges:{},adjust:{...adjust},coverage,prepare,excessSources:async()=>[]});
+ await act(async()=>second.render(board()));
+ const type=(el,value)=>act(async()=>{const proto=el.tagName==='SELECT'?window.HTMLSelectElement.prototype:window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,value);el.dispatchEvent(new window.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));});
+ assert.match(q('[data-f2-truck="T-1"]').textContent,/1\/6 jabas/,'el objetivo ajustado alimenta la tarjeta del camión');
+ await click(button('LISTA'));
+ assert.match(panel(),/Objetivo 6 \(plan 8\) · Pesado 1 · Pendiente 5/);
+ await click(q('[data-f2-client="o-Norte"]'));
+ assert.match(panel(),/2 jaba\(s\) objetivo ajustado · plan original 4/);assert.match(panel(),/Planificación original4Objetivo operativo2Pesado1Reservado0Pendiente1/);
+ assert.match(panel(),/4 → 2 jabas · Cliente redujo el pedido/);assert.match(panel(),/1 pesada\(s\) sin disponibilidad reservada/);
+ const target=()=>q('[aria-label="Nuevo objetivo de Norte Pollo Brasa"]'),why=()=>q('[aria-label="Motivo del ajuste de Norte Pollo Brasa"]');
+ await type(target(),'0');await type(why(),'prueba');await click(button('Guardar ajuste'));assert.match(panel(),/No se puede reducir por debajo de lo pesado/);
+ await type(target(),'3');await type(why(),' ');await click(button('Guardar ajuste'));assert.match(panel(),/El motivo es obligatorio/);assert.equal(sent.length,0);
+ await type(why(),'Cliente repone una jaba');await click(button('Guardar ajuste'));assert.deepEqual(sent,[['a',3,'Cliente repone una jaba']]);
+ blockedText='El camión ya tiene tickets emitidos: no se admiten nuevos ajustes.';await act(async()=>second.render(board()));
+ assert.match(panel(),/ya tiene tickets emitidos/);assert.equal(button('Guardar ajuste'),undefined);
+ await click(button('Cerrar lista'));
+ // Exceso sobre la planificación original (4): 1 pesada + 4 nuevas.
+ await click(button('4'));
+ assert.match(q('[data-f2-excess]').textContent,/sobre la planificación original \(4\).*Objetivo operativo: 2/s);
+ await click(button('Consultar recepciones para el exceso'));
+ await type(q('[aria-label="Recepción para el exceso"]'),'R1');await click(button('Preparar fuente (no reserva)'));
+ assert.deepEqual(prepared,[['a',null,null],['a',null,'R1']]);assert.equal(q('[aria-label="Fuente del exceso"]').value,'s-1','la fuente preparada queda seleccionada para la captura');
+ await act(async()=>second.unmount());
+ console.log('AVZ_PES03_PASS: visible truck list, floating list, order detail, safe preloading, operational targets, excess preparation');
+}finally{await server.close();}

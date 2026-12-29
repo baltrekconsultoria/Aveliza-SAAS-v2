@@ -2,6 +2,8 @@ import { canAccessModule } from "../../config/roles";
 import { navItems } from "../../config/navigation";
 import type { AppRole } from "../../types";
 
+export const isQaMode = import.meta.env.VITE_QA_MODE === "true";
+
 export const moduleRoutes = [
   { path: "/dashboard", moduleId: "dashboard" },
   { path: "/compras", moduleId: "compras" },
@@ -19,6 +21,12 @@ export const moduleRoutes = [
   { path: "/kilometraje-combustible", moduleId: "kilometraje-combustible" },
   { path: "/power-bi", moduleId: "powerbi" },
   { path: "/users", moduleId: "users" },
+  ...(import.meta.env.VITE_ENABLE_T2_PRODUCTIVE_RPC === "true" && import.meta.env.VITE_AUTH_MODE === "supabase" && import.meta.env.VITE_QA_MODE !== "true"
+    ? [{ path: "/operacion-t2", moduleId: "operacion-t2" }]
+    : []),
+  ...(import.meta.env.VITE_ENABLE_WAREHOUSE_T2_PREVIEW === "true"
+    ? [{ path: "/almacen-t2-preview", moduleId: "almacen-t2-preview" }]
+    : []),
 ] as const;
 
 export type ModuleId = (typeof moduleRoutes)[number]["moduleId"];
@@ -35,6 +43,7 @@ export function pathForModule(moduleId: string): string | null {
 }
 
 export function defaultRouteForRole(role: AppRole | null): string {
+  if (isQaMode) return "/almacen-t2-preview";
   const firstAllowed = navItems.find((item) => canAccessModule(role, item.roles));
   return firstAllowed ? pathForModule(firstAllowed.id) ?? "/unauthorized" : "/unauthorized";
 }
@@ -49,5 +58,5 @@ export function allowedRequestedRouteForRole(role: AppRole | null, requested: un
   const moduleId = moduleIdFromPath(pathname);
   const navItem = moduleId ? navItems.find((item) => item.id === moduleId) : undefined;
 
-  return navItem && canAccessModule(role, navItem.roles) ? requested : null;
+  return navItem && canAccessModule(role, navItem.roles) && (!isQaMode || moduleId === "almacen-t2-preview") ? requested : null;
 }

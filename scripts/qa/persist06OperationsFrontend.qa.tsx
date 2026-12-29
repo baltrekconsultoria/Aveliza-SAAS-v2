@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {createHmac,randomBytes,timingSafeEqual,randomUUID} from "node:crypto";
+import {JSDOM} from "jsdom";
+import {createPersistenceHttpBoundary,type Assertion} from "../../docs/persist06/persist06HttpBoundary";
+import {createOperationsController,type OperationsTransport} from "../../src/qaPersistence/operationsController";
+import type {Reception,Route,Module} from "../../src/qaPersistence/operationsContract";
+import {startPersistenceLoopback} from "./persist06LoopbackServer";
+if(process.env.PGHOST!=="127.0.0.1"||process.env.PGDATABASE!=="aveliza_persist06_disposable"||process.env.DATABASE_URL||process.env.SUPABASE_DB_URL)throw Error("WRONG_DATABASE");
+const q=(v:unknown)=>"'"+String(v).replaceAll("'","''")+"'";
+const vals=(...v:unknown[])=>v.map(q).join(",");
+const sql=(s:string)=>execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-Atq","-c",s],{encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+const u=(n:number)=>"86000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const old=(prefix:string,n:number)=>prefix+"-0000-4000-8000-"+String(n).padStart(12,"0");
+const admin="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",driver="dddddddd-dddd-4ddd-8ddd-dddddddddddd",other="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const sa=u(1),sd=u(2),so=u(3),lot=u(4),order=u(5),item=u(6),ticket=u(7),ev=u(8),container=u(9),intake=u(10);
+const load=u(20),fleet=u(21),route=u(22),stop=u(23),line=u(24),assignment=u(25),reservation=u(26),stock=u(27),demand=u(28),de=u(29),re=u(30);
+const targetStop=u(34),recipient=u(35),targetDemand=u(36),returnBucket=u(37),wrongBucket=u(38);
+const secret=randomBytes(32),jwtSecret=randomBytes(32),issuer="https://fixture.invalid/auth/v1";
+const mac=(key:Buffer,data:string)=>createHmac("sha256",key).update(data).digest();
+const enc=(x:unknown)=>Buffer.from(JSON.stringify(x)).toString("base64url");
+const token=(actor:string,sid:string)=>{const h=enc({alg:"HS256",typ:"JWT"}),b=enc({sub:actor,session_id:sid,iss:issuer,aud:"authenticated",role:"authenticated",is_anonymous:false,exp:Math.floor(Date.now()/1000)+300});return h+"."+b+"."+mac(jwtSecret,h+"."+b).toString("base64url");};
+const makeHandler=(origin:string)=>createPersistenceHttpBoundary({enabled:true,issuer,origins:new Set([origin]),authenticate:async t=>{const [h,b,s]=t.split(".");const ex=mac(jwtSecret,h+"."+b),got=Buffer.from(s,"base64url");if(ex.length!==got.length||!timingSafeEqual(ex,got))return null;const c=JSON.parse(Buffer.from(b,"base64url").toString());return {id:c.sub,is_anonymous:false};},sign:async s=>mac(secret,s).toString("hex"),invoke:async(x:Assertion)=>JSON.parse(sql("set session authorization persist06_gateway; select coalesce(persist06_gate.invoke("+vals(x.actor,x.session,x.module,x.operation,x.requestKey,x.body,x.expiry,x.signature)+"),'null'::jsonb)"))});
+const engine=(name:string,op:string,p:unknown,key:string)=>{const r=JSON.parse(sql("select "+name+"("+q(admin)+","+q(op)+","+q(JSON.stringify(p))+"::jsonb,"+q(key)+")"));assert.equal(r.ok,true,op);};
+sql("insert into persist06_gate.signing_key values(true,decode("+q(secret.toString("hex"))+",'hex')); insert into persist06_gate.sessions(id,actor,expires_at) values("+vals(sa,admin)+",clock_timestamp()+interval '10 minutes'),("+vals(sd,driver)+",clock_timestamp()+interval '10 minutes'),("+vals(so,other)+",clock_timestamp()+interval '10 minutes'); update persist06_gate.control set enabled=true,expires_at=clock_timestamp()+interval '10 minutes'");
+sql("insert into persist06_qa.reception_lots(id,purchase_order_id,purchase_order_item_id,source_revision,product_ref,native_unit) values("+vals(lot,order,item,"C2-R1","QA-P","JABAS")+"); insert into persist06_qa.reception_tickets(id,lot_id) values("+vals(ticket,lot)+"); insert into persist06_qa.reception_evidence values("+vals(ev,ticket,"a".repeat(64))+",true); insert into persist06_qa.reception_grants(actor,lot_id,operation) select "+vals(admin,lot)+",op from unnest(array['READ','CORRECT','RECORD','CLOSE','RECEIVE']) op; insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(intake,"SYNTHETIC_QA","TEMP-C2","TEMPORAL",lot,"QA-P","JABAS")+",0); insert into persist06_qa.reception_contexts values("+vals(lot,ticket,container,intake,"C2-ARRIVAL")+")");
+engine("t2.private_inventory_command","ARRIVAL",{arrival_ref:"C2-ARRIVAL",bucket_id:intake,lot_ref:lot},u(11));
+sql("insert into public.fleet_units(id,status) values("+vals(fleet,"active")+"); insert into t2.loads(id,fleet_unit_id,assigned_driver_profile_id) values("+vals(load,fleet,driver)+"); insert into persist06_qa.loads(id,capacity_jabas,capacity_revision) values("+q(load)+",5,'CAP'); insert into persist06_qa.grants(actor,load_id,operation) values("+vals(admin,load,"ASSIGN")+"); insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(stock,"SYNTHETIC_QA","STOCK-C2","STOCK","LOT-C2","QA-P","JABAS")+",5); insert into t2.inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values("+vals(demand,"QA-C2-ORDER","LINE","QA-P","JABAS")+",5); insert into persist06_qa.demand_sources values("+vals(demand,"R1")+")");
+engine("persist06_qa.command","ASSIGN",{load_id:load,assignment_id:assignment,reservation_id:reservation,expected_load_version:0,capacity_revision:"CAP",lines:[{demand_id:demand,bucket_id:stock,quantity:5,expected_demand_version:0,expected_bucket_version:0,source_revision:"R1"}]},u(31));
+engine("t2.private_inventory_command","AUTHORIZE",{reservation_id:reservation,expected_version:1},u(32));
+engine("t2.private_inventory_command","DEPART",{reservation_id:reservation,expected_version:2},u(33));
+sql("update persist06_qa.loads set state='LOCKED' where id="+q(load)+"; insert into persist06_qa.route_runs(id,load_id,driver_id) values("+vals(route,load,driver)+"); insert into persist06_qa.route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values("+vals(stop,route,"QA-C2-ORDER","QA-C2-CUSTOMER")+",1); insert into persist06_qa.route_lines(id,stop_id,assignment_id,reservation_id,demand_id,bucket_id) values("+vals(line,stop,assignment,reservation,demand,stock)+"); insert into persist06_qa.route_grants(actor,route_id,operation) select "+vals(driver,route)+",op from unnest(array['READ','ARRIVE','DELIVER','RETURN','HANDOFF']) op; insert into persist06_qa.route_evidence values("+vals(de,route,"DELIVERY","b".repeat(64))+",true),("+vals(re,route,"RETURN","c".repeat(64))+",true)");
+ // Restore the disposable driver's duty and move the existing open roster to this synthetic unit.
+sql("update t2.operational_duties set revoked_at=null,revoked_by=null where profile_id="+q(driver)+" and duty_code='CHOFER'; update public.driver_fleet_assignments set fleet_unit_id="+q(fleet)+" where id="+q(old("84000000",4)));
+const server=await startPersistenceLoopback({buildDir:"dist-qa-persistence-local",createHandler:makeHandler,session:()=>({actor:admin,module:"RECEPTION",context:lot,token:token(admin,sa)})});
+const origin=server.origin,dom=new JSDOM("<div id='root'></div>",{url:origin});
+for(const name of ["window","document","navigator","HTMLElement","Element","Node","Event","MouseEvent"])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true,writable:true});
+(globalThis as Record<string,unknown>).IS_REACT_ACT_ENVIRONMENT=true;
+const React=await import("react"),{createRoot}=await import("react-dom/client"),{R7ConnectedSurface}=await import("../../src/qaPersistence/R7ConnectedSurface");
+const {act}=React;
+let drop=false,mutations=0;
+const sendFor=(actor:string,sid:string):OperationsTransport=>async command=>{
+ const response=await fetch(origin+"/qa-command",{method:"POST",headers:{authorization:"Bearer "+token(actor,sid),origin,"content-type":"application/json"},body:JSON.stringify(command)});
+ const body=await response.json();if(command.operation!=="READ"&&command.operation!=="SNAPSHOT"){mutations++;if(drop){drop=false;assert.equal(response.status,200,"lost response must follow commit");throw Error("QA_RESPONSE_LOST");}}return {status:response.status,body};
+};
+const storage=dom.window.sessionStorage,make=(module:Module,context:string,actor:string,sid:string)=>createOperationsController({module,context,identity:actor,storage,send:sendFor(actor,sid),newId:randomUUID});
+let c=make("RECEPTION",lot,admin,sa),root=createRoot(document.getElementById("root")!),module:Module="RECEPTION";
+const mount=()=>act(async()=>{root.render(<R7ConnectedSurface binding={{module,controller:c}}/>);});
+const remount=async(m:Module,context:string,actor:string,sid:string)=>{await act(async()=>root.unmount());module=m;c=make(m,context,actor,sid);root=createRoot(document.getElementById("root")!);await mount();};
+const button=(text:string)=>{const b=[...document.querySelectorAll("button")].find(x=>x.textContent===text);assert.ok(b,text);return b;};
+const navigate=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false,text);const before=mutations;await act(async()=>{b.click();});assert.equal(mutations,before,"navigation must not write");};
+const idle=(label:string)=>new Promise<void>((resolve,reject)=>{let unsub=()=>{};const timer=setTimeout(()=>{unsub();reject(Error("QA_TIMEOUT "+label+" "+c.getState().message));},10000);const check=()=>{if(!c.getState().busy){clearTimeout(timer);unsub();resolve();}};unsub=c.subscribe(check);check();});
+const click=async(text:string)=>{const b=button(text);assert.equal(b.disabled,false,text);await act(async()=>{b.click();assert.equal(c.getState().busy,true,text);await idle(text);});};
+const set=async(selector:string,value:string)=>{const el=document.querySelector(selector) as HTMLInputElement|HTMLSelectElement;assert.ok(el,selector);await act(async()=>{const proto=el.tagName==="SELECT"?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value")!.set!.call(el,value);el.dispatchEvent(new dom.window.Event(el.tagName==="SELECT"?"change":"input",{bubbles:true}));});};
+const physical=(id:string)=>sql("select physical_qty from t2.inventory_buckets where id="+q(id));
+const snapR=()=>{const s=c.getState().snapshot as Reception;assert.ok(s,c.getState().message);return s;};
+const snapD=()=>{const s=c.getState().snapshot as Route;assert.ok(s,c.getState().message);return s;};
+try{
+ const rr=await fetch(origin+"/qa-session");assert.equal(rr.status,200);assert.equal((await rr.json()).context,lot);
+ const denied=await sendFor(other,so)({module:"RECEPTION",operation:"SNAPSHOT",request_key:randomUUID(),payload:{lot_id:lot}});assert.equal(denied.status,503);
+ await mount();assert.equal(button("Compras y Balance QA").getAttribute("aria-selected"),"true");assert.equal(button("Tablero de despacho").disabled,true);await click("Consultar datos");assert.equal(snapR().physical,0);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar pesada"));
+ await set("input[aria-label=Motivo]","QA correction");await set("input[aria-label=Jabas]","0");await click("Guardar corrección");assert.equal(snapR().corrections.length,1);assert.equal(snapR().corrections[0].crates,0);assert.equal(snapR().corrections[0].density,null);assert.match(document.querySelector("[data-testid=r7-correction-history]")?.textContent??"",/0 jabas · densidad Sin dato/);
+ await navigate("Pesaje HMI");assert.equal(button("Cerrar ticket").disabled,true);assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Guardar corrección"));await set("input[aria-label=Jabas]","2");drop=true;await click("Registrar pesada");assert.ok(c.getState().pending);assert.equal(physical(intake),"0");assert.equal(sql("select count(*) from persist06_qa.reception_weighings where ticket_id="+q(ticket)),"1");
+ const pending=c.getState().pending!.key,before=mutations;await remount("RECEPTION",lot,admin,sa);assert.equal(c.getState().pending?.key,pending);await click("Consultar recibo");assert.equal(c.getState().pending,null);assert.equal(c.getState().confirmed,pending);assert.equal(mutations,before);assert.equal(snapR().weighings[0].crates,2);
+ await navigate("Pesaje HMI");assert.match(document.querySelector("[data-testid=r7-net-total]")?.textContent??"",/12\.345 kg/);await click("Cerrar ticket");assert.equal(snapR().ticket_status,"CLOSED");assert.equal(physical(intake),"0");
+ await click("Confirmar ingreso");assert.equal(snapR().physical,2);assert.equal(snapR().weighings[0].received,true);assert.equal(button("Confirmar ingreso").disabled,true);
+ assert.equal(sql("select count(*) from persist06_qa.reception_receipts where lot_id="+q(lot)),"4");
+ await remount("REPARTO",route,driver,sd);await click("Consultar datos");assert.equal(snapD().lines[0].available,5);assert.equal(button("Registrar entrega").disabled,true);
+ await set("input[aria-label=Motivo]","QA manual arrival");await click("Registrar llegada");assert.equal(snapD().stops[0].actual_sequence,1);assert.match(document.querySelector("[data-testid=r7-route-summary]")?.textContent??"",/Llegadas: 1/);assert.equal(document.querySelector("[data-testid=r7-route-summary] .r7-evidence"),null);assert.equal(document.querySelectorAll("input[type=file]").length,2);assert.equal(document.querySelectorAll("[aria-label='Referencias de Entrega']").length,1);assert.equal(document.querySelectorAll("[aria-label='Referencias de Devolución']").length,1);
+ await set("input[aria-label=Jabas]","3");await set("input[aria-label=Motivo]","QA partial");await click("Registrar entrega");assert.equal(snapD().lines[0].available,2);
+ await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA return");drop=true;await click("Registrar devolución");assert.ok(c.getState().pending);const routeKey=c.getState().pending!.key,routeCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,routeKey);assert.equal(mutations,routeCount);assert.equal(snapD().lines[0].available,3);assert.equal(snapD().lines[0].returned,1);
+
+ // New recipient and authorized temporal return location are provisioned by CI,
+ // not by a driver's arbitrary input. A same-identity unapproved bucket exists.
+ sql("insert into persist06_qa.route_stops(id,route_id,order_ref,customer_ref,planned_sequence) values("+vals(targetStop,route,"QA-C2B-ORDER","QA-C2B-CUSTOMER")+",2); insert into t2.inventory_demands(id,external_order_id,external_line_id,product_ref,unit,pending_qty) values("+vals(targetDemand,"QA-C2B-ORDER","LINE","QA-P","JABAS")+",1); insert into persist06_qa.route_recipients values("+vals(recipient,targetStop,targetDemand,"R2")+"); insert into t2.inventory_buckets(id,scope_id,location_id,zone,lot_ref,product_ref,unit,physical_qty) values("+vals(returnBucket,"SYNTHETIC_QA","TEMP-C2B","TEMPORAL","LOT-C2","QA-P","JABAS")+",0),("+vals(wrongBucket,"SYNTHETIC_QA","TEMP-UNAPPROVED","TEMPORAL","LOT-C2","QA-P","JABAS")+",0); insert into persist06_qa.route_return_targets values("+vals(line,returnBucket)+"); insert into persist06_qa.route_grants(actor,route_id,operation) values("+vals(driver,route,"RELOCATE")+"),("+vals(admin,route,"READ")+"),("+vals(admin,route,"ACCEPT")+")");
+ await click("Consultar datos");assert.equal(snapD().recipients.length,0);
+ // The original stop already arrived; select the only enabled arrival.
+ await set("input[aria-label=Motivo]","QA recipient arrival");
+ const arrivalButton=[...document.querySelectorAll("button")].find(b=>b.textContent==="Registrar llegada"&&!b.disabled);assert.ok(arrivalButton);
+ await act(async()=>{arrivalButton.click();await idle("recipient arrival");});
+ assert.equal(snapD().recipients.length,1);assert.equal(snapD().recipients[0].pending,1);
+ await set("select[aria-label='Demanda receptora']",recipient);
+ await set("input[aria-label=Jabas]","1");await set("input[aria-label=Motivo]","QA relocate");
+ const noSend=mutations;await act(async()=>{await c.relocate(line,recipient,2,"QA invalid excess");});assert.equal(mutations,noSend);
+ drop=true;await click("Recolocar producto");assert.ok(c.getState().pending);
+ assert.equal(sql("select pending_qty from t2.inventory_demands where id="+q(targetDemand)),"0");assert.equal(physical(returnBucket),"0");
+ const moveKey=c.getState().pending!.key,moveCount=mutations;await remount("REPARTO",route,driver,sd);await click("Consultar recibo");assert.equal(c.getState().confirmed,moveKey);assert.equal(mutations,moveCount);assert.equal(snapD().lines[0].available,2);assert.equal(snapD().recipients.length,0);
+ await set("input[aria-label=Jabas]","2");await set("input[aria-label=Motivo]","QA handoff");await click("Retener para almacén");assert.equal(snapD().lines[0].available,0);assert.equal(physical(stock),"0");assert.equal(physical(returnBucket),"0");assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)),"0");assert.equal(sql("select count(*) from persist06_qa.route_handoffs where line_id="+q(line)+" and accepted_key is null"),"1");
+ const hold=snapD().handoffs[0],l=snapD().lines[0];
+ assert.equal(hold.destination,null);assert.equal(hold.quantity,2);assert.equal(snapD().permissions.accept,false);await navigate("Aceptación física en almacén");
+ assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Aceptar recepción física"));assert.equal(document.querySelector("input[type=file]"),null);assert.equal(document.querySelector(".r7-evidence"),null);
+ const payload={route_id:route,stop_id:stop,line_id:line,expected_route_version:snapD().version,expected_line_version:l.version,handoff_id:hold.id,destination_bucket_id:returnBucket,expected_destination_version:0,reason:"QA accept"};
+ // Direct HTTP attempts bypass UI, but must not bypass permissions or target mapping.
+ assert.equal((await sendFor(driver,sd)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload})).status,503);
+ assert.equal((await sendFor(admin,sa)({module:"REPARTO",operation:"ACCEPT",request_key:randomUUID(),payload:{...payload,destination_bucket_id:wrongBucket}})).status,503);
+ assert.equal(physical(returnBucket),"0");assert.equal(physical(wrongBucket),"0");
+ await remount("REPARTO",route,admin,sa);await click("Consultar datos");await navigate("Aceptación física en almacén");assert.ok(![...document.querySelectorAll("button")].some(b=>b.textContent==="Registrar entrega"));assert.equal(document.querySelector("input[aria-label=Jabas]"),null);
+ assert.equal(snapD().permissions.accept,true);assert.equal(snapD().permissions.handoff,false);assert.equal(snapD().recipients.length,0);assert.equal(snapD().handoffs[0].destination?.bucket_id,returnBucket);
+ await set("input[aria-label=Motivo]","QA accepted physical return");drop=true;await click("Aceptar recepción física");assert.ok(c.getState().pending);assert.equal(physical(returnBucket),"2");
+ const acceptKey=c.getState().pending!.key,acceptCount=mutations;
+ await remount("REPARTO",route,admin,sa);await click("Consultar recibo");assert.equal(c.getState().confirmed,acceptKey);assert.equal(mutations,acceptCount);assert.equal(snapD().handoffs[0].accepted,true);assert.equal(snapD().handoffs[0].destination,null);
+ assert.equal(physical(returnBucket),"2");assert.equal(physical(wrongBucket),"0");assert.equal(physical(stock),"0");
+ assert.equal(sql("select count(*) from t2.inventory_returns where reservation_id="+q(reservation)+" and status='ACCEPTED'"),"1");
+ const foreignReceipt=await sendFor(driver,sd)({module:"REPARTO",operation:"READ",request_key:acceptKey,payload:{}});assert.equal((foreignReceipt.body as {code:string}).code,"RECEIPT_UNKNOWN");
+ assert.equal(sql("select count(*) from persist06_qa.route_events where route_id="+q(route)),"7");assert.equal(storage.length,0);
+ console.log("PERSIST06_OPERATIONS_FRONTEND_PASS: mounted reception and reparto, real HTTP/PG, independent intake, partial delivery, customer return, receipt recovery, relocation, handoff and authorized physical acceptance");
+}finally{await act(async()=>root.unmount());dom.window.close();await server.close();sql("update persist06_gate.control set enabled=false,expires_at=clock_timestamp(); delete from persist06_gate.signing_key; delete from persist06_gate.sessions");}

@@ -1,0 +1,100 @@
+// AVZ-DES-01: estado de despacho por camion derivado de pesadas, tickets y cierre de carga. La autorizacion de salida es solo una simulacion.
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {createServer} from 'vite';
+const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost/'});
+for(const key of ['window','document','navigator','HTMLElement','Element','Node','Event','MouseEvent'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+const React=await import('react'),{createRoot}=await import('react-dom/client');
+const server=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
+const {truckDeparture,departureQuestions}=await server.ssrLoadModule('/src/f2Live/departureModel.ts');
+const {DepartureStatusPanel}=await server.ssrLoadModule('/src/f2Live/DepartureStatus.tsx');
+const {act}=React,root=createRoot(document.getElementById('root'));
+const cap=(id,customer,trailer,crates=5)=>({id,assignmentId:'p'+id,orderId:'o',lineId:'l',assignmentLabel:'Pedido · POLLO',customer,trailer,crate:'JA',crates,tarePerCrate:1.5,gross:50,net:42,scaleId:'B1',capturedAt:'2026-12-01T13:00:00.000Z',source:'simulator'});
+const captures=[cap('c1','CLIENTE A','T1'),cap('c2','CLIENTE A','T1'),cap('c3','CLIENTE B','T1'),cap('c4','CLIENTE C','T2'),cap('c5','CLIENTE D','T3')];
+const lists=[{code:'TKT-1',customer:'CLIENTE A',captureIds:['c1','c2'],closedAt:'2026-12-01T14:00:00.000Z'}];
+// Modelo: cada acto es distinto y las condiciones salen de los datos.
+let d=truckDeparture('T1',captures,lists,[],10);
+assert.equal(d.stage,'pesando');assert.equal(d.ready,false);assert.deepEqual(d.tickets,['TKT-1']);assert.equal(d.openWeighings,1);
+assert.deepEqual(d.customers.map(c=>[c.customer,c.tickets.length,c.openWeighings]),[['CLIENTE A',1,0],['CLIENTE B',0,1]]);
+assert.ok(d.blockers.some(b=>/sin ticket/.test(b))&&d.blockers.some(b=>/no está cerrada/.test(b)));assert.ok(!d.blockers.some(b=>/por pesar/.test(b)),'las jabas por pesar no bloquean: se informan como conciliación');
+assert.equal(truckDeparture('T1',captures,lists,[],0).stage,'pesadas_sin_ticket');
+const all=[...lists,{code:'TKT-2',customer:'CLIENTE B',captureIds:['c3'],closedAt:'2026-12-01T14:05:00.000Z'}];
+d=truckDeparture('T1',captures,all,[],0);assert.equal(d.stage,'lista_para_cerrar_carga');assert.deepEqual(d.blockers,['La carga del camión no está cerrada.']);
+d=truckDeparture('T1',captures,all,[{code:'CARGA-1',trailer:'T1',captureIds:['c1','c2','c3'],at:'2026-12-01T14:10:00.000Z'}],0);
+assert.equal(d.stage,'carga_cerrada');assert.equal(d.ready,true);assert.deepEqual(d.blockers,[]);
+// Cerrar la carga sin tickets o con jabas pendientes no habilita la autorización.
+d=truckDeparture('T2',captures,lists,[{code:'CARGA-2',trailer:'T2',captureIds:['c4'],at:'x'}],0);assert.equal(d.stage,'carga_cerrada');assert.equal(d.ready,false);assert.match(d.blockers.join(' '),/sin ticket/);
+assert.equal(truckDeparture('T9',captures,lists,[],0).stage,'sin_pesadas');
+assert.ok(departureQuestions.length>=6);
+
+// Vista: la acción real siempre deshabilitada; la simulación solo con condiciones cumplidas y sin guardar nada.
+const loads=[{code:'CARGA-1',trailer:'T1',captureIds:['c1','c2','c3'],at:'2026-12-01T14:10:00.000Z'}];
+const props={day:'2026-12-01',trailers:['T1','T2','T3','T9'],captures,lists:all,loads,pending:t=>t==='T3'?4:0};
+await act(async()=>root.render(React.createElement(DepartureStatusPanel,props)));
+const text=()=>document.body.textContent;
+assert.match(text(),/Estado de despacho por camión · 3 camión\(es\) · 1 en condiciones propuestas de preparar la autorización/);
+assert.match(text(),/Cierre de lista por cliente[\s\S]*Cierre de carga por camión[\s\S]*Autorización de salida/);
+assert.equal(document.querySelector('[data-f2-departure-truck="T9"]'),null);
+const authorize=[...document.querySelectorAll('button')].filter(b=>b.textContent==='Autorizar salida');
+assert.equal(authorize.length,3);assert.ok(authorize.every(b=>b.disabled&&b.getAttribute('aria-disabled')==='true'));
+assert.match(document.querySelector('[data-f2-departure-truck="T3"]').textContent,/4 por pesar/);
+const sims=[...document.querySelectorAll('button')].filter(b=>/simulación|Preparar autorización/.test(b.textContent));
+assert.deepEqual(sims.map(b=>b.disabled),[false,true,true]);
+assert.equal(document.querySelector('[data-f2-departure-preview]'),null);
+await act(async()=>sims[0].click());
+const preview=document.querySelector('[data-f2-departure-preview]');
+assert.match(preview.textContent,/SIMULACIÓN · no se guarda/);assert.match(preview.textContent,/Pesador/);assert.match(preview.textContent,/CARGA-1/);
+assert.match(text(),/Condiciones por confirmar con Roberto/);assert.match(text(),/T2_PESADOR/);assert.match(text(),/no se crean roles nuevos/);
+assert.doesNotMatch(text(),/Supervisor Logístico autoriza/);
+await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Ocultar simulación').click());
+assert.equal(document.querySelector('[data-f2-departure-preview]'),null);
+// AVZ-GUI-03B: camión y chofer identificados, asignado frente a cargado y pendientes de conciliación (informativos, sin bloquear).
+const assigned=[{id:'pc1',trailer:'T1',order:'PED-1',customer:'CLIENTE A',assigned:12},{id:'pc2',trailer:'T1',order:'PED-2',customer:'CLIENTE B',assigned:5},{id:'pc3',trailer:'T1',order:'PED-3',customer:'CLIENTE X',assigned:8},{id:'pc4',trailer:'T2',order:'PED-4',customer:'CLIENTE C',assigned:5}];
+const withAssignments=captures.map(c=>({...c,assignmentId:{c1:'pc1',c2:'pc1',c3:'pc2',c4:'pc4'}[c.id]??c.assignmentId}));
+const rc=truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833',driver:'Chofer Z'});
+assert.equal(rc.plate,'F2Q-833');assert.equal(rc.driver,'Chofer Z');
+assert.deepEqual(rc.reconciliation.map(r=>[r.order,r.assigned,r.loaded,r.diff,r.state]),[['PED-1',12,10,-2,'faltan'],['PED-2',5,5,0,'conciliado'],['PED-3',8,0,-8,'faltan']]);
+assert.equal(rc.unreconciled,2);assert.equal(rc.ready,true,'las diferencias no bloquean las condiciones de carga y tickets');
+assert.equal(rc.unjustified,2);assert.equal(rc.canPrepare,false,'una diferencia sin motivo no permite preparar la autorización');
+assert.deepEqual(rc.reconciliation.map(r=>r.pending),[2,0,8],'saldo por cargar; no es entrega');
+const jr=truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833',driver:'Chofer Z'},{reasons:{pc1:'Jaba dañada',pc3:'   '}});
+assert.deepEqual(jr.reconciliation.map(r=>[r.order,r.justified,r.reason]),[['PED-1',true,'Jaba dañada'],['PED-2',true,null],['PED-3',false,null]],'un motivo en blanco no justifica');
+assert.equal(jr.canPrepare,false);
+const jr2=truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833',driver:'Chofer Z'},{reasons:{pc1:'Jaba dañada',pc3:'Cliente canceló'}});assert.equal(jr2.canPrepare,true,'con diferencias justificadas se puede preparar');assert.equal(jr2.unjustified,0);
+// Chofer obligatorio solo para el cierre definitivo: con la regla activa y sin chofer T2 se propone como bloqueo; sin la regla no.
+assert.ok(truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833'},{driverRequired:true}).blockers.some(b=>/chofer T2/.test(b)));
+assert.ok(!truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833'}).blockers.some(b=>/chofer/.test(b)),'sin la regla activa el chofer no se exige');
+assert.ok(!truckDeparture('T1',withAssignments,all,loads,0,assigned,{plate:'F2Q-833',driver:'Chofer Z'},{driverRequired:true}).blockers.some(b=>/chofer/.test(b)));
+const capsMore=[...withAssignments,{...cap('c6','CLIENTE A','T1',3),assignmentId:'pc1'}];
+const rd=truckDeparture('T1',capsMore,all,[],0,assigned);
+assert.deepEqual(rd.reconciliation.filter(r=>r.order==='PED-1').map(r=>[r.loaded,r.diff,r.state]),[[13,1,'excede']]);
+const unassigned=truckDeparture('T3',withAssignments,[],[],0,assigned);assert.deepEqual(unassigned.reconciliation.map(r=>[r.order,r.state,r.loaded]),[['—','sin_asignacion',5]]);
+// Sin identidad T2 acreditada no hay placa ni chofer: nunca se toman de las pesadas ni de la ruta T1.
+assert.equal(truckDeparture('T1',withAssignments,all,loads,0,assigned).plate,null);assert.equal(truckDeparture('T1',withAssignments,all,loads,0,assigned).driver,null);
+await act(async()=>root.render(React.createElement(DepartureStatusPanel,{...props,captures:withAssignments,assignments:assigned,vehicle:t=>t==='T1'?{plate:'F2Q-833',driver:'Chofer Z'}:{}})));
+const t1=document.querySelector('[data-f2-departure-truck="T1"]');
+assert.match(t1.querySelector('[data-f2-vehicle]').textContent,/Camión: F2Q-833 · Chofer: Chofer Z/);
+assert.match(document.querySelector('[data-f2-departure-truck="T2"] [data-f2-vehicle]').textContent,/placa T2 pendiente · Chofer: chofer T2 pendiente/);
+assert.deepEqual([...t1.querySelectorAll('[data-f2-reconciliation] tbody tr')].map(r=>[...r.children].map(c=>c.textContent).join('|')),['PED-1|CLIENTE A|12|10|-2|Faltan 2|2 jabas por cargar · no entregadas|','PED-2|CLIENTE B|5|5|0|Conciliado|—|—','PED-3|CLIENTE X|8|0|-8|Faltan 8|8 jabas por cargar · no entregadas|']);
+assert.match(t1.textContent,/pedidos comerciales de origen no se modifican/);
+assert.match(t1.querySelector('[data-f2-unreconciled]').textContent,/Pendientes de conciliación: 2 · falta el motivo de 2 diferencia\(s\)/);
+assert.match(text(),/Condiciones de bloqueo propuestas \(por confirmar\)/);
+const prepare=()=>[...document.querySelector('[data-f2-departure-truck="T1"]').querySelectorAll('button')].find(b=>/simulación|Preparar autorización/.test(b.textContent));
+assert.equal(prepare().disabled,true,'con diferencias sin motivo no se puede preparar');
+const typeInto=async(el,value)=>{const set=Object.getOwnPropertyDescriptor(document.defaultView.HTMLInputElement.prototype,'value').set;await act(async()=>{set.call(el,value);el.dispatchEvent(new document.defaultView.Event('input',{bubbles:true}));});};
+const reasonBox=order=>document.querySelector('[aria-label="Motivo de la diferencia de '+order+' en T1"]');
+assert.equal(document.querySelector('[aria-label="Motivo de la diferencia de PED-2 en T1"]'),null,'sin diferencia no se pide motivo');
+await typeInto(reasonBox('PED-1'),'Jaba dañada en carga');assert.equal(prepare().disabled,true,'falta el motivo de PED-3');
+assert.match(document.querySelector('[data-f2-departure-truck="T1"] [data-f2-unreconciled]').textContent,/falta el motivo de 1 diferencia/);
+await typeInto(reasonBox('PED-3'),'   ');assert.equal(prepare().disabled,true,'un motivo en blanco no vale');
+await typeInto(reasonBox('PED-3'),'Cliente canceló la compra');assert.equal(prepare().disabled,false,'con diferencias justificadas se puede preparar la autorización');
+assert.match(document.querySelector('[data-f2-departure-truck="T1"] [data-f2-unreconciled]').textContent,/todas con motivo/);
+await act(async()=>prepare().click());assert.match(document.querySelector('[data-f2-departure-preview]').textContent,/2 diferencia\(s\) justificada\(s\)/);assert.match(document.querySelector('[data-f2-departure-preview]').textContent,/SIMULACIÓN · no se guarda/);
+// Con la regla del chofer activa y sin chofer T2, se propone el bloqueo y no se puede preparar.
+await act(async()=>root.render(React.createElement(DepartureStatusPanel,{...props,captures:withAssignments,assignments:assigned,driverRequired:true,vehicle:t=>t==='T1'?{plate:'F2Q-833'}:{}})));
+assert.match(document.querySelector('[data-f2-departure-truck="T1"] [data-f2-blockers]').textContent,/Falta el chofer T2: es obligatorio para el cierre definitivo/);
+assert.equal(prepare().disabled,true);
+assert.ok([...document.querySelectorAll('button')].filter(b=>b.textContent==='Autorizar salida').every(b=>b.disabled));
+await server.close();
+console.log('F2_DEPARTURE_STATUS_PASS: three distinct acts, per-truck status derived from records, authorization disabled, simulation only');

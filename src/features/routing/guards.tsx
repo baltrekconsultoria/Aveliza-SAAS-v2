@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { canAccessModule } from "../../config/roles";
 import { navItems } from "../../config/navigation";
 import { useAuth } from "../auth";
-import { allowedRequestedRouteForRole, defaultRouteForRole } from "./moduleRoutes";
+import { allowedRequestedRouteForRole, defaultRouteForRole, isQaMode } from "./moduleRoutes";
 
 function LoadingPage() {
   return <main className="min-h-screen grid place-items-center bg-slate-50 text-slate-600">Cargando sesión…</main>;
@@ -75,7 +75,7 @@ export function RoleGuard({ moduleId, children }: { moduleId: string; children: 
   const location = useLocation();
   const navItem = navItems.find((item) => item.id === moduleId);
 
-  if (!navItem || !canAccessModule(role, navItem.roles)) {
+  if (!navItem || !canAccessModule(role, navItem.roles) || (isQaMode && moduleId !== "almacen-t2-preview")) {
     return <Navigate to="/unauthorized" replace state={{ from: requestedPath(location) }} />;
   }
 

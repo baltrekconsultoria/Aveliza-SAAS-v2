@@ -1,0 +1,21 @@
+import net from 'node:net'; import http from 'node:http'; import https from 'node:https'; import dns from 'node:dns'; import dgram from 'node:dgram'; import {syncBuiltinESMExports} from 'node:module';
+const attempts:string[]=[]; const block=(n:string)=>(()=>{attempts.push(n);throw Error('blocked')}) as never;
+globalThis.fetch=block('fetch'); net.Socket.prototype.connect=block('socket'); http.request=block('http'); http.get=block('http'); https.request=block('https'); https.get=block('https'); dns.lookup=block('dns'); dgram.Socket.prototype.send=block('udp'); syncBuiltinESMExports();
+for(const k of ['localStorage','sessionStorage','indexedDB','XMLHttpRequest','WebSocket','EventSource']) Object.defineProperty(globalThis,k,{get:block(k),configurable:true});
+import assert from 'node:assert/strict';
+import {aggregate,convertHen} from './warehouseT2BalanceQaModel';
+import {BALANCE_RECORDS as f,BALANCE_MAPPINGS as m} from './warehouseT2BalanceFixtures.qa';
+const get=(b='TRAPICHE',mod='M1',records=f,policy={confirmedCoverage:true,stockRule:'include' as const})=>aggregate(records,m,b,mod,policy); const row=(s:string,sex:string)=>get().rows.find(x=>x.supplierId===s&&x.sex===sex)!; const a=row('supplier-a','Macho'),h=row('supplier-a','Hembra');
+assert.equal(get('BAMBUES').rows[0].pedido,4);assert.equal(a.pedido,15);console.log('VB-01 PASS');
+assert(!get().rows.some(x=>x.product==='Gallina doble'));assert(get('TRAPICHE','M2').rows.some(x=>x.product==='Gallina doble'));console.log('VB-02 PASS');
+assert.equal(h.pedido,10);assert.equal(a.pedido,15);console.log('VB-03 PASS');
+assert.equal(a.pedido,12+3);console.log('VB-04 PASS');assert.equal(a.programado,18);assert.equal(a.confirmado,14);console.log('VB-05 PASS');assert.equal(a.confirmado,14);console.log('VB-06 PASS');
+assert.equal(a.availability,1);assert.equal(h.availability,null);assert.equal(aggregate(f,m,'TRAPICHE','M1',{confirmedCoverage:false,stockRule:'include'}).rows[0].availability,null);assert.equal(aggregate(f,m,'TRAPICHE','M1',{confirmedCoverage:true,stockRule:null}).rows[0].availability,null);console.log('VB-07 PASS');
+assert.equal(h.planning,-2);console.log('VB-08 PASS');assert.equal(a.planning,3);console.log('VB-09 PASS');assert.equal(row('supplier-b','Hembra').pedido,0);assert.equal(h.stock,null);console.log('VB-10 PASS');
+const units=get('TRAPICHE','M2');assert.equal(units.rows.filter(x=>x.product==='Gallina doble').length,2);assert(units.diagnostics.some(x=>x.includes('unidades incompatibles')));console.log('VB-11 PASS');
+assert.equal(convertHen({product:'Gallina doble',quantity:13,unit:'UND',factor:null,grouping:null,rounding:null}),null);console.log('VB-12 PASS');assert.equal(convertHen({product:'Gallina doble',quantity:13,unit:'UND',factor:6,grouping:'lote',rounding:'ceil'}),3);assert.equal(convertHen({product:'Pollo QA',quantity:13,unit:'UND',factor:6,grouping:'lote',rounding:'ceil'}),null);console.log('VB-13 PASS');
+const ambiguous={...f[2],id:'ambiguous-purchase',supplierRef:'amb'};const ambiguousResult=get('TRAPICHE','M1',[...f,ambiguous]);assert.equal(ambiguousResult.rows.find(x=>x.supplierId==='supplier-a'&&x.sex==='Macho')?.planning,null);assert(units.diagnostics.some(x=>x.includes('sin mapeo')));assert(units.diagnostics.some(x=>x.includes('ambiguo')));console.log('VB-14 PASS');assert(!units.rows.some(x=>x.records.some(r=>r.id==='d5')));assert.equal(get('TRAPICHE ','M2').rows[0].pedido,9);console.log('VB-15 PASS');
+assert.equal(get('TRAPICHE','M1',[...f,f[0]]).rows.find(x=>x.supplierId==='supplier-a'&&x.sex==='Macho')?.pedido,null);console.log('VB-16 PASS');
+const physical=[{id:'crate-1',type:'morada',quantity:20},{id:'crate-2',type:'verde',quantity:7}];assert.equal(physical.reduce((n,x)=>n+x.quantity,0),27);assert.equal(a.records.length,6);assert(!a.records.some(x=>'crateType' in x));console.log('VB-21 PASS');assert.equal(a.programado,18);assert.equal(a.confirmado,14);assert.equal(a.availability,1);assert.notEqual(a.programado,18+physical[0].quantity+physical[1].quantity);console.log('VB-22 PASS');assert.deepEqual(a.records.filter(x=>x.kind==='pedido').map(x=>x.id),['a1','a2']);assert(!a.records.some(x=>'linkedId' in x));console.log('VB-23 PASS');
+
+assert.deepEqual(attempts,[]);

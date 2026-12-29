@@ -1,0 +1,263 @@
+/* Grilla y asignación táctil: los encabezados superiores ceden el espacio a la zona de trabajo. */
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) > main { padding: .25rem .5rem; }
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) > main > header { display: none; }
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) > main > nav { padding: .25rem; }
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) .f2-live-content { margin-top: .25rem; padding: .25rem; }
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) .f2-live-sales-workspace > [data-f2-session-banner],
+.warehouse-t2-qa:has(.f2-sales-demand-grid, .f2-t2-board) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] { padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
+
+/* AVZ-PES-03 · Pesadas: el encabezado y los avisos ceden altura; los avisos siguen visibles y legibles. */
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main { padding: .25rem .5rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main > header { display: none; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) > main > nav { padding: .25rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-content { margin-top: .25rem; padding: .25rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-sales-workspace > [data-f2-session-banner],
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] { padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
+
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Persistencia de evaluación"] { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .5rem; padding: .125rem .5rem; font-size: .6875rem; line-height: .875rem; margin-top: .125rem; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Persistencia de evaluación"] > * { margin: 0; }
+.warehouse-t2-qa:has([aria-label="Estación de pesaje"]) [aria-label="Historial de programación en sesión"] { padding: 0 .5rem; font-size: .6875rem; margin-top: .125rem; }
+
+/* Tablero T2: cuatro columnas con desplazamiento propio. */
+.f2-t2-columns { display: grid; gap: .375rem; grid-template-columns: minmax(0,1fr); }
+@media (min-width: 1000px) {
+  .f2-t2-columns { grid-template-columns: minmax(9rem,.7fr) minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.5fr); height: calc(100dvh - 13rem); min-height: 28rem; }
+  .f2-t2-column { overflow-y: auto; overscroll-behavior: contain; }
+}
+.f2-t2-column { border: 1px solid #a1a1aa; border-radius: .5rem; background: #f4f4f5; padding: .25rem; }
+.f2-t2-column > h3 { position: sticky; top: -.25rem; z-index: 1; background: #e4e4e7; margin: -.25rem -.25rem .25rem; padding: .25rem .5rem; font-weight: 700; }
+
+.f2-live-day {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+.f2-live-day label { font-size: .8rem; font-weight: 600; }
+.f2-live-day input { border: 1px solid #71717a; border-radius: .25rem; padding: .125rem .25rem; }
+.f2-live-day span { font-size: .75rem; color: #3f3f46; }
+.warehouse-t2-qa nav[aria-label="Vistas de Fase 2"]:has(.f2-live-tools) {
+  overflow: visible;
+  flex-wrap: wrap;
+  position: relative;
+  z-index: 5;
+}
+.f2-live-tools { position: relative; flex: none; }
+.f2-live-tools > summary {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  cursor: pointer;
+  padding: 0 .75rem;
+  border: 1px solid #a1a1aa;
+  border-radius: .5rem;
+  font-size: .875rem;
+  font-weight: 700;
+  color: #18181b;
+  background: white;
+}
+.f2-live-tools > div {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  display: grid;
+  min-width: 14rem;
+  gap: .25rem;
+  padding: .5rem;
+  border: 1px solid #a1a1aa;
+  border-radius: .5rem;
+  background: white;
+  box-shadow: 0 4px 12px #0002;
+}
+
+/* Compact the connected dispatch shell without changing the shared R7 or weighing layouts. */
+/* In connected simulation the original tools column is absent: give its space
+   to the scale and customer context instead of leaving a blank third column. */
+@media (min-width:1280px) and (min-height:730px) {
+  .f2-live-sales-workspace [data-weighing-focus="active"] .hmi-workbench {
+    grid-template-columns:minmax(0,1.75fr) minmax(0,1.2fr);
+  }
+}
+@media (min-width: 1024px) {
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main {
+    padding: .5rem .75rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main > header {
+    display: none;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) > main > nav {
+    padding: .25rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-content {
+    margin-top: .375rem;
+    padding: .5rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-sales-workspace > [data-f2-session-banner] {
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .warehouse-t2-qa:has(.f2-live-dispatch) .f2-live-sales-workspace > [aria-label="Carga automática de pedidos"] {
+    margin-top: .25rem;
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch {
+    gap: .375rem;
+    margin-top: .375rem;
+  }
+  .f2-live-dispatch > header:first-child {
+    padding: .375rem .5rem;
+  }
+  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] {
+    padding: .25rem .5rem;
+  }
+  .f2-live-dispatch [aria-label="Balance de pedidos incorporados"] > [data-commercial-cards] {
+    min-width: 0;
+  }
+  .f2-live-dispatch > details {
+    padding: .25rem .5rem;
+    font-size: .875rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem .5rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) > div {
+    flex: 1;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) > div > div > span {
+    display: none;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) h2 {
+    font-size: .875rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch > header:nth-of-type(2) p {
+    font-size: .6875rem;
+    line-height: .875rem;
+  }
+  .f2-live-dispatch > p[role="status"] {
+    padding: .25rem .5rem;
+    font-size: .75rem;
+    line-height: 1rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-heading {
+    min-height: 2.25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body {
+    gap: .25rem;
+    padding: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.m-2 {
+    margin: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body input {
+    min-height: 2rem;
+    padding: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 {
+    display: flex;
+    align-items: end;
+    gap: .25rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 > label {
+    flex: 1;
+    min-width: 0;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body > div.space-y-1 > button {
+    min-height: 2rem;
+    margin: 0;
+  }
+}
+@media (min-width: 1200px) and (min-height: 650px) {
+  .f2-live-dispatch .dispatch-board-grid {
+    height: max(15rem, calc(100dvh - 29rem));
+    max-height: 38rem;
+  }
+  .f2-live-dispatch .dispatch-board-lane-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Keep demand text legible against the light grid inside the inherited NET-08 theme. */
+.warehouse-t2-qa .f2-sales-demand-grid, .warehouse-t2-qa .f2-sales-demand-grid :is(h2,p,th,td,span,strong,div,label,input,button) { color: #172333; }
+.warehouse-t2-qa :is(.f2-light, .f2-light :is(h3,h4,p,th,td,span,strong,div,label,input,select,button,output,dt,dd,li,legend,summary)) { color: #18181b; }
+.warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900), .warehouse-t2-qa .f2-light :is(.bg-blue-700,.bg-sky-800,.bg-red-600,.bg-blue-600,.bg-zinc-900) * { color: #fff; }
+.warehouse-t2-qa .f2-sales-demand-grid button:disabled { color: #475569; }
+.warehouse-t2-qa .f2-sales-demand-grid button.f2-grid-save:enabled { color: #fff; background: #1d4ed8; }
+.warehouse-t2-qa .f2-sales-demand-grid button.f2-grid-save:disabled { color: #475569; background: #e2e8f0; }
+
+/* Al imprimir sale unicamente el documento marcado con data-f2-printing (ver printDocument). */
+[data-f2-print] { display: none; }
+@media print { body:has(> [data-f2-printing]) > :not([data-f2-printing]) { display: none !important; } [data-f2-printing] { display: block; width: 76mm; color: #000; background: #fff; } }
+/* La hoja por camion es de ancho completo (A4); el ticket por cliente conserva 76 mm. */
+@media print { [data-f2-printing][data-f2-print-wide] { width: auto; font-size: 11px; } }
+
+/* AVZ-GUI-03A: ticket por cliente con cuadricula y bordes de tabla, ancho termico de 76 mm. Sin tara ni neto impresos. */
+.f2-ticket { font-family: Arial, Helvetica, sans-serif; font-weight: 600; color: #000; background: #fff; max-width: 76mm; }
+.f2-ticket p { margin: 0; }
+.f2-ticket-title { text-align: center; font-size: 15px; font-weight: 800; }
+.f2-ticket-notice { border: 1px solid #000; text-align: center; font-size: 9px; font-weight: 800; text-transform: uppercase; margin: 2px 0; }
+.f2-ticket-code, .f2-ticket-customer, .f2-ticket-zone { text-align: center; font-weight: 800; }
+.f2-ticket-customer { font-size: 13px; }
+.f2-ticket-vehicle { font-size: 10px; margin: 3px 0; }
+.f2-ticket-table { width: 100%; border-collapse: collapse; table-layout: auto; margin-top: 3px; }
+.f2-ticket-table th, .f2-ticket-table td { border: 1px solid #000; padding: 2px 4px; text-align: center; font-size: 11px; font-weight: 700; height: 17px; }
+.f2-ticket-table th:first-child { text-align: left; }
+.f2-ticket-block-name { text-align: left; border-bottom: 0; }
+.f2-ticket-block-envases { text-align: right; }
+.f2-ticket-times th { text-align: left; width: 58%; }
+.f2-ticket-sign { text-align: center; font-weight: 800; margin-top: 18px; border-top: 1px solid #000; }
+.f2-ticket-summary { display: grid; grid-template-columns: 1.6fr 1fr; gap: 4px; margin-top: 3px; align-items: start; }
+.f2-ticket-summary-title { text-align: left; }
+.f2-ticket-note { font-size: 10px; margin-top: 3px; }
+@media print { .f2-ticket-table, .f2-ticket-table th, .f2-ticket-table td { border-color: #000; } .f2-ticket { padding: 0; } }
+
+/* AVZ-DES-01: estado de despacho por camion (simulado). */
+.f2-departure-table th, .f2-departure-table td { border-bottom: 1px solid #d4d4d8; padding: 2px 6px 2px 0; vertical-align: top; }
+.f2-departure-steps { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 2px; }
+@media print { [data-f2-departure] { display: none !important; } }
+
+/* AVZ-GUI-03B: placa en el encabezado y productos del bloque. */
+.f2-ticket-plate { text-align: center; font-size: 14px; font-weight: 800; letter-spacing: .5px; }
+.f2-ticket-products { display: block; font-size: 9px; font-weight: 600; }
+
+/* AVZ-CIERRE-02: Pesadas como estación de pantalla completa; la estación queda visible sin desplazarse. */
+.f2-live-sales-workspace[data-f2-work-mode] { position: fixed; inset: 0; z-index: 50; overflow: auto; background: #f4f4f5; padding: .25rem .5rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > [data-f2-session-banner] { display: none; }
+/* Guardado, carga de pedidos y comparación comercial comparten fila: no empujan las listas bajo el borde. */
+.f2-live-sales-workspace[data-f2-work-mode] { display: flex; flex-wrap: wrap; align-content: flex-start; gap: .25rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.f2-live-sales-workspace[data-f2-work-mode] > [data-f2-commercial-changes], .f2-live-sales-workspace[data-f2-work-mode] > div:has(> [aria-label="Carga automática de pedidos"]) { flex: 1 1 14rem; }
+.f2-live-sales-workspace[data-f2-work-mode] > [aria-label="Persistencia de evaluación"] { flex: 3 1 32rem; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-28 { height: 5rem; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-16 { height: 3rem; }
+.f2-live-sales-workspace[data-f2-work-mode] [aria-label="Persistencia de evaluación"] button { min-height: 2.25rem; }
+/* Monitor de 1080 px: las listas altas dejan sitio a la fila de guardado. */
+@media (min-height: 1000px) and (max-height: 1120px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 10rem; }
+}
+/* Monitor de 900 px: se recortan márgenes y el alto de las listas (no los botones) para ver la estación completa. */
+@media (max-height: 999px) {
+  .f2-live-sales-workspace[data-f2-work-mode] { row-gap: .125rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] > [aria-label="Persistencia de evaluación"],
+  .f2-live-sales-workspace[data-f2-work-mode] details { padding-block: .25rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .h-20 { height: 3.5rem; }
+}
+@media (max-height: 720px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Estación de pesaje"] .grid-cols-4 button { min-height: 2.25rem; }
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }
+}
+@media (max-height: 999px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Historial de programación en sesión"] { display: none; }
+}
+@media (max-height: 820px) {
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Teclado de cantidades"] button,
+  .f2-live-sales-workspace[data-f2-work-mode] [aria-label="Ave y densidad"] button { min-height: 2.5rem; }
+}

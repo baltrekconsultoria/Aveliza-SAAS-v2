@@ -1,5 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
+@import "./features/warehouseT2/WarehouseT2DispatchBoard.css";
+@import "./features/warehouseT2/WarehouseT2WeighingFocus.css";
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -35,6 +37,46 @@
 
   --color-emerald-500: #87cc59;   /* Leaf Green positive status */
   --color-emerald-400: #87cc59;
+}
+
+/* The shell and named light-first QA views use conventional slate tokens. */
+.warehouse-t2-qa {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.warehouse-t2-qa > main > section > header,
+.warehouse-t2-qa > main > section > nav,
+.warehouse-t2-qa #warehouse-t2-sheet-view,
+.warehouse-t2-qa #warehouse-t2-traceability-view,
+.warehouse-t2-qa [aria-label="Selección de envases QA"] {
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-slate-950: #020617;
+}
+
+/* HMI numeric entry is a light work panel; state colors remain explicit. */
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] {
+  border-color: #94a3b8;
+  background-color: #ffffff;
+}
+
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > h2,
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > div > p {
+  color: #0f172a;
+}
+
+.warehouse-t2-qa [aria-label="Teclado táctil numérico QA"] > div {
+  border-color: #7dd3fc;
+  background-color: #ecfeff;
 }
 
 @keyframes fadeIn {

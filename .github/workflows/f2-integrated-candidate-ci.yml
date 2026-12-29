@@ -1,0 +1,249 @@
+name: F2 integrated candidate synthetic certification
+
+# A push to this one review branch starts CI; no PR or deploy trigger.
+on:
+  push:
+    branches: [integration/f2-net09-persist07-candidate-20261130]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-and-contracts:
+    if: github.ref == 'refs/heads/integration/f2-net09-persist07-candidate-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact SHA and install lockfile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          npm ci --no-audit --no-fund
+          npm run lint
+          node scripts/qa/f2LiveSession.qa.mjs
+          node --check scripts/qa/f2Live35Prepare.mjs
+          node --check scripts/qa/f2Live35Stage.mjs
+          node --import tsx scripts/qa/f2LiveOperationalServices.qa.mjs
+          node --import tsx scripts/qa/f52RouteSupplyCandidate.qa.mjs
+          node --import tsx scripts/qa/f53RouteSupplyTransport.qa.mjs
+          node --import tsx scripts/qa/f54PlanningBatchTransport.qa.mjs
+          node --import tsx scripts/qa/persist07AuthenticatedScope.qa.ts
+          node --import tsx scripts/qa/f2DispatchRecoveryLifecycle.qa.ts
+          node scripts/qa/f2SelectiveOrderCandidate.qa.mjs
+          node scripts/qa/f2SelectiveOrderTransport.qa.mjs
+          node scripts/qa/f2SelectiveOrdersMounted.qa.mjs
+          node --import tsx scripts/qa/f2LiveOperationalProgramStore.qa.mjs
+          node --import tsx scripts/qa/f2LiveNavigationVisibility.qa.mjs
+          node --import tsx scripts/qa/f2LiveWeighingLists.qa.mjs
+          node scripts/qa/f2Live22Model.qa.mjs
+          node scripts/qa/f2Live34Conciliation.qa.mjs
+          node --test labs/f2-live32a-conciliation/model.test.mjs
+          node --test src/f2Live22Demo/coverageAdapter.test.mjs
+          node --test src/f2Live22Demo/evaluation-model.test.mjs
+          node --test src/f2Live22Demo/synthetic-commands.test.mjs
+          node --test src/f2Live22Demo/synthetic-physical-flow.test.mjs
+          node scripts/qa/f2SalesDemandGrid.qa.mjs
+          node scripts/qa/f2LiveContinuity.qa.mjs
+          node scripts/qa/f2LiveVerifiedCandidates.qa.mjs
+          node --import tsx scripts/qa/f2StockReport.qa.mjs
+          node scripts/qa/f2StockReportConnected.qa.mjs
+          node scripts/qa/f2DispatchPointer.qa.mjs
+          node --import tsx scripts/qa/f2AuthRefresh.qa.mjs
+          node scripts/qa/f2SalesAuthBoundary.qa.mjs
+          node scripts/qa/f2IntegratedOrders.qa.mjs
+          node scripts/qa/f2AutomaticOrders.qa.mjs
+          node scripts/qa/f2DaySupply.qa.mjs
+          node scripts/qa/f2CommercialComponents.qa.mjs
+          node scripts/qa/f2SexedAllocationDraft.qa.mjs
+          node scripts/qa/f2ProposedSexedEvaluation.qa.mjs
+          node scripts/qa/f2RevalidationDraft.qa.mjs
+          node scripts/qa/f2PurchaseDraftContract.qa.mjs
+          node scripts/qa/f2PurchaseDraftSession.qa.mjs
+          node scripts/qa/f2PurchaseConnected.qa.mjs
+          node scripts/qa/f2ComponentSourceDraft.qa.mjs
+          node scripts/qa/d32b2Workflow.qa.mjs
+          node scripts/qa/d33b2Diagnostics.qa.mjs
+      - name: NET-08, PERSIST-07 and NET-09 offline regressions
+        run: |
+          set -euo pipefail
+          npm run qa:warehouse-t2-dispatch-board
+          npm run qa:warehouse-t2-dispatch-sequence
+          npm run qa:warehouse-t2-dispatch-sheet
+          npm run qa:warehouse-t2-dispatch-projection
+          npm run qa:warehouse-t2-dispatch-experiment
+          npm run qa:warehouse-t2-weighing-hmi
+          node --import tsx --import ./scripts/qa/standalone-virtual-loader.mjs src/features/warehouseT2/WarehouseT2NavigationReleaseMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/WarehouseT2ReweighingMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/WarehouseT2DispatchSheetTouchMounted.qa.mjs
+          node --import tsx src/features/warehouseT2/intF037MinimalRpcTransport.qa.ts
+          node --import tsx scripts/qa/auditNet09Bundle.qa.mjs
+          npm run qa:persist07-sales-order-replication
+          node scripts/qa/persist07SalesFreshness.qa.mjs
+          node scripts/qa/persist07SalesWorker.review.qa.mjs
+          node scripts/qa/net09F3dEdgeOffline.qa.cjs
+          node scripts/qa/net09F5cProfileOffline.qa.mjs
+          node scripts/qa/net09F5cProfileOffline.qa.mjs deny
+          node scripts/qa/net09F5cProfileOffline.qa.mjs logout-fail
+      - name: Synthetic coexistence and isolated draft contexts
+        env:
+          QA_DISPATCH_EXPERIMENT: '0'
+          VITE_AUTH_MODE: supabase
+          VITE_QA_MODE: 'false'
+          VITE_ENABLE_T1_PURCHASE_READ: 'true'
+          VITE_ENABLE_NET09_MINIMAL_READ: 'true'
+          VITE_ENABLE_T2_PRODUCTIVE_RPC: 'false'
+          VITE_ENABLE_WAREHOUSE_T2_PREVIEW: 'false'
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_synthetic_only
+        run: |
+          set -euo pipefail
+          test -x /usr/bin/google-chrome
+          VITE_ENABLE_F2_EVAL_PERSISTENCE=true VITE_F2_TRUCK_CONFIRM=true VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co node node_modules/vite/bin/vite.js build --config vite.f2-live.config.ts --outDir dist/f2-focus-synthetic --emptyOutDir false
+          node scripts/qa/f2LiveFocus.browser.mjs dist/f2-focus-synthetic
+          node node_modules/vite/bin/vite.js build --config vite.f2-live22-demo.config.ts
+          node scripts/qa/f2Live22Demo.browser.mjs
+          node scripts/qa/net09F5aBrowser.qa.mjs
+          node scripts/qa/net09F5aBundleCheck.mjs
+          npm run build:qa-standalone
+          node -e "const m=require('./dist-qa-standalone/build-info.json');if(m.commit!==process.env.GITHUB_SHA.slice(0,12)||m.dirty)process.exit(1)"
+          export VITE_SUPABASE_URL=http://127.0.0.1:54321
+          node node_modules/vite/bin/vite.js build --config scripts/qa/net09-d32b1-vite.config.ts
+          D32B2_PROFILE=synthetic D32B2_ARTIFACT_NAME=d32b2-synthetic-test node scripts/qa/d32b2PrepareArtifact.mjs
+          export VITE_SUPABASE_URL=https://synthetic.example.invalid
+          npm run build:net09-integrated
+          D32B2_PROFILE=connected D32B2_APPROVED_ORIGIN="$VITE_SUPABASE_URL" D32B2_ARTIFACT_NAME=d32b2-connected-test node scripts/qa/d32b2PrepareArtifact.mjs
+          node scripts/qa/d32b2Artifact.qa.mjs
+          D32B2_ARTIFACT_NAME=d32b2-synthetic-test node scripts/qa/d32b1Coexistence.browser.mjs
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+
+  disposable-pg17:
+    if: github.ref == 'refs/heads/integration/f2-net09-persist07-candidate-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
+      SUPABASE_NO_UPDATE_NOTIFIER: '1'
+    steps:
+      - name: Initialize disposable paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RUNNER_TEMP"
+          printf 'SUPABASE_HOME=%s\n' "$RUNNER_TEMP/d32b2-cli-home" >> "$GITHUB_ENV"
+          printf 'NET09_STACK_DIR=%s\n' "$RUNNER_TEMP/net09-f3d-stack" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare versioned 89-migration local stack
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_HOME" = "$RUNNER_TEMP/d32b2-cli-home"
+          test "$NET09_STACK_DIR" = "$RUNNER_TEMP/net09-f3d-stack"
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          command -v docker; command -v psql
+          test "$(git ls-files 'supabase/migrations/*.sql' | wc -l)" -eq 90
+          test "$(find supabase/migrations -maxdepth 1 -name '*.sql' | wc -l)" -eq 90
+          node scripts/qa/d32b1Prepare89.qa.mjs
+          mkdir -p "$NET09_STACK_DIR/supabase" "$SUPABASE_HOME"
+          cp -R dist/d32b1-sql-fixture-89 "$NET09_STACK_DIR/supabase/migrations"
+          printf 'project_id = "aveliza-d32b1-local"\n[api]\nport = 58421\n[db]\nport = 58422\nshadow_port = 58420\nmajor_version = 17\n[db.seed]\nenabled = false\n' > "$NET09_STACK_DIR/supabase/config.toml"
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref"
+          test "$(find "$NET09_STACK_DIR/supabase/migrations" -maxdepth 1 -name '*.sql' | wc -l)" -eq 89
+          npm install --prefix "$RUNNER_TEMP/d32b2-cli" --no-save --no-audit --no-fund supabase@2.117.0 >/dev/null
+          echo "$RUNNER_TEMP/d32b2-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Verify pinned CLI and Docker
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          test "$(supabase --version)" = '2.117.0' || { echo D33B2_CLI_VERSION_FAIL; exit 11; }
+          docker info >/dev/null 2>&1 || { echo D33B2_DOCKER_UNAVAILABLE; exit 12; }
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref" || { echo D33B2_LINKED_PROJECT; exit 13; }
+          grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml" || { echo D33B2_PROJECT_ID; exit 14; }
+          existing_containers="$(docker ps -a --format '{{.Names}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_CONTAINER_LIST_FAILED; exit 18; }
+          existing_volumes="$(docker volume ls --format '{{.Name}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_VOLUME_LIST_FAILED; exit 19; }
+          if printf '%s\n%s\n' "$existing_containers" "$existing_volumes" | grep -qE '^supabase_.*_aveliza-d32b1-local$'; then echo D33B2_PROJECT_RESOURCES_PREEXIST; exit 20; fi
+          network="aveliza-d32b1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          [[ "$network" =~ ^aveliza-d32b1-[0-9]+-[0-9]+$ ]] || exit 15
+          if docker network inspect "$network" >/dev/null 2>&1; then echo D33B2_NETWORK_ALREADY_EXISTS; exit 16; fi
+          docker network create --label "aveliza.d33b2.run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null || { echo D33B2_NETWORK_CREATE; exit 17; }
+          printf 'D33B2_NETWORK=%s\n' "$network" >> "$GITHUB_ENV"
+          printf 'D33B2_OWNED_STACK=1\n' >> "$GITHUB_ENV"
+      - name: Start disposable stack
+        run: |
+          set -euo pipefail
+          umask 077
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          rc=0
+          supabase start --workdir "$NET09_STACK_DIR" --network-id "$D33B2_NETWORK" --exclude studio,imgproxy,logflare,vector,supavisor,edge-runtime,realtime,postgres-meta,mailpit >"$RUNNER_TEMP/d32b2-start.log" 2>&1 || rc=$?
+          if test "$rc" -ne 0; then
+            echo "D33B2_START_EXIT_$rc"
+            node scripts/qa/d33b2StartDiagnostic.mjs "$RUNNER_TEMP/d32b2-start.log"
+            exit "$rc"
+          fi
+          echo D33B2_START_PASS
+      - name: Obtain private stack status
+        run: |
+          set -euo pipefail
+          umask 077
+          unset SUPABASE_ACCESS_TOKEN DATABASE_URL SUPABASE_DB_URL DB_URL API_URL SERVICE_ROLE_KEY ANON_KEY
+          supabase status --workdir "$NET09_STACK_DIR" -o json >"$RUNNER_TEMP/d32b2-status.json" 2>/dev/null || { echo D33B2_STATUS_COMMAND; exit 21; }
+          node scripts/qa/d33b2Pg17State.mjs validate
+      - name: Validate local endpoints and Docker binding
+        run: |
+          set -euo pipefail
+          test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref" || { echo D33B2_LINKED_PROJECT; exit 22; }
+          node scripts/qa/d33b2Pg17State.mjs binding
+      - name: Verify PostgreSQL 17 and 89 unique versions
+        run: |
+          set -euo pipefail
+          node scripts/qa/d33b2Pg17State.mjs preflight
+      - name: Certify differential 89 to 90
+        run: node scripts/qa/d33b2Pg17State.mjs differential
+      - name: Certify Auth and PostgREST
+        run: node scripts/qa/d33b2Pg17State.mjs services
+      - name: Certify authorization and P06 P07 barriers
+        run: |
+          set -euo pipefail
+          node scripts/qa/d33b2Pg17State.mjs authorization
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: F52 Auth/PostgREST synthetic boundary
+        run: node scripts/qa/d33b2Pg17State.mjs f52
+      - name: Remove only the disposable stack
+        if: always()
+        run: |
+          set -euo pipefail
+          cleanup_rc=0
+          if test "${D33B2_OWNED_STACK:-}" = 1 && test -n "${RUNNER_TEMP:-}" && test "${NET09_STACK_DIR:-}" = "$RUNNER_TEMP/net09-f3d-stack" && test -f "$NET09_STACK_DIR/supabase/config.toml" && grep -qx 'project_id = "aveliza-d32b1-local"' "$NET09_STACK_DIR/supabase/config.toml" && test ! -e "$NET09_STACK_DIR/supabase/.temp/project-ref"; then
+            supabase stop --workdir "$NET09_STACK_DIR" --project-id aveliza-d32b1-local --no-backup >/dev/null 2>&1 || { echo D33B2_STOP_FAILED; cleanup_rc=1; }
+            all_containers="$(docker ps -a --format '{{.Names}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_CONTAINER_LIST_FAILED; cleanup_rc=1; }
+            remaining="$(printf '%s\n' "$all_containers" | grep -E '^supabase_.*_aveliza-d32b1-local$' || true)"
+            test -z "$remaining" || { echo D33B2_CONTAINERS_REMAIN; cleanup_rc=1; }
+            all_volumes="$(docker volume ls --format '{{.Name}}' --filter 'name=aveliza-d32b1-local')" || { echo D33B2_VOLUME_LIST_FAILED; cleanup_rc=1; }
+            remaining_volumes="$(printf '%s\n' "$all_volumes" | grep -E '^supabase_.*_aveliza-d32b1-local$' || true)"
+            test -z "$remaining_volumes" || { echo D33B2_VOLUMES_REMAIN; cleanup_rc=1; }
+          else
+            echo D33B2_CLEANUP_NO_VERIFIED_PROJECT; cleanup_rc=1
+          fi
+          if [[ "${D33B2_NETWORK:-}" =~ ^aveliza-d32b1-[0-9]+-[0-9]+$ ]] && docker network inspect "$D33B2_NETWORK" >/dev/null 2>&1; then
+            label="$(docker network inspect "$D33B2_NETWORK" --format '{{index .Labels "aveliza.d33b2.run"}}')"
+            if test "$label" = "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"; then docker network rm "$D33B2_NETWORK" >/dev/null 2>&1 || { echo D33B2_NETWORK_REMOVE_FAILED; cleanup_rc=1; }; else echo D33B2_NETWORK_OWNER_MISMATCH; cleanup_rc=1; fi
+          fi
+          if test -n "${RUNNER_TEMP:-}"; then rm -f -- "$RUNNER_TEMP/d32b2-status.json" "$RUNNER_TEMP/d32b2-start.log"; test ! -e "$RUNNER_TEMP/d32b2-status.json" && test ! -e "$RUNNER_TEMP/d32b2-start.log" || cleanup_rc=1; fi
+          test "$cleanup_rc" -eq 0 || { echo D33B2_CLEANUP_FAIL; exit 1; }
+          echo D33B2_CLEANUP_VERIFIED

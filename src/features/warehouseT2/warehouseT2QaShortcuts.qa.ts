@@ -1,0 +1,24 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { applyWarehouseT2QaShortcut, createWarehouseT2QaShortcut, editWarehouseT2QaShortcut, findWarehouseT2QaShortcutDuplicate, initialWarehouseT2QaShortcuts, listActiveWarehouseT2QaShortcuts, setWarehouseT2QaShortcutActive, validateWarehouseT2QaShortcut } from "./warehouseT2QaShortcuts";
+
+assert.equal(initialWarehouseT2QaShortcuts.length, 8, "demonstration catalog has all requested shortcuts");
+assert.equal(initialWarehouseT2QaShortcuts.find((item) => item.code === "M6")?.product.description, "Macho", "M means Macho in a shortcut");
+const pavo = { code: "P8", product: { code: "P", description: "Pavo" }, birdsPerCrate: 8 };
+const created = createWarehouseT2QaShortcut(initialWarehouseT2QaShortcuts, pavo, "qa-shortcut-p8");
+assert.deepEqual(created.errors, []); assert.equal(created.catalog.length, 9); assert.equal(initialWarehouseT2QaShortcuts.length, 8, "base catalog is immutable");
+assert.ok(findWarehouseT2QaShortcutDuplicate(created.catalog, "m6"), "codes are case-insensitively unique");
+assert.ok(validateWarehouseT2QaShortcut({ ...pavo, code: "M6" }, created.catalog).length); assert.ok(validateWarehouseT2QaShortcut({ ...pavo, birdsPerCrate: Infinity }, created.catalog).length);
+const edited = editWarehouseT2QaShortcut(created.catalog, "qa-shortcut-p8", { ...pavo, code: "P9", birdsPerCrate: 9 }); assert.equal(edited.catalog.at(-1)?.birdsPerCrate, 9);
+const disabled = setWarehouseT2QaShortcutActive(edited.catalog, "qa-shortcut-p8", false); assert.equal(listActiveWarehouseT2QaShortcuts(disabled).some((item) => item.id === "qa-shortcut-p8"), false);
+const active = setWarehouseT2QaShortcutActive(disabled, "qa-shortcut-p8", true); const selected = active.find((item) => item.id === "qa-shortcut-p8")!; assert.deepEqual(applyWarehouseT2QaShortcut(selected, 3), { birdsPerCrate: 9, actualBirds: 27 });
+assert.deepEqual(Object.keys(applyWarehouseT2QaShortcut(selected, 3)).sort(), ["actualBirds", "birdsPerCrate"], "shortcut application cannot alter tare or crate type");
+const preview = readFileSync(new URL("./WarehouseT2PreviewPage.tsx", import.meta.url), "utf8");
+const hmi = readFileSync(new URL("./WarehouseT2WeighingHmi.tsx", import.meta.url), "utf8");
+assert.doesNotMatch(preview + hmi, /localStorage|sessionStorage|indexedDB|\.insert\(|\.update\(|\.delete\(|functions\.invoke|fetch\(/i, "shortcuts add neither persistence nor external mutations");
+const shortcutHandler = preview.slice(preview.indexOf("function selectShortcut"), preview.indexOf("function selectCrateType"));
+const captureHandler = preview.slice(preview.indexOf("function capture"), preview.indexOf("function createTicket"));
+assert.ok(shortcutHandler.includes("setSelectedProduct("), "shortcut selection records an explicit product");
+assert.ok(shortcutHandler.includes("shortcut.product.code") && shortcutHandler.includes("shortcut.product.description") && shortcutHandler.includes('source: "qa_shortcut"'), "shortcut product identity is copied from the selected shortcut");
+assert.ok(captureHandler.includes("selectedProduct ? { ...selectedProduct } : null"), "capture snapshots clone the explicit product rather than resolving the mutable shortcut catalog later");
+console.log("Warehouse T2 QA shortcuts passed: ephemeral catalog, validation, lifecycle, and shortcut proposal.");

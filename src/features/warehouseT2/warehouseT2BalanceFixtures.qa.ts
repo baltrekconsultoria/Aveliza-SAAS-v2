@@ -1,0 +1,10 @@
+import type { Mapping, RecordQa } from './warehouseT2BalanceQaModel';
+export const BALANCE_MAPPINGS:Mapping[]=[{ref:'a',supplierId:'supplier-a',label:'Proveedor Alfa QA'},{ref:'b',supplierId:'supplier-b',label:'Proveedor Beta QA '},{ref:'amb',supplierId:'supplier-a',label:'Alfa'},{ref:'amb',supplierId:'supplier-b',label:'Beta'}];
+const make=(id:string,branch:string,module:string,supplierRef:string,sex:RecordQa['sex'],kind:RecordQa['kind'],quantity:number|null,unit:RecordQa['unit']='JABAS',product='Pollo QA'):RecordQa=>({id,branch,module,supplierRef,sex,kind,quantity,unit,product,date:'2026-11-17',provenance:'Fixture sintética QA'});
+export const BALANCE_RECORDS:RecordQa[]=[
+ make('a1','TRAPICHE','M1','a','Macho','pedido',12),make('a2','TRAPICHE','M1','a','Macho','pedido',3),make('a3','TRAPICHE','M1','a','Macho','programado',18),make('a4','TRAPICHE','M1','a','Macho','confirmado',14),make('a5','TRAPICHE','M1','a','Macho','stock',2),make('a6','TRAPICHE','M1','a','Macho','correccion',17),
+ make('a7','TRAPICHE','M1','a','Hembra','pedido',10),make('a8','TRAPICHE','M1','a','Hembra','programado',8),make('a9','TRAPICHE','M1','a','Hembra','confirmado',7),make('a10','TRAPICHE','M1','a','Hembra','stock',null),
+ make('b1','TRAPICHE','M1','b','Macho','pedido',5),make('b2','TRAPICHE','M1','b','Macho','programado',5),make('b3','TRAPICHE','M1','b','Hembra','pedido',0),make('b4','TRAPICHE','M1','b','Hembra','programado',0),
+ make('c1','BAMBUES','M1','a','Macho','pedido',4),make('c2','BAMBUES','M1','a','Macho','programado',6),make('c3','BAMBUES','M2','b','Hembra','pedido',2),make('c4','BAMBUES','M2','b','Hembra','programado',3),
+ make('d1','TRAPICHE','M2','a','No aplica','pedido',13,'UND','Gallina doble'),make('d2','TRAPICHE','M2','a','No aplica','programado',2,'JABAS','Gallina doble'),make('d3','TRAPICHE','M2','missing','Macho','pedido',1),make('d4','TRAPICHE','M2','amb','Macho','pedido',1),make('d5','TRAPICHE ','M2','a','Macho','pedido',9),{...make('d6','TRAPICHE','M2','a','Macho','pedido',1),date:'fecha desconocida'}
+];

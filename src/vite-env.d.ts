@@ -8,3 +8,10 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare const __AVELIZA_QA_BUILD__: {
+  sha: string;
+  worktree: 'CLEAN' | 'WIP' | 'unavailable';
+  builtAtUtc: string;
+  id: string;
+} | null;

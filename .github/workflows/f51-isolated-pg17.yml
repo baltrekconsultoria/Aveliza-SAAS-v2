@@ -1,0 +1,57 @@
+name: F51 isolated PostgreSQL 17 fixture
+on:
+  push:
+    branches: [integration/f2-net09-persist07-candidate-20261130]
+permissions:
+  contents: read
+jobs:
+  f51-disposable-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Start isolated fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="f51-fixture-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          [[ "$name" =~ ^f51-fixture-[0-9]+-[0-9]+$ ]]
+          echo "F51_CONTAINER=$name" >> "$GITHUB_ENV"
+          docker run -d --name "$name" --label "aveliza.f51=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -e POSTGRES_PASSWORD=f51_fixture_only -e POSTGRES_DB=f2_ledger_f31_qa51 postgres:17 -p 58491 >/dev/null
+          for attempt in $(seq 1 45); do
+            if docker exec "$name" pg_isready -U postgres -d f2_ledger_f31_qa51 -p 58491 >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          echo F51_DATABASE_START_FAILED
+          exit 1
+      - name: Test F31, F32 and F51 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa51 -p 58491 -Atc 'select current_setting('"'"'server_version_num'"'"')::int / 10000' | grep -qx 17
+          for sql in labs/f2-live31-ledger/01-schema.sql labs/f2-live32-planning/01-extension.sql labs/f2-live51-dispatch/01-extension.sql labs/f2-live51-dispatch/02-test.sql; do
+            docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa51 -p 58491 -v ON_ERROR_STOP=1 < "$sql"
+          done
+          docker exec "$F51_CONTAINER" createdb -U postgres -p 58491 f2_ledger_f31_qa52
+          for sql in labs/f2-live31-ledger/01-schema.sql labs/f2-live32-planning/01-extension.sql labs/f2-live51-dispatch/01-extension.sql labs/f2-live51-dispatch/03-boundary-fixture.sql labs/f2-live51-dispatch/04-boundary-test.sql; do
+            docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1 < "$sql"
+          done
+          bash labs/f2-live51-dispatch/05-capture-race.sh
+          bash labs/f2-live51-dispatch/06-scope-races.sh
+          for sql in labs/f2-live51-dispatch/08-atomic-batch-fixture.sql labs/f2-live51-dispatch/09-atomic-batch-test.sql; do
+            docker exec -i "$F51_CONTAINER" psql -X -U postgres -d f2_ledger_f31_qa52 -p 58491 -v ON_ERROR_STOP=1 < "$sql"
+          done
+          bash labs/f2-live51-dispatch/10-cross-day-race.sh
+          bash labs/f2-live51-dispatch/11-replay-race.sh
+      - name: Stop owned fixture
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${F51_CONTAINER:-}" =~ ^f51-fixture-[0-9]+-[0-9]+$ ]] || exit 0
+          if docker inspect "$F51_CONTAINER" >/dev/null 2>&1; then
+            test "$(docker inspect --format '{{index .Config.Labels "aveliza.f51"}}' "$F51_CONTAINER")" = "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            docker rm -f "$F51_CONTAINER" >/dev/null
+          fi

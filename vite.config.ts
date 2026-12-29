@@ -1,11 +1,32 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+function gitValue(args: string[]) {
+  try {
+    return execFileSync('git', args, {encoding: 'utf8'}).trim();
+  } catch {
+    return 'unavailable';
+  }
+}
+
+export default defineConfig(({mode}) => {
+  const isQaBuild = loadEnv(mode, process.cwd(), '').VITE_QA_MODE === 'true';
+  const qaBuildMetadata = isQaBuild ? {
+    sha: gitValue(['rev-parse', '--short=8', 'HEAD']),
+    worktree: gitValue(['status', '--porcelain']).length === 0 ? 'CLEAN' : 'WIP',
+    builtAtUtc: new Date().toISOString(),
+    id: randomUUID(),
+  } : null;
+
   return {
+    define: {
+      __AVELIZA_QA_BUILD__: JSON.stringify(qaBuildMetadata),
+    },
     plugins: [
       react(),
       tailwindcss(),

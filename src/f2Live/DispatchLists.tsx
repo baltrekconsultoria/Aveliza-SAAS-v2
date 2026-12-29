@@ -5,9 +5,10 @@ import type {EvaluationCapture} from '../features/warehouseT2/WarehouseT2Connect
 import type {ReturnRecord} from './operationRecords';
 import {DISPATCH_MODULE,INTERNAL_NOTICE,categoryCode,pendingData,printDocument,provisionalCorrelative,unitsSummary,type DocCapture,type VehicleInfo} from './dispatchDocs';
 import type {TicketIdentifier} from './t2Identity';
+import {groupCaptures,listCode,parseListGroup,type ListGroup,type OpenGroup} from './listGrouping';
 
 /** A list is the departure ticket of one customer. Closed lists are never split; a customer may have several. */
-export type DispatchList={code:string;customer:string;captureIds:string[];closedAt:string};
+export type DispatchList={code:string;customer:string;captureIds:string[];closedAt:string;group?:ListGroup};
 const text=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=200;
 export function parseDispatchLists(raw:unknown,captureIds:ReadonlySet<string>):DispatchList[]|null{
  if(raw===undefined)return [];
@@ -16,12 +17,12 @@ export function parseDispatchLists(raw:unknown,captureIds:ReadonlySet<string>):D
  for(const item of raw){
   const x=item as Partial<DispatchList>|null;
   if(!x||!text(x.code)||!text(x.customer)||!text(x.closedAt)||!Array.isArray(x.captureIds)||!x.captureIds.length||out.some(o=>o.code===x.code)||x.captureIds.some(id=>typeof id!=='string'||!captureIds.has(id)||used.has(id)))return null;
+  if(x.group!==undefined&&!parseListGroup(x.group))return null;
   x.captureIds.forEach(id=>used.add(id));
-  out.push({code:x.code,customer:x.customer,captureIds:x.captureIds,closedAt:x.closedAt});
+  out.push({code:x.code,customer:x.customer,captureIds:x.captureIds,closedAt:x.closedAt,...(x.group!==undefined?{group:x.group}:{})});
  }
  return out;
 }
-const name=(c:EvaluationCapture)=>c.customer?.trim()||c.assignmentLabel;
 /** Solo la categoría de precio del origen (código original). La placa y el chofer vienen de los maestros T2, no de la ruta T1. */
 export type TicketDetail={category?:number|null};
 type Weighed=DocCapture;
@@ -86,23 +87,24 @@ function totals(items:readonly EvaluationCapture[]){
 export function DispatchLists({day,captures,annulled,lists,onClose,returns=[],detail,orderOf,zoneOf,vehicle,identifierOf,server}:{server?:{busy:boolean;modules:readonly string[];modulesStatus?:string;onRefreshModules?:()=>void;blocked?:(listCode:string)=>string|null;onEmit:(listCode:string,moduleCode:string)=>void};identifierOf?:(list:DispatchList)=>TicketIdentifier|null;vehicle?:(trailer:string)=>VehicleInfo;zoneOf?:(c:EvaluationCapture)=>string|null;orderOf?:(c:EvaluationCapture)=>string|null;detail?:(c:EvaluationCapture)=>TicketDetail;returns?:readonly ReturnRecord[];day:string;captures:readonly EvaluationCapture[];annulled:ReadonlySet<string>;lists:readonly DispatchList[];onClose:(next:DispatchList)=>void}){
  const [notice,setNotice]=useState(''),[moduleCode,setModuleCode]=useState(''),[printing,setPrinting]=useState(''),[left,setLeft]=useState<ReadonlySet<string>>(new Set());
  if(!captures.length)return null;
- const listed=new Set(lists.flatMap(l=>l.captureIds)),open=new Map<string,EvaluationCapture[]>();
- captures.filter(c=>!listed.has(c.id)&&!annulled.has(c.id)).forEach(c=>open.set(name(c),[...(open.get(name(c))??[]),c]));
+ const listed=new Set(lists.flatMap(l=>l.captureIds)),open=groupCaptures(day,captures.filter(c=>!listed.has(c.id)&&!annulled.has(c.id)));
+ /** El cliente basta como nombre salvo que tenga más de un grupo abierto (otro camión, pedido, producto u origen). */
+ const title=(g:OpenGroup)=>open.filter(o=>o.customer===g.customer).length<2?g.customer:[g.customer,g.group.trailer,g.label.split(' · ')[1],g.originLabel||'sin origen'].filter(Boolean).join(' · ');
  /** Cada pesada va en un solo ticket: solo se ofrecen las que no están en ninguna lista y se revalida al emitir. */
  const toggle=(id:string)=>setLeft(cur=>{const next=new Set(cur);if(next.has(id))next.delete(id);else next.add(id);return next;});
- function close(customer:string,all:EvaluationCapture[]){
-  const items=all.filter(c=>!left.has(c.id)&&!listed.has(c.id)&&!annulled.has(c.id));
+ function close(g:OpenGroup){
+  const all=g.items,items=all.filter(c=>!left.has(c.id)&&!listed.has(c.id)&&!annulled.has(c.id));
   if(!items.length){setNotice('Seleccione al menos una pesada para emitir el ticket.');return;}
-  const code='TKT-'+day.replaceAll('-','')+'-'+String(lists.length+1).padStart(2,'0');
-  onClose({code,customer,captureIds:items.map(c=>c.id),closedAt:new Date().toISOString()});setLeft(cur=>{const next=new Set(cur);all.forEach(c=>next.delete(c.id));return next;});setNotice('Lista '+code+' cerrada con '+items.length+' pesada(s)'+(items.length<all.length?'; el cliente conserva '+(all.length-items.length)+' pesada(s) abiertas para otro ticket':'')+'. Guarde la evaluación para conservarla.');
+  const code=listCode(day,lists.length+1);
+  onClose({code,customer:g.customer,captureIds:items.map(c=>c.id),closedAt:new Date().toISOString(),group:g.group});setLeft(cur=>{const next=new Set(cur);all.forEach(c=>next.delete(c.id));return next;});setNotice('Lista '+code+' cerrada con '+items.length+' pesada(s)'+(items.length<all.length?'; el cliente conserva '+(all.length-items.length)+' pesada(s) abiertas para otro ticket':'')+'. Guarde la evaluación para conservarla.');
  }
  const line=(c:EvaluationCapture)=><li key={c.id} className={annulled.has(c.id)?'line-through':''}>{c.assignmentLabel} · {c.crates} jabas · bruto {c.gross.toFixed(2)} · neto {c.net.toFixed(2)} kg{annulled.has(c.id)&&' (anulada)'}</li>;
  return <details aria-label="Listas de despacho" className="rounded border border-zinc-300 bg-white p-2 text-sm text-zinc-950">
-  <summary className="cursor-pointer font-semibold">Listas por cliente · {open.size} abierta(s) · {lists.length} cerrada(s)</summary>
-  {[...open].map(([customer,items])=>{const chosen=items.filter(c=>!left.has(c.id));return <article key={customer} data-f2-open-list={customer} className="mt-2 rounded border border-cyan-700 p-2"><b>{customer} · abierta</b>
+  <summary className="cursor-pointer font-semibold">Listas por cliente · {open.length} abierta(s) · {lists.length} cerrada(s)</summary>
+  {open.map(g=>{const items=g.items,customer=title(g),chosen=items.filter(c=>!left.has(c.id));return <article key={g.key} data-f2-open-list={customer} className="mt-2 rounded border border-cyan-700 p-2"><b>{customer} · abierta</b>
     <ul>{items.map(c=><li key={c.id}><label className="flex items-center gap-2"><input type="checkbox" aria-label={'Incluir en el ticket: '+c.assignmentLabel+' '+c.crates+' jabas'} checked={!left.has(c.id)} onChange={()=>toggle(c.id)}/><span>{c.assignmentLabel} · {c.crates} jabas · bruto {c.gross.toFixed(2)} · neto {c.net.toFixed(2)} kg</span></label></li>)}</ul>
     <p>{chosen.length===items.length?totals(items):'Seleccionadas '+chosen.length+' de '+items.length+': '+totals(chosen)}</p>
-    <button type="button" className={button} disabled={!chosen.length} onClick={()=>close(customer,items)}>{chosen.length===items.length?'Cerrar lista de '+customer:'Emitir ticket de '+customer+' con '+chosen.length+' pesada(s)'}</button></article>;})}
+    <button type="button" className={button} disabled={!chosen.length} onClick={()=>close(g)}>{chosen.length===items.length?'Cerrar lista de '+customer:'Emitir ticket de '+customer+' con '+chosen.length+' pesada(s)'}</button></article>;})}
   {lists.map(list=>{const items=captures.filter(c=>list.captureIds.includes(c.id));return <article key={list.code} className="mt-2 rounded border border-zinc-400 bg-zinc-50 p-2"><b>{list.code} · {list.customer} · cerrada {list.closedAt}</b><ul>{items.map(line)}</ul><p>{totals(items.filter(c=>!annulled.has(c.id)))}</p>{server&&(identifierOf?.(list)?<p data-f2-issued={list.code} className="font-semibold">Ticket emitido por el servidor: {identifierOf(list)!.full}</p>:<div className="flex flex-wrap items-center gap-2"><label>Módulo de despacho <select aria-label={'Módulo del ticket '+list.code} className="rounded border p-1" value={server.modules.includes(moduleCode)?moduleCode:''} onChange={e=>setModuleCode(e.target.value)}><option value="">{server.modules.length?'Seleccione':'Sin módulos autorizados'}</option>{server.modules.map(m=><option key={m} value={m}>{m}</option>)}</select></label>{server.onRefreshModules&&<button type="button" className={button} aria-label={'Actualizar módulos para '+list.code} onClick={server.onRefreshModules}>Actualizar módulos</button>}{server.modulesStatus&&<span data-f2-modules-status className="text-xs font-semibold text-red-800">{server.modulesStatus}</span>}{server.blocked?.(list.code)&&<span data-f2-emit-blocked={list.code} className="text-xs font-semibold text-amber-900">{server.blocked(list.code)}</span>}<button type="button" className={button} disabled={server.busy||!server.modules.includes(moduleCode)||!!server.blocked?.(list.code)} onClick={()=>server.onEmit(list.code,moduleCode)}>Emitir ticket en el servidor de {list.code}</button></div>)}<button type="button" className={button} onClick={()=>setPrinting(printing===list.code?'':list.code)}>{printing===list.code?'Ocultar ticket':'Ver ticket '+list.code}</button>{printing===list.code&&<><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns} detail={detail} orderOf={orderOf} zoneOf={zoneOf} vehicle={vehicle} identifier={identifierOf?.(list)??null}/>{createPortal(<div data-f2-print={list.code}><TicketSheet day={day} list={list} captures={captures} annulled={annulled} returns={returns} detail={detail} orderOf={orderOf} zoneOf={zoneOf} vehicle={vehicle} identifier={identifierOf?.(list)??null}/></div>,document.body)}<button type="button" className={button} onClick={()=>printDocument(list.code)}>Imprimir ticket</button></>}</article>;})}
   <p className="text-xs">Listas de evaluación: no acreditan despacho ni modifican el pedido.</p>
   {notice&&<p role="status">{notice}</p>}

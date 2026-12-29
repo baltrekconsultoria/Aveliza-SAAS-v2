@@ -70,15 +70,28 @@ try{
   attempts.clear();hits=0;await run(id=>id==='2'?(hits++,{status:429,data:null}):{status:200,data:order(id)},{attempts});assert.equal(attempts.get('2'),3);attempts.set('2',1);await run(id=>id==='2'?(hits++,{status:200,data:order('2')}):{status:200,data:order(id)},{attempts});assert.equal(attempts.has('2'),false,'un exito limpia los intentos');
   assert.equal(retryDelayMs(fast,1,null),1);assert.equal(retryDelayMs({...fast,baseMs:3000,maxWaitMs:60000},3,null),12000);
  }
+ // Reloj virtual: el orden de respuestas y esperas no depende de la resolucion de los temporizadores de cada equipo.
+ const onVirtualClock=async run=>{
+  const realNow=Date.now,queue=[];let now=realNow(),seq=0,settled=false;
+  const wait=ms=>new Promise(resolve=>queue.push({at:now+ms,seq:seq++,resolve}));
+  Date.now=()=>now;
+  try{
+   const done=run(wait).finally(()=>{settled=true});
+   for(;;){await new Promise(setImmediate);if(settled)return await done;assert.ok(queue.length,'reloj virtual sin esperas pendientes');queue.sort((a,b)=>a.at-b.at||a.seq-b.seq);const due=queue.shift();now=due.at;due.resolve();}
+  }finally{Date.now=realNow;}
+ };
  // 9) tras una limitacion baja la cantidad de pedidos simultaneos
  {const many=Array.from({length:24},(_,i)=>String(200+i));let inflight=0,peakAfter=0,limited=0,started=0;
-  const stress={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many,null)};inflight++;started++;const mine=started;try{if(!limited){limited=Date.now();await new Promise(r=>setTimeout(r,3));return {status:429,data:null};}if(mine>7)peakAfter=Math.max(peakAfter,inflight);await new Promise(r=>setTimeout(r,4));return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
-  result=await readSelectiveOrders(stress,day,signal,3,undefined,null,[],undefined,40,6,{...fast,baseMs:2,sleep:defaultRetryPolicy.sleep});assert.equal(result.orders.length,24);assert.ok(peakAfter>=1&&peakAfter<=3,'simultaneos tras limitacion: '+peakAfter);}
+  result=await onVirtualClock(wait=>{const stress={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many,null)};inflight++;started++;const mine=started;try{if(!limited){limited=Date.now();await wait(3);return {status:429,data:null};}if(mine>7)peakAfter=Math.max(peakAfter,inflight);await wait(4);return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
+   return readSelectiveOrders(stress,day,signal,3,undefined,null,[],undefined,40,6,{...fast,baseMs:2,sleep:wait});});
+  assert.equal(result.orders.length,24);assert.ok(peakAfter>=1&&peakAfter<=3,'simultaneos tras limitacion: '+peakAfter);}
  // 9b) una rafaga de rechazos cuenta una vez y el ritmo vuelve a subir, sin pasar del maximo ni reintentar de mas
  {const many=Array.from({length:400},(_,i)=>String(1000+i));let inflight=0,served=0,early=0,late=0,max=0,limited=0,sent=0;
-  const burst={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many.slice(0,100),null)};inflight++;sent++;max=Math.max(max,inflight);try{await new Promise(r=>setTimeout(r,3));if(served>=10&&limited<4){limited++;return {status:429,data:null};}served++;if(served>16&&served<30)early=Math.max(early,inflight);if(served>85)late=Math.max(late,inflight);return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
-  result=await readSelectiveOrders(burst,day,signal,3,undefined,null,[],undefined,100,10,{...fast,baseMs:2,sleep:defaultRetryPolicy.sleep});assert.equal(result.orders.length,100);assert.equal(result.retries,4);assert.equal(sent,104,'sin pedidos de mas');
-  assert.ok(early>=4&&early<=5,'una sola reduccion a la mitad: '+early);assert.ok(late>=6&&late<=10,'recupera ritmo: '+late);assert.ok(max<=10);}
+  // 30 ms virtuales por respuesta: el lote dura mas que la pausa de 250 ms de los trabajadores retenidos, que asi pueden volver.
+  result=await onVirtualClock(wait=>{const burst={...port,invoke:async body=>{if(!body.header_id)return {status:200,data:page(many.slice(0,100),null)};inflight++;sent++;max=Math.max(max,inflight);try{await wait(30);if(served>=10&&limited<4){limited++;return {status:429,data:null};}served++;if(served>16&&served<30)early=Math.max(early,inflight);if(served>85)late=Math.max(late,inflight);return {status:200,data:order(body.header_id)};}finally{inflight--;}}};
+   return readSelectiveOrders(burst,day,signal,3,undefined,null,[],undefined,100,10,{...fast,baseMs:2,sleep:wait});});
+  assert.equal(result.orders.length,100);assert.equal(result.retries,4);assert.equal(sent,104,'sin pedidos de mas');
+  assert.ok(early>=4&&early<=5,'una sola reduccion a la mitad: '+early);assert.ok(late>=6&&late<=8,'recupera ritmo de uno en uno: '+late);assert.ok(max<=10);}
  // 10) el puerto entrega Retry-After y la causa desde el encabezado o el cuerpo
  {const client0={auth:{getSession:async()=>({data:{session:{user:{id:actor,role:'authenticated',is_anonymous:false},access_token:'synthetic'}},error:null})}};const ctx=context=>({auth:client0.auth,functions:{invoke:async()=>({data:null,error:{context}})}});
   let reply=await createSelectiveOrderSupabasePort(ctx({status:429,headers:{get:()=>'7'}}),actor,true).invoke({delivery_date:day},signal);assert.equal(reply.retryAfter,7);

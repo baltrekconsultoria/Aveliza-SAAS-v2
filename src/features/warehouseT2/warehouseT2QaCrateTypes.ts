@@ -14,6 +14,10 @@ const crate = (code: string, tareKg: number): WarehouseT2QaCrateType => Object.f
 /** Master code "Sin envase" (tare 0 kg). With SE the weighing is by units: crates = 0. Confirmed by the functional team on 2026-11-10. */
 export const WAREHOUSE_T2_QA_NO_CRATE_CODE = "SE";
 
+/** Jabas de una pesada: enteras y positivas; 0 solo cuando se pesa sin jaba (SE), por unidades. */
+export const validWeighingCrates = (crates: unknown, crate: unknown): boolean =>
+  Number.isSafeInteger(crates) && ((crates as number) > 0 || (crates === 0 && crate === WAREHOUSE_T2_QA_NO_CRATE_CODE));
+
 export const warehouseT2QaCrateTypes: readonly WarehouseT2QaCrateType[] = Object.freeze([
   crate("C", 7.05), crate("JS", 6.8), crate("JA", 6.2), crate("M", 7.0), crate("CU", 5.1), crate("BM", 3.0),
   crate("BMA", 2.2), crate("BA", 3.0), crate("BT", 2.5), Object.freeze({ code: "SL", tareKg: 6.8, source: "functional_reference" as const, historic: true as const }),

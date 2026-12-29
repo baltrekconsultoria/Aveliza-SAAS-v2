@@ -1,7 +1,8 @@
+import {validWeighingCrates} from './warehouseT2QaCrateTypes';
 /** Projection of the current evaluation session; never stock or commercial availability. */
 export type EvaluationProgress={planned:number|null;weighed:number|null;pending:number|null;status:'Sin pesada'|'Pesada parcial'|'Pesada completa'|'Revisión necesaria'};
 type Assignment={id:string;orderId:string;crates:number;trailer?:string;lineId?:string};
-type Capture={id?:string;assignmentId:string;orderId:string;crates:number;incidence?:boolean;trailer?:string;lineId?:string};
+type Capture={id?:string;assignmentId:string;orderId:string;crates:number;incidence?:boolean;trailer?:string;lineId?:string;crate?:string};
 export type EvaluationIssue={kind:'Asignación duplicada'|'Captura sin asignación'|'Referencia inconsistente'|'Cantidad inválida'|'Exceso o incidencia';assignmentId:string;captureId?:string};
 export type EvaluationProjection={byAssignment:Map<string,EvaluationProgress>;byOrder:Map<string,EvaluationProgress>;byTruck:Map<string,EvaluationProgress>;session:EvaluationProgress|null;issues:EvaluationIssue[]};
 
@@ -12,11 +13,11 @@ export function evaluationWeighingProgress(assignments:readonly Assignment[],cap
  for(const capture of captures){const match=assignments.filter(item=>item.id===capture.assignmentId);const issue=(kind:EvaluationIssue['kind'])=>issues.push({kind,assignmentId:capture.assignmentId,...(capture.id?{captureId:capture.id}:{})});
   if(match.length!==1){issue(match.length?'Asignación duplicada':'Captura sin asignación');continue;}
   const item=match[0];if(capture.orderId!==item.orderId||(capture.lineId!==undefined&&item.lineId!==undefined&&capture.lineId!==item.lineId)||(capture.trailer!==undefined&&item.trailer!==undefined&&capture.trailer!==item.trailer))issue('Referencia inconsistente');
-  if(!Number.isSafeInteger(capture.crates)||capture.crates<1)issue('Cantidad inválida');if(capture.incidence)issue('Exceso o incidencia');
+  if(!validWeighingCrates(capture.crates,capture.crate))issue('Cantidad inválida');if(capture.incidence)issue('Exceso o incidencia');
  }
  const summarize=(items:readonly Assignment[],readings:readonly Capture[],affected:boolean):EvaluationProgress=>{
   const validPlan=items.length>0&&items.every(x=>Number.isSafeInteger(x.crates)&&x.crates>0),sumPlan=items.reduce((s,x)=>s+x.crates,0),planned=validPlan&&Number.isSafeInteger(sumPlan)?sumPlan:null;
-  const validReadings=readings.every(x=>Number.isSafeInteger(x.crates)&&x.crates>0),sumReadings=readings.reduce((s,x)=>s+x.crates,0),weighed=validReadings&&Number.isSafeInteger(sumReadings)?sumReadings:null;
+  const validReadings=readings.every(x=>validWeighingCrates(x.crates,x.crate)),sumReadings=readings.reduce((s,x)=>s+x.crates,0),weighed=validReadings&&Number.isSafeInteger(sumReadings)?sumReadings:null;
   if(affected||planned===null||weighed===null||weighed>planned)return {planned,weighed,pending:null,status:'Revisión necesaria'};
   return {planned,weighed,pending:planned-weighed,status:weighed===0?'Sin pesada':weighed===planned?'Pesada completa':'Pesada parcial'};
  };

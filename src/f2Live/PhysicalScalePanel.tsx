@@ -4,7 +4,7 @@ import type {ScaleReading} from '../features/warehouseT2/types';
 import type {ScaleProvider} from '../features/warehouseT2/scaleProvider';
 import {useScaleReadings} from '../features/warehouseT2/useScaleReadings';
 import {acknowledgeTrialState,advanceTrialState,attemptHardwareQaTrial,checkTrialObservation,emptyHardwareQaTrialState,type HardwareQaTrialState} from '../features/warehouseT2/hardwareQaTrial';
-import {selectableCrateTypes,WAREHOUSE_T2_QA_NO_CRATE_CODE} from '../features/warehouseT2/warehouseT2QaCrateTypes';
+import {localCatalog,offeredCrates,type CrateCatalog} from './crateCatalog';
 
 /** Evidence kept with a physical capture. The connector never certifies stability. */
 export type PhysicalEvidence={stability:'not_verified';operatorConfirmed:true;readingAt:string;samples:number;spreadKg:number};
@@ -19,10 +19,10 @@ function lock(scaleId:string){try{window.localStorage.setItem(lockKey(scaleId),n
 function unlock(scaleId:string){try{window.localStorage.removeItem(lockKey(scaleId));}catch{/* The lock stays. */}}
 
 /** Supervised capture from the read-only local connector. Mounted only when the physical build flag is on. */
-export function PhysicalScalePanel({onCapture,initialCrate='',provider:providedProvider}:{initialCrate?:string;provider?:ScaleProvider;onCapture:(reading:ScaleReading,crates:number,evidence:PhysicalEvidence,crate:string)=>string|null}){
+export function PhysicalScalePanel({onCapture,initialCrate='',provider:providedProvider,catalog=localCatalog}:{catalog?:CrateCatalog;initialCrate?:string;provider?:ScaleProvider;onCapture:(reading:ScaleReading,crates:number,evidence:PhysicalEvidence,crate:string)=>string|null}){
  const provider=useMemo(()=>providedProvider??new LocalTcpReadonlyScaleProvider(),[providedProvider]),{readings,getCurrentReadings}=useScaleReadings(provider);
  const states=useRef(new Map<string,HardwareQaTrialState>());
- const types=selectableCrateTypes.filter(t=>t.code!==WAREHOUSE_T2_QA_NO_CRATE_CODE);
+ const types=offeredCrates(catalog);
  const [scale,setScale]=useState('BAL-01'),[crates,setCrates]=useState(''),[crate,setCrate]=useState(()=>types.some(t=>t.code===initialCrate)?initialCrate:''),[message,setMessage]=useState(''),[,setTick]=useState(0);
  useEffect(()=>{const now=Date.now();for(const reading of readings){
   let previous=states.current.get(reading.scaleId)??emptyHardwareQaTrialState();

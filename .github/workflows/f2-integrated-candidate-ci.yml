@@ -106,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           test -x /usr/bin/google-chrome
-          VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co node node_modules/vite/bin/vite.js build --config vite.f2-live.config.ts --outDir dist/f2-focus-synthetic --emptyOutDir false
+          VITE_ENABLE_F2_EVAL_PERSISTENCE=true VITE_F2_TRUCK_CONFIRM=true VITE_SUPABASE_URL=https://tvwjtuotawpamkgtiote.supabase.co node node_modules/vite/bin/vite.js build --config vite.f2-live.config.ts --outDir dist/f2-focus-synthetic --emptyOutDir false
           node scripts/qa/f2LiveFocus.browser.mjs dist/f2-focus-synthetic
           node node_modules/vite/bin/vite.js build --config vite.f2-live22-demo.config.ts
           node scripts/qa/f2Live22Demo.browser.mjs

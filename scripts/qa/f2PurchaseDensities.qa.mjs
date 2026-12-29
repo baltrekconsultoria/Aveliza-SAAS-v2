@@ -11,6 +11,8 @@ const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true
 let root;
 try{
  const {supabase}=await server.ssrLoadModule('/src/lib/supabase.ts');
+ // Auth opens a BroadcastChannel when `window` exists; unclosed, it keeps Node alive after the last assertion.
+ supabase.auth.broadcastChannel?.close();
  const {usePurchaseDensities}=await server.ssrLoadModule('/src/f2Live/useSharedTrucks.ts');
  const {loadDensities,densityStatus}=await server.ssrLoadModule('/src/f2Live/purchaseDensityLoader.ts');
  const {setEnabledDays}=await server.ssrLoadModule('/src/f2Live/authorizedDayScope.ts');

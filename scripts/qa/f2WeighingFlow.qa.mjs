@@ -23,7 +23,9 @@ try{
  const assign=values=>b.partial('CLIENTE-QA',values);
  const confirmTruck=async()=>{await act(async()=>{await wait(500)});await b.press(b.text('Confirmar camión'),'confirmar');await b.press(b.text('Sí, confirmar'),'sí');await act(async()=>{await wait(300)});assert.match(text(),/Camión confirmado el/)};
  const recover=async()=>{if(find('Consultar y recuperar'))await click('Consultar y recuperar')};
- const pad=async digits=>{for(const d of digits)await click(d);await click('Confirmar')};
+ // PES-F2: la única captura es el tablero (cliente, balanza, cantidad y lista).
+ const selectClient=name=>b.press([...document.querySelectorAll('[data-f2-truck-orders] button')].find(x=>x.textContent.includes(name)),'cliente '+name);
+ const weigh=async quantity=>{await b.press([...document.querySelectorAll('[aria-label^="Captura balanza"]')].find(x=>!x.disabled),'balanza con lectura estable');await b.press([...document.querySelectorAll('[data-f2-keypad] button')].find(x=>x.textContent.trim()===quantity),'tecla '+quantity);await b.press(b.text('AGREGAR A LISTA 1'),'agregar a la lista 1');};
  const fresh=async data=>{saved=null;revision=0;lineData=data;await mount()};
  // Campos independientes: Cantidad no se suma a M/H; vacío significa sin pedido; se rechaza el exceso
  await fresh({quantity:5,male_quantity:3,female_quantity:2});await prepare();await assign({M:9,H:9});assert.match(b.delivery('1').textContent,/5 jabas/,'no se puede escribir más de lo pedido');assert.doesNotMatch(text(),/Inconsistencia/);
@@ -34,22 +36,20 @@ try{
   await fresh(data);assert.match(text(),/Cree una asignación/);
   await prepare();await assign(sexed?{M:3,H:2}:{'Cant.':5});assert.match(b.delivery('1').textContent,/5 jabas/,name);await confirmTruck();
   await act(async()=>setView('weighing'));
-  assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.match(text(),/Pulse «Seleccionar»/);await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/Sin cliente marcado/);
+  assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);assert.match(text(),/Elija el cliente en el tablero/);assert.equal(document.querySelector('.warehouse-weighing-hmi'),null,'una sola pantalla de captura');await selectClient('CLIENTE-QA');assert.doesNotMatch(text(),/Sin cliente marcado/);
   // Origen manual (destino Bambúes verificado por contrato de ruta)
   const routeSelect=document.querySelector('select[aria-label="Línea de ruta de origen"]');assert.ok(routeSelect,'route lines reach the origins editor '+name);await setValue(routeSelect,[...routeSelect.options].find(o=>o.value).value);await setValue(document.querySelector('input[aria-label="Jabas del origen"]'),'5');
   if(sexed){await setValue(document.querySelector('input[aria-label="Machos del origen"]'),'3');await setValue(document.querySelector('input[aria-label="Hembras del origen"]'),'2')}
   await click('Verificar destino y agregar');assert.match(text(),/Origen agregado/,name);
   await click('Activar lecturas simuladas');await act(async()=>{await wait(1500)});
-  await click('Editar Jabas');await pad('2');
-  const capturar=[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-01'));assert.ok(capturar&&!capturar.disabled,'capture enabled '+name);
-  await act(async()=>{capturar.click();await wait(20)});
-  assert.match(text(),/Pesada simulada · 2 jabas/,name);assert.match(text(),/PROV-QA/);assert.match(text(),/Pendiente de pesar: 3 jabas/);
+  await weigh('2');
+  assert.match(text(),/Pesada simulada · 2 jabas/,name);assert.match(text(),/PROV-QA/);assert.match(text(),/ 3 por pesar /);
   await click('Consultar revisión');await click('Guardar evaluación');
   assert.ok(revision>=1);assert.equal(saved.plans.length,1);assert.equal(saved.origins.length,1);assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'simulator');assert.equal(saved.captures[0].crates,2);assert.equal(saved.captures[0].originId,saved.origins[0].id);
   if(sexed){assert.equal(saved.plans[0].male,3);assert.equal(saved.plans[0].female,2)}
   await mount();await openDay();
   await recover();await act(async()=>setView('weighing'));
-  await click('Seleccionar CLIENTE-QA');assert.match(text(),/CLIENTE-QA/);assert.match(text(),/Programadas: 5 jabas/);assert.match(text(),/Pendiente de pesar: 3 jabas/);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
+  await selectClient('CLIENTE-QA');assert.match(text(),/CLIENTE-QA/);assert.match(text(),/ 3 por pesar /);assert.match(text(),/Pesada simulada · 2 jabas/);assert.match(text(),/PROV-QA/);assert.doesNotMatch(text(),/Sin asignaciones en esta sesión/);
  }
  // Límite acumulado por pedido/línea/componente; UND no equivale a JABAS; recuperación fail-closed
  await fresh({quantity:0,male_quantity:3,female_quantity:2});await prepare();await assign({M:3});assert.match(b.delivery('1').textContent,/3 jabas/);
@@ -64,15 +64,16 @@ try{
  // Balanza física (conector local simulado): evidencia, origen diferenciado, sin duplicado, guardado y recuperación
  let kg=120.4,up=true;const hardware=[[1,'COM5',5003],[2,'COM3',5005],[3,'COM13',5013]];
  globalThis.fetch=async url=>{assert.equal(url,'http://127.0.0.1:18768/api/pesos');if(!up)throw Error('down');return {ok:true,json:async()=>({ok:true,modo:'REAL_SOLO_LECTURA_LABORATORIO',balanzas:hardware.map(([balanza,com,tcp])=>({balanza,com,tcp,estabilidadVerificada:false,fresco:true,conexion:'conectado',estadoVisual:'recibiendo',pesoActualKg:kg,ultimaLectura:new Date().toISOString(),edadMs:10}))})}};
- await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':5});await confirmTruck();await act(async()=>setView('weighing'));await click('Seleccionar CLIENTE-QA');assert.doesNotMatch(text(),/BALANZA FÍSICA/);
+ await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':5});await confirmTruck();await act(async()=>setView('weighing'));await selectClient('CLIENTE-QA');assert.doesNotMatch(text(),/BALANZA FÍSICA/);
  physical=true;await act(async()=>setView('dispatch'));await act(async()=>setView('weighing'));assert.match(text(),/BALANZA FÍSICA/);
  for(let i=0;i<14;i++)await act(async()=>{await wait(500)});assert.match(text(),/Lectura consistente/);assert.ok(find('Registrar pesada física').disabled);
  const check=document.querySelector('section[aria-label="Balanza física"] input[type="checkbox"]');await act(async()=>{check.click();await wait(20)});
  await setValue(document.querySelector('input[aria-label="Jabas de la pesada física"]'),'2');assert.equal(document.querySelector('input[aria-label="Tara de la pesada física"]'),null);await click('Registrar pesada física');
- assert.match(text(),/PESADA FÍSICA · 2 jabas/);assert.match(text(),/kg físicos/);assert.match(text(),/Pendiente de pesar: 3 jabas/);
+ assert.equal(document.querySelector('[aria-label="Lista 1"] [data-f2-kg-source]')?.textContent,'kg físicos (evaluación)');assert.match(text(),/PESADA FÍSICA · 2 jabas/);assert.match(text(),/ 3 por pesar /);
  for(let i=0;i<5;i++)await act(async()=>{await wait(500)});assert.match(text(),/descargue la balanza/);assert.ok(find('Registrar pesada física').disabled,'no duplicate before unload');
+ await act(async()=>setView('dispatch'));await act(async()=>setView('weighing'));for(let i=0;i<3;i++)await act(async()=>{await wait(500)});assert.match(text(),/descargue la balanza/,'leaving the weighing view does not rearm the loaded scale');await b.press(document.querySelector('[aria-label="Seleccionar lista 2"]'),'lista 2');await selectClient('CLIENTE-QA');assert.match(text(),/descargue la balanza/,'changing list does not rearm the loaded scale');
  await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,1);assert.equal(saved.captures[0].source,'hardware');assert.equal(saved.captures[0].physical.stability,'not_verified');assert.equal(saved.captures[0].physical.operatorConfirmed,true);assert.ok(saved.captures[0].physical.samples>=6);
- await mount();await openDay();await recover();await act(async()=>setView('weighing'));await click('Seleccionar CLIENTE-QA');assert.match(text(),/PESADA FÍSICA · 2 jabas/);
+ await mount();await openDay();await recover();await act(async()=>setView('weighing'));await selectClient('CLIENTE-QA');assert.match(text(),/PESADA FÍSICA · 2 jabas/);for(let i=0;i<14;i++)await act(async()=>{await wait(500)});assert.match(text(),/descargue la balanza/,'reloading does not rearm the loaded scale');assert.ok(find('Registrar pesada física').disabled);
  up=false;for(let i=0;i<4;i++)await act(async()=>{await wait(500)});assert.match(text(),/sin conexión/);assert.ok(find('Registrar pesada física').disabled);
  // Compras: ajuste de carga frente a la guia, persistido; orden de salida de camiones
  physical=false;globalThis.fetch=async()=>{throw Error('unexpected network')};await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':2});
@@ -103,13 +104,12 @@ try{
  await b.drag(b.byLabel('Arrastrar zona ZONA-QA'),b.truckCard('CAMION-ZONA'));assert.match(text(),/No queda saldo/);
  await act(async()=>setView('weighing'));assert.doesNotMatch(text(),/ZONA-QA · Salida 1/,'camión no confirmado fuera de la cola');
  // Anulacion: la captura se conserva, deja de contar y queda registrada con motivo
- annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':2});await confirmTruck();await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await click('Seleccionar CLIENTE-QA');
- await act(async()=>{await wait(1500)});await click('Editar Jabas');await pad('2');
- const takes=()=>[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('Capturar BAL-')&&!b.disabled);
- await act(async()=>takes().click());assert.match(text(),/1 registrada\(s\) · 0 anulada\(s\)/);
+ annulment=true;await fresh({quantity:5,male_quantity:0,female_quantity:0});await prepare();await assign({'Cant.':2});await confirmTruck();await act(async()=>setView('weighing'));await click('Activar lecturas simuladas de balanza');await selectClient('CLIENTE-QA');
+ await act(async()=>{await wait(1500)});
+ await weigh('2');assert.match(text(),/1 registrada\(s\) · 0 anulada\(s\)/);
  await click('Anular pesada');await click('Confirmar anulación');assert.match(text(),/Indique el motivo/);
  await setValue(document.querySelector('input[aria-label="Motivo de anulación"]'),'lectura errada');await click('Confirmar anulación');assert.match(text(),/1 registrada\(s\) · 1 anulada\(s\)/);assert.match(text(),/ANULADA · lectura errada/);
- await click('Editar Jabas');await pad('2');await act(async()=>takes().click());assert.match(text(),/Sustituye a una anulada/);
+ await weigh('2');assert.match(text(),/Sustituye a una anulada/);
  await click('Cerrar lista de CLIENTE-QA');assert.match(text(),/TKT-20261201-01 · CLIENTE-QA · cerrada/);assert.match(text(),/En TKT-20261201-01, ya cerrada: anularla requiere Supervisor Logístico/);assert.equal([...document.querySelectorAll('button')].filter(b=>b.textContent==='Anular pesada').length,0);
  await act(async()=>setView('dispatch'));await setValue(document.querySelector('input[aria-label="Capacidad en jabas de CAMION-QA"]'),'1');assert.match(text(),/Excede la capacidad: nominal 1 jabas, asignadas \d+, exceso \d+\./);
  await click('Consultar revisión');await click('Guardar evaluación');assert.equal(saved.captures.length,2);assert.equal(saved.annulments.length,1);assert.equal(saved.annulments[0].captureId,saved.captures[0].id);assert.equal(saved.captures[1].replacesCaptureId,saved.captures[0].id);assert.deepEqual(saved.lists[0].captureIds,[saved.captures[1].id]);assert.equal(saved.trailerCapacity['CAMION-QA'],1);

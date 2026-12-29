@@ -109,7 +109,7 @@ Riesgos: activar una bandera sin su SQL hace que el guardado rechace la captura 
 - Rama: `feature/avz-pes-f2-bloque-b`.
 - Código: `ee34320` (pantalla y pruebas) y `3377dd2` (SQL candidato).
 - Prueba de transporte corregida: `4639b7e`.
-- PR: https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/60, hacia `claude/avz-integrado-20261223`, **sin fusionar**.
+- PR: https://github.com/baltrekconsultoria/Aveliza-SAAS-v2/pull/60, fusionado en `claude/avz-integrado-20261223` con autorización del usuario. Sin publicar.
 
 ## 10. Guion de validación con Roberto
 

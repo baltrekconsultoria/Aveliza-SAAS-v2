@@ -70,9 +70,9 @@ Cada uno tiene su `.rollback.sql`. El candidato de maestro concede `execute` sob
 | SQL en `postgres:17` local, sin red | 34 casos, bloqueo de reversas y reversa completa: correcto. Los dos trabajos SQL de `f56a1-planning-pg17` también pasan en local |
 | Navegador Bloque B (Edge, datos sintéticos) | Correcto a 1366×768 y 1920×1080 |
 | Navegador Bloque A (`f2LiveFocus`) | Correcto en ambas resoluciones, con y sin las banderas nuevas |
-| CI | **No se ejecutó**: GitHub no inició ningún trabajo porque la cuenta está bloqueada por facturación (runs 52583325950 y 52583331778). Repetir al regularizarla |
+| CI (29/12, sobre `1064e27`) | Hostinger release ZIP y los trabajos `model`, `net09_access` y `mounted_qa` de F56A.1: correctos. `transport`: **falla** en `f2SelectiveOrderTransport`, igual que en la rama base (run 52585969321) |
 
-No ejecutado: balanza física, Supabase real, pantallas móviles, `f2EvalDayContinuity` y `f2T1SiteDayReads` (requieren `psql` local). El SQL se probó sobre la cadena mínima de evaluación, **no** sobre la cadena completa con los candidatos DES. `f2SelectiveOrderTransport` es intermitente por tiempos y no toca código cambiado.
+No ejecutado: balanza física, Supabase real, pantallas móviles, `f2EvalDayContinuity` y `f2T1SiteDayReads` (requieren `psql` local). El SQL se probó sobre la cadena mínima de evaluación, **no** sobre la cadena completa con los candidatos DES. `f2SelectiveOrderTransport` depende de tiempos reales: en Windows falló y pasó sin cambios, y en CI falló dos veces en esta rama (una en la sección 9 y otra en la 9b) y una en la base. No la toca este bloque y no se modificó. Al detenerse el trabajo `transport` en ese paso, sus pruebas siguientes no corrieron en CI (sí en local).
 
 ## 6. Evidencia visual
 

@@ -156,7 +156,7 @@ export function createQaReadHandler(env: Env, requestFetch: typeof fetch = fetch
   let appToken: { value: string; until: number } | null = null;
   const verifiedColumns = new Map<string, number>();
   return async (request: Request): Promise<Response> => {
-    const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app"]);
+    const allowedOrigins = new Set(["https://avelizafase2.netlify.app", "https://avelizafase2.vercel.app", "https://avelizafase2-evaluacion-alexiscasasrs-projects.vercel.app"]);
     const origin = request.headers.get("Origin");
     const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
     if (origin && allowedOrigins.has(origin)) {

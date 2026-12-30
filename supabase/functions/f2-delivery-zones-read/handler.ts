@@ -27,7 +27,7 @@ async function inBatches<T, R>(items: readonly T[], size: number, run: (item: T)
 
 export function createZonesHandler(env: Env, requestFetch: typeof fetch = fetch) {
   return async (request: Request): Promise<Response> => {
-    const allowed = new Set(['https://avelizafase2.vercel.app']);
+    const allowed = new Set(['https://avelizafase2.vercel.app', 'https://avelizafase2-evaluacion-alexiscasasrs-projects.vercel.app']);
     const origin = request.headers.get('Origin');
     const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin' });
     if (origin && allowed.has(origin)) {

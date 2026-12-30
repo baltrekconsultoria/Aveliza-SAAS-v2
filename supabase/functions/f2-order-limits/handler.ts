@@ -4,7 +4,8 @@
 export type Env = (name: string) => string | undefined;
 type Json = Record<string, unknown>;
 
-const ORIGIN = 'https://avelizafase2.vercel.app';
+// Producción y el Preview de evaluación protegido por Vercel.
+const ORIGINS = new Set(['https://avelizafase2.vercel.app', 'https://avelizafase2-evaluacion-alexiscasasrs-projects.vercel.app']);
 const ITEM_ID = /^[1-9]\d{0,9}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ORDERS = 40;
@@ -15,9 +16,9 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('Origin');
     const headers: Record<string, string> = { 'Cache-Control': 'no-store', Vary: 'Origin', 'Content-Type': 'application/json' };
-    if (origin === ORIGIN) Object.assign(headers, { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' });
+    if (origin && ORIGINS.has(origin)) Object.assign(headers, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' });
     const reply = (status: number, body: Json) => new Response(JSON.stringify(body), { status, headers });
-    if (origin !== ORIGIN) return reply(403, { code: 'origin_forbidden' });
+    if (!origin || !ORIGINS.has(origin)) return reply(403, { code: 'origin_forbidden' });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (request.method !== 'POST') return reply(405, { code: 'method_not_allowed' });
     const authorization = request.headers.get('Authorization');
@@ -42,7 +43,7 @@ export function createOrderLimitsHandler(env: Env, requestFetch: typeof fetch = 
       for (let i = 0; i < unique.length; i += 4) {
         await Promise.all(unique.slice(i, i + 4).map(async id => {
           const read = async (extra: Record<string, string>) => {
-            const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: ORIGIN, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id, delivery_date: day, ...extra }) }).catch((): null => null);
+            const response = await call('/functions/v1/p07-verified-order-read', { method: 'POST', headers: { Authorization: authorization, apikey: anon, Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ header_id: id, delivery_date: day, ...extra }) }).catch((): null => null);
             return response?.ok ? record(await response.json().catch((): null => null)) : null;
           };
           // Site verification leaves the server proof. Without it only a read covered by an explicit order grant counts.

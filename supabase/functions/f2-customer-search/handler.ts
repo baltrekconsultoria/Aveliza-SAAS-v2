@@ -6,13 +6,15 @@ const GRAPH='https://graph.microsoft.com',SITE='baltrek.sharepoint.com,98f47bfa-
 const ITEM=/^[1-9]\d{0,9}$/,UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const obj=(x:unknown):Json|null=>x&&typeof x==='object'&&!Array.isArray(x)?x as Json:null;
 class Failure extends Error{constructor(readonly status:number,readonly code:string){super(code);}}
+// Producción y el Preview de evaluación protegido por Vercel.
+const ORIGINS=new Set(['https://avelizafase2.vercel.app','https://avelizafase2-evaluacion-alexiscasasrs-projects.vercel.app']);
 export function createCustomerSearchHandler(env:Env,requestFetch:typeof fetch=fetch){
  let token:{value:string;until:number}|null=null,indexedUntil=0;
  return async(request:Request):Promise<Response>=>{
   const origin=request.headers.get('Origin'),headers=new Headers({'Cache-Control':'no-store',Vary:'Origin'});
-  if(origin==='https://avelizafase2.vercel.app'){headers.set('Access-Control-Allow-Origin',origin);headers.set('Access-Control-Allow-Headers','authorization, apikey, content-type, x-client-info');headers.set('Access-Control-Allow-Methods','POST, OPTIONS');}
+  if(origin&&ORIGINS.has(origin)){headers.set('Access-Control-Allow-Origin',origin);headers.set('Access-Control-Allow-Headers','authorization, apikey, content-type, x-client-info');headers.set('Access-Control-Allow-Methods','POST, OPTIONS');}
   const reply=(status:number,body:Json)=>new Response(JSON.stringify(body),{status,headers:{...Object.fromEntries(headers),'Content-Type':'application/json'}});
-  if(origin!=='https://avelizafase2.vercel.app')return reply(403,{code:'origin_forbidden'});
+  if(!origin||!ORIGINS.has(origin))return reply(403,{code:'origin_forbidden'});
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='POST')return reply(405,{code:'method_not_allowed'});
   const authorization=request.headers.get('Authorization');if(!authorization||!/^Bearer [^\s]+$/.test(authorization))return reply(401,{code:'unauthorized'});

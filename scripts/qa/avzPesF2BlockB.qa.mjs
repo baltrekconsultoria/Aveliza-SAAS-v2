@@ -66,12 +66,12 @@ try{
  const {WeighingBoard}=await load('/src/f2Live/WeighingBoard.tsx');
  const plan=(id,trailer)=>({id,customer:'CLIENTE UNO',order:'P-1',orderId:'o1',product:'Pollo Hembra',crates:17,male:0,female:17,crate:'M',trailer,perCrate:8});
  const plans=[plan('A1','T1'),plan('A2','T2')];
- let caps=[],annulled=new Set(),closed=[],config={},selected='A1',supervisor=false;
+ let caps=[],annulled=new Set(),closed=[],config={},selected='A1',supervisor=false,loose=false;
  root=createRoot(document.getElementById('root'));
  const show=async()=>act(async()=>root.render(React.createElement(WeighingBoard,{day:'2026-12-01',plans,captures:caps,annulled,listed:new Set(closed.flatMap(l=>l.captureIds)),lists:closed,readings:[],simulatorOn:false,onToggleSimulator(){},
   onCapture:(id,r,crates,tare,extra)=>{const own=plans.find(p=>p.id===id);caps=[...caps,{id:'c'+caps.length,assignmentId:id,orderId:'o1',lineId:'l1',assignmentLabel:'P-1 · Pollo Hembra',customer:own.customer,trailer:own.trailer,crates,tarePerCrate:tare,gross:r.weightKg,net:r.weightKg-crates*tare,scaleId:r.scaleId,source:r.source,...(r.source==='manual'?{manual:{reason:r.reason}}:{}),...extra}];return null;},
   canAnnul:true,supervisor,onAnnul:id=>{annulled=new Set([...annulled,id]);},onCloseList:l=>{closed=[...closed,l];},supply:[],origins:[],originId:'',onOrigin(){},selectedPlan:selected,onSelectPlan:id=>{selected=id;},onExit(){},ranges:{},
-  manualCapture:true,dayConfig:config,onDayConfig:next=>{config=next;void show();}})));
+  manualCapture:true,looseCapture:loose,dayConfig:config,onDayConfig:next=>{config=next;void show();}})));
  const text=()=>document.body.textContent;
  const find=name=>[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')??x.textContent)===name);
  const hit=async name=>{const b=find(name);assert.ok(b,name);assert.ok(!b.disabled,name+' deshabilitado');await act(async()=>b.click());await show();};
@@ -98,6 +98,10 @@ try{
  assert.deepEqual([caps[4].bird,caps[4].birdSuggested,caps[4].birdReason,caps[4].units],['H9','H8','llegaron más por jaba',45]);
  assert.equal(plans[1].perCrate,8,'el pedido no se modifica');
  assert.equal(document.querySelector('[aria-label="Motivo del cambio de densidad"]').value,'llegaron más por jaba','la selección y su motivo se conservan para la siguiente pesada');
+
+ // Pollo suelto apagado: la captura manual sola no lo ofrece, porque su despacho todavía exige jabas.
+ assert.equal(find('Sin jaba · por unidades'),undefined);
+ loose=true;await show();
 
  // B4: por unidades sin jaba, sin tara atribuida.
  await weigh('12');await hit('Sin jaba · por unidades');await hit('AGREGAR A LISTA 2');assert.match(text(),/indique las unidades/);

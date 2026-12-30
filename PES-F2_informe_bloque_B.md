@@ -19,7 +19,8 @@ Nada se ha desplegado, no se ha escrito en Supabase remoto y no se han modificad
 
 | Bandera | Activa | Requiere SQL |
 |---|---|---|
-| `VITE_F2_MANUAL_CAPTURE=1` | Captura manual y pesada sin jaba | `20261229100000` |
+| `VITE_F2_MANUAL_CAPTURE=1` | Captura manual | `20261229100000` |
+| `VITE_F2_LOOSE_CAPTURE=1` | Pesada sin jaba (requiere además la anterior). Apagado: bloquea ticket y salida del camión | Corrección del despacho, pendiente |
 | `VITE_F2_CRATE_MASTER=1` | Maestro de jabas y catálogo del servidor | `20261229110000` |
 | `VITE_F2_CAPTURE_ANNULMENT=1` (ya existía) | Anulación; el botón de supervisor además consulta el permiso | `20261229120000` |
 

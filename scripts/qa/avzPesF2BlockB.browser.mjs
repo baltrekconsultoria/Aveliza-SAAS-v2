@@ -79,6 +79,31 @@ try{
  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await cdp('Page.navigate',{url:origin+'/'});
  await until(()=>evaluate(()=>!!document.querySelector('input[type=email]')),'login');await fill('input[type=email]','synthetic@example.invalid');await fill('input[type=password]','synthetic');await click('Ingresar');
 
+ // PES-F2-UX-01: cada panel abre como ventana modal, visible sin desplazarse y devolviendo el foco.
+ const mouse=async(x,y)=>{for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});await delay(120);};
+ const escape=async()=>{for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await delay(120);};
+ const isOpen=()=>evaluate(()=>!!document.querySelector('[data-f2-board-modal]'));
+ const open=async trigger=>{const at=await until(()=>evaluate(trigger=>{const e=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()===trigger&&!x.disabled&&x.getClientRects().length);if(!e)return null;e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}},trigger),trigger);await mouse(at.x,at.y);await until(isOpen,'modal '+trigger);};
+ const focusBack=trigger=>until(()=>evaluate(trigger=>document.activeElement?.textContent.trim()===trigger,trigger),'foco '+trigger);
+ const modal=async(trigger,title,content,shot)=>{
+  await open(trigger);
+  const state=await evaluate(content=>{const d=document.querySelector('[data-f2-board-modal]'),r=d.getBoundingClientRect(),hidden=[],small=[];
+   const onScreen=e=>{const b=e.getBoundingClientRect(),top=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!top&&(e===top||e.contains(top));};
+   const first={modal:d.matches(':modal'),title:document.getElementById(d.getAttribute('aria-labelledby')).textContent,content:!!d.querySelector('[aria-label="'+content+'"]'),focus:d.contains(document.activeElement),inside:r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,top:Math.round(r.top),height:Math.round(r.height),close:onScreen(d.querySelector('button'))};
+   for(const b of d.querySelectorAll('button')){b.scrollIntoView({block:'nearest'});const box=b.getBoundingClientRect(),name=b.getAttribute('aria-label')??b.textContent.trim().slice(0,40);if(!onScreen(b))hidden.push(name);if(box.height<40||box.width<40)small.push(name);}
+   d.scrollTop=0;return {...first,hidden,small,horizontal:d.scrollWidth-d.clientWidth};},content);
+  console.log('MODAL '+trigger+' '+JSON.stringify(state));
+  assert.deepEqual({modal:state.modal,title:state.title,content:state.content,focus:state.focus,inside:state.inside,close:state.close,hidden:state.hidden,small:state.small},{modal:true,title,content:true,focus:true,inside:true,close:true,hidden:[],small:[]},'modal '+trigger);
+  assert.ok(state.horizontal<=1,'sin desplazamiento horizontal en la ventana');
+  await screenshot(shot);
+  // Con una lista larga se desplaza el contenido de la ventana y «Cerrar» sigue a la vista.
+  const long=await evaluate(()=>{const d=document.querySelector('[data-f2-board-modal]'),filler=document.createElement('div');filler.style.height='3000px';d.lastElementChild.append(filler);d.scrollTop=d.scrollHeight;
+   const r=d.getBoundingClientRect(),close=d.querySelector('button'),b=close.getBoundingClientRect(),result={scrolled:d.scrollTop>0,inside:r.top>=0&&r.bottom<=innerHeight,close:document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===close};filler.remove();d.scrollTop=0;return result;});
+  assert.deepEqual(long,{scrolled:true,inside:true,close:true},'lista larga en '+trigger);
+  await escape();await until(async()=>!await isOpen(),'Esc '+trigger);await focusBack(trigger);
+  await open(trigger);await inside('[data-f2-board-modal]','Cerrar');await until(async()=>!await isOpen(),'Cerrar '+trigger);await focusBack(trigger);
+ };
+
  // B5: maestro de jabas: alta, duplicado, edición y desactivación.
  await click('Maestros T2');await until(()=>evaluate(()=>!!document.querySelector('[data-f2-crate="M"]')),'maestro');
  await fill(aria('Código de la jaba nueva'),'ZZ');await fill(aria('Descripción de la jaba nueva'),'Jaba sintética');await fill(aria('Tara de la jaba nueva'),'4.2');await click('Agregar jaba');await has('ZZ guardada.');
@@ -141,22 +166,30 @@ try{
  await screenshot('07-simulada-manual-y-unidades');
 
  // B5/B3: opciones de la jornada.
- await click('Opciones del día: jabas y densidades');
+ await open('Opciones del día: jabas y densidades');
+ // Con el teclado en pantalla abierto, Esc cierra solo el teclado.
+ await press(aria('Código de la variante'));await evaluate(()=>document.querySelector('[aria-label="Código de la variante"]').focus());
+ await until(()=>evaluate(()=>!!document.querySelector('[data-f2-touch-keyboard]')),'teclado');await screenshot('08b-teclado-sobre-la-ventana');
+ await escape();assert.equal(await isOpen(),true,'la ventana sigue abierta');assert.equal(await evaluate(()=>!!document.querySelector('[data-f2-touch-keyboard]')),false);
  await press(aria('Jaba JC habilitada hoy'));await fill(aria('Código de la variante'),'PV2');await fill(aria('Aves por jaba de la variante'),'2');await click('Agregar variante');
  await until(()=>evaluate(()=>[...document.querySelectorAll('[aria-label="Ave y densidad"] button')].some(b=>b.textContent==='PV2')),'variante');
  assert.equal(await evaluate(()=>document.querySelector('[aria-label="Jaba JC"]').disabled),true);
- await evaluate(()=>document.querySelector('[aria-label="Jabas y densidades de la jornada"]').scrollIntoView({block:'end'}));
  await screenshot('08-opciones-de-la-jornada');
- await click('Opciones del día: jabas y densidades');
+ await inside('[data-f2-board-modal]','Cerrar');await until(async()=>!await isOpen(),'cerrar opciones');
+ await modal('Opciones del día: jabas y densidades','Jabas y densidades habilitadas hoy','Jabas y densidades de la jornada','11-modal-opciones');
+ await modal('CLIENTES','Cliente para la lista 2','Clientes de la jornada','12-modal-clientes');
+ await modal('Rangos kg/ave','Rangos kg/ave por producto','Rangos kg por ave','13-modal-rangos');
 
  // B1 y B6: grabar registros separados por camión y anular una pesada grabada con supervisión.
  await click('GRABAR REGISTRO');await has('grabado');await press(aria('Seleccionar lista 1'));await click('GRABAR REGISTRO');await has('grabado');
  await press('[aria-label="Lista 1"] tbody tr');await click('ANULAR (SUPERVISOR)');
  await fill(aria('Motivo para quitar la pesada'),'jaba mal contada');await screenshot('09-anulacion-supervisada');await click('Confirmar');await has('12 / 17 Jabas');
- await click('Consulta Registros');await evaluate(()=>document.querySelector('[aria-label="Registros grabados"]').scrollIntoView({block:'end'}));
+ await modal('Consulta Registros','Registros grabados','Registros grabados','14-modal-registros');
+ await open('Consulta Registros');
  const records=await evaluate(()=>document.querySelector('[aria-label="Registros grabados"]').textContent);
  assert.match(records,/CAMION-B/);assert.match(records,/CAMION-A/);
  await screenshot('10-registros-por-camion');
+ await escape();await until(async()=>!await isOpen(),'cerrar registros');
 
  // Presentación: sin desplazamiento horizontal, ningún botón tapado y tamaño mínimo de operación.
  await evaluate(()=>{for(const e of document.querySelectorAll('*'))if(e.scrollTop)e.scrollTop=0;});

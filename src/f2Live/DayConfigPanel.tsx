@@ -7,7 +7,7 @@ const button='min-h-11 rounded border border-zinc-500 bg-white px-3 text-sm font
 const toggle=(on:boolean)=>'min-h-11 min-w-16 rounded border-2 px-2 text-base font-bold '+(on?'border-emerald-700 bg-emerald-50 text-emerald-950':'border-zinc-300 bg-zinc-100 text-zinc-500 line-through');
 
 /** PES-F2 B3/B5: qué jabas y densidades se ofrecen hoy. No cambia el maestro ni las pesadas registradas. */
-export function DayConfigPanel({config,onChange,catalog,onClose}:{config:DayConfig;onChange:(next:DayConfig)=>void;catalog:CrateCatalog;onClose:()=>void}){
+export function DayConfigPanel({config,onChange,catalog}:{config:DayConfig;onChange:(next:DayConfig)=>void;catalog:CrateCatalog}){
  const [code,setCode]=useState(''),[density,setDensity]=useState(''),[kind,setKind]=useState<BirdKind>(''),[problem,setProblem]=useState('');
  const crates=offeredCrates(catalog),variants=allVariants(config);
  function switchCrate(target:string){
@@ -24,8 +24,7 @@ export function DayConfigPanel({config,onChange,catalog,onClose}:{config:DayConf
   if(found){setProblem(found);return;}
   setProblem('');setCode('');setDensity('');setKind('');onChange({...config,added:[...(config.added??[]),variant]});
  }
- return <div role="group" aria-label="Jabas y densidades de la jornada" className="space-y-2 rounded border-2 border-blue-700 bg-white p-2 text-sm">
-  <div className="flex items-center gap-2"><b className="flex-1">Jabas y densidades habilitadas hoy</b><button type="button" className={button} onClick={onClose}>Cerrar</button></div>
+ return <div role="group" aria-label="Jabas y densidades de la jornada" className="space-y-2">
   <p className="text-xs">Solo cambia lo que se ofrece al pesar en esta jornada. Use «Guardar evaluación» para conservarlo.</p>
   <div className="flex flex-wrap gap-1">{crates.map(c=><button key={c.code} type="button" aria-label={'Jaba '+c.code+' habilitada hoy'} aria-pressed={crateEnabled(config,c.code)} title={c.tareKg+' kg'} className={toggle(crateEnabled(config,c.code))} onClick={()=>switchCrate(c.code)}>{c.code}</button>)}</div>
   <div className="flex flex-wrap gap-1">{variants.map(v=><button key={v.code} type="button" aria-label={'Densidad '+v.code+' habilitada hoy'} aria-pressed={!config.offBirds?.includes(v.code)} title={birdKindLabels[v.kind]+' · '+v.density+' aves por jaba'} className={toggle(!config.offBirds?.includes(v.code))} onClick={()=>switchBird(v.code)}>{v.code}</button>)}</div>
